@@ -118,6 +118,25 @@
     --sidebar-ring: oklch(0.56 0.021 213.5);
 }
 
+/* The app owns scrolling; contain overscroll and avoid mobile tap/zoom artifacts. */
+html, body { overscroll-behavior: none; }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+button, a, [role="button"], [role="option"] { touch-action: manipulation; }
+button, [role="button"] { -webkit-user-select: none; user-select: none; }
+button:active, [role="button"]:active { opacity: .8; }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+.safe-bottom { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+[data-slot="sidebar-content"] { overscroll-behavior: contain; }
+@media (hover: none) {
+  [data-slot="kbd"], [data-slot="kbd-group"], [data-key-hints] { display: none !important; }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  input, textarea, select, [data-slot="command-input"] { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

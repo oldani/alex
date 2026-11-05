@@ -1,0 +1,63 @@
+import { useRef, useState } from "react";
+import { ChevronRight, FolderPlus, ListFilter, Settings2, SquarePen, X } from "lucide-react";
+import type { Workspace } from "@/features/workspace/use-workspace";
+import type { Thread } from "@/features/workspace/data";
+import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton } from "@/components/ui/sidebar";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
+
+export function WorkspaceSidebar({ ws, onNavigate, onAdd, onSettings, onClose }: { ws: Workspace; onNavigate: () => void; onAdd: () => void; onSettings: () => void; onClose: () => void }) {
+  const [working, setWorking] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [focused, setFocused] = useState<string | null>(null);
+  const list = useRef<HTMLElement>(null);
+  const waiting = ws.visible.filter(row => row.status === "waiting");
+  const rows = [...waiting, ...(working ? ws.visible.filter(row => row.status === "working") : []), ...(settled ? ws.visible.filter(row => row.status === "settled") : [])];
+  const tabId = rows.find(row => row.id === focused)?.id ?? rows.find(row => row.id === ws.thread?.id)?.id ?? rows[0]?.id;
+  function toggleFilter(id: string) { ws.setFilter(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]); }
+  function renderThread(thread: Thread) {
+    const project = ws.projects.find(row => row.id === thread.projectId);
+    return <SidebarMenuItem key={thread.id}><SidebarMenuButton data-thread={thread.id} size="lg" isActive={ws.thread?.id === thread.id} aria-current={ws.thread?.id === thread.id ? "page" : undefined} tabIndex={tabId === thread.id ? 0 : -1} onFocus={() => setFocused(thread.id)} onClick={() => { ws.select(thread.id); onNavigate(); }} className="h-auto min-h-16">
+      <span className="flex min-w-0 flex-col items-start gap-1"><strong>{project?.name ?? "No project"}</strong><span className="max-w-full truncate">{thread.title}</span></span>
+    </SidebarMenuButton></SidebarMenuItem>;
+  }
+  return <Sidebar>
+    <SidebarHeader className="safe-top">
+      <div className="flex items-center justify-between px-2 py-4"><strong className="text-lg tracking-tight">✳ alex</strong><Button variant="ghost" size="icon-sm" aria-label="Close sidebar" className="md:hidden" onClick={onClose}><X /></Button></div>
+      <div className="flex items-center gap-1">
+        <Input ref={ws.searchInput} aria-label="Search threads" placeholder="Search" value={ws.query} onChange={event => ws.setQuery(event.target.value)} className="min-w-0 flex-1" />
+        <DropdownMenu><DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Filter by project" />}><ListFilter /></DropdownMenuTrigger><DropdownMenuContent className="w-52"><DropdownMenuGroup>
+          <DropdownMenuCheckboxItem checked={!ws.filter.length} closeOnClick={false} onCheckedChange={() => ws.setFilter([])}>All projects</DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={ws.filter.includes("none")} closeOnClick={false} onCheckedChange={() => toggleFilter("none")}>No project</DropdownMenuCheckboxItem>
+          {ws.projects.map(project => <DropdownMenuCheckboxItem key={project.id} checked={ws.filter.includes(project.id)} closeOnClick={false} onCheckedChange={() => toggleFilter(project.id)}>{project.name}</DropdownMenuCheckboxItem>)}
+        </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>
+        <Button variant="ghost" size="icon-sm" aria-label="Add project" onClick={onAdd}><FolderPlus /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label="New chat" onClick={() => { ws.newChat(); onNavigate(); }}><SquarePen /></Button>
+      </div>
+      {!!ws.filter.length && <Badge variant="secondary" className="max-w-full self-start">{ws.filter.length === 1 ? ws.projects.find(project => project.id === ws.filter[0])?.name ?? "No project" : ws.filter.length + " projects"}<Button variant="ghost" size="icon-xs" aria-label="Clear project filter" onClick={() => ws.setFilter([])}><X /></Button></Badge>}
+    </SidebarHeader>
+    <SidebarContent>
+      <nav ref={list} aria-label="Threads" className="flex min-h-full flex-col" onKeyDown={event => {
+        if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+        const buttons = Array.from(list.current?.querySelectorAll<HTMLButtonElement>("[data-thread]") ?? []);
+        const index = buttons.findIndex(button => button === document.activeElement);
+        if (index < 0 || !buttons.length) return;
+        event.preventDefault(); buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+      }}>
+        <SidebarGroup><SidebarGroupLabel>Waiting for you <Badge variant="secondary" className="ml-auto">{waiting.length}</Badge></SidebarGroupLabel>
+          {!ws.loaded ? <div aria-label="Loading threads" className="flex flex-col gap-3 p-2">{[0, 1, 2].map(index => <Skeleton key={index} className="h-14 w-full" />)}</div> : <SidebarMenu>{waiting.map(renderThread)}</SidebarMenu>}
+          {ws.loaded && !waiting.length && <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground"><p>{ws.query || ws.filter.length ? "No matching threads waiting on you." : "You’re all caught up."}</p>{(ws.query || !!ws.filter.length) && <Button variant="outline" size="sm" onClick={() => { ws.setQuery(""); ws.setFilter([]); }}>Clear filters</Button>}</div>}
+        </SidebarGroup>
+        <div className="mt-auto">{([{ name: "Working", status: "working", open: working, setOpen: setWorking }, { name: "Settled", status: "settled", open: settled, setOpen: setSettled }] satisfies { name: string; status: Thread["status"]; open: boolean; setOpen: (value: boolean) => void }[]).map(group => <Collapsible key={group.name} open={group.open} onOpenChange={group.setOpen}><SidebarGroup>
+          <CollapsibleTrigger render={<Button variant="ghost" className="w-full justify-start" />}><ChevronRight data-icon="inline-start" className={group.open ? "rotate-90" : ""} />{group.name}<Badge variant="secondary" className="ml-auto">{ws.visible.filter(row => row.status === group.status).length}</Badge></CollapsibleTrigger>
+          <CollapsibleContent><SidebarMenu>{ws.visible.filter(row => row.status === group.status).map(renderThread)}</SidebarMenu></CollapsibleContent>
+        </SidebarGroup></Collapsible>)}</div>
+      </nav>
+    </SidebarContent>
+    <SidebarFooter className="safe-bottom"><div className="flex items-center justify-between"><Badge variant="outline">Local environment</Badge><Button size="icon-sm" variant="ghost" aria-label="Workspace settings" onClick={onSettings}><Settings2 /></Button></div></SidebarFooter>
+  </Sidebar>;
+}
