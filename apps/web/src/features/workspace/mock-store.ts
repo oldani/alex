@@ -199,10 +199,6 @@ export function createMockWorkspace(): WorkspaceData {
       publish({ ...snapshot, projects: [...snapshot.projects, project] });
       return project;
     },
-    async setThreadProject({ threadId, projectId }) {
-      await wait();
-      updateThread(threadId, (thread) => ({ ...thread, projectId }));
-    },
     async setThreadStatus({ threadId, status }) {
       await wait();
       updateThread(threadId, (thread) =>

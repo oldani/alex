@@ -28,15 +28,14 @@ Both apps inherit strict compiler settings from `tsconfig.base.json`.
 
 ## Commands
 
-| Command                        | Purpose                                                             |
-| ------------------------------ | ------------------------------------------------------------------- |
-| `npm run dev`                  | Run both apps with watch mode                                       |
-| `npm run build`                | Build both apps into their own `dist/` directories                  |
-| `npm run typecheck`            | Type-check both apps                                                |
-| `npm test`                     | Run backend tests using Fastify injection                           |
-| `npm run start:backend`        | Run the compiled API after building                                 |
-| `npm run preview -w @alex/web` | Preview the built web app locally                                   |
-| `npm run e2e -w @alex/web`     | Run the Chromium/WebKit workspace tests at desktop and phone widths |
+| Command                        | Purpose                                            |
+| ------------------------------ | -------------------------------------------------- |
+| `npm run dev`                  | Run both apps with watch mode                      |
+| `npm run build`                | Build both apps into their own `dist/` directories |
+| `npm run typecheck`            | Type-check both apps                               |
+| `npm test`                     | Run backend tests using Fastify injection          |
+| `npm run start:backend`        | Run the compiled API after building                |
+| `npm run preview -w @alex/web` | Preview the built web app locally                  |
 
 Run an app independently with `npm run dev -w @alex/backend` or
 `npm run dev -w @alex/web`.
@@ -57,7 +56,7 @@ The web app uses Base UI with the Lyra preset, Mist colors, semantic CSS variabl
 Inter font, the `@/` source alias, and the shadcn sidebar, chat, composer, and overlay components.
 
 The main app is the agent workspace. See [the web README](apps/web/README.md)
-for shortcuts, PWA installation, the mock data boundary, and browser verification.
+for shortcuts, PWA installation, and the mock data boundary.
 The original `apps/web/prototypes/agent/` remains available and is not imported by production.
 
 Add more components from the web workspace:

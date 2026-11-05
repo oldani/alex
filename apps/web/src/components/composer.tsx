@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowUp,
-  BrainCircuit,
-  GitBranch,
-  Paperclip,
-  Square,
-  X,
-} from "lucide-react";
+import { ArrowUp, GitBranch, Paperclip, Square, X } from "lucide-react";
 import type { Workspace } from "@/features/workspace/use-workspace";
 import { models, thinkingLevels } from "@/features/workspace/data";
 import {
@@ -22,11 +15,6 @@ import {
   SelectGroup,
   SelectItem,
 } from "@/components/ui/select";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -79,14 +67,14 @@ export function Composer({ ws }: { ws: Workspace }) {
     let active = true;
     setBranches([]);
     setBranch("main");
-    if (ws.projectId)
+    if (ws.projectId && !ws.thread)
       void ws.data.listBranches(ws.projectId).then((rows) => {
         if (active) setBranches(rows);
       });
     return () => {
       active = false;
     };
-  }, [ws.projectId, ws.data]);
+  }, [ws.projectId, ws.thread?.id, ws.data]);
   function attach(files: File[]) {
     ws.setAttachments((previous) => [
       ...new Set([...previous, ...files.map((file) => file.name)]),
@@ -186,32 +174,12 @@ export function Composer({ ws }: { ws: Workspace }) {
                     values={models}
                     onChange={ws.setModel}
                   />
-                  <div className="flex items-center gap-1">
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="About thinking"
-                          />
-                        }
-                      >
-                        <BrainCircuit />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        More thinking adds depth for complex tasks, but may take
-                        longer.
-                      </TooltipContent>
-                    </Tooltip>
-                    <SettingSelect
-                      label="Thinking level"
-                      value={ws.thinking}
-                      values={thinkingLevels}
-                      onChange={ws.setThinking}
-                    />
-                  </div>
+                  <SettingSelect
+                    label="Thinking level"
+                    value={ws.thinking}
+                    values={thinkingLevels}
+                    onChange={ws.setThinking}
+                  />
                   {ws.running ? (
                     <Button
                       type="button"
@@ -238,7 +206,7 @@ export function Composer({ ws }: { ws: Workspace }) {
           </Field>
         </FieldGroup>
       </form>
-      {ws.project && (
+      {ws.project && !ws.thread && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Current checkout</span>
           <div className="flex items-center gap-1">

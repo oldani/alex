@@ -76,10 +76,15 @@ export function createShortcuts(
       enabled: () => index < state.waitingCount,
       action: () => actions.waiting(index),
     })),
-    row("project", "Switch project", [
-      { key: "p", mod: true },
-      { key: "p", mod: true, shift: true },
-    ]),
+    row(
+      "project",
+      "Switch project",
+      [
+        { key: "p", mod: true },
+        { key: "p", mod: true, shift: true },
+      ],
+      !state.hasThread,
+    ),
     row("model", "Cycle model", [{ key: "m", mod: true, shift: true }]),
     row("thinking", "Cycle thinking", [
       { key: "t", mod: true, shift: true },
@@ -96,7 +101,7 @@ export function createShortcuts(
       { key: "n", mod: true, shift: true },
       { key: "n", mod: true, alt: true },
     ]),
-    row("settings", "Shortcut help / settings", [{ key: "/", mod: true }]),
+    row("settings", "Settings", [{ key: "/", mod: true }], false),
     row("theme", "Toggle theme", [{ key: "d" }]),
   ];
 }

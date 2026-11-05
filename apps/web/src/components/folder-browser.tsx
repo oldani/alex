@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Folder } from "lucide-react";
-import { toast } from "sonner";
 import type { Workspace } from "@/features/workspace/use-workspace";
 import type { Directory } from "@/features/workspace/data";
 import {
@@ -88,7 +87,7 @@ export function FolderBrowser({
       await ws.addProject(current);
       setOpen(false);
     } catch (reason) {
-      toast.error(reason instanceof Error ? reason.message : String(reason));
+      setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setAdding(false);
     }
@@ -160,7 +159,7 @@ export function FolderBrowser({
             </div>
           ) : (
             <>
-              <CommandEmpty>{error || "No directories found."}</CommandEmpty>
+              <CommandEmpty>No directories found.</CommandEmpty>
               <CommandGroup heading="Directories">
                 {visible.map((folder) => (
                   <CommandItem
@@ -176,6 +175,11 @@ export function FolderBrowser({
             </>
           )}
         </CommandList>
+        {error && (
+          <p role="alert" className="px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         <KeyHintFooter back />
       </Command>
     </CommandDialog>

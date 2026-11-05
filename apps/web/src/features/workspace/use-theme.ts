@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 
 export function useTheme() {
   const [dark, setDark] = useState(() =>
@@ -34,7 +33,6 @@ export function useTheme() {
       /* Keep the choice for this session. */
     }
     setDark(next);
-    toast.success(next ? "Dark theme" : "Light theme");
   }
   return { dark, toggle };
 }

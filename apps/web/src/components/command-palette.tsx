@@ -90,6 +90,7 @@ export function CommandPalette({
               <CommandItem
                 key={project.id}
                 value={"Switch to " + project.name}
+                disabled={Boolean(ws.thread)}
                 onSelect={() => {
                   void ws.setProject(project.id);
                   setOpen(false);

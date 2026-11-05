@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
-import { toast } from "sonner";
 import { workspaceData } from "./mock-store";
 import type { WorkspaceData } from "./data";
 
@@ -20,11 +19,14 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const [filter, setFilter] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const reportError = (reason: unknown) =>
+    setError(reason instanceof Error ? reason.message : String(reason));
   const sending = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    void data.load().catch((error) => toast.error(String(error)));
+    void data.load().catch(reportError);
   }, [data]);
   useEffect(() => {
     if (params) return;
@@ -56,24 +58,21 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     setAttachments([]);
     go("/?project=" + encodeURIComponent(selectedProject ?? "none"));
   }
-  async function setProject(id: string | null) {
-    if (thread)
-      await data.setThreadProject({ threadId: thread.id, projectId: id });
-    else {
-      setDraftProject(id);
-      go("/?project=" + encodeURIComponent(id ?? "none"));
-    }
+  function setProject(id: string | null) {
+    if (thread) return;
+    setDraftProject(id);
+    go("/?project=" + encodeURIComponent(id ?? "none"));
   }
   async function addProject(path: string) {
     const added = await data.addProject(path);
-    await setProject(added.id);
-    toast.success("Project added", { description: added.name });
+    setProject(added.id);
   }
   async function send() {
     if (!draft.trim() || thread?.status === "working" || sending.current)
       return;
     sending.current = true;
     setPending(true);
+    setError("");
     try {
       const id = await data.send({
         threadId: thread?.id ?? null,
@@ -87,7 +86,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
       setAttachments([]);
       go("/t/" + id);
     } catch (error) {
-      toast.error(String(error));
+      reportError(error);
     } finally {
       sending.current = false;
       setPending(false);
@@ -96,8 +95,12 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   async function settle() {
     if (!thread || thread.status === "working") return;
     const status = thread.status === "settled" ? "waiting" : "settled";
-    await data.setThreadStatus({ threadId: thread.id, status });
-    toast.success(status === "settled" ? "Thread settled" : "Thread reopened");
+    setError("");
+    try {
+      await data.setThreadStatus({ threadId: thread.id, status });
+    } catch (reason) {
+      reportError(reason);
+    }
   }
   const visible = snapshot.threads.filter(
     (row) =>
@@ -130,6 +133,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     query,
     setQuery,
     pending,
+    error,
     composer,
     searchInput,
     visible,
@@ -141,7 +145,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     settle,
     running: thread?.status === "working",
     stop: () => {
-      if (thread) void data.stop(thread.id);
+      if (thread) void data.stop(thread.id).catch(reportError);
     },
   };
 }

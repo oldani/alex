@@ -14,7 +14,6 @@ import {
   CommandSeparator,
 } from "@/components/ui/command";
 import { KeyHintFooter } from "@/features/shortcuts/shortcuts";
-import { toast } from "sonner";
 
 export function ProjectPicker({
   ws,
@@ -53,9 +52,7 @@ export function ProjectPicker({
                   key={project.id}
                   value={project.name}
                   onSelect={() => {
-                    void ws
-                      .setProject(project.id)
-                      .catch((error) => toast.error(String(error)));
+                    ws.setProject(project.id);
                     setOpen(false);
                   }}
                 >

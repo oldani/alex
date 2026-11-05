@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Check, Menu, RotateCcw, Sparkles } from "lucide-react";
-import { toast, Toaster } from "sonner";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useTheme } from "@/features/workspace/use-theme";
 import { models, thinkingLevels } from "@/features/workspace/data";
@@ -29,9 +28,8 @@ import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { ProjectPicker } from "@/components/project-picker";
 import { FolderBrowser } from "@/components/folder-browser";
 import { CommandPalette } from "@/components/command-palette";
-import { SettingsDialog } from "@/components/settings-dialog";
 
-type Overlay = "none" | "project" | "folder" | "palette" | "settings";
+type Overlay = "none" | "project" | "folder" | "palette";
 export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   return (
@@ -108,7 +106,9 @@ function Workspace({
       },
       previous: () => navigateThread(-1),
       next: () => navigateThread(1),
-      project: () => open("project"),
+      project: () => {
+        if (!ws.thread) open("project");
+      },
       model: () =>
         ws.setModel(
           models[(models.indexOf(ws.model) + 1) % models.length] ??
@@ -125,7 +125,7 @@ function Workspace({
         void ws.settle();
       },
       add: () => open("folder"),
-      settings: () => open("settings"),
+      settings: () => {},
       theme: theme.toggle,
       waiting: (index) => {
         const thread = waiting[index];
@@ -154,7 +154,7 @@ function Workspace({
         onNavigate={closeSidebar}
         onClose={closeSidebar}
         onAdd={() => open("folder")}
-        onSettings={() => open("settings")}
+        onSettings={() => {}}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
         <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -191,9 +191,7 @@ function Workspace({
                         variant="outline"
                         disabled={ws.running}
                         onClick={() => {
-                          void ws
-                            .settle()
-                            .catch((reason) => toast.error(String(reason)));
+                          void ws.settle();
                         }}
                       />
                     }
@@ -215,24 +213,17 @@ function Workspace({
             )}
           </div>
         </header>
+        {ws.error && (
+          <p role="alert" className="px-3 py-2 text-sm text-destructive">
+            {ws.error}
+          </p>
+        )}
         {ws.thread ? (
           <>
             <div className="min-h-0 flex-1">
               <ThreadView ws={ws} />
             </div>
             <div className="safe-bottom mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3 px-3 pt-3 md:px-8">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                {ws.project ? "Working in" : "No project ·"} {picker}{" "}
-                {ws.project && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void ws.setProject(null)}
-                  >
-                    Work without a project
-                  </Button>
-                )}
-              </div>
               <Composer ws={ws} />
             </div>
           </>
@@ -240,7 +231,9 @@ function Workspace({
           <div className="safe-bottom flex min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
             <div className="mx-auto my-auto flex w-full max-w-2xl flex-col gap-6 py-8">
               <div className="flex flex-col items-center gap-3 text-center">
-                <Sparkles className="size-8 text-muted-foreground" />
+                <div className="grid size-11 place-items-center rounded-[13px] border bg-muted text-muted-foreground">
+                  <Sparkles className="size-[21px]" />
+                </div>
                 <h1 className="text-2xl font-medium tracking-tight md:text-3xl">
                   {ws.project ? (
                     <>What should we build in {picker}?</>
@@ -265,39 +258,6 @@ function Workspace({
                 </div>
               </div>
               <Composer ws={ws} />
-              <div className="flex flex-wrap justify-center gap-2">
-                {[
-                  [
-                    "Build a feature",
-                    "Add keyboard navigation to the command menu.",
-                  ],
-                  [
-                    "Find and fix a bug",
-                    "Find potential bugs in the empty project state.",
-                  ],
-                  [
-                    "Explore this project",
-                    "Explain the architecture of this repository.",
-                  ],
-                ].map(([label, prompt]) => (
-                  <Button
-                    key={label}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      ws.setDraft(prompt ?? "");
-                      ws.composer.current?.focus();
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-              <Badge variant="outline" className="self-center">
-                {ws.project
-                  ? ws.project.name + " is ready"
-                  : "Ready without a project"}
-              </Badge>
             </div>
           </div>
         )}
@@ -313,13 +273,6 @@ function Workspace({
         setOpen={(value) => setOverlay(value ? "palette" : "none")}
         install={install}
       />
-      <SettingsDialog
-        open={overlay === "settings"}
-        setOpen={(value) => setOverlay(value ? "settings" : "none")}
-        dark={theme.dark}
-        toggleTheme={theme.toggle}
-      />
-      <Toaster theme={theme.dark ? "dark" : "light"} />
     </ShortcutsContext.Provider>
   );
 }

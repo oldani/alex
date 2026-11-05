@@ -30,10 +30,6 @@ export interface WorkspaceData {
   listThreads(): Promise<Thread[]>;
   listProjects(): Promise<Project[]>;
   addProject(path: string): Promise<Project>;
-  setThreadProject(input: {
-    threadId: string;
-    projectId: string | null;
-  }): Promise<void>;
   setThreadStatus(input: {
     threadId: string;
     status: "waiting" | "settled";
