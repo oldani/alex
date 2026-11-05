@@ -9,10 +9,10 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const [, navigate] = useLocation();
   const [, params] = useRoute("/t/:threadId");
   const search = useSearch();
-  const thread = snapshot.threads.find(row => row.id === params?.threadId);
+  const thread = snapshot.threads.find((row) => row.id === params?.threadId);
   const [draftProject, setDraftProject] = useState<string | null>("alex");
   const projectId = thread ? thread.projectId : draftProject;
-  const project = snapshot.projects.find(row => row.id === projectId);
+  const project = snapshot.projects.find((row) => row.id === projectId);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [model, setModel] = useState("Sonnet 4.5");
@@ -23,26 +23,46 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const sending = useRef(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { void data.load().catch(error => toast.error(String(error))); }, [data]);
+  useEffect(() => {
+    void data.load().catch((error) => toast.error(String(error)));
+  }, [data]);
   useEffect(() => {
     if (params) return;
     const requested = new URLSearchParams(search).get("project");
-    if (requested !== null) setDraftProject(requested === "none" ? null : requested);
+    if (requested !== null)
+      setDraftProject(requested === "none" ? null : requested);
   }, [search, params?.threadId]);
   function go(path: string) {
     const latency = new URLSearchParams(window.location.search).get("latency");
-    navigate(path + (latency === null ? "" : (path.includes("?") ? "&" : "?") + "latency=" + latency));
+    navigate(
+      path +
+        (latency === null
+          ? ""
+          : (path.includes("?") ? "&" : "?") + "latency=" + latency),
+    );
   }
-  function select(id: string) { setDraftProject(projectId); setDraft(""); setAttachments([]); go("/t/" + encodeURIComponent(id)); }
+  function select(id: string) {
+    setDraftProject(projectId);
+    setDraft("");
+    setAttachments([]);
+    go("/t/" + encodeURIComponent(id));
+  }
   function newChat() {
     const selectedProject = filter.length === 1 ? filter[0] : projectId;
-    setDraftProject(selectedProject === "none" ? null : selectedProject ?? null);
-    setDraft(""); setAttachments([]);
+    setDraftProject(
+      selectedProject === "none" ? null : (selectedProject ?? null),
+    );
+    setDraft("");
+    setAttachments([]);
     go("/?project=" + encodeURIComponent(selectedProject ?? "none"));
   }
   async function setProject(id: string | null) {
-    if (thread) await data.setThreadProject({ threadId: thread.id, projectId: id });
-    else { setDraftProject(id); go("/?project=" + encodeURIComponent(id ?? "none")); }
+    if (thread)
+      await data.setThreadProject({ threadId: thread.id, projectId: id });
+    else {
+      setDraftProject(id);
+      go("/?project=" + encodeURIComponent(id ?? "none"));
+    }
   }
   async function addProject(path: string) {
     const added = await data.addProject(path);
@@ -50,13 +70,28 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     toast.success("Project added", { description: added.name });
   }
   async function send() {
-    if (!draft.trim() || thread?.status === "working" || sending.current) return;
-    sending.current = true; setPending(true);
+    if (!draft.trim() || thread?.status === "working" || sending.current)
+      return;
+    sending.current = true;
+    setPending(true);
     try {
-      const id = await data.send({ threadId: thread?.id ?? null, projectId: projectId ?? null, text: draft.trim(), attachments, model, thinking });
-      setDraft(""); setAttachments([]); go("/t/" + id);
-    } catch (error) { toast.error(String(error)); }
-    finally { sending.current = false; setPending(false); }
+      const id = await data.send({
+        threadId: thread?.id ?? null,
+        projectId: projectId ?? null,
+        text: draft.trim(),
+        attachments,
+        model,
+        thinking,
+      });
+      setDraft("");
+      setAttachments([]);
+      go("/t/" + id);
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
   }
   async function settle() {
     if (!thread || thread.status === "working") return;
@@ -64,10 +99,50 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     await data.setThreadStatus({ threadId: thread.id, status });
     toast.success(status === "settled" ? "Thread settled" : "Thread reopened");
   }
-  const visible = snapshot.threads.filter(row => (!filter.length || filter.includes(row.projectId ?? "none")) && (row.title + " " + (snapshot.projects.find(p => p.id === row.projectId)?.name ?? "No project")).toLowerCase().includes(query.toLowerCase()));
-  return { ...snapshot, data, thread, project, projectId, draft, setDraft, attachments, setAttachments, model, setModel, thinking, setThinking, filter, setFilter, query, setQuery, pending, composer, searchInput, visible, select, newChat, setProject, addProject, send, settle,
+  const visible = snapshot.threads.filter(
+    (row) =>
+      (!filter.length || filter.includes(row.projectId ?? "none")) &&
+      (
+        row.title +
+        " " +
+        (snapshot.projects.find((p) => p.id === row.projectId)?.name ??
+          "No project")
+      )
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
+  return {
+    ...snapshot,
+    data,
+    thread,
+    project,
+    projectId,
+    draft,
+    setDraft,
+    attachments,
+    setAttachments,
+    model,
+    setModel,
+    thinking,
+    setThinking,
+    filter,
+    setFilter,
+    query,
+    setQuery,
+    pending,
+    composer,
+    searchInput,
+    visible,
+    select,
+    newChat,
+    setProject,
+    addProject,
+    send,
+    settle,
     running: thread?.status === "working",
-    stop: () => { if (thread) void data.stop(thread.id); },
+    stop: () => {
+      if (thread) void data.stop(thread.id);
+    },
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
