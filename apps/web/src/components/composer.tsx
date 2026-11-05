@@ -107,7 +107,8 @@ export function Composer({ ws }: { ws: Workspace }) {
       >
         <FieldGroup>
           <Field>
-            <InputGroup>
+            {/* A disabled Send button must not fade the still-editable composer. */}
+            <InputGroup className="has-disabled:opacity-100">
               {ws.attachments.length > 0 && (
                 <InputGroupAddon align="block-start" className="flex-wrap">
                   {ws.attachments.map((name) => (

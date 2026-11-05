@@ -98,7 +98,7 @@ npm run typecheck
 npm run e2e -w @alex/web
 ```
 
-Playwright starts the dev server automatically. Saved specs in `e2e/` run
+Playwright starts the dev server and a built production preview automatically. Saved specs in `e2e/` run
 against Chromium and WebKit at 1440, 390, and 320px widths, with `?latency=0`.
 They cover every shortcut and alternate, streaming and stopping, attachments
 (picker/drop/paste), project selection and drafts, folder navigation, filtering,
@@ -106,7 +106,8 @@ history, shared run settings, theme persistence, drawer focus/dismissal/resize,
 touch hints, overflow, and removed prototype controls. Failure traces are
 retained in ignored `test-results/`.
 
-The production build also verifies PWA generation. No Vitest or AI SDK is used.
+A production spec also checks the standalone manifest, controlling service worker,
+no API requests, and offline app-shell loading without persisted conversation data. No Vitest or AI SDK is used.
 The generated UI files are kept unchanged; the unused generated Sonner wrapper
 was removed in favor of Sonner directly (avoiding its Next.js theme dependency
 and incompatible optional prop type). The generated non-UI syntax highlighter

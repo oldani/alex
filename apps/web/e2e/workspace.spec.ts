@@ -44,6 +44,7 @@ test("welcome, stable project picker, draft, suggestions, and shared settings", 
   page,
 }) => {
   const composer = page.getByRole("textbox", { name: "Message Alex" });
+  await expect(composer.locator("..")).toHaveCSS("opacity", "1");
   await composer.fill("Keep this draft");
   await selectOption(page, "Agent model", "GPT-5");
   await selectOption(page, "Thinking level", "High");

@@ -97,7 +97,7 @@ export function WorkspaceSidebar({
     );
   }
   return (
-    <Sidebar>
+    <Sidebar className="h-dvh">
       <SidebarHeader className="safe-top">
         <div className="flex items-center justify-between px-2 py-4">
           <strong className="text-lg tracking-tight">✳ alex</strong>
