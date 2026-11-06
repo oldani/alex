@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Folder } from "lucide-react";
-import type { Workspace } from "@/features/workspace/use-workspace";
-import type { Directory } from "@/features/workspace/data";
-import {
-  normalizePath,
-  parentPath,
-} from "@/features/workspace/mock-file-system";
+import type { Directory, WorkspaceData } from "@/features/workspace/data";
+import { normalizePath, parentPath } from "@/features/workspace/paths";
+import { errorMessage } from "@/features/workspace/use-workspace";
 import {
   CommandDialog,
   Command,
@@ -18,14 +15,20 @@ import {
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
-import { KeyHintFooter, isMac } from "@/features/shortcuts/shortcuts";
+import {
+  KeyHintFooter,
+  isModEvent,
+  modKey,
+} from "@/features/shortcuts/shortcuts";
 
 export function FolderBrowser({
-  ws,
+  data,
+  addProject,
   open,
   setOpen,
 }: {
-  ws: Workspace;
+  data: Pick<WorkspaceData, "listDirectory">;
+  addProject: (path: string) => Promise<void>;
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
@@ -54,7 +57,7 @@ export function FolderBrowser({
     let active = true;
     setLoading(true);
     setError("");
-    void ws.data
+    data
       .listDirectory(current)
       .then((rows) => {
         if (active) setDirectories(rows);
@@ -62,7 +65,7 @@ export function FolderBrowser({
       .catch((reason) => {
         if (active) {
           setDirectories([]);
-          setError(String(reason));
+          setError(errorMessage(reason));
         }
       })
       .finally(() => {
@@ -71,12 +74,10 @@ export function FolderBrowser({
     return () => {
       active = false;
     };
-  }, [current, open, ws.data]);
-  // An exact full path (including a pasted path) opens without requiring a slash.
-  useEffect(() => {
-    const exact = directories.find((folder) => folder.name === query);
-    if (exact && !loading) setPath(exact.path + "/");
-  }, [directories, query, loading]);
+  }, [current, open, data]);
+  // A typed or pasted full path adds that folder, not its parent.
+  const target =
+    directories.find((folder) => folder.name === query)?.path ?? current;
   function up() {
     setPath(parentPath(current).replace(/\/$/, "") + "/");
   }
@@ -84,10 +85,10 @@ export function FolderBrowser({
     if (adding || loading || error) return;
     setAdding(true);
     try {
-      await ws.addProject(current);
+      await addProject(target);
       setOpen(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setAdding(false);
     }
@@ -109,10 +110,7 @@ export function FolderBrowser({
         }
         onValueChange={setHighlighted}
         onKeyDown={(event) => {
-          if (
-            (isMac() ? event.metaKey : event.ctrlKey) &&
-            event.key === "Enter"
-          ) {
+          if (isModEvent(event) && event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
             void add();
@@ -148,7 +146,7 @@ export function FolderBrowser({
             disabled={adding || loading || !!error}
             onClick={() => void add()}
           >
-            Add <Kbd>{isMac() ? "⌘" : "Ctrl+"}↵</Kbd>
+            Add <Kbd>{modKey}↵</Kbd>
           </Button>
         </div>
         <CommandList>

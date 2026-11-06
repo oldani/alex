@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 
 export type Combo = {
@@ -21,27 +21,34 @@ export type ShortcutId =
   | "stop"
   | "settle"
   | "add"
-  | "settings"
   | "theme"
-  | `waiting-${number}`;
+  | "waiting";
 export type Shortcut = {
   id: ShortcutId;
   label: string;
   combos: Combo[];
   scope: "global" | "composer";
-  enabled: () => boolean;
-  action: () => void;
+  enabled: boolean;
+  /** Shown in the command palette. */
+  palette: boolean;
+  /** `index` is the digit pressed, zero-based, for the waiting shortcut. */
+  action: (index: number) => void;
 };
 export type ShortcutActions = Record<
-  Exclude<ShortcutId, `waiting-${number}`>,
+  Exclude<ShortcutId, "waiting">,
   () => void
-> & { waiting: (index: number) => void };
+> & {
+  waiting: (index: number) => void;
+};
+
+const digits = Array.from({ length: 9 }, (_, index) => String(index + 1));
+
 export function createShortcuts(
   actions: ShortcutActions,
   state: { running: boolean; hasThread: boolean; waitingCount: number },
 ): Shortcut[] {
   const row = (
-    id: Exclude<ShortcutId, `waiting-${number}`>,
+    id: ShortcutId,
     label: string,
     combos: Combo[],
     enabled = true,
@@ -51,10 +58,12 @@ export function createShortcuts(
     label,
     combos,
     scope,
-    enabled: () => enabled,
+    enabled,
+    palette: true,
     action: actions[id],
   });
   return [
+    // ⌘N and ⌘P are reserved in browser tabs, so they keep an alternate.
     row("new", "New chat", [
       { key: "n", mod: true },
       { key: "o", mod: true, shift: true },
@@ -65,17 +74,15 @@ export function createShortcuts(
     row("search", "Search threads", [{ key: "f", mod: true, shift: true }]),
     row("previous", "Previous thread", [{ key: "ArrowUp", alt: true }]),
     row("next", "Next thread", [{ key: "ArrowDown", alt: true }]),
-    ...Array.from({ length: 9 }, (_, index): Shortcut => ({
-      id: `waiting-${index + 1}`,
-      label: `Jump to waiting thread ${index + 1}`,
-      combos: [
-        { key: String(index + 1), mod: true },
-        { key: String(index + 1), mod: true, alt: true },
-      ],
-      scope: "global",
-      enabled: () => index < state.waitingCount,
-      action: () => actions.waiting(index),
-    })),
+    {
+      ...row(
+        "waiting",
+        "Jump to waiting thread",
+        digits.map((key) => ({ key, mod: true })),
+        state.waitingCount > 0,
+      ),
+      palette: false,
+    },
     row(
       "project",
       "Switch project",
@@ -86,10 +93,7 @@ export function createShortcuts(
       !state.hasThread,
     ),
     row("model", "Cycle model", [{ key: "m", mod: true, shift: true }]),
-    row("thinking", "Cycle thinking", [
-      { key: "t", mod: true, shift: true },
-      { key: "t", mod: true, alt: true },
-    ]),
+    row("thinking", "Cycle thinking", [{ key: "t", mod: true, shift: true }]),
     row("stop", "Stop run", [{ key: "Escape" }], state.running, "composer"),
     row(
       "settle",
@@ -97,16 +101,16 @@ export function createShortcuts(
       [{ key: "Enter", mod: true, shift: true }],
       state.hasThread && !state.running,
     ),
-    row("add", "Add project", [
-      { key: "n", mod: true, shift: true },
-      { key: "n", mod: true, alt: true },
-    ]),
-    row("settings", "Settings", [{ key: "/", mod: true }], false),
+    row("add", "Add project", [{ key: "n", mod: true, shift: true }]),
     row("theme", "Toggle theme", [{ key: "d" }]),
   ];
 }
 export const ShortcutsContext = createContext<Shortcut[]>([]);
-export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+export const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+export const modKey = isMac ? "⌘" : "Ctrl+";
+export function isModEvent(event: { metaKey: boolean; ctrlKey: boolean }) {
+  return isMac ? event.metaKey : event.ctrlKey;
+}
 function eventKey(event: KeyboardEvent) {
   if (event.code.startsWith("Key")) return event.code.slice(3).toLowerCase();
   if (event.code.startsWith("Digit")) return event.code.slice(5);
@@ -116,69 +120,56 @@ function eventKey(event: KeyboardEvent) {
 export function matchesCombo(event: KeyboardEvent, combo: Combo) {
   return (
     eventKey(event) === combo.key &&
-    (isMac() ? event.metaKey : event.ctrlKey) === Boolean(combo.mod) &&
-    (isMac() ? event.ctrlKey : event.metaKey) === false &&
+    isModEvent(event) === Boolean(combo.mod) &&
+    (isMac ? event.ctrlKey : event.metaKey) === false &&
     event.altKey === Boolean(combo.alt) &&
     event.shiftKey === Boolean(combo.shift)
   );
 }
-export function useShortcutHandler(shortcuts: Shortcut[], modalOpen: boolean) {
-  useLayoutEffect(() => {
+function findShortcut(shortcuts: Shortcut[], event: KeyboardEvent) {
+  for (const shortcut of shortcuts) {
+    const index = shortcut.combos.findIndex((combo) =>
+      matchesCombo(event, combo),
+    );
+    if (index >= 0) return { shortcut, index };
+  }
+  return null;
+}
+// Overlays (dialogs, sheets, menus, selects) take focus and own their keys.
+const overlay =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+/** One stable window listener that always reads the latest shortcut table. */
+export function useShortcutHandler(shortcuts: Shortcut[]) {
+  const latest = useRef(shortcuts);
+  latest.current = shortcuts;
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.isComposing) return;
-      const shortcut = shortcuts.find((row) =>
-        row.combos.some((combo) => matchesCombo(event, combo)),
+      if (event.isComposing || event.defaultPrevented) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest(overlay)) return;
+      const match = findShortcut(latest.current, event);
+      if (!match) return;
+      const { shortcut, index } = match;
+      const typing = Boolean(
+        target?.isContentEditable || target?.closest("input, textarea"),
       );
-      if (!shortcut) return;
-      // Own matched keys in capture phase so SidebarProvider's built-in ⌘B
-      // cannot toggle behind a modal or handle the same shortcut twice.
-      const modal =
-        modalOpen ||
-        Boolean(
-          document.querySelector(
-            '[role="dialog"][data-open], [role="alertdialog"][data-open]',
-          ),
-        );
-      const menu = Array.from(
-        document.querySelectorAll(
-          '[role="menu"], [role="listbox"], [data-slot="popover-content"][data-open]',
-        ),
-      ).some((element) => !element.closest("[data-closed]"));
-      if (modal || menu) {
-        if (event.key !== "Escape" && shortcut.id !== "theme") {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-        }
-        return;
-      }
-      const typing =
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable ||
-          Boolean(event.target.closest("input, textarea")));
       if (shortcut.id === "theme" && (typing || event.repeat)) return;
-      if (
-        shortcut.scope === "composer" &&
-        !(
-          event.target instanceof HTMLElement &&
-          event.target.closest("[data-composer]")
-        )
-      )
+      if (shortcut.scope === "composer" && !target?.closest("[data-composer]"))
         return;
       event.preventDefault();
-      event.stopImmediatePropagation();
-      if (shortcut.enabled()) shortcut.action();
+      if (shortcut.enabled) shortcut.action(index);
     }
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [shortcuts, modalOpen]);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 }
 export function comboLabel(combo: Combo) {
   const key =
     { ArrowUp: "↑", ArrowDown: "↓", Enter: "↵", Escape: "Esc" }[combo.key] ??
     combo.key.toUpperCase();
   return (
-    (combo.mod ? (isMac() ? "⌘" : "Ctrl+") : "") +
-    (combo.alt ? (isMac() ? "⌥" : "Alt+") : "") +
+    (combo.mod ? modKey : "") +
+    (combo.alt ? (isMac ? "⌥" : "Alt+") : "") +
     (combo.shift ? "⇧" : "") +
     key
   );
@@ -187,9 +178,11 @@ export function ShortcutKbd({ id }: { id: ShortcutId }) {
   const row = useContext(ShortcutsContext).find(
     (shortcut) => shortcut.id === id,
   );
+  const combos =
+    id === "waiting" ? [{ key: "1–9", mod: true }] : (row?.combos ?? []);
   return (
     <KbdGroup>
-      {row?.combos.map((combo) => (
+      {combos.map((combo) => (
         <Kbd key={comboLabel(combo)}>{comboLabel(combo)}</Kbd>
       ))}
     </KbdGroup>

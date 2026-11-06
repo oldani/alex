@@ -39,8 +39,7 @@ Routes are `/`, `/?project=<id>`, and `/t/<threadId>`. Browser back and forward
 work. The sidebar becomes a modal drawer below 768px. Thread rows have one Tab
 stop; arrow keys move focus and Enter opens a thread.
 
-Settings is a placeholder and does nothing. There are no toast notifications;
-errors appear inline.
+There are no toast notifications; errors appear inline.
 
 ## Shortcuts
 
@@ -56,13 +55,13 @@ key repeats. Touch screens hide keyboard hints.
 | Focus composer                          | ⌘L                  |
 | Search threads                          | ⌘⇧F                 |
 | Previous / next thread                  | ⌥↑ / ⌥↓             |
-| Waiting thread 1–9                      | ⌘1…9 / ⌘⌥1…9        |
+| Waiting thread 1–9                      | ⌘1…9                |
 | Switch project before starting a thread | ⌘P / ⌘⇧P            |
 | Cycle model                             | ⌘⇧M                 |
-| Cycle thinking                          | ⌘⇧T / ⌘⌥T           |
+| Cycle thinking                          | ⌘⇧T                 |
 | Stop run                                | Esc in the composer |
 | Settle / reopen                         | ⌘⇧Enter             |
-| Add project                             | ⌘⇧N / ⌘⌥N           |
+| Add project                             | ⌘⇧N                 |
 | Toggle theme                            | d                   |
 
 Normal browser tabs reserve keys such as ⌘N and ⌘P; use alternates or install

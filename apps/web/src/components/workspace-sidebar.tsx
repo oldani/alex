@@ -1,15 +1,15 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import {
   ChevronRight,
   FolderPlus,
   ListFilter,
-  Settings2,
   SquarePen,
   X,
 } from "lucide-react";
 import type { Workspace } from "@/features/workspace/use-workspace";
 import type { Thread } from "@/features/workspace/data";
 import {
+  useSidebar,
   Sidebar,
   SidebarHeader,
   SidebarContent,
@@ -39,17 +39,16 @@ import {
 
 export function WorkspaceSidebar({
   ws,
+  searchRef,
   onNavigate,
   onAdd,
-  onSettings,
-  onClose,
 }: {
   ws: Workspace;
+  searchRef: RefObject<HTMLInputElement | null>;
   onNavigate: () => void;
   onAdd: () => void;
-  onSettings: () => void;
-  onClose: () => void;
 }) {
+  const { setOpenMobile } = useSidebar();
   const [working, setWorking] = useState(false);
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
@@ -72,7 +71,6 @@ export function WorkspaceSidebar({
     );
   }
   function renderThread(thread: Thread) {
-    const project = ws.projects.find((row) => row.id === thread.projectId);
     return (
       <SidebarMenuItem key={thread.id}>
         <SidebarMenuButton
@@ -89,7 +87,7 @@ export function WorkspaceSidebar({
           className="h-auto min-h-16"
         >
           <span className="flex min-w-0 flex-col items-start gap-1">
-            <strong>{project?.name ?? "No project"}</strong>
+            <strong>{ws.projectName(thread.projectId)}</strong>
             <span className="max-w-full truncate">{thread.title}</span>
           </span>
         </SidebarMenuButton>
@@ -117,14 +115,14 @@ export function WorkspaceSidebar({
             size="icon-sm"
             aria-label="Close sidebar"
             className="md:hidden"
-            onClick={onClose}
+            onClick={() => setOpenMobile(false)}
           >
             <X />
           </Button>
         </div>
         <div className="flex items-center gap-1">
           <Input
-            ref={ws.searchInput}
+            ref={searchRef}
             aria-label="Search threads"
             placeholder="Search"
             value={ws.query}
@@ -195,8 +193,7 @@ export function WorkspaceSidebar({
         {!!ws.filter.length && (
           <Badge variant="secondary" className="max-w-full self-start">
             {ws.filter.length === 1
-              ? (ws.projects.find((project) => project.id === ws.filter[0])
-                  ?.name ?? "No project")
+              ? ws.projectName(ws.filter[0] ?? null)
               : ws.filter.length + " projects"}
             <Button
               variant="ghost"
@@ -335,17 +332,7 @@ export function WorkspaceSidebar({
         </nav>
       </SidebarContent>
       <SidebarFooter className="safe-bottom">
-        <div className="flex items-center justify-between">
-          <Badge variant="outline">Local environment</Badge>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Workspace settings"
-            onClick={onSettings}
-          >
-            <Settings2 />
-          </Button>
-        </div>
+        <Badge variant="outline">Local environment</Badge>
       </SidebarFooter>
     </Sidebar>
   );

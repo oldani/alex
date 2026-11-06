@@ -1,7 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
 import { workspaceData } from "./mock-store";
-import type { WorkspaceData } from "./data";
+import {
+  defaultModel,
+  defaultThinking,
+  type Model,
+  type ThinkingLevel,
+  type WorkspaceData,
+} from "./data";
+
+const defaultProject = "alex";
+const errorMessage = (reason: unknown) =>
+  reason instanceof Error ? reason.message : String(reason);
 
 export function useWorkspace(data: WorkspaceData = workspaceData) {
   const snapshot = useSyncExternalStore(data.subscribe, data.getSnapshot);
@@ -9,31 +19,26 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const [, params] = useRoute("/t/:threadId");
   const search = useSearch();
   const thread = snapshot.threads.find((row) => row.id === params?.threadId);
-  const [draftProject, setDraftProject] = useState<string | null>("alex");
-  const projectId = thread ? thread.projectId : draftProject;
+  // Before a thread exists, the URL is the only source of the chosen project.
+  const requested = new URLSearchParams(search).get("project");
+  const projectId = thread
+    ? thread.projectId
+    : requested === "none"
+      ? null
+      : (requested ?? defaultProject);
   const project = snapshot.projects.find((row) => row.id === projectId);
-  const [draft, setDraft] = useState("");
-  const [attachments, setAttachments] = useState<string[]>([]);
-  const [model, setModel] = useState("Sonnet 4.5");
-  const [thinking, setThinking] = useState("Medium");
+  const [model, setModel] = useState<Model>(defaultModel);
+  const [thinking, setThinking] = useState<ThinkingLevel>(defaultThinking);
   const [filter, setFilter] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const reportError = (reason: unknown) =>
-    setError(reason instanceof Error ? reason.message : String(reason));
-  const sending = useRef(false);
-  const composer = useRef<HTMLTextAreaElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
+  // Bumped by New chat so a fresh draft discards the previous one.
+  const [draftId, setDraftId] = useState(0);
+  const reportError = (reason: unknown) => setError(errorMessage(reason));
   useEffect(() => {
     void data.load().catch(reportError);
   }, [data]);
-  useEffect(() => {
-    if (params) return;
-    const requested = new URLSearchParams(search).get("project");
-    if (requested !== null)
-      setDraftProject(requested === "none" ? null : requested);
-  }, [search, params?.threadId]);
+  // Keeps the mock's `?latency=` knob across navigation; goes with the mock.
   function go(path: string) {
     const latency = new URLSearchParams(window.location.search).get("latency");
     navigate(
@@ -43,53 +48,43 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
           : (path.includes("?") ? "&" : "?") + "latency=" + latency),
     );
   }
+  function goToDraft(id: string | null) {
+    go("/?project=" + encodeURIComponent(id ?? "none"));
+  }
   function select(id: string) {
-    setDraftProject(projectId);
-    setDraft("");
-    setAttachments([]);
     go("/t/" + encodeURIComponent(id));
   }
   function newChat() {
-    const selectedProject = filter.length === 1 ? filter[0] : projectId;
-    setDraftProject(
-      selectedProject === "none" ? null : (selectedProject ?? null),
-    );
-    setDraft("");
-    setAttachments([]);
-    go("/?project=" + encodeURIComponent(selectedProject ?? "none"));
+    setDraftId((id) => id + 1);
+    const only = filter.length === 1 ? filter[0] : undefined;
+    goToDraft(only === undefined ? projectId : only === "none" ? null : only);
   }
   function setProject(id: string | null) {
-    if (thread) return;
-    setDraftProject(id);
-    go("/?project=" + encodeURIComponent(id ?? "none"));
+    if (!thread) goToDraft(id);
   }
   async function addProject(path: string) {
     const added = await data.addProject(path);
     setProject(added.id);
   }
-  async function send() {
-    if (!draft.trim() || thread?.status === "working" || sending.current)
-      return;
-    sending.current = true;
-    setPending(true);
+  async function send(input: {
+    text: string;
+    attachments: string[];
+    branch: string | null;
+  }) {
     setError("");
     try {
       const id = await data.send({
+        ...input,
         threadId: thread?.id ?? null,
-        projectId: projectId ?? null,
-        text: draft.trim(),
-        attachments,
+        projectId,
         model,
         thinking,
       });
-      setDraft("");
-      setAttachments([]);
-      go("/t/" + id);
-    } catch (error) {
-      reportError(error);
-    } finally {
-      sending.current = false;
-      setPending(false);
+      select(id);
+      return true;
+    } catch (reason) {
+      reportError(reason);
+      return false;
     }
   }
   async function settle() {
@@ -102,15 +97,12 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
       reportError(reason);
     }
   }
+  const projectName = (id: string | null) =>
+    snapshot.projects.find((p) => p.id === id)?.name ?? "No project";
   const visible = snapshot.threads.filter(
     (row) =>
       (!filter.length || filter.includes(row.projectId ?? "none")) &&
-      (
-        row.title +
-        " " +
-        (snapshot.projects.find((p) => p.id === row.projectId)?.name ??
-          "No project")
-      )
+      (row.title + " " + projectName(row.projectId))
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -118,12 +110,10 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     ...snapshot,
     data,
     thread,
+    composerKey: thread?.id ?? "draft-" + draftId,
     project,
     projectId,
-    draft,
-    setDraft,
-    attachments,
-    setAttachments,
+    projectName,
     model,
     setModel,
     thinking,
@@ -132,10 +122,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     setFilter,
     query,
     setQuery,
-    pending,
     error,
-    composer,
-    searchInput,
     visible,
     select,
     newChat,
@@ -150,3 +137,4 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
+export { errorMessage };

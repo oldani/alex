@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Menu, RotateCcw, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useTheme } from "@/features/workspace/use-theme";
-import { models, thinkingLevels } from "@/features/workspace/data";
+import { cycle, models, thinkingLevels } from "@/features/workspace/data";
 import {
   createShortcuts,
   ShortcutsContext,
@@ -31,27 +31,18 @@ import { CommandPalette } from "@/components/command-palette";
 
 type Overlay = "none" | "project" | "folder" | "palette";
 export default function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
   return (
     <TooltipProvider>
-      <SidebarProvider
-        open={sidebarOpen}
-        onOpenChange={setSidebarOpen}
-        className="h-dvh min-h-0"
-      >
-        <Workspace
-          toggleDesktopSidebar={() => setSidebarOpen((value) => !value)}
-        />
+      <SidebarProvider className="h-dvh min-h-0">
+        <Workspace />
       </SidebarProvider>
     </TooltipProvider>
   );
 }
-function Workspace({
-  toggleDesktopSidebar,
-}: {
-  toggleDesktopSidebar: () => void;
-}) {
+function Workspace() {
   const ws = useWorkspace();
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const theme = useTheme();
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
@@ -79,10 +70,12 @@ function Workspace({
     closeSidebar();
     setOverlay(next);
   }
-  function navigateThread(delta: number) {
+  function navigateThread(delta: 1 | -1) {
+    const count = ws.visible.length;
     const index = ws.visible.findIndex((row) => row.id === ws.thread?.id);
-    const row =
-      ws.visible[(index + delta + ws.visible.length) % ws.visible.length];
+    // With no thread selected, ↓ starts at the top and ↑ at the bottom.
+    const next = index < 0 ? (delta > 0 ? 0 : count - 1) : index + delta;
+    const row = ws.visible[(next + count) % count];
     if (row) ws.select(row.id);
   }
   const waiting = ws.visible.filter((row) => row.status === "waiting");
@@ -93,39 +86,26 @@ function Workspace({
         closeSidebar();
       },
       palette: () => open("palette"),
-      sidebar: () => {
-        if (sidebar.isMobile) sidebar.setOpenMobile(!sidebar.openMobile);
-        else toggleDesktopSidebar();
-      },
-      composer: () => ws.composer.current?.focus(),
+      sidebar: sidebar.toggleSidebar,
+      composer: () => composer.current?.focus(),
       search: () => {
         if (sidebar.isMobile) sidebar.setOpenMobile(true);
-        else if (!sidebar.open) toggleDesktopSidebar();
+        else sidebar.setOpen(true);
         // Wait for the Sheet to mount; its own initial focus then lands on search.
-        requestAnimationFrame(() => ws.searchInput.current?.focus());
+        requestAnimationFrame(() => searchInput.current?.focus());
       },
       previous: () => navigateThread(-1),
       next: () => navigateThread(1),
       project: () => {
         if (!ws.thread) open("project");
       },
-      model: () =>
-        ws.setModel(
-          models[(models.indexOf(ws.model) + 1) % models.length] ??
-            "Sonnet 4.5",
-        ),
-      thinking: () =>
-        ws.setThinking(
-          thinkingLevels[
-            (thinkingLevels.indexOf(ws.thinking) + 1) % thinkingLevels.length
-          ] ?? "Medium",
-        ),
+      model: () => ws.setModel(cycle(models, ws.model)),
+      thinking: () => ws.setThinking(cycle(thinkingLevels, ws.thinking)),
       stop: ws.stop,
       settle: () => {
         void ws.settle();
       },
       add: () => open("folder"),
-      settings: () => {},
       theme: theme.toggle,
       waiting: (index) => {
         const thread = waiting[index];
@@ -138,23 +118,27 @@ function Workspace({
       waitingCount: waiting.length,
     },
   );
-  useShortcutHandler(shortcuts, overlay !== "none" || sidebar.openMobile);
+  useShortcutHandler(shortcuts);
   const picker = (
     <ProjectPicker
-      ws={ws}
+      projects={ws.projects}
+      current={ws.project}
+      onSelect={ws.setProject}
       open={overlay === "project"}
       setOpen={(value) => setOverlay(value ? "project" : "none")}
       onAdd={() => open("folder")}
     />
   );
+  const composerView = (
+    <Composer key={ws.composerKey} ws={ws} inputRef={composer} />
+  );
   return (
     <ShortcutsContext.Provider value={shortcuts}>
       <WorkspaceSidebar
         ws={ws}
+        searchRef={searchInput}
         onNavigate={closeSidebar}
-        onClose={closeSidebar}
         onAdd={() => open("folder")}
-        onSettings={() => {}}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
         <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -165,11 +149,7 @@ function Workspace({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Toggle sidebar"
-                  onClick={() => {
-                    if (sidebar.isMobile)
-                      sidebar.setOpenMobile(!sidebar.openMobile);
-                    else toggleDesktopSidebar();
-                  }}
+                  onClick={sidebar.toggleSidebar}
                 />
               }
             >
@@ -221,10 +201,10 @@ function Workspace({
         {ws.thread ? (
           <>
             <div className="min-h-0 flex-1">
-              <ThreadView ws={ws} />
+              <ThreadView thread={ws.thread} projectPath={ws.project?.path} />
             </div>
             <div className="safe-bottom mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3 px-3 pt-3 md:px-8">
-              <Composer ws={ws} />
+              {composerView}
             </div>
           </>
         ) : (
@@ -247,7 +227,7 @@ function Workspace({
                       Or{" "}
                       <button
                         className="cursor-pointer underline underline-offset-4"
-                        onClick={() => void ws.setProject(null)}
+                        onClick={() => ws.setProject(null)}
                       >
                         start without a project
                       </button>
@@ -257,18 +237,23 @@ function Workspace({
                   )}
                 </div>
               </div>
-              <Composer ws={ws} />
+              {composerView}
             </div>
           </div>
         )}
       </SidebarInset>
       <FolderBrowser
-        ws={ws}
+        data={ws.data}
+        addProject={ws.addProject}
         open={overlay === "folder"}
         setOpen={(value) => setOverlay(value ? "folder" : "none")}
       />
       <CommandPalette
-        ws={ws}
+        threads={ws.threads}
+        projects={ws.projects}
+        hasThread={Boolean(ws.thread)}
+        onSelectThread={ws.select}
+        onSelectProject={ws.setProject}
         open={overlay === "palette"}
         setOpen={(value) => setOverlay(value ? "palette" : "none")}
         install={install}

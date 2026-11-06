@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import type { Workspace } from "@/features/workspace/use-workspace";
+import type { Project, Thread } from "@/features/workspace/data";
 import {
   ShortcutsContext,
   ShortcutKbd,
@@ -17,12 +17,20 @@ import {
 } from "@/components/ui/command";
 
 export function CommandPalette({
-  ws,
+  threads,
+  projects,
+  hasThread,
+  onSelectThread,
+  onSelectProject,
   open,
   setOpen,
   install,
 }: {
-  ws: Workspace;
+  threads: Thread[];
+  projects: Project[];
+  hasThread: boolean;
+  onSelectThread: (id: string) => void;
+  onSelectProject: (id: string) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
   install: (() => void) | null;
@@ -43,22 +51,24 @@ export function CommandPalette({
         <CommandList>
           <CommandEmpty>No matches found.</CommandEmpty>
           <CommandGroup heading="Actions">
-            {shortcuts.map((shortcut) => (
-              <CommandItem
-                key={shortcut.id}
-                disabled={!shortcut.enabled()}
-                value={"action " + shortcut.label}
-                onSelect={() => {
-                  setOpen(false);
-                  shortcut.action();
-                }}
-              >
-                {shortcut.label}
-                <CommandShortcut>
-                  <ShortcutKbd id={shortcut.id} />
-                </CommandShortcut>
-              </CommandItem>
-            ))}
+            {shortcuts
+              .filter((shortcut) => shortcut.palette)
+              .map((shortcut) => (
+                <CommandItem
+                  key={shortcut.id}
+                  disabled={!shortcut.enabled}
+                  value={"action " + shortcut.label}
+                  onSelect={() => {
+                    setOpen(false);
+                    shortcut.action(0);
+                  }}
+                >
+                  {shortcut.label}
+                  <CommandShortcut>
+                    <ShortcutKbd id={shortcut.id} />
+                  </CommandShortcut>
+                </CommandItem>
+              ))}
             {install && (
               <CommandItem
                 value="Install Alex"
@@ -72,12 +82,12 @@ export function CommandPalette({
             )}
           </CommandGroup>
           <CommandGroup heading="Threads">
-            {ws.threads.map((thread) => (
+            {threads.map((thread) => (
               <CommandItem
                 key={thread.id}
                 value={"thread " + thread.title}
                 onSelect={() => {
-                  ws.select(thread.id);
+                  onSelectThread(thread.id);
                   setOpen(false);
                 }}
               >
@@ -86,13 +96,13 @@ export function CommandPalette({
             ))}
           </CommandGroup>
           <CommandGroup heading="Projects">
-            {ws.projects.map((project) => (
+            {projects.map((project) => (
               <CommandItem
                 key={project.id}
                 value={"Switch to " + project.name}
-                disabled={Boolean(ws.thread)}
+                disabled={hasThread}
                 onSelect={() => {
-                  void ws.setProject(project.id);
+                  onSelectProject(project.id);
                   setOpen(false);
                 }}
               >

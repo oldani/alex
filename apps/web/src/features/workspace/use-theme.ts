@@ -1,5 +1,19 @@
 import { useEffect, useState } from "react";
 
+// index.html owns the storage key and colors so its pre-paint script agrees.
+const meta = document.querySelector<HTMLMetaElement>(
+  'meta[name="theme-color"]',
+);
+const storageKey = meta?.dataset.storageKey ?? "alex-theme";
+
+function savedTheme() {
+  try {
+    return localStorage.getItem(storageKey);
+  } catch {
+    return null; // Storage can be unavailable in private mode.
+  }
+}
+
 export function useTheme() {
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
@@ -7,13 +21,7 @@ export function useTheme() {
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     function followSystem() {
-      let saved = null;
-      try {
-        saved = localStorage.getItem("alex-theme");
-      } catch {
-        /* Storage can be unavailable in private mode. */
-      }
-      if (!saved) setDark(media.matches);
+      if (!savedTheme()) setDark(media.matches);
     }
     media.addEventListener("change", followSystem);
     return () => media.removeEventListener("change", followSystem);
@@ -21,14 +29,13 @@ export function useTheme() {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", dark ? "#171b1d" : "#ffffff");
+    const color = dark ? meta?.dataset.dark : meta?.dataset.light;
+    if (meta && color) meta.content = color;
   }, [dark]);
   function toggle() {
     const next = !dark;
     try {
-      localStorage.setItem("alex-theme", next ? "dark" : "light");
+      localStorage.setItem(storageKey, next ? "dark" : "light");
     } catch {
       /* Keep the choice for this session. */
     }

@@ -1,4 +1,4 @@
-import type { Workspace } from "@/features/workspace/use-workspace";
+import type { Thread } from "@/features/workspace/data";
 import {
   MessageScrollerProvider,
   MessageScroller,
@@ -36,13 +36,19 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-export function ThreadView({ ws }: { ws: Workspace }) {
+export function ThreadView({
+  thread,
+  projectPath,
+}: {
+  thread: Thread;
+  projectPath: string | undefined;
+}) {
   return (
-    <MessageScrollerProvider key={ws.thread?.id} autoScroll>
+    <MessageScrollerProvider key={thread.id} autoScroll>
       <MessageScroller>
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-auto max-w-3xl p-4 md:p-8">
-            {ws.thread?.messages.map((message) => (
+            {thread.messages.map((message) => (
               <MessageScrollerItem
                 key={message.id}
                 messageId={message.id}
@@ -62,8 +68,8 @@ export function ThreadView({ ws }: { ws: Workspace }) {
                       </BubbleContent>
                     </Bubble>
                     {message.role === "user" ? (
-                      message.attachments.map((name, index) => (
-                        <Attachment key={index} size="sm">
+                      message.attachments.map((name) => (
+                        <Attachment key={name} size="sm">
                           <AttachmentContent>
                             <AttachmentTitle>{name}</AttachmentTitle>
                           </AttachmentContent>
@@ -88,7 +94,7 @@ export function ThreadView({ ws }: { ws: Workspace }) {
                             </TraceCollapsibleTrigger>
                             <TraceCollapsibleContent>
                               <code className="break-all">
-                                {ws.project?.path ??
+                                {projectPath ??
                                   "Standalone conversation · no repository attached"}
                               </code>
                             </TraceCollapsibleContent>
@@ -103,12 +109,12 @@ export function ThreadView({ ws }: { ws: Workspace }) {
                             <Card size="sm">
                               <CardHeader>
                                 <CardTitle>
-                                  {ws.thread?.status === "settled"
+                                  {thread.status === "settled"
                                     ? "Thread settled"
                                     : "Waiting for your review"}
                                 </CardTitle>
                                 <CardDescription>
-                                  {ws.project
+                                  {projectPath
                                     ? "Project context attached · ready for your next instruction"
                                     : "No project · attach one whenever you need it"}
                                 </CardDescription>

@@ -1,4 +1,4 @@
-import type { Workspace } from "@/features/workspace/use-workspace";
+import type { Project } from "@/features/workspace/data";
 import {
   Popover,
   PopoverTrigger,
@@ -16,12 +16,16 @@ import {
 import { KeyHintFooter } from "@/features/shortcuts/shortcuts";
 
 export function ProjectPicker({
-  ws,
+  projects,
+  current,
+  onSelect,
   open,
   setOpen,
   onAdd,
 }: {
-  ws: Workspace;
+  projects: Project[];
+  current: Project | undefined;
+  onSelect: (id: string | null) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
   onAdd: () => void;
@@ -32,7 +36,7 @@ export function ProjectPicker({
         className="cursor-pointer underline decoration-border underline-offset-4"
         aria-label="Switch project"
       >
-        {ws.project?.name ?? "Choose a project"}
+        {current?.name ?? "Choose a project"}
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -47,12 +51,12 @@ export function ProjectPicker({
           <CommandList>
             <CommandEmpty>No projects found.</CommandEmpty>
             <CommandGroup heading="Projects">
-              {ws.projects.map((project) => (
+              {projects.map((project) => (
                 <CommandItem
                   key={project.id}
                   value={project.name}
                   onSelect={() => {
-                    ws.setProject(project.id);
+                    onSelect(project.id);
                     setOpen(false);
                   }}
                 >
@@ -62,7 +66,7 @@ export function ProjectPicker({
               <CommandItem
                 value="No project"
                 onSelect={() => {
-                  void ws.setProject(null);
+                  onSelect(null);
                   setOpen(false);
                 }}
               >
