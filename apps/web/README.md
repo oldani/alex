@@ -9,8 +9,7 @@ npm ci
 npm run dev -w @alex/web
 ```
 
-Open http://localhost:5173. The original prototype is at
-http://localhost:5173/prototypes/agent/.
+Open http://localhost:5173.
 
 Replies, folders, branches, projects, and threads are simulated. The backend
 is not used. The folder browser does not access your actual disk; attachments
@@ -95,4 +94,3 @@ npm run build
 
 Real-phone testing is still needed for the software keyboard, safe areas,
 touch feel, browser chrome resizing, and installed-mode behavior.
-The original `prototypes/agent/` is retained and is not imported by production.

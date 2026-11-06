@@ -57,7 +57,6 @@ Inter font, the `@/` source alias, and the shadcn sidebar, chat, composer, and o
 
 The main app is the agent workspace. See [the web README](apps/web/README.md)
 for shortcuts, PWA installation, and the mock data boundary.
-The original `apps/web/prototypes/agent/` remains available and is not imported by production.
 
 Add more components from the web workspace:
 
