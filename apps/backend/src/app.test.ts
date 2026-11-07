@@ -4,36 +4,65 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testApp } from "./testing/test-app.js";
 
-test("health, Host and Origin guards cover HTTP and WebSocket upgrades", async t => {
+test("health, Host and Origin guards cover HTTP and WebSocket upgrades", async (t) => {
   const { app, cleanup } = await testApp();
   t.after(cleanup);
   const health = await app.inject({ url: "/api/health" });
   assert.deepEqual(health.json(), { ok: true, version: "0.0.0" });
-  for (const host of ["evil.example", "localhost@evil.example", "localhost/path"]) {
+  for (const host of [
+    "evil.example",
+    "localhost@evil.example",
+    "localhost/path",
+  ]) {
     const result = await app.inject({ url: "/api/health", headers: { host } });
     assert.equal(result.statusCode, 403);
     assert.equal(result.json().error.code, "forbidden_host");
   }
-  for (const origin of [undefined, "https://evil.example", "null", "not a URL"]) {
+  for (const origin of [
+    undefined,
+    "https://evil.example",
+    "null",
+    "not a URL",
+  ]) {
     const headers = origin ? { origin } : {};
-    const result = await app.inject({ method: "POST", url: "/api/nope", headers });
+    const result = await app.inject({
+      method: "POST",
+      url: "/api/nope",
+      headers,
+    });
     assert.equal(result.statusCode, 403);
     assert.equal(result.json().error.code, "forbidden_origin");
-    await assert.rejects(app.injectWS("/api/socket", { headers: { host: "localhost", ...headers } }), /403/);
+    await assert.rejects(
+      app.injectWS("/api/socket", {
+        headers: { host: "localhost", ...headers },
+      }),
+      /403/,
+    );
   }
-  const headers = { host: "MY-PC.tail1234.ts.net:443", origin: "https://my-pc.tail1234.ts.net" };
-  assert.equal((await app.inject({ method: "POST", url: "/api/nope", headers })).statusCode, 404);
+  const headers = {
+    host: "MY-PC.tail1234.ts.net:443",
+    origin: "https://my-pc.tail1234.ts.net",
+  };
+  assert.equal(
+    (await app.inject({ method: "POST", url: "/api/nope", headers }))
+      .statusCode,
+    404,
+  );
   const ws = await app.injectWS("/api/socket", { headers });
-  const received = new Promise<string>(resolve => ws.once("message", data => resolve(data.toString())));
+  const received = new Promise<string>((resolve) =>
+    ws.once("message", (data) => resolve(data.toString())),
+  );
   ws.send("invalid");
   assert.equal(JSON.parse(await received).error.code, "bad_request");
-  const pong = new Promise<string>(resolve => ws.once("message", data => resolve(data.toString())));
+  const pong = new Promise<string>((resolve) =>
+    ws.once("message", (data) => resolve(data.toString())),
+  );
   ws.send(JSON.stringify({ t: "ping" }));
   assert.deepEqual(JSON.parse(await pong), { t: "pong" });
   ws.terminate();
 });
 
-test("serves SPA, cache policy, and JSON API 404 without an API fallback", async t => {
+test("serves SPA, cache policy, and JSON API 404 without an API fallback", async (t) => {
   const fixture = await testApp();
   t.after(fixture.cleanup);
   const webDist = join(fixture.home, "web");
@@ -48,10 +77,20 @@ test("serves SPA, cache policy, and JSON API 404 without an API fallback", async
   assert.equal(route.body, "<h1>Alex</h1>");
   assert.equal(route.headers["cache-control"], "no-cache");
   const asset = await other.app.inject({ url: "/assets/app-12345678.js" });
-  assert.equal(asset.headers["cache-control"], "public, max-age=31536000, immutable");
-  assert.equal((await other.app.inject({ url: "/sw.js" })).headers["cache-control"], "no-cache");
+  assert.equal(
+    asset.headers["cache-control"],
+    "public, max-age=31536000, immutable",
+  );
+  assert.equal(
+    (await other.app.inject({ url: "/sw.js" })).headers["cache-control"],
+    "no-cache",
+  );
   const missing = await other.app.inject({ url: "/api/nope" });
   assert.equal(missing.statusCode, 404);
   assert.equal(missing.json().error.code, "not_found");
-  assert.equal((await other.app.inject({ url: "/", headers: { host: "evil.example" } })).statusCode, 403);
+  assert.equal(
+    (await other.app.inject({ url: "/", headers: { host: "evil.example" } }))
+      .statusCode,
+    403,
+  );
 });

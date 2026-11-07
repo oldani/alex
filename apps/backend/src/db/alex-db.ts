@@ -10,5 +10,8 @@ export async function openAlexDb(home: string) {
     await chmod(path, 0o600);
     await applySqliteMigrations(db, migrations, { table: "migrations" });
     return db;
-  } catch (error) { await db.close(); throw error; }
+  } catch (error) {
+    await db.close();
+    throw error;
+  }
 }

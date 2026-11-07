@@ -1,15 +1,32 @@
-import { compile, lit, obj, opt, str, union, arr, unknown, oneOf } from "@earendil-works/pi-schema";
+import {
+  compile,
+  lit,
+  obj,
+  opt,
+  str,
+  union,
+  arr,
+  unknown,
+  oneOf,
+} from "@earendil-works/pi-schema";
 import type { ServerMessage, Topic, ClientMessage } from "@alex/protocol";
 import { errorSchema } from "./api";
 import type { ConversationTranscript } from "./conversation-transcript";
-const envelope = compile(union([
-  obj({ t: lit("value"), id: str(), value: unknown() }),
-  // The delta applier validates individual operations and paths.
-  obj({ t: lit("ops"), id: str(), ops: arr(unknown()) }),
-  obj({ t: lit("end"), id: str(), reason: oneOf(["stopped", "ended", "slow", "failed"]), message: opt(str()) }),
-  obj({ t: lit("error"), id: str(), error: errorSchema }),
-  obj({ t: lit("pong") }),
-]));
+const envelope = compile(
+  union([
+    obj({ t: lit("value"), id: str(), value: unknown() }),
+    // The delta applier validates individual operations and paths.
+    obj({ t: lit("ops"), id: str(), ops: arr(unknown()) }),
+    obj({
+      t: lit("end"),
+      id: str(),
+      reason: oneOf(["stopped", "ended", "slow", "failed"]),
+      message: opt(str()),
+    }),
+    obj({ t: lit("error"), id: str(), error: errorSchema }),
+    obj({ t: lit("pong") }),
+  ]),
+);
 export type ConnectionState =
   | { kind: "idle" | "connecting" | "connected" }
   | { kind: "reconnecting"; retryAt: number };
@@ -27,16 +44,34 @@ export function createSocketClient() {
   let ping: ReturnType<typeof setInterval> | undefined;
   let backoff = 500;
   let nextId = 0;
-  function update(next: ConnectionState) { state = next; for (const listener of listeners) listener(); }
-  function send(message: ClientMessage) { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); }
+  function update(next: ConnectionState) {
+    state = next;
+    for (const listener of listeners) listener();
+  }
+  function send(message: ClientMessage) {
+    if (socket?.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify(message));
+  }
   function sub(id: string) {
     const subscription = active.get(id);
     if (!subscription) return;
     const { topic, handlers } = subscription;
-    const resume = topic.kind === "conversation" ? handlers.resume?.() : undefined;
-    send({ t: "sub", id, topic: topic.kind === "conversation" && resume
-      ? { kind: "conversation", conversationId: topic.conversationId, ...(resume.from !== undefined ? { from: String(resume.from) } : {}) }
-      : topic });
+    const resume =
+      topic.kind === "conversation" ? handlers.resume?.() : undefined;
+    send({
+      t: "sub",
+      id,
+      topic:
+        topic.kind === "conversation" && resume
+          ? {
+              kind: "conversation",
+              conversationId: topic.conversationId,
+              ...(resume.from !== undefined
+                ? { from: String(resume.from) }
+                : {}),
+            }
+          : topic,
+    });
   }
   function connect() {
     if (socket || active.size === 0) return;
@@ -47,27 +82,40 @@ export function createSocketClient() {
     socket = ws;
     ws.onopen = () => {
       if (socket !== ws) return;
-      backoff = 500; update({ kind: "connected" });
+      backoff = 500;
+      update({ kind: "connected" });
       for (const id of active.keys()) sub(id);
       let lastMessage = Date.now();
-      ws.addEventListener("message", () => { lastMessage = Date.now(); });
+      ws.addEventListener("message", () => {
+        lastMessage = Date.now();
+      });
       ping = setInterval(() => {
-        if (Date.now() - lastMessage >= 60_000) ws.close(1001, "Heartbeat timeout");
+        if (Date.now() - lastMessage >= 60_000)
+          ws.close(1001, "Heartbeat timeout");
         else send({ t: "ping" });
       }, 25_000);
     };
-    ws.onmessage = event => {
+    ws.onmessage = (event) => {
       if (socket !== ws) return;
       let input: unknown;
-      try { input = JSON.parse(String(event.data)); } catch { ws.close(1002, "Invalid message"); return; }
-      if (!envelope.check(input)) { ws.close(1002, "Invalid message"); return; }
+      try {
+        input = JSON.parse(String(event.data));
+      } catch {
+        ws.close(1002, "Invalid message");
+        return;
+      }
+      if (!envelope.check(input)) {
+        ws.close(1002, "Invalid message");
+        return;
+      }
       // Envelope checked here; op contents are checked by applyImmutable.
       const message = input as ServerMessage;
       if (message.t === "pong") return;
       const subscription = active.get(message.id);
       if (!subscription) return;
-      try { subscription.handlers.message(message); }
-      catch {
+      try {
+        subscription.handlers.message(message);
+      } catch {
         // A bad patch invalidates that replica. Acquire a new full value.
         if (message.t === "value" || message.t === "ops") {
           send({ t: "unsub", id: message.id });
@@ -75,8 +123,11 @@ export function createSocketClient() {
         }
         return;
       }
-      if ((message.t === "end" && (message.reason === "slow" || message.reason === "failed")) ||
-          (message.t === "error" && message.error.code === "internal")) {
+      if (
+        (message.t === "end" &&
+          (message.reason === "slow" || message.reason === "failed")) ||
+        (message.t === "error" && message.error.code === "internal")
+      ) {
         // Reconnect with backoff, rather than flooding a recovering backend.
         ws.close(1000, "Resubscribe");
       }
@@ -86,31 +137,46 @@ export function createSocketClient() {
       if (socket !== ws) return;
       socket = undefined;
       if (ping) clearInterval(ping);
-      if (active.size === 0) { update({ kind: "idle" }); return; }
+      if (active.size === 0) {
+        update({ kind: "idle" });
+        return;
+      }
       const delay = backoff;
       backoff = Math.min(backoff * 2, 10_000);
       update({ kind: "reconnecting", retryAt: Date.now() + delay });
-      retry = setTimeout(() => { retry = undefined; connect(); }, delay);
+      retry = setTimeout(() => {
+        retry = undefined;
+        connect();
+      }, delay);
     };
   }
   return {
     subscribe(topic: Topic, handlers: Handlers) {
       const id = String(++nextId);
       active.set(id, { topic, handlers });
-      if (socket?.readyState === WebSocket.OPEN) sub(id); else if (!retry) connect();
+      if (socket?.readyState === WebSocket.OPEN) sub(id);
+      else if (!retry) connect();
       return () => {
-        active.delete(id); send({ t: "unsub", id });
+        active.delete(id);
+        send({ t: "unsub", id });
         if (active.size === 0) {
           if (retry) clearTimeout(retry);
           if (ping) clearInterval(ping);
           retry = undefined;
-          const old = socket; socket = undefined; old?.close();
+          const old = socket;
+          socket = undefined;
+          old?.close();
           update({ kind: "idle" });
         }
       };
     },
     getSnapshot: () => state,
-    subscribeConnection(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    subscribeConnection(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }
 export const socketClient = createSocketClient();

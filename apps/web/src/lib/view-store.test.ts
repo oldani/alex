@@ -7,8 +7,18 @@ describe("immutable view replica", () => {
     const unsubscribe = store.subscribe(notify);
     const original = { text: "hello", entries: [1] };
     store.apply({ t: "value", id: "1", value: original });
-    store.apply({ t: "ops", id: "1", ops: [["a", ["text"], " world"], ["p", ["entries"], 1, 0, [2]]] });
-    expect(store.getSnapshot()).toEqual({ text: "hello world", entries: [1, 2] });
+    store.apply({
+      t: "ops",
+      id: "1",
+      ops: [
+        ["a", ["text"], " world"],
+        ["p", ["entries"], 1, 0, [2]],
+      ],
+    });
+    expect(store.getSnapshot()).toEqual({
+      text: "hello world",
+      entries: [1, 2],
+    });
     expect(original).toEqual({ text: "hello", entries: [1] });
     expect(notify).toHaveBeenCalledTimes(2);
     unsubscribe();
@@ -24,7 +34,13 @@ describe("immutable view replica", () => {
     const resubscribe = vi.fn();
     const store = createViewStore(resubscribe);
     store.apply({ t: "value", id: "1", value: {} });
-    expect(() => store.apply({ t: "ops", id: "1", ops: [["s", ["__proto__", "bad"], true]] })).toThrow();
+    expect(() =>
+      store.apply({
+        t: "ops",
+        id: "1",
+        ops: [["s", ["__proto__", "bad"], true]],
+      }),
+    ).toThrow();
     expect(resubscribe).toHaveBeenCalledOnce();
     expect(store.getSnapshot()).toBeUndefined();
     store.apply({ t: "value", id: "1", value: { recovered: true } });

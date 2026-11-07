@@ -14,11 +14,14 @@
     "dev": "concurrently --kill-others --names backend,web \"npm run dev -w @alex/backend\" \"npm run dev -w @alex/web\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
     "test": "npm run test --workspaces --if-present",
     "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.6",
     "concurrently": "^10.0.6",
     "typescript": "^7.0.2"
   }

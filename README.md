@@ -33,18 +33,28 @@ Both apps and the protocol workspace inherit strict compiler settings from
 
 ## Commands
 
-| Command                        | Purpose                                            |
-| ------------------------------ | -------------------------------------------------- |
-| `npm run dev`                  | Run both apps with watch mode                      |
-| `npm run build`                | Build both apps into their own `dist/` directories |
-| `npm run typecheck`            | Type-check both apps                               |
-| `npm test`                     | Run backend integration tests and web logic tests |
+| Command                        | Purpose                                             |
+| ------------------------------ | --------------------------------------------------- |
+| `npm run dev`                  | Run both apps with watch mode                       |
+| `npm run build`                | Build both apps into their own `dist/` directories  |
+| `npm run typecheck`            | Type-check all workspaces                           |
+| `npm run format`               | Format all supported source/config files with Biome |
+| `npm run format:check`         | Check formatting without changing files             |
+| `npm test`                     | Run backend integration tests and web logic tests   |
 | `npm start`                    | Serve the built web app and API on one port         |
-| `npm run start:backend`        | Alias for starting the compiled backend            |
-| `npm run preview -w @alex/web` | Preview the built web app locally                  |
+| `npm run start:backend`        | Alias for starting the compiled backend             |
+| `npm run preview -w @alex/web` | Preview the built web app locally                   |
 
 Run an app independently with `npm run dev -w @alex/backend` or
 `npm run dev -w @alex/web`.
+
+## Formatting
+
+Biome is configured in `biome.json` for TypeScript/TSX, JavaScript, JSON, CSS
+(including Tailwind directives), HTML, and Markdown. Run `npm run format` after
+changes, then `npm run format:check` before committing. Build output,
+dependencies, Git-ignored files, and dependency lockfiles are excluded. Linting
+and import organization are not enabled by this formatting-only setup.
 
 ## Backend configuration
 
@@ -52,13 +62,13 @@ Defaults are `HOST=127.0.0.1` and `PORT=3000`. To override them, copy
 `apps/backend/.env.example` to `apps/backend/.env` and edit it.
 The dev and production commands load that file automatically.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `ALEX_HOME` | `~/.alex` | Private local data directory |
-| `HOST` | `127.0.0.1` | Backend bind address; keep loopback |
-| `PORT` | `3000` | Backend port |
-| `ALEX_ALLOWED_HOSTS` | (none) | Additional comma-separated host names, without schemes or ports |
-| `ALEX_WEB_DIST` | `apps/web/dist` | Built web app directory |
+| Variable             | Default         | Purpose                                                         |
+| -------------------- | --------------- | --------------------------------------------------------------- |
+| `ALEX_HOME`          | `~/.alex`       | Private local data directory                                    |
+| `HOST`               | `127.0.0.1`     | Backend bind address; keep loopback                             |
+| `PORT`               | `3000`          | Backend port                                                    |
+| `ALEX_ALLOWED_HOSTS` | (none)          | Additional comma-separated host names, without schemes or ports |
+| `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                         |
 
 Alex creates `ALEX_HOME` with mode 0700 and `alex.sqlite` (settings/meta)
 and `durable.sqlite` (conversations) with mode 0600. Existing readable

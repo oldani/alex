@@ -4,14 +4,14 @@
 architecture. Each phase has its own plan, written so an agent can pick it up
 and work through it without extra context.
 
-| Phase | Plan                                                   | Depends on | Status      |
-| ----- | ------------------------------------------------------ | ---------- | ----------- |
+| Phase | Plan                                                   | Depends on | Status                                  |
+| ----- | ------------------------------------------------------ | ---------- | --------------------------------------- |
 | 0     | [Foundations](phase-0-foundations.md)                  | —          | Implemented; phone verification pending |
-| 1     | [Providers](phase-1-providers.md)                      | 0          | Not started |
-| 2     | [Projects](phase-2-projects.md)                        | 0          | Not started |
-| 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | Not started |
-| 4     | [Context features](phase-4-context.md)                 | 3          | Not started |
-| 5     | [Parity and beyond](phase-5-parity.md)                 | 4          | Not started |
+| 1     | [Providers](phase-1-providers.md)                      | 0          | Not started                             |
+| 2     | [Projects](phase-2-projects.md)                        | 0          | Not started                             |
+| 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | Not started                             |
+| 4     | [Context features](phase-4-context.md)                 | 3          | Not started                             |
+| 5     | [Parity and beyond](phase-5-parity.md)                 | 4          | Not started                             |
 
 Phases 1 and 2 are independent and can run in parallel. Update the status
 column when a phase starts and when its definition of done is met.
@@ -51,7 +51,10 @@ column when a phase starts and when its definition of done is met.
   `injectWS`, a temporary `ALEX_HOME`, and pi-ai's faux provider. Never call
   real model APIs in tests. Web logic that isn't UI (stores, reducers, parsers)
   gets Vitest tests.
-- **Checks before every commit:** `npm run typecheck`, `npm test`,
-  `npm run build`.
+- **Formatting:** run `npm run format` after changes, using the root Biome
+  configuration for all supported files, including Markdown documentation.
+  Never format generated files or dependency lockfiles.
+- **Checks before every commit:** `npm run format:check`, `npm run typecheck`,
+  `npm test`, `npm run build`.
 - **Docs:** update the root `README.md` and `apps/web/README.md` when commands,
   configuration, or behavior change.

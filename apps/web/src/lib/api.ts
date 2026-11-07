@@ -1,24 +1,56 @@
 import { compile, obj, oneOf, str } from "@earendil-works/pi-schema";
 import type { ApiError as WireError } from "@alex/protocol";
-export const errorSchema = obj({ code: oneOf(["forbidden_host", "forbidden_origin", "bad_request", "not_found", "internal"]), message: str() });
+export const errorSchema = obj({
+  code: oneOf([
+    "forbidden_host",
+    "forbidden_origin",
+    "bad_request",
+    "not_found",
+    "internal",
+  ]),
+  message: str(),
+});
 const errorResponse = compile(obj({ error: errorSchema }));
 export class ApiError extends Error {
   readonly code: WireError["code"];
-  constructor(error: WireError, readonly status: number) { super(error.message); this.name = "ApiError"; this.code = error.code; }
+  constructor(
+    error: WireError,
+    readonly status: number,
+  ) {
+    super(error.message);
+    this.name = "ApiError";
+    this.code = error.code;
+  }
 }
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
-      method, credentials: "same-origin",
-      ...(body !== undefined ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+      method,
+      credentials: "same-origin",
+      ...(body !== undefined
+        ? {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
     });
-  } catch (cause) { throw new Error("Can't reach Alex on your computer", { cause }); }
+  } catch (cause) {
+    throw new Error("Can't reach Alex on your computer", { cause });
+  }
   if (response.status === 204 && response.ok) return undefined as T;
   const value: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    if (errorResponse.check(value)) throw new ApiError(value.error, response.status);
-    throw new ApiError({ code: "internal", message: "Unexpected response from Alex" }, response.status);
+    if (errorResponse.check(value))
+      throw new ApiError(value.error, response.status);
+    throw new ApiError(
+      { code: "internal", message: "Unexpected response from Alex" },
+      response.status,
+    );
   }
   // Route-specific response types are owned by the caller.
   return value as T;

@@ -10,6 +10,11 @@ export type ClientMessage =
 export type ServerMessage =
   | { t: "value"; id: string; value: unknown }
   | { t: "ops"; id: string; ops: Op[] }
-  | { t: "end"; id: string; reason: "stopped" | "ended" | "slow" | "failed"; message?: string }
+  | {
+      t: "end";
+      id: string;
+      reason: "stopped" | "ended" | "slow" | "failed";
+      message?: string;
+    }
   | { t: "error"; id: string; error: ApiError }
   | { t: "pong" };

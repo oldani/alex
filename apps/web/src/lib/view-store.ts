@@ -8,9 +8,12 @@ export function createViewStore<T>(resubscribe: () => void = () => {}) {
   return {
     apply(message: Update) {
       try {
-        if (message.t === "value") { value = message.value as T; needsValue = false; }
-        else {
-          if (needsValue) throw new Error("Patch received before initial value");
+        if (message.t === "value") {
+          value = message.value as T;
+          needsValue = false;
+        } else {
+          if (needsValue)
+            throw new Error("Patch received before initial value");
           value = applyImmutable(value, message.ops);
         }
       } catch (error) {
@@ -23,6 +26,11 @@ export function createViewStore<T>(resubscribe: () => void = () => {}) {
       for (const listener of listeners) listener();
     },
     getSnapshot: () => value,
-    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 }

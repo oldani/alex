@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
+    <meta charset="UTF-8">
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
-    />
+    >
     <!-- Theme source of truth: read here (no flash) and by use-theme.ts. -->
     <meta
       name="theme-color"
@@ -13,22 +13,22 @@
       data-light="#ffffff"
       data-dark="#171b1d"
       data-storage-key="alex-theme"
-    />
+    >
     <script>
-      (() => {
-        const meta = document.querySelector('meta[name="theme-color"]');
-        let theme;
-        try {
-          theme = localStorage.getItem(meta.dataset.storageKey);
-        } catch {}
-        const dark =
-          theme === "dark" ||
-          (theme !== "light" &&
-            matchMedia("(prefers-color-scheme: dark)").matches);
-        document.documentElement.classList.toggle("dark", dark);
-        document.documentElement.style.colorScheme = dark ? "dark" : "light";
-        meta.content = dark ? meta.dataset.dark : meta.dataset.light;
-      })();
+    (() => {
+      const meta = document.querySelector('meta[name="theme-color"]');
+      let theme;
+      try {
+        theme = localStorage.getItem(meta.dataset.storageKey);
+      } catch {}
+      const dark =
+        theme === "dark" ||
+        (theme !== "light" &&
+          matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.classList.toggle("dark", dark);
+      document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      meta.content = dark ? meta.dataset.dark : meta.dataset.light;
+    })();
     </script>
     <title>Alex</title>
   </head>

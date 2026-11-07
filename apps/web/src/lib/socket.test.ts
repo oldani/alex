@@ -12,15 +12,27 @@ class FakeSocket {
   onclose?: () => void;
   onerror?: () => void;
   private messageListeners: (() => void)[] = [];
-  constructor(readonly url: URL) { FakeSocket.instances.push(this); }
-  addEventListener(_event: string, listener: () => void) { this.messageListeners.push(listener); }
-  open() { this.readyState = 1; this.onopen?.(); }
-  send(value: string) { this.sent.push(value); }
+  constructor(readonly url: URL) {
+    FakeSocket.instances.push(this);
+  }
+  addEventListener(_event: string, listener: () => void) {
+    this.messageListeners.push(listener);
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  send(value: string) {
+    this.sent.push(value);
+  }
   receive(value: unknown) {
     for (const listener of this.messageListeners) listener();
     this.onmessage?.({ data: JSON.stringify(value) });
   }
-  close() { this.readyState = 3; this.onclose?.(); }
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
 }
 function lastSocket() {
   const socket = FakeSocket.instances.at(-1);
@@ -33,19 +45,28 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("location", new URL("https://pc.tail123.ts.net/c/1"));
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("shared lazy socket", () => {
   it("opens one same-origin secure socket and stops after the last subscriber", () => {
     const client = createSocketClient();
     expect(FakeSocket.instances).toHaveLength(0);
-    const one = client.subscribe({ kind: "conversations" }, { message: vi.fn() });
-    const two = client.subscribe({ kind: "conversation", conversationId: "42" }, { message: vi.fn() });
+    const one = client.subscribe(
+      { kind: "conversations" },
+      { message: vi.fn() },
+    );
+    const two = client.subscribe(
+      { kind: "conversation", conversationId: "42" },
+      { message: vi.fn() },
+    );
     expect(FakeSocket.instances).toHaveLength(1);
     const socket = lastSocket();
     expect(socket.url.href).toBe("wss://pc.tail123.ts.net/api/socket");
     socket.open();
-    expect(socket.sent.map(s => JSON.parse(s).t)).toEqual(["sub", "sub"]);
+    expect(socket.sent.map((s) => JSON.parse(s).t)).toEqual(["sub", "sub"]);
     one();
     expect(socket.readyState).toBe(1);
     two();
@@ -56,10 +77,16 @@ describe("shared lazy socket", () => {
   });
   it("backs off to 10 seconds and cancels retries on unsubscribe", () => {
     const client = createSocketClient();
-    const stop = client.subscribe({ kind: "conversations" }, { message: vi.fn() });
+    const stop = client.subscribe(
+      { kind: "conversations" },
+      { message: vi.fn() },
+    );
     for (const delay of [500, 1000, 2000, 4000, 8000, 10_000, 10_000]) {
       lastSocket().close();
-      expect(client.getSnapshot()).toEqual({ kind: "reconnecting", retryAt: Date.now() + delay });
+      expect(client.getSnapshot()).toEqual({
+        kind: "reconnecting",
+        retryAt: Date.now() + delay,
+      });
       const count = FakeSocket.instances.length;
       vi.advanceTimersByTime(delay - 1);
       expect(FakeSocket.instances).toHaveLength(count);
@@ -76,23 +103,35 @@ describe("shared lazy socket", () => {
     const client = createSocketClient();
     const transcript = new ConversationTranscript(async () => ({ items: [] }));
     const handler = vi.fn();
-    const stop = client.subscribe({ kind: "conversation", conversationId: "42" }, { message: handler, resume: () => transcript.resume });
+    const stop = client.subscribe(
+      { kind: "conversation", conversationId: "42" },
+      { message: handler, resume: () => transcript.resume },
+    );
     lastSocket().open();
-    expect(JSON.parse(lastSocket().sent[0] ?? "")).toMatchObject({ topic: { conversationId: "42" } });
+    expect(JSON.parse(lastSocket().sent[0] ?? "")).toMatchObject({
+      topic: { conversationId: "42" },
+    });
     lastSocket().receive({ t: "value", id: "1", value: { entries: [] } });
     expect(handler).toHaveBeenCalledOnce();
     // An empty window can still advance the transcript through before.
-    const fixture: Parameters<ConversationTranscript["merge"]>[0] = JSON.parse('{"conversation":{"id":42},"entries":[],"before":199,"docs":{}}');
+    const fixture: Parameters<ConversationTranscript["merge"]>[0] = JSON.parse(
+      '{"conversation":{"id":42},"entries":[],"before":199,"docs":{}}',
+    );
     transcript.merge(fixture);
     lastSocket().close();
     vi.advanceTimersByTime(500);
     lastSocket().open();
-    expect(JSON.parse(lastSocket().sent[0] ?? "")).toMatchObject({ topic: { from: "200" } });
+    expect(JSON.parse(lastSocket().sent[0] ?? "")).toMatchObject({
+      topic: { from: "200" },
+    });
     stop();
   });
   it("pings and reconnects a silent connection", () => {
     const client = createSocketClient();
-    const stop = client.subscribe({ kind: "conversations" }, { message: vi.fn() });
+    const stop = client.subscribe(
+      { kind: "conversations" },
+      { message: vi.fn() },
+    );
     lastSocket().open();
     vi.advanceTimersByTime(25_000);
     expect(JSON.parse(lastSocket().sent.at(-1) ?? "")).toEqual({ t: "ping" });
@@ -105,15 +144,33 @@ describe("shared lazy socket", () => {
   });
   it("reacquires a value after a consumer rejects a patch, and retries internal failures", () => {
     const client = createSocketClient();
-    const stop = client.subscribe({ kind: "conversations" }, { message: () => { throw new Error("bad delta"); } });
+    const stop = client.subscribe(
+      { kind: "conversations" },
+      {
+        message: () => {
+          throw new Error("bad delta");
+        },
+      },
+    );
     lastSocket().open();
     lastSocket().receive({ t: "ops", id: "1", ops: [] });
-    expect(lastSocket().sent.slice(-2).map(s => JSON.parse(s).t)).toEqual(["unsub", "sub"]);
+    expect(
+      lastSocket()
+        .sent.slice(-2)
+        .map((s) => JSON.parse(s).t),
+    ).toEqual(["unsub", "sub"]);
     stop();
     const other = createSocketClient();
-    const done = other.subscribe({ kind: "conversations" }, { message: vi.fn() });
+    const done = other.subscribe(
+      { kind: "conversations" },
+      { message: vi.fn() },
+    );
     lastSocket().open();
-    lastSocket().receive({ t: "error", id: "1", error: { code: "internal", message: "Storage restarting" } });
+    lastSocket().receive({
+      t: "error",
+      id: "1",
+      error: { code: "internal", message: "Storage restarting" },
+    });
     expect(other.getSnapshot().kind).toBe("reconnecting");
     done();
   });
