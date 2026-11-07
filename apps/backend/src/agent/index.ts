@@ -1,3 +1,4 @@
+import { AgentDoc } from "@earendil-works/pi-durable";
 import {
   BACKGROUND_CONTEXT,
   type Context,
@@ -73,6 +74,24 @@ export async function watchConversation(
       : {}),
   };
   return (await getConversation(agent, id, context)).watch(context, bounds);
+}
+/** All persisted cwd references, including hidden/deleted conversations, for crash cleanup. */
+export async function conversationPaths(agent: Agent) {
+  const harness = agent.get().harness;
+  const paths: string[] = [];
+  let cursor: import("@earendil-works/pi-durable").Cursor | undefined;
+  do {
+    const page = await harness.commit(
+      (tx) => tx.scanConversations({}, 200, cursor),
+      BACKGROUND_CONTEXT,
+    );
+    for (const { id } of page.items) {
+      const state = await harness.snapshot(AgentDoc, id, BACKGROUND_CONTEXT);
+      if (state?.cwd) paths.push(state.cwd);
+    }
+    cursor = page.next;
+  } while (cursor);
+  return paths;
 }
 export const listConversations = (agent: Agent) => agent.get().index.list();
 export const observeConversations = (agent: Agent, listener: () => void) =>

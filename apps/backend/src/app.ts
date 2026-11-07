@@ -12,7 +12,8 @@ import { openAlexDb } from "./db/alex-db.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { userSettings, createSettingsStore } from "./settings/settings.js";
 import { createMetaStore } from "./settings/meta.js";
-import { openAgent, type Agent } from "./agent/index.js";
+import { openAgent, conversationPaths, type Agent } from "./agent/index.js";
+import { createScratchStore, type ScratchStore } from "./projects/scratch.js";
 import { originGuard } from "./http/origin-guard.js";
 import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
@@ -93,6 +94,9 @@ export async function createApp(
     });
     app.addHook("onClose", async () => agent.close());
     app.decorate("agent", agent);
+    const scratch = createScratchStore(options.home);
+    app.decorate("scratch", scratch);
+    await scratch.sweepScratch(await conversationPaths(agent));
     app.decorate("settings", settings);
     app.decorate("meta", meta);
     originGuard(app, options.allowedHosts);
@@ -122,6 +126,7 @@ export async function createApp(
 
 declare module "fastify" {
   interface FastifyInstance {
+    scratch: ScratchStore;
     projects: Projects;
     providers: ProviderService;
     logins: Logins;

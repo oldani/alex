@@ -31,7 +31,7 @@ test("directory API defaults to home, follows directory links, and maps filesyst
   const listing = (await get(home)).json<DirectoryListing>();
   assert.deepEqual(
     listing.entries.map((entry) => entry.name),
-    [".hidden", "alpha", "Beta", "link", "locked"],
+    [".hidden", "alpha", "Beta", "link", "locked", "scratch"],
   );
   assert.equal(listing.entries[0]?.hidden, true);
   assert.equal(
