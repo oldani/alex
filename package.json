@@ -4,16 +4,18 @@
   "version": "0.0.0",
   "packageManager": "npm@11.6.1",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "dev": "concurrently --kill-others --names backend,web \"npm run dev -w @alex/backend\" \"npm run dev -w @alex/web\"",
-    "build": "npm run build --workspaces",
+    "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
+    "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend"
   },
   "devDependencies": {

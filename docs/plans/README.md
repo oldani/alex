@@ -6,7 +6,7 @@ and work through it without extra context.
 
 | Phase | Plan                                                   | Depends on | Status      |
 | ----- | ------------------------------------------------------ | ---------- | ----------- |
-| 0     | [Foundations](phase-0-foundations.md)                  | —          | Not started |
+| 0     | [Foundations](phase-0-foundations.md)                  | —          | In progress |
 | 1     | [Providers](phase-1-providers.md)                      | 0          | Not started |
 | 2     | [Projects](phase-2-projects.md)                        | 0          | Not started |
 | 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | Not started |

@@ -4,7 +4,7 @@ Alex is a coding agent harness built on top of pi durable.
 
 ## Requirements
 
-Node.js 22.12+ and npm 11.
+Node.js >=22.19.0 and npm 11.
 
 ## Getting started
 
