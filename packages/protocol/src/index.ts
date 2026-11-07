@@ -5,3 +5,4 @@ export type {
   ConversationSummary,
 } from "./conversations.js";
 export type { Topic, ClientMessage, ServerMessage } from "./socket.js";
+export type { Equals } from "./type-tests.js";

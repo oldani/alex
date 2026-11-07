@@ -46,14 +46,17 @@ column when a phase starts and when its definition of done is met.
   values, and file contents are parsed once where they enter; internal code
   trusts its types. Use `@earendil-works/pi-schema` for JSON Schemas.
 - **Wire types live in `packages/protocol`** (types only, no runtime code), so
-  the backend and web app can't drift.
+  the backend and web app can't drift. Each runtime schema that validates a
+  wire type is checked against it at compile time:
+  `true satisfies Equals<Static<typeof schema>, WireType>`.
 - **Tests:** backend tests use `node:test` + `tsx`, Fastify `inject` /
   `injectWS`, a temporary `ALEX_HOME`, and pi-ai's faux provider. Never call
   real model APIs in tests. Web logic that isn't UI (stores, reducers, parsers)
   gets Vitest tests.
-- **Formatting:** run `npm run format` after changes, using the root Biome
-  configuration for all supported files, including Markdown documentation.
-  Never format generated files or dependency lockfiles.
+- **Formatting and linting:** run `npm run format` after changes, using the
+  root Biome configuration for all supported files, including Markdown
+  documentation. Never format generated files, dependency lockfiles, or the
+  vendored shadcn components.
 - **Checks before every commit:** `npm run format:check`, `npm run typecheck`,
   `npm test`, `npm run build`.
 - **Docs:** update the root `README.md` and `apps/web/README.md` when commands,

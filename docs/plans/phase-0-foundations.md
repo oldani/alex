@@ -511,6 +511,43 @@ message → `error`; with a fake `webDist`, `/c/123` returns `index.html` and
   internal error from agent operations. Recovery and no-infinite-retry paths
   are automated tests.
 
+### Review follow-ups
+
+Changes made after a code review, with where they depart from the plan above:
+
+- **`updatedAt` survives restarts.** At boot the index reads each
+  conversation's newest entries (inside the same read-only scan commit) and
+  uses the latest pi-ai message `timestamp`; it falls back to `createdAt`.
+  Live entries use their own message timestamp, else `Date.now()`. No new
+  storage: Phase 3 may move this to an `alex.conversation` field written by
+  its `afterRun` hook during the v2 doc migration.
+- **Reopen after failure** stays "once after 1 s" per failure, but a failure
+  more than 60 s after the previous one is retried again, so a recovered
+  harness that fails days later isn't down until restart. A failure within
+  the window still is not retried (no loops).
+- **Agent errors are transport-free** (`agent/errors.ts`, `AgentError`
+  kinds `invalid_id`, `not_found`, `unavailable`). `http/errors.ts`
+  `toApiError()` is the one mapping to the wire shape for HTTP and socket;
+  Phase 3 adds durable errors (`ConversationBusy`, …) there. Fastify's own
+  4xx errors keep their status and map 404 to `not_found`.
+- **Static files:** only files under `assets/` (Vite's hashed output) are
+  `immutable`; everything else is `no-cache`. A GET whose path has a file
+  extension and matches no file is a JSON 404 instead of `index.html`, so a
+  stale asset after a deploy never comes back as HTML. This narrows "any GET
+  that isn't `/api/*` returns `index.html`" to extensionless paths.
+- **Settings:** an invalid stored value logs a warning and uses the default
+  instead of stopping startup (consistent with unknown keys).
+- **Protocol drift:** runtime schemas stay in each app (protocol remains
+  types-only) and are checked against the protocol types at compile time
+  with `Equals` from `@alex/protocol`.
+- **Web socket recovery has one owner:** when a consumer rejects a patch, the
+  socket client resubscribes under a fresh subscription ID, so the old
+  subscription's `end` can't reach the new one. `createViewStore` only
+  clears its replica and rethrows.
+- **Biome lint** (recommended rules) is on. Vendored shadcn `components/ui/`
+  and `index.html` are excluded from Biome and restored to their
+  pre-formatting state.
+
 ### 0.9 Browser bundle probe
 
 Used throwaway branch/worktree `phase0-transcript-probe`, retaining the class

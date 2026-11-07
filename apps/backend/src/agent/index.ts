@@ -9,14 +9,14 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ConversationMeta } from "@alex/protocol";
 import { AlexConversationDoc } from "./conversation-doc.js";
-import { HttpError } from "../http/errors.js";
+import { AgentError } from "./errors.js";
 import type { Agent } from "./harness.js";
 export { openAgent, type Agent } from "./harness.js";
 export type { AlexConversation } from "./conversation-doc.js";
 
 function decodeId<I extends ConversationId | EntryId>(value: string): I {
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
-    throw new HttpError(400, "bad_request", "Invalid ID");
+    throw new AgentError("invalid_id", "Invalid ID");
   // Durable 1.5.0 exposes numeric brands but no public ID decoder.
   return Number(value) as I;
 }
@@ -52,11 +52,12 @@ async function getConversation(agent: Agent, id: string, context: Context) {
     conversationId,
     context,
   );
-  if (!meta || meta.deletedAt !== null)
-    throw new HttpError(404, "not_found", "Conversation not found");
-  const conversation = await harness.conversation(conversationId, context);
+  const conversation =
+    meta && meta.deletedAt === null
+      ? await harness.conversation(conversationId, context)
+      : undefined;
   if (!conversation)
-    throw new HttpError(404, "not_found", "Conversation not found");
+    throw new AgentError("not_found", "Conversation not found");
   return conversation;
 }
 export async function watchConversation(

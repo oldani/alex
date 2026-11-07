@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
 import type { ServerMessage } from "@alex/protocol";
-import { testApp } from "./testing/test-app.js";
+import { testApp, testMeta } from "./testing/test-app.js";
 import { createConversation } from "./agent/index.js";
 const headers = { host: "localhost", origin: "http://localhost" };
 test("socket errors, duplicate IDs, unsubscribe, and backpressure keep the protocol ordered", {
@@ -12,14 +12,7 @@ test("socket errors, duplicate IDs, unsubscribe, and backpressure keep the proto
   t.after(fixture.cleanup);
   const conversation = await createConversation(fixture.app.agent, {
     cwd: fixture.home,
-    meta: {
-      title: "Socket",
-      projectId: null,
-      scratch: false,
-      settled: false,
-      deletedAt: null,
-      createdAt: Date.now(),
-    },
+    meta: testMeta("Socket"),
   });
   const ws = await fixture.app.injectWS("/api/socket", { headers });
   async function exchange(message: unknown): Promise<ServerMessage> {
@@ -103,5 +96,4 @@ test("silent sockets are closed after 60 seconds", {
   const closing = once(ws, "close");
   t.mock.timers.tick(60_000);
   await closing;
-  t.mock.timers.reset();
 });

@@ -9,8 +9,11 @@ import {
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Models } from "@earendil-works/pi-ai";
-import { buildConversationIndex } from "./conversation-index.js";
-import { HttpError } from "../http/errors.js";
+import {
+  buildConversationIndex,
+  type ConversationIndex,
+} from "./conversation-index.js";
+import { AgentError } from "./errors.js";
 
 type Options = {
   home: string;
@@ -18,21 +21,31 @@ type Options = {
   registry?: HarnessOptions["registry"];
   settings?: HarnessOptions["settings"];
   onReport: NonNullable<HarnessOptions["onReport"]>;
+  /** Overridable for tests. */
+  reopen?: { delayMs: number; windowMs: number };
 };
+
+type Open = { kind: "open"; harness: Harness; index: ConversationIndex };
+type State =
+  | Open
+  | {
+      kind: "failed";
+      error: unknown;
+      retry?: ReturnType<typeof setTimeout>;
+    }
+  | { kind: "closed" };
+
+/** Reopen once after a failure; a failure within `windowMs` of the previous one is not retried, so a broken store never loops. */
+const REOPEN = { delayMs: 1000, windowMs: 60_000 };
+
 export async function openAgent(options: Options) {
-  let current:
-    | {
-        harness: Harness;
-        index: Awaited<ReturnType<typeof buildConversationIndex>>;
-      }
-    | undefined;
-  let failure: unknown;
-  let closing = false;
-  let retried = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let state: State = { kind: "closed" };
+  let lastFailureAt = -Infinity;
   let reopening: Promise<void> | undefined;
   const failedListeners = new Set<(message: string) => void>();
-  async function open() {
+  const { delayMs, windowMs } = options.reopen ?? REOPEN;
+
+  async function open(): Promise<Open> {
     const path = join(options.home, "durable.sqlite");
     const storage = await openNodeSqliteStorage(path);
     let harness: Harness;
@@ -54,44 +67,55 @@ export async function openAgent(options: Options) {
       await storage.close(BACKGROUND_CONTEXT);
       throw error;
     }
+    let index: ConversationIndex;
     try {
-      const index = await buildConversationIndex(harness);
-      current = { harness, index };
-      failure = undefined;
-      harness.resume();
-      void harness.closed.then((end) => {
-        index.close();
-        if (end.kind !== "failed" || closing) return;
-        failure = end.error;
-        current = undefined;
-        const message = errorMessage(end.error);
-        for (const listener of failedListeners) listener(message);
-        if (!retried) {
-          retried = true;
-          timer = setTimeout(() => {
-            timer = undefined;
-            reopening = open().catch((error) => {
-              failure = error;
-              options.onReport({ kind: "storage_failed", error });
-            });
-          }, 1000);
-        }
-      });
+      index = await buildConversationIndex(harness);
     } catch (error) {
       await harness.close(BACKGROUND_CONTEXT);
       throw error;
     }
+    const opened: Open = { kind: "open", harness, index };
+    void harness.closed.then((end) => {
+      index.close();
+      if (state !== opened || end.kind !== "failed") return;
+      fail(end.error);
+    });
+    harness.resume();
+    return opened;
   }
-  await open();
+
+  function fail(error: unknown) {
+    const now = Date.now();
+    const retry =
+      now - lastFailureAt >= windowMs ? setTimeout(reopen, delayMs) : undefined;
+    lastFailureAt = now;
+    state = { kind: "failed", error, ...(retry ? { retry } : {}) };
+    const message = errorMessage(error);
+    for (const listener of failedListeners) listener(message);
+  }
+
+  function reopen() {
+    reopening = open().then(
+      (opened) => {
+        state = opened;
+      },
+      (error) => {
+        state = { kind: "failed", error };
+        options.onReport({ kind: "storage_failed", error });
+      },
+    );
+  }
+
+  state = await open();
   return {
-    get() {
-      if (!current)
-        throw new HttpError(
-          500,
-          "internal",
-          "Agent storage failed: " + errorMessage(failure),
-        );
-      return current;
+    get(): Open {
+      if (state.kind === "open") return state;
+      throw new AgentError(
+        "unavailable",
+        state.kind === "failed"
+          ? `Agent storage failed: ${errorMessage(state.error)}`
+          : "Agent is closed",
+      );
     },
     onFailed(listener: (message: string) => void) {
       failedListeners.add(listener);
@@ -100,16 +124,21 @@ export async function openAgent(options: Options) {
       };
     },
     async close() {
-      closing = true;
-      if (timer) clearTimeout(timer);
+      if (state.kind === "failed" && state.retry) clearTimeout(state.retry);
       await reopening;
-      current?.index.close();
-      await current?.harness.close(BACKGROUND_CONTEXT);
+      const last = state;
+      state = { kind: "closed" };
       failedListeners.clear();
+      if (last.kind === "open") {
+        await last.harness.close(BACKGROUND_CONTEXT);
+        await last.harness.closed;
+      }
     },
   };
 }
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
+
 export type Agent = Awaited<ReturnType<typeof openAgent>>;

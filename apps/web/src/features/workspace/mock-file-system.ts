@@ -52,6 +52,6 @@ export function readDirectory(path: string): Directory[] {
     throw new Error("Folder not found. Check the path and try again.");
   return (folders[normalized] ?? []).map((name) => ({
     name,
-    path: normalizePath(normalized + "/" + name),
+    path: normalizePath(`${normalized}/${name}`),
   }));
 }

@@ -80,19 +80,19 @@ export function createMockWorkspace(): WorkspaceData {
     projects: ["alex", "studio", "relay-api"].map((name) => ({
       id: name,
       name,
-      path: "~/Documents/repos/" + name,
+      path: `~/Documents/repos/${name}`,
     })),
     threads: seeds.map(({ prompt, ...thread }) => ({
       ...thread,
       messages: [
         {
-          id: thread.id + "-user",
+          id: `${thread.id}-user`,
           role: "user",
           text: prompt,
           attachments: [],
         },
         {
-          id: thread.id + "-assistant",
+          id: `${thread.id}-assistant`,
           role: "assistant",
           text: reply,
           state: thread.status === "working" ? "streaming" : "complete",
@@ -113,7 +113,7 @@ export function createMockWorkspace(): WorkspaceData {
     );
   function publish(next: WorkspaceSnapshot) {
     snapshot = next;
-    listeners.forEach((listener) => listener());
+    for (const listener of listeners) listener();
   }
   function updateThread(id: string, update: (thread: Thread) => Thread) {
     publish({

@@ -1,5 +1,12 @@
-import { compile, obj, oneOf, str } from "@earendil-works/pi-schema";
-import type { ApiError as WireError } from "@alex/protocol";
+import {
+  compile,
+  obj,
+  oneOf,
+  str,
+  type Static,
+} from "@earendil-works/pi-schema";
+import type { Equals, ApiError as WireError } from "@alex/protocol";
+
 export const errorSchema = obj({
   code: oneOf([
     "forbidden_host",
@@ -10,6 +17,8 @@ export const errorSchema = obj({
   ]),
   message: str(),
 });
+// Fails to compile when the schema and the protocol type drift apart.
+true satisfies Equals<Static<typeof errorSchema>, WireError>;
 const errorResponse = compile(obj({ error: errorSchema }));
 export class ApiError extends Error {
   readonly code: WireError["code"];

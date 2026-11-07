@@ -1,7 +1,12 @@
 import { applyImmutable } from "@earendil-works/chord/delta";
 import type { ServerMessage } from "@alex/protocol";
 type Update = Extract<ServerMessage, { t: "value" | "ops" }>;
-export function createViewStore<T>(resubscribe: () => void = () => {}) {
+
+/**
+ * An immutable replica of one subscription's value. A bad patch clears it and rethrows; the socket
+ * client then reacquires a full value, so recovery has one owner.
+ */
+export function createViewStore<T>() {
   let value: T | undefined;
   let needsValue = true;
   const listeners = new Set<() => void>();
@@ -19,7 +24,6 @@ export function createViewStore<T>(resubscribe: () => void = () => {}) {
       } catch (error) {
         value = undefined;
         needsValue = true;
-        resubscribe();
         for (const listener of listeners) listener();
         throw error;
       }

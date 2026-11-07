@@ -79,7 +79,7 @@ export function FolderBrowser({
   const target =
     directories.find((folder) => folder.name === query)?.path ?? current;
   function up() {
-    setPath(parentPath(current).replace(/\/$/, "") + "/");
+    setPath(`${parentPath(current).replace(/\/$/, "")}/`);
   }
   async function add() {
     if (adding || loading || error) return;
@@ -121,7 +121,7 @@ export function FolderBrowser({
             event.preventDefault();
             const folder =
               visible.find((row) => row.path === highlighted) ?? visible[0];
-            if (folder) setPath(folder.path + "/");
+            if (folder) setPath(`${folder.path}/`);
           }
         }}
       >
@@ -163,7 +163,7 @@ export function FolderBrowser({
                   <CommandItem
                     key={folder.path}
                     value={folder.path}
-                    onSelect={() => setPath(folder.path + "/")}
+                    onSelect={() => setPath(`${folder.path}/`)}
                   >
                     <Folder />
                     {folder.name}

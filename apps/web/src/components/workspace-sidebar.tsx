@@ -196,7 +196,7 @@ export function WorkspaceSidebar({
           <Badge variant="secondary" className="max-w-full self-start">
             {ws.filter.length === 1
               ? ws.projectName(ws.filter[0] ?? null)
-              : ws.filter.length + " projects"}
+              : `${ws.filter.length} projects`}
             <Button
               variant="ghost"
               size="icon-xs"
@@ -240,6 +240,7 @@ export function WorkspaceSidebar({
             </SidebarGroupLabel>
             {!ws.loaded ? (
               <div
+                role="status"
                 aria-label="Loading threads"
                 className="flex flex-col gap-3 p-2"
               >

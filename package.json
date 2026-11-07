@@ -14,8 +14,8 @@
     "dev": "concurrently --kill-others --names backend,web \"npm run dev -w @alex/backend\" \"npm run dev -w @alex/web\"",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",
-    "format": "biome format --write .",
-    "format:check": "biome format .",
+    "format": "biome check --write .",
+    "format:check": "biome check .",
     "test": "npm run test --workspaces --if-present",
     "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend"

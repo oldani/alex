@@ -140,7 +140,7 @@ export function Composer({
                       <AttachmentActions>
                         <AttachmentAction
                           type="button"
-                          aria-label={"Remove " + name}
+                          aria-label={`Remove ${name}`}
                           onClick={() =>
                             setAttachments((rows) =>
                               rows.filter((row) => row !== name),

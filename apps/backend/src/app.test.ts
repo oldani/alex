@@ -70,6 +70,7 @@ test("serves SPA, cache policy, and JSON API 404 without an API fallback", async
   await writeFile(join(webDist, "index.html"), "<h1>Alex</h1>");
   await writeFile(join(webDist, "assets/app-12345678.js"), "export {}");
   await writeFile(join(webDist, "sw.js"), "// worker");
+  await writeFile(join(webDist, "apple-touch-icon-180x180.png"), "png");
   const other = await testApp({ home: join(fixture.home, "other"), webDist });
   t.after(other.cleanup);
   const route = await other.app.inject({ url: "/c/123" });
@@ -81,10 +82,17 @@ test("serves SPA, cache policy, and JSON API 404 without an API fallback", async
     asset.headers["cache-control"],
     "public, max-age=31536000, immutable",
   );
-  assert.equal(
-    (await other.app.inject({ url: "/sw.js" })).headers["cache-control"],
-    "no-cache",
-  );
+  for (const url of ["/sw.js", "/apple-touch-icon-180x180.png"]) {
+    const response = await other.app.inject({ url });
+    assert.equal(response.headers["cache-control"], "no-cache", url);
+  }
+  // A stale hashed asset after a deploy is a 404, never the HTML app.
+  for (const url of ["/assets/app-old12345.js", "/missing.png"]) {
+    const response = await other.app.inject({ url });
+    assert.equal(response.statusCode, 404, url);
+    assert.equal(response.json().error.code, "not_found");
+  }
+  assert.equal((await other.app.inject({ url: "/api?x=1" })).statusCode, 404);
   const missing = await other.app.inject({ url: "/api/nope" });
   assert.equal(missing.statusCode, 404);
   assert.equal(missing.json().error.code, "not_found");

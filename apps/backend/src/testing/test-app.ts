@@ -6,6 +6,7 @@ import {
   fauxAssistantMessage,
   fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
+import type { ConversationMeta } from "@alex/protocol";
 import { createApp } from "../app.js";
 
 export async function testApp(
@@ -22,11 +23,11 @@ export async function testApp(
   const app = await createApp({
     home,
     host: "127.0.0.1",
-    port: 3000,
+    port: 0, // Unused: tests inject requests instead of listening.
     allowedHosts: ["my-pc.tail1234.ts.net"],
+    webDist: options.webDist ?? join(home, "no-web-build"),
     models,
     logger: false,
-    ...(options.webDist ? { webDist: options.webDist } : {}),
   });
   await app.ready();
   return {
@@ -37,5 +38,17 @@ export async function testApp(
       await app.close();
       if (!options.home) await rm(home, { recursive: true, force: true });
     },
+  };
+}
+
+/** Alex metadata for a new test conversation. */
+export function testMeta(title: string): ConversationMeta {
+  return {
+    title,
+    projectId: null,
+    scratch: false,
+    settled: false,
+    deletedAt: null,
+    createdAt: Date.now(),
   };
 }

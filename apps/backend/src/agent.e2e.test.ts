@@ -4,7 +4,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { applyImmutable } from "@earendil-works/chord/delta";
 import type { ServerMessage, ConversationSummary } from "@alex/protocol";
-import { testApp } from "./testing/test-app.js";
+import { testApp, testMeta } from "./testing/test-app.js";
 import {
   createConversation,
   listConversations,
@@ -32,15 +32,13 @@ test("faux turn converges over WebSocket, flips status, and survives restart", {
   const { app, home } = fixture;
   const conversation = await createConversation(app.agent, {
     cwd: home,
-    meta: {
-      title: "First chat",
-      projectId: null,
-      scratch: false,
-      settled: false,
-      deletedAt: null,
-      createdAt: Date.now(),
-    },
+    meta: { ...testMeta("First chat"), createdAt: 1 },
     model: { provider: "faux", modelId: "faux-1" },
+  });
+  // Created later but never used: activity, not creation, orders the list.
+  await createConversation(app.agent, {
+    cwd: home,
+    meta: { ...testMeta("Idle chat"), createdAt: 2 },
   });
   const ws = await app.injectWS("/api/socket", {
     headers: { host: "localhost", origin: "http://localhost" },
@@ -51,10 +49,12 @@ test("faux turn converges over WebSocket, flips status, and survives restart", {
       >
     | undefined;
   const statuses: string[] = [];
+  const socketErrors: string[] = [];
   let batches = 0;
   ws.on("message", (data) => {
     const message: ServerMessage = JSON.parse(data.toString());
-    if (message.t === "error") assert.fail(message.error.message);
+    // Collected, not thrown: a throw here would be an uncaught exception, not a test failure.
+    if (message.t === "error") socketErrors.push(message.error.message);
     if (message.t === "value" && message.id === "list") {
       const rows = message.value as ConversationSummary[];
       const row = rows.find((row) => row.id === conversation.id);
@@ -90,6 +90,7 @@ test("faux turn converges over WebSocket, flips status, and survives restart", {
       statuses.at(-1) === "waiting" &&
       !!replica?.entries.some((e) => e.kind === "pi.assistant"),
   );
+  assert.deepEqual(socketErrors, []);
   assert.ok(batches > 0);
   const fresh = await watchConversation(app.agent, conversation.id);
   await until(
@@ -113,7 +114,11 @@ test("faux turn converges over WebSocket, flips status, and survives restart", {
   await app.close();
   assert.equal((await stat(join(home, "durable.sqlite"))).mode & 0o777, 0o600);
   reopened = await testApp({ home });
-  assert.equal(listConversations(reopened.app.agent)[0]?.title, "First chat");
+  assert.deepEqual(
+    listConversations(reopened.app.agent).map((row) => row.title),
+    ["First chat", "Idle chat"],
+    "the last activity survives a restart",
+  );
   const again = await reopened.app.injectWS("/api/socket", {
     headers: { host: "localhost", origin: "http://localhost" },
   });

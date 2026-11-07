@@ -1,16 +1,18 @@
 import Fastify from "fastify";
 import websocket from "@fastify/websocket";
 import { createModels, type Models } from "@earendil-works/pi-ai/models";
-import { prepareHome, type Config } from "./config.js";
+import { isLoopback, prepareHome, type Config } from "./config.js";
 import { openAlexDb } from "./db/alex-db.js";
 import { createSettingsStore } from "./settings/settings.js";
 import { createMetaStore } from "./settings/meta.js";
-import { openAgent } from "./agent/index.js";
+import { openAgent, type Agent } from "./agent/index.js";
 import { originGuard } from "./http/origin-guard.js";
-import { HttpError } from "./http/errors.js";
+import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
-import { socketHub } from "./socket/hub.js";
+import { socketHub, terminateSockets } from "./socket/hub.js";
+
+const MAX_SOCKET_PAYLOAD_BYTES = 64 * 1024;
 
 export async function createApp(
   options: Config & { models?: Models; logger?: boolean },
@@ -18,12 +20,13 @@ export async function createApp(
   const app = Fastify({ logger: options.logger ?? true });
   try {
     await prepareHome(options.home, (message) => app.log.warn(message));
-    if (!["127.0.0.1", "::1", "localhost"].includes(options.host))
+    if (!isLoopback(options.host))
       app.log.warn(
         "Alex is reachable from your network without a login; prefer tailscale serve",
       );
     const db = await openAlexDb(options.home);
     app.addHook("onClose", async () => db.close());
+    // Phase 1 defines the first settings; meta holds the OAuth device id.
     const settings = await createSettingsStore(db, [], (message) =>
       app.log.warn(message),
     );
@@ -35,30 +38,20 @@ export async function createApp(
       onReport: (report) =>
         app.log.error({ err: report.error, kind: report.kind }, "Agent report"),
     });
+    app.addHook("onClose", async () => agent.close());
     app.decorate("agent", agent);
     app.decorate("settings", settings);
     app.decorate("meta", meta);
-    app.addHook("onClose", async () => agent.close());
     originGuard(app, options.allowedHosts);
     app.setErrorHandler((error, request, reply) => {
-      if (error instanceof HttpError)
-        return reply.code(error.status).send(error.body);
-      if (
-        error instanceof Error &&
-        "statusCode" in error &&
-        typeof error.statusCode === "number" &&
-        error.statusCode >= 400 &&
-        error.statusCode < 500
-      )
-        return reply
-          .code(error.statusCode)
-          .send({ error: { code: "bad_request", message: error.message } });
-      request.log.error({ err: error }, "Request failed");
-      return reply.code(500).send({
-        error: { code: "internal", message: "Internal server error" },
-      });
+      const { status, error: body, expected } = toApiError(error);
+      if (!expected) request.log.error({ err: error }, "Request failed");
+      return reply.code(status).send({ error: body });
     });
-    await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
+    await app.register(websocket, {
+      options: { maxPayload: MAX_SOCKET_PAYLOAD_BYTES },
+      preClose: async () => terminateSockets(app),
+    });
     healthRoutes(app);
     socketHub(app, agent);
     await serveWeb(app, options.webDist);
@@ -68,9 +61,10 @@ export async function createApp(
     throw error;
   }
 }
+
 declare module "fastify" {
   interface FastifyInstance {
-    agent: Awaited<ReturnType<typeof openAgent>>;
+    agent: Agent;
     settings: Awaited<ReturnType<typeof createSettingsStore>>;
     meta: ReturnType<typeof createMetaStore>;
   }

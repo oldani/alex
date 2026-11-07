@@ -36,7 +36,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const [draftId, setDraftId] = useState(0);
   const reportError = (reason: unknown) => setError(errorMessage(reason));
   useEffect(() => {
-    void data.load().catch(reportError);
+    void data.load().catch((reason) => setError(errorMessage(reason)));
   }, [data]);
   // Keeps the mock's `?latency=` knob across navigation; goes with the mock.
   function go(path: string) {
@@ -45,14 +45,14 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
       path +
         (latency === null
           ? ""
-          : (path.includes("?") ? "&" : "?") + "latency=" + latency),
+          : `${path.includes("?") ? "&" : "?"}latency=${latency}`),
     );
   }
   function goToDraft(id: string | null) {
-    go("/?project=" + encodeURIComponent(id ?? "none"));
+    go(`/?project=${encodeURIComponent(id ?? "none")}`);
   }
   function select(id: string) {
-    go("/t/" + encodeURIComponent(id));
+    go(`/t/${encodeURIComponent(id)}`);
   }
   function newChat() {
     setDraftId((id) => id + 1);
@@ -102,7 +102,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const visible = snapshot.threads.filter(
     (row) =>
       (!filter.length || filter.includes(row.projectId ?? "none")) &&
-      (row.title + " " + projectName(row.projectId))
+      `${row.title} ${projectName(row.projectId)}`
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
@@ -110,7 +110,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     ...snapshot,
     data,
     thread,
-    composerKey: thread?.id ?? "draft-" + draftId,
+    composerKey: thread?.id ?? `draft-${draftId}`,
     project,
     projectId,
     projectName,

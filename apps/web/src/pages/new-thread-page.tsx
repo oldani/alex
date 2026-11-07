@@ -44,6 +44,7 @@ export function NewThreadPage({
               <>
                 Or{" "}
                 <button
+                  type="button"
                   className="cursor-pointer underline underline-offset-4"
                   onClick={() => ws.setProject(null)}
                 >

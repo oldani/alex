@@ -55,7 +55,7 @@ export function CommandPalette({
                 <CommandItem
                   key={shortcut.id}
                   disabled={!shortcut.enabled}
-                  value={"action " + shortcut.label}
+                  value={`action ${shortcut.label}`}
                   onSelect={() => {
                     setOpen(false);
                     shortcut.action(0);
@@ -72,7 +72,7 @@ export function CommandPalette({
             {threads.map((thread) => (
               <CommandItem
                 key={thread.id}
-                value={"thread " + thread.title}
+                value={`thread ${thread.title}`}
                 onSelect={() => {
                   onSelectThread(thread.id);
                   setOpen(false);
@@ -86,7 +86,7 @@ export function CommandPalette({
             {projects.map((project) => (
               <CommandItem
                 key={project.id}
-                value={"Switch to " + project.name}
+                value={`Switch to ${project.name}`}
                 disabled={hasThread}
                 onSelect={() => {
                   onSelectProject(project.id);

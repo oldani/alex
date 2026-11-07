@@ -1,73 +1,104 @@
 import type { FastifyInstance } from "fastify";
-import type { WebSocket } from "ws";
+import type { WatchEnd } from "@earendil-works/chord";
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
 } from "@earendil-works/chord/context";
-import { compile, lit, obj, opt, str, union } from "@earendil-works/pi-schema";
-import type { ClientMessage, ServerMessage } from "@alex/protocol";
+import {
+  compile,
+  lit,
+  obj,
+  opt,
+  str,
+  union,
+  type Static,
+} from "@earendil-works/pi-schema";
+import type { ClientMessage, Equals, ServerMessage } from "@alex/protocol";
 import {
   listConversations,
   observeConversations,
   watchConversation,
   type Agent,
 } from "../agent/index.js";
-import { HttpError } from "../http/errors.js";
+import { toApiError } from "../http/errors.js";
+
+const HEARTBEAT_TIMEOUT_MS = 60_000;
+const HEARTBEAT_CHECK_MS = 5000;
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+const WINDOW_MIN_ENTRIES = 50;
 
 const id = str({ minLength: 1, maxLength: 200 });
-const schema = compile(
-  union([
-    obj({ t: lit("ping") }),
-    obj({ t: lit("unsub"), id }),
-    obj({
-      t: lit("sub"),
-      id,
-      topic: union([
-        obj({ kind: lit("conversations") }),
-        obj({ kind: lit("conversation"), conversationId: id, from: opt(id) }),
-      ]),
-    }),
-  ]),
-);
-type Subscription = { stop: () => void; controller: AbortController };
+const clientMessage = union([
+  obj({ t: lit("ping") }),
+  obj({ t: lit("unsub"), id }),
+  obj({
+    t: lit("sub"),
+    id,
+    topic: union([
+      obj({ kind: lit("conversations") }),
+      obj({ kind: lit("conversation"), conversationId: id, from: opt(id) }),
+    ]),
+  }),
+]);
+// Fails to compile when the schema and the protocol type drift apart.
+true satisfies Equals<Static<typeof clientMessage>, ClientMessage>;
+const schema = compile(clientMessage);
+
+type EndReason = Extract<ServerMessage, { t: "end" }>["reason"];
+/** A subscription is live until its controller aborts; teardown runs once, in `dispose`. */
+type Subscription = { controller: AbortController; stop: () => void };
+
+function endReason(end: WatchEnd): EndReason {
+  switch (end.kind) {
+    case "failed":
+    case "listener_error":
+      return "failed";
+    case "ended":
+      return "ended";
+    case "stopped":
+    case "aborted":
+      return "stopped";
+  }
+}
+
 export function socketHub(app: FastifyInstance, agent: Agent) {
-  const sockets = new Set<WebSocket>();
   app.get("/api/socket", { websocket: true }, (socket) => {
-    sockets.add(socket);
     const subscriptions = new Map<string, Subscription>();
     let lastSeen = Date.now();
+
     function send(message: ServerMessage) {
-      if (socket.readyState === 1) socket.send(JSON.stringify(message));
+      if (socket.readyState === socket.OPEN)
+        socket.send(JSON.stringify(message));
+    }
+    /** Returns false when the subscription was already gone. */
+    function dispose(subId: string, sub: Subscription) {
+      if (sub.controller.signal.aborted) return false;
+      sub.controller.abort();
+      subscriptions.delete(subId);
+      sub.stop();
+      return true;
     }
     function end(
-      id: string,
-      subscription: Subscription,
-      reason: "stopped" | "ended" | "slow" | "failed",
+      subId: string,
+      sub: Subscription,
+      reason: EndReason,
       message?: string,
     ) {
-      if (subscriptions.get(id) !== subscription) return;
-      subscriptions.delete(id);
-      subscription.controller.abort();
-      subscription.stop();
-      send({ t: "end", id, reason, ...(message ? { message } : {}) });
+      if (dispose(subId, sub))
+        send({ t: "end", id: subId, reason, ...(message ? { message } : {}) });
     }
-    function deliver(
-      id: string,
-      subscription: Subscription,
-      message: ServerMessage,
-    ) {
-      if (subscriptions.get(id) !== subscription) return;
-      if (socket.bufferedAmount > 1024 * 1024) {
-        end(id, subscription, "slow");
-        return;
-      }
-      send(message);
+    function deliver(subId: string, sub: Subscription, message: ServerMessage) {
+      if (sub.controller.signal.aborted) return;
+      if (socket.bufferedAmount > MAX_BUFFERED_BYTES) end(subId, sub, "slow");
+      else send(message);
     }
+
     async function subscribe(message: Extract<ClientMessage, { t: "sub" }>) {
-      if (subscriptions.has(message.id)) {
+      const subId = message.id;
+      if (subscriptions.has(subId)) {
         send({
           t: "error",
-          id: message.id,
+          id: subId,
           error: {
             code: "bad_request",
             message: "Subscription ID already in use",
@@ -76,94 +107,69 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
         return;
       }
       const sub: Subscription = {
-        stop: () => {},
         controller: new AbortController(),
+        stop: () => {},
       };
-      subscriptions.set(message.id, sub);
+      subscriptions.set(subId, sub);
       try {
         if (message.topic.kind === "conversations") {
-          deliver(message.id, sub, {
-            t: "value",
-            id: message.id,
-            value: listConversations(agent),
-          });
-          if (subscriptions.get(message.id) !== sub) return;
+          const value = () => listConversations(agent);
+          deliver(subId, sub, { t: "value", id: subId, value: value() });
+          if (sub.controller.signal.aborted) return;
           sub.stop = observeConversations(agent, () =>
-            deliver(message.id, sub, {
-              t: "value",
-              id: message.id,
-              value: listConversations(agent),
-            }),
+            deliver(subId, sub, { t: "value", id: subId, value: value() }),
           );
-        } else {
-          const watch = await watchConversation(
-            agent,
-            message.topic.conversationId,
-            {
-              min: 50,
-              ...(message.topic.from ? { from: message.topic.from } : {}),
-            },
-            withAbortSignal(sub.controller.signal, BACKGROUND_CONTEXT),
-          );
-          sub.stop = () => {
-            void watch.stop();
-          };
-          if (subscriptions.get(message.id) !== sub) {
-            sub.stop();
-            return;
-          }
-          deliver(message.id, sub, {
-            t: "value",
-            id: message.id,
-            value: watch.value,
-          });
-          watch.start(async (call) => {
-            if (call.kind !== "value") return;
-            const root = call.ops.length === 1 ? call.ops[0] : undefined;
-            deliver(
-              message.id,
-              sub,
-              root?.[0] === "r"
-                ? { t: "value", id: message.id, value: root[1] }
-                : { t: "ops", id: message.id, ops: [...call.ops] },
-            );
-          });
-          void watch.closed.then((result) =>
-            end(
-              message.id,
-              sub,
-              result.kind === "failed" || result.kind === "listener_error"
-                ? "failed"
-                : result.kind === "ended"
-                  ? "ended"
-                  : "stopped",
-            ),
-          );
+          return;
         }
+        const { conversationId, from } = message.topic;
+        const watch = await watchConversation(
+          agent,
+          conversationId,
+          { min: WINDOW_MIN_ENTRIES, ...(from ? { from } : {}) },
+          withAbortSignal(sub.controller.signal, BACKGROUND_CONTEXT),
+        );
+        if (sub.controller.signal.aborted) {
+          void watch.stop();
+          return;
+        }
+        sub.stop = () => void watch.stop();
+        deliver(subId, sub, { t: "value", id: subId, value: watch.value });
+        watch.start(async (call) => {
+          if (call.kind !== "value") return;
+          const root = call.ops.length === 1 ? call.ops[0] : undefined;
+          deliver(
+            subId,
+            sub,
+            root?.[0] === "r"
+              ? { t: "value", id: subId, value: root[1] }
+              : { t: "ops", id: subId, ops: [...call.ops] },
+          );
+        });
+        void watch.closed.then((result) => end(subId, sub, endReason(result)));
       } catch (error) {
-        if (subscriptions.get(message.id) !== sub) return;
-        subscriptions.delete(message.id);
-        sub.controller.abort();
-        sub.stop();
-        if (!(error instanceof HttpError))
+        if (!dispose(subId, sub)) return;
+        const mapped = toApiError(error);
+        if (!mapped.expected)
           app.log.error({ err: error }, "Socket subscription failed");
         send({
           t: "error",
-          id: message.id,
-          error:
-            error instanceof HttpError
-              ? error.body.error
-              : { code: "internal", message: "Unable to subscribe" },
+          id: subId,
+          error: mapped.expected
+            ? mapped.error
+            : { code: "internal", message: "Unable to subscribe" },
         });
       }
     }
+
     // Attach synchronously: clients may send while asynchronous acquisition is pending.
     socket.on("message", (data) => {
       lastSeen = Date.now();
       let message: unknown;
       try {
         message = JSON.parse(data.toString());
-      } catch {}
+      } catch {
+        // Reported below as an invalid message.
+      }
       if (!schema.check(message)) {
         send({
           t: "error",
@@ -172,32 +178,39 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
         });
         return;
       }
-      if (message.t === "ping") send({ t: "pong" });
-      else if (message.t === "unsub") {
-        const sub = subscriptions.get(message.id);
-        if (sub) end(message.id, sub, "stopped");
-      } else void subscribe(message);
+      switch (message.t) {
+        case "ping":
+          send({ t: "pong" });
+          break;
+        case "unsub": {
+          const sub = subscriptions.get(message.id);
+          if (sub) end(message.id, sub, "stopped");
+          break;
+        }
+        case "sub":
+          void subscribe(message);
+          break;
+      }
     });
     const heartbeat = setInterval(() => {
-      if (Date.now() - lastSeen >= 60_000)
+      if (Date.now() - lastSeen >= HEARTBEAT_TIMEOUT_MS)
         socket.close(1001, "Heartbeat timeout");
-    }, 5000);
+    }, HEARTBEAT_CHECK_MS);
     const unlisten = agent.onFailed((message) => {
-      for (const [id, sub] of subscriptions) end(id, sub, "failed", message);
+      for (const [subId, sub] of subscriptions)
+        end(subId, sub, "failed", message);
     });
     socket.on("error", (error) => app.log.warn({ err: error }, "Socket error"));
     socket.on("close", () => {
       clearInterval(heartbeat);
       unlisten();
-      sockets.delete(socket);
-      for (const sub of subscriptions.values()) {
-        sub.controller.abort();
-        sub.stop();
-      }
-      subscriptions.clear();
+      for (const [subId, sub] of subscriptions) dispose(subId, sub);
     });
   });
-  app.addHook("preClose", async () => {
-    for (const socket of sockets) socket.terminate();
-  });
+}
+
+/** Ends every socket at shutdown, so `app.close()` doesn't wait for clients. */
+export function terminateSockets(app: FastifyInstance) {
+  for (const client of app.websocketServer.clients) client.terminate();
+  app.websocketServer.close();
 }

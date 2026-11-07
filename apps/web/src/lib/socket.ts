@@ -1,32 +1,48 @@
+import type { Op } from "@earendil-works/chord/delta";
 import {
+  arr,
   compile,
   lit,
   obj,
+  oneOf,
   opt,
   str,
   union,
-  arr,
   unknown,
-  oneOf,
+  type Schema,
+  type Static,
 } from "@earendil-works/pi-schema";
-import type { ServerMessage, Topic, ClientMessage } from "@alex/protocol";
+import type {
+  ClientMessage,
+  Equals,
+  ServerMessage,
+  Topic,
+} from "@alex/protocol";
 import { errorSchema } from "./api";
 import type { ConversationTranscript } from "./conversation-transcript";
-const envelope = compile(
-  union([
-    obj({ t: lit("value"), id: str(), value: unknown() }),
-    // The delta applier validates individual operations and paths.
-    obj({ t: lit("ops"), id: str(), ops: arr(unknown()) }),
-    obj({
-      t: lit("end"),
-      id: str(),
-      reason: oneOf(["stopped", "ended", "slow", "failed"]),
-      message: opt(str()),
-    }),
-    obj({ t: lit("error"), id: str(), error: errorSchema }),
-    obj({ t: lit("pong") }),
-  ]),
-);
+
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 10_000;
+const PING_INTERVAL_MS = 25_000;
+const HEARTBEAT_TIMEOUT_MS = 60_000;
+
+// Only the envelope is checked here; applyImmutable validates each operation and path.
+const ops = arr(unknown()) as Schema<Op[]>;
+const serverMessage = union([
+  obj({ t: lit("value"), id: str(), value: unknown() }),
+  obj({ t: lit("ops"), id: str(), ops }),
+  obj({
+    t: lit("end"),
+    id: str(),
+    reason: oneOf(["stopped", "ended", "slow", "failed"]),
+    message: opt(str()),
+  }),
+  obj({ t: lit("error"), id: str(), error: errorSchema }),
+  obj({ t: lit("pong") }),
+]);
+// Fails to compile when the schema and the protocol type drift apart.
+true satisfies Equals<Static<typeof serverMessage>, ServerMessage>;
+const envelope = compile(serverMessage);
 export type ConnectionState =
   | { kind: "idle" | "connecting" | "connected" }
   | { kind: "reconnecting"; retryAt: number };
@@ -36,14 +52,17 @@ type Handlers = {
   resume?: () => ConversationTranscript["resume"];
 };
 export function createSocketClient() {
-  const active = new Map<string, { topic: Topic; handlers: Handlers }>();
+  /** Keyed by wire ID; `id` follows the entry when a resubscription renames it. */
+  type Active = { id: string; topic: Topic; handlers: Handlers };
+  const active = new Map<string, Active>();
   const listeners = new Set<() => void>();
   let state: ConnectionState = { kind: "idle" };
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let ping: ReturnType<typeof setInterval> | undefined;
-  let backoff = 500;
+  let backoff = RETRY_MIN_MS;
   let nextId = 0;
+  let lastMessage = 0;
   function update(next: ConnectionState) {
     state = next;
     for (const listener of listeners) listener();
@@ -73,6 +92,15 @@ export function createSocketClient() {
           : topic,
     });
   }
+  function resubscribe(id: string) {
+    const subscription = active.get(id);
+    if (!subscription) return;
+    active.delete(id);
+    send({ t: "unsub", id });
+    subscription.id = String(++nextId);
+    active.set(subscription.id, subscription);
+    sub(subscription.id);
+  }
   function connect() {
     if (socket || active.size === 0) return;
     if (state.kind !== "reconnecting") update({ kind: "connecting" });
@@ -82,21 +110,19 @@ export function createSocketClient() {
     socket = ws;
     ws.onopen = () => {
       if (socket !== ws) return;
-      backoff = 500;
+      backoff = RETRY_MIN_MS;
+      lastMessage = Date.now();
       update({ kind: "connected" });
       for (const id of active.keys()) sub(id);
-      let lastMessage = Date.now();
-      ws.addEventListener("message", () => {
-        lastMessage = Date.now();
-      });
       ping = setInterval(() => {
-        if (Date.now() - lastMessage >= 60_000)
+        if (Date.now() - lastMessage >= HEARTBEAT_TIMEOUT_MS)
           ws.close(1001, "Heartbeat timeout");
         else send({ t: "ping" });
-      }, 25_000);
+      }, PING_INTERVAL_MS);
     };
     ws.onmessage = (event) => {
       if (socket !== ws) return;
+      lastMessage = Date.now();
       let input: unknown;
       try {
         input = JSON.parse(String(event.data));
@@ -108,19 +134,17 @@ export function createSocketClient() {
         ws.close(1002, "Invalid message");
         return;
       }
-      // Envelope checked here; op contents are checked by applyImmutable.
-      const message = input as ServerMessage;
+      const message = input;
       if (message.t === "pong") return;
       const subscription = active.get(message.id);
       if (!subscription) return;
       try {
         subscription.handlers.message(message);
       } catch {
-        // A bad patch invalidates that replica. Acquire a new full value.
-        if (message.t === "value" || message.t === "ops") {
-          send({ t: "unsub", id: message.id });
-          sub(message.id);
-        }
+        // A bad patch invalidates that replica: acquire a new full value under a fresh ID,
+        // so the old subscription's "end" can't reach the new one's handler.
+        if (message.t === "value" || message.t === "ops")
+          resubscribe(message.id);
         return;
       }
       if (
@@ -142,7 +166,7 @@ export function createSocketClient() {
         return;
       }
       const delay = backoff;
-      backoff = Math.min(backoff * 2, 10_000);
+      backoff = Math.min(backoff * 2, RETRY_MAX_MS);
       update({ kind: "reconnecting", retryAt: Date.now() + delay });
       retry = setTimeout(() => {
         retry = undefined;
@@ -152,13 +176,13 @@ export function createSocketClient() {
   }
   return {
     subscribe(topic: Topic, handlers: Handlers) {
-      const id = String(++nextId);
-      active.set(id, { topic, handlers });
-      if (socket?.readyState === WebSocket.OPEN) sub(id);
+      const subscription: Active = { id: String(++nextId), topic, handlers };
+      active.set(subscription.id, subscription);
+      if (socket?.readyState === WebSocket.OPEN) sub(subscription.id);
       else if (!retry) connect();
       return () => {
-        active.delete(id);
-        send({ t: "unsub", id });
+        active.delete(subscription.id);
+        send({ t: "unsub", id: subscription.id });
         if (active.size === 0) {
           if (retry) clearTimeout(retry);
           if (ping) clearInterval(ping);

@@ -30,9 +30,10 @@ describe("immutable view replica", () => {
     store.apply({ t: "value", id: "1", value: { n: 9 } });
     expect(store.getSnapshot()).toEqual({ n: 9 });
   });
-  it("discards an invalid replica and asks for a new value", () => {
-    const resubscribe = vi.fn();
-    const store = createViewStore(resubscribe);
+  it("discards an invalid replica and rethrows so the socket reacquires it", () => {
+    const store = createViewStore();
+    const notify = vi.fn();
+    store.subscribe(notify);
     store.apply({ t: "value", id: "1", value: {} });
     expect(() =>
       store.apply({
@@ -41,8 +42,8 @@ describe("immutable view replica", () => {
         ops: [["s", ["__proto__", "bad"], true]],
       }),
     ).toThrow();
-    expect(resubscribe).toHaveBeenCalledOnce();
     expect(store.getSnapshot()).toBeUndefined();
+    expect(notify).toHaveBeenCalledTimes(2);
     store.apply({ t: "value", id: "1", value: { recovered: true } });
     expect(store.getSnapshot()).toEqual({ recovered: true });
   });

@@ -1,104 +1,140 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   LiveDoc,
-  type Harness,
   type ConversationId,
   type Cursor,
+  type EntryRecord,
+  type Harness,
+  type Tx,
 } from "@earendil-works/pi-durable";
-import type { ConversationSummary } from "@alex/protocol";
+import type { ConversationStatus, ConversationSummary } from "@alex/protocol";
 import {
   AlexConversationDoc,
   type AlexConversation,
 } from "./conversation-doc.js";
 
+const NOTIFY_DELAY_MS = 250;
+/** Entries read per conversation at boot to find its last activity; display-only entries carry no timestamp. */
+const ACTIVITY_SCAN = 20;
+
+export type ConversationIndex = Awaited<
+  ReturnType<typeof buildConversationIndex>
+>;
+
+type Row = { meta: Readonly<AlexConversation>; updatedAt: number };
+
+function status(working: boolean, settled: boolean): ConversationStatus {
+  if (working) return "working";
+  return settled ? "settled" : "waiting";
+}
+
+function lastActivity(entries: readonly EntryRecord[]): number | undefined {
+  for (const entry of entries) {
+    const times = entry.model?.map((message) => message.timestamp) ?? [];
+    if (times.length > 0) return Math.max(...times);
+  }
+  return undefined;
+}
+
+async function lastActivityAt(tx: Tx, id: ConversationId) {
+  const page = await tx.scanEntries(
+    { conversationId: id, order: "descending" },
+    ACTIVITY_SCAN,
+  );
+  return lastActivity(page.items);
+}
+
 export async function buildConversationIndex(harness: Harness) {
-  const rows = new Map<ConversationId, ConversationSummary>();
-  const metadata = new Map<ConversationId, Readonly<AlexConversation>>();
+  // Holds every conversation with Alex metadata, deleted ones too, so a later change can restore its row.
+  const rows = new Map<ConversationId, Row>();
+  // Kept apart from rows: a pi.live change may precede its conversation's Alex doc in one publication.
   const working = new Set<ConversationId>();
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  function upsert(id: ConversationId) {
-    const meta = metadata.get(id);
-    if (!meta || meta.deletedAt !== null) {
-      rows.delete(id);
-      return;
-    }
-    rows.set(id, {
-      id: String(id),
-      title: meta.title,
-      projectId: meta.projectId,
-      status: working.has(id)
-        ? "working"
-        : meta.settled
-          ? "settled"
-          : "waiting",
-      createdAt: meta.createdAt,
-      updatedAt: rows.get(id)?.updatedAt ?? meta.createdAt,
-    });
-  }
+
   let cursor: Cursor | undefined;
   do {
-    const page = await harness.commit(
-      (tx) => tx.scanConversations({}, 200, cursor),
-      BACKGROUND_CONTEXT,
+    const page = await harness.commit(async (tx) => {
+      const conversations = await tx.scanConversations({}, 200, cursor);
+      const activity = new Map<ConversationId, number | undefined>();
+      for (const { id } of conversations.items)
+        activity.set(id, await lastActivityAt(tx, id));
+      return { ...conversations, activity };
+    }, BACKGROUND_CONTEXT);
+    await Promise.all(
+      page.items.map(async ({ id }) => {
+        const [meta, live] = await Promise.all([
+          harness.snapshot(AlexConversationDoc, id, BACKGROUND_CONTEXT),
+          harness.snapshot(LiveDoc, id, BACKGROUND_CONTEXT),
+        ]);
+        // Task-owned children have no Alex metadata and stay out of the list.
+        if (!meta) return;
+        rows.set(id, {
+          meta,
+          updatedAt: page.activity.get(id) ?? meta.createdAt,
+        });
+        if (live?.run !== undefined) working.add(id);
+      }),
     );
-    for (const conversation of page.items) {
-      const meta = await harness.snapshot(
-        AlexConversationDoc,
-        conversation.id,
-        BACKGROUND_CONTEXT,
-      );
-      if (!meta) continue;
-      metadata.set(conversation.id, meta);
-      const live = await harness.snapshot(
-        LiveDoc,
-        conversation.id,
-        BACKGROUND_CONTEXT,
-      );
-      if (live?.run !== undefined) working.add(conversation.id);
-      upsert(conversation.id);
-    }
     cursor = page.next;
   } while (cursor);
+
   const observation = harness.observeCommits({
     advance(publication) {
+      let changed = false;
       // Change order is unspecified: documents first, then entry timestamps.
       for (const change of publication.changes) {
-        if (
-          change.type !== "document" ||
-          change.kind !== "change" ||
-          change.conversationId === undefined
-        )
-          continue;
+        if (change.type !== "document" || change.kind !== "change") continue;
         const id = change.conversationId;
+        if (id === undefined) continue;
         if (change.record.kind === "alex.conversation") {
           // This revision was validated by the document definition, inside our agent boundary.
-          metadata.set(id, change.value as AlexConversation);
+          const meta = change.value as AlexConversation;
+          rows.set(id, {
+            meta,
+            updatedAt: rows.get(id)?.updatedAt ?? meta.createdAt,
+          });
+          changed = true;
         } else if (change.record.kind === "pi.live") {
-          if (change.value.run !== undefined) working.add(id);
+          const run = change.value.run !== undefined;
+          if (run === working.has(id)) continue;
+          if (run) working.add(id);
           else working.delete(id);
-        } else continue;
-        upsert(id);
+          changed = true;
+        }
       }
       for (const change of publication.changes) {
         if (change.type !== "entry") continue;
         const row = rows.get(change.value.conversationId);
-        if (row)
-          rows.set(change.value.conversationId, {
-            ...row,
-            updatedAt: Date.now(),
-          });
+        if (!row) continue;
+        row.updatedAt = lastActivity([change.value]) ?? Date.now();
+        changed = true;
       }
-      if (!timer)
-        timer = setTimeout(() => {
-          timer = undefined;
-          for (const listener of listeners) listener();
-        }, 250);
+      if (!changed) return;
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        for (const listener of listeners) listener();
+      }, NOTIFY_DELAY_MS);
     },
     end() {},
   });
+
   return {
-    list: () => [...rows.values()].sort((a, b) => b.updatedAt - a.updatedAt),
+    list(): ConversationSummary[] {
+      const summaries: ConversationSummary[] = [];
+      for (const [id, row] of rows) {
+        if (row.meta.deletedAt !== null) continue;
+        summaries.push({
+          id: String(id),
+          title: row.meta.title,
+          projectId: row.meta.projectId,
+          status: status(working.has(id), row.meta.settled),
+          createdAt: row.meta.createdAt,
+          updatedAt: row.updatedAt,
+        });
+      }
+      return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
+    },
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
@@ -108,6 +144,7 @@ export async function buildConversationIndex(harness: Harness) {
     close() {
       observation.detach();
       if (timer) clearTimeout(timer);
+      timer = undefined;
       listeners.clear();
     },
   };

@@ -154,12 +154,17 @@ describe("shared lazy socket", () => {
     );
     lastSocket().open();
     lastSocket().receive({ t: "ops", id: "1", ops: [] });
-    expect(
-      lastSocket()
-        .sent.slice(-2)
-        .map((s) => JSON.parse(s).t),
-    ).toEqual(["unsub", "sub"]);
+    const [unsub, resub] = lastSocket()
+      .sent.slice(-2)
+      .map((s) => JSON.parse(s));
+    expect(unsub).toEqual({ t: "unsub", id: "1" });
+    // A fresh ID: the old subscription's "end" must not reach the new one.
+    expect(resub).toMatchObject({ t: "sub", id: "2" });
     stop();
+    expect(JSON.parse(lastSocket().sent.at(-1) ?? "")).toEqual({
+      t: "unsub",
+      id: "2",
+    });
     const other = createSocketClient();
     const done = other.subscribe(
       { kind: "conversations" },
