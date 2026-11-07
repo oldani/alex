@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ProviderSettings } from "@/components/provider-settings";
 import { Plug, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -45,6 +46,7 @@ export function SettingsModal({
           <h2 id="settings-section-title" className="pr-8 text-sm font-medium">
             {section === "general" ? "General" : "Providers"}
           </h2>
+          {section === "providers" && <ProviderSettings />}
         </section>
       </DialogContent>
     </Dialog>

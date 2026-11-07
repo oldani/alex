@@ -1,0 +1,231 @@
+import { useState } from "react";
+import type { ProviderStatus } from "@alex/protocol";
+import { api } from "@/lib/api";
+import { message, useProviders } from "@/features/providers/use-providers";
+import { ProviderLogin } from "@/components/provider-login";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldDescription,
+} from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+
+function ProviderRow({ provider }: { provider: ProviderStatus }) {
+  const [key, setKey] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [loginId, setLoginId] = useState<string>();
+  const [confirm, setConfirm] = useState<"replace" | "remove">();
+  const path = `/api/providers/${encodeURIComponent(provider.id)}`;
+  async function save() {
+    setPending(true);
+    setError("");
+    setConfirm(undefined);
+    try {
+      await api("PUT", `${path}/api-key`, { key });
+      setKey("");
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function login() {
+    setPending(true);
+    setError("");
+    try {
+      const result = await api<{ loginId: string }>("POST", `${path}/login`);
+      setLoginId(result.loginId);
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setPending(false);
+    }
+  }
+  async function remove() {
+    setPending(true);
+    setError("");
+    setConfirm(undefined);
+    try {
+      await api("DELETE", `${path}/credential`);
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setPending(false);
+    }
+  }
+  const source =
+    provider.active?.type === "oauth" ? "OAuth" : provider.active?.source;
+  const env = !provider.stored && provider.configured;
+  return (
+    <section
+      className="flex flex-col gap-4 rounded-lg border p-4"
+      aria-label={provider.name}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{provider.name}</h3>
+        <Badge
+          variant={
+            provider.configured && !provider.error ? "secondary" : "outline"
+          }
+        >
+          {provider.error
+            ? "Connection error"
+            : provider.configured
+              ? `Connected · ${source}`
+              : "Not connected"}
+        </Badge>
+      </div>
+      {provider.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {provider.error.message}
+        </p>
+      )}
+      {env && (
+        <p className="text-sm text-muted-foreground">
+          From environment variable {provider.active?.source}
+        </p>
+      )}
+      {provider.methods.some((m) => m.type === "api_key") && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (provider.stored === "oauth") setConfirm("replace");
+            else void save();
+          }}
+        >
+          <FieldGroup>
+            <Field data-invalid={!!error}>
+              <FieldLabel htmlFor={`key-${provider.id}`}>API key</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id={`key-${provider.id}`}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? `error-${provider.id}` : undefined}
+                  className="min-w-0 flex-1"
+                />
+                <Button type="submit" disabled={pending || !key.trim()}>
+                  {pending && <Spinner />}Save key
+                </Button>
+              </div>
+              {error && (
+                <FieldDescription id={`error-${provider.id}`} role="alert">
+                  {error}
+                </FieldDescription>
+              )}
+            </Field>
+          </FieldGroup>
+        </form>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {provider.methods
+          .filter((m) => m.type === "oauth")
+          .map((method) => (
+            <Button
+              key={method.type}
+              variant="outline"
+              disabled={pending}
+              onClick={() => void login()}
+            >
+              {method.loginLabel ?? "Sign in"}
+            </Button>
+          ))}
+        {provider.stored && (
+          <Button
+            variant="ghost"
+            disabled={pending}
+            onClick={() => setConfirm("remove")}
+          >
+            {provider.stored === "oauth" ? "Log out" : "Remove key"}
+          </Button>
+        )}
+      </div>
+      {loginId && (
+        <ProviderLogin
+          key={loginId}
+          loginId={loginId}
+          providerName={provider.name}
+          onClose={() => setLoginId(undefined)}
+          onRetry={() => void login()}
+        />
+      )}
+      <Dialog
+        open={!!confirm}
+        onOpenChange={(open) => {
+          if (!open) setConfirm(undefined);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>
+            {confirm === "replace"
+              ? `Replace ${provider.name} sign-in?`
+              : `Disconnect ${provider.name}?`}
+          </DialogTitle>
+          <DialogDescription>
+            {confirm === "replace"
+              ? "Saving this API key replaces your subscription sign-in. You can sign in again later."
+              : "This removes the saved credential. Environment keys will still work."}
+          </DialogDescription>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="outline" onClick={() => setConfirm(undefined)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={pending}
+              onClick={() => void (confirm === "replace" ? save() : remove())}
+            >
+              {confirm === "replace"
+                ? "Replace sign-in"
+                : provider.stored === "oauth"
+                  ? "Log out"
+                  : "Remove key"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+export function ProviderSettings() {
+  const { providers, error, reload } = useProviders();
+  return (
+    <div className="mt-6 flex max-w-2xl flex-col gap-4">
+      <p className="text-sm text-muted-foreground">
+        Connect an API key or sign in with your subscription. Credentials stay
+        on your computer.
+      </p>
+      {error && (
+        <div role="alert">
+          <p>{error}</p>
+          <Button variant="outline" onClick={reload}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {!providers && !error && (
+        <p role="status">
+          <Spinner />
+          Loading providers…
+        </p>
+      )}
+      {providers?.map((provider) => (
+        <ProviderRow key={provider.id} provider={provider} />
+      ))}
+    </div>
+  );
+}

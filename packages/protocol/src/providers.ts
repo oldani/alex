@@ -57,15 +57,16 @@ export type LoginEvent =
       expiresInSeconds?: number;
     }
   | { type: "progress"; message: string };
-export type LoginPrompt = { id: string } & (
+export type LoginPrompt =
   | {
+      id: string;
       type: "text" | "secret" | "manual_code";
       message: string;
       placeholder?: string;
     }
   | {
+      id: string;
       type: "select";
       message: string;
       options: { id: string; label: string; description?: string }[];
-    }
-);
+    };
