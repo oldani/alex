@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { Workspace } from "@/features/workspace/use-workspace";
 import type { Thread } from "@/features/workspace/data";
+import type { Overlay } from "@/lib/overlay";
 import {
   useSidebar,
   Sidebar,
@@ -42,14 +43,12 @@ export function WorkspaceSidebar({
   ws,
   searchRef,
   onNavigate,
-  onAdd,
-  onSettings,
+  onOpen,
 }: {
   ws: Workspace;
   searchRef: RefObject<HTMLInputElement | null>;
   onNavigate: () => void;
-  onAdd: () => void;
-  onSettings: () => void;
+  onOpen: (overlay: Overlay) => void;
 }) {
   const { setOpenMobile } = useSidebar();
   const [working, setWorking] = useState(false);
@@ -177,7 +176,7 @@ export function WorkspaceSidebar({
             variant="ghost"
             size="icon-sm"
             aria-label="Add project"
-            onClick={onAdd}
+            onClick={() => onOpen("folder")}
           >
             <FolderPlus />
           </Button>
@@ -342,7 +341,7 @@ export function WorkspaceSidebar({
             size="icon"
             aria-label="Open settings"
             aria-haspopup="dialog"
-            onClick={onSettings}
+            onClick={() => onOpen("settings")}
           >
             <Settings />
           </Button>

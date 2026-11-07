@@ -24,7 +24,6 @@ export function CommandPalette({
   onSelectProject,
   open,
   setOpen,
-  install,
 }: {
   threads: Thread[];
   projects: Project[];
@@ -33,7 +32,6 @@ export function CommandPalette({
   onSelectProject: (id: string) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
-  install: (() => void) | null;
 }) {
   const shortcuts = useContext(ShortcutsContext);
   return (
@@ -69,17 +67,6 @@ export function CommandPalette({
                   </CommandShortcut>
                 </CommandItem>
               ))}
-            {install && (
-              <CommandItem
-                value="Install Alex"
-                onSelect={() => {
-                  setOpen(false);
-                  install();
-                }}
-              >
-                Install Alex
-              </CommandItem>
-            )}
           </CommandGroup>
           <CommandGroup heading="Threads">
             {threads.map((thread) => (
