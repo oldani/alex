@@ -7,4 +7,10 @@ export const migrations: readonly SqliteMigration[] = [
       "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL)",
     ],
   },
+  {
+    version: 2,
+    statements: [
+      "CREATE TABLE credentials (provider_id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('api_key', 'oauth')), value TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+    ],
+  },
 ];

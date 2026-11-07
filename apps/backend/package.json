@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
-    "test": "tsx --test src/*.test.ts src/agent/*.test.ts"
+    "test": "tsx --test src/*.test.ts src/agent/*.test.ts src/providers/*.test.ts"
   },
   "dependencies": {
     "@earendil-works/chord": "1.5.0",
