@@ -39,7 +39,7 @@ export function createProviderModels(
   const models = createModels({
     credentials,
     identity: {
-      attribution: { name: "alex", url: "https://github.com/ordanis/alex" },
+      attribution: { name: "alex", url: "http://localhost:3000" },
     },
   });
   for (const provider of providers) models.setProvider(provider);
@@ -51,6 +51,7 @@ export function createProviderService(
 ) {
   const events = new EventEmitter();
   let cached: { until: number; value: ModelInfo[] } | undefined;
+  let generation = 0;
   const failures = new Map<string, ProviderStatus["error"]>();
   function provider(id: string) {
     const value = models.getProvider(id);
@@ -114,11 +115,13 @@ export function createProviderService(
     }
   }
   function changed(id: string) {
+    generation++;
     cached = undefined;
     failures.delete(id);
     events.emit("changed");
   }
   function failed(id: string) {
+    generation++;
     cached = undefined;
     failures.set(id, {
       code: "oauth",
@@ -135,6 +138,7 @@ export function createProviderService(
     status,
     statuses: () => Promise.all(models.getProviders().map((p) => status(p.id))),
     async available() {
+      const current = generation;
       if (cached && cached.until > Date.now()) return cached.value;
       const value = (await models.getAvailable())
         .map(modelInfo)
@@ -143,7 +147,8 @@ export function createProviderService(
             a.provider.localeCompare(b.provider) ||
             a.name.localeCompare(b.name),
         );
-      cached = { until: Date.now() + 30_000, value };
+      if (generation === current)
+        cached = { until: Date.now() + 30_000, value };
       return value;
     },
     subscribe(listener: () => void) {

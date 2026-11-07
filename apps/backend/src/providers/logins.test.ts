@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import type { OAuthAuth } from "@earendil-works/pi-ai";
-import { providerTestApp } from "./routes.test.js";
+import { providerTestApp } from "../testing/provider-app.js";
 
 async function until(check: () => boolean) {
   for (let i = 0; i < 100; i++) {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { providerTestApp } from "./routes.test.js";
+import { providerTestApp } from "../testing/provider-app.js";
 test("settings expose only user settings, validate catalog models, and invalidate available cache", async () => {
   const f = await providerTestApp();
   const { app } = f;

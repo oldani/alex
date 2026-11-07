@@ -177,7 +177,7 @@ export function createLogins(
           "This provider does not support sign-in",
         );
       const previous = [...logins.entries()].filter(
-        ([, l]) => l.providerId === providerId && l.state.status === "running",
+        ([, l]) => l.providerId === providerId,
       );
       for (const [id] of previous) cancel(id);
 

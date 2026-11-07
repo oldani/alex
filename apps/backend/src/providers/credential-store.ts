@@ -19,9 +19,18 @@ import {
 
 const credential = compile(
   union([
-    obj({ type: lit("api_key"), key: opt(str()), env: opt(map(str())) }),
+    obj({
+      type: lit("api_key"),
+      key: str({ minLength: 1 }),
+      env: opt(map(str())),
+    }),
     obj(
-      { type: lit("oauth"), access: str(), refresh: str(), expires: num() },
+      {
+        type: lit("oauth"),
+        access: str({ minLength: 1 }),
+        refresh: str({ minLength: 1 }),
+        expires: num(),
+      },
       { open: true },
     ),
   ]),
@@ -54,7 +63,16 @@ export class SqliteCredentialStore
     void tail.then(() => {
       if (this.chains.get(id) === tail) this.chains.delete(id);
     });
-    return queued;
+    const signal = options?.signal;
+    if (!signal) return queued;
+    return new Promise<T>((resolve, reject) => {
+      const abort = () => reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
+      void queued
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener("abort", abort));
+    });
   }
   async read(
     id: string,

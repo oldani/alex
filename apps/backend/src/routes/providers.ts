@@ -38,6 +38,13 @@ export function providerRoutes(app: FastifyInstance) {
         {
           apiKey: key,
           maxTokens: 1,
+          maxRetries: 0,
+          // SDK failures can happen before onResponse; capture rejected HTTP responses too.
+          fetch: async (input, init) => {
+            const response = await fetch(input, init);
+            status = response.status;
+            return response;
+          },
           signal: AbortSignal.timeout(15_000),
           onResponse: (response) => {
             status = response.status;
