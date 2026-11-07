@@ -1,6 +1,6 @@
-import Fastify from "fastify";
+import Fastify, { type FastifyServerOptions } from "fastify";
 import websocket from "@fastify/websocket";
-import type { Models } from "@earendil-works/pi-ai/models";
+import type { Models, Provider } from "@earendil-works/pi-ai/models";
 import { isLoopback, prepareHome, type Config } from "./config.js";
 import { openAlexDb } from "./db/alex-db.js";
 import { createSettingsStore } from "./settings/settings.js";
@@ -11,6 +11,7 @@ import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
 import { socketHub, terminateSockets } from "./socket/hub.js";
+import { providerRoutes } from "./routes/providers.js";
 import { SqliteCredentialStore } from "./providers/credential-store.js";
 import {
   createProviderModels,
@@ -20,9 +21,34 @@ import {
 const MAX_SOCKET_PAYLOAD_BYTES = 64 * 1024;
 
 export async function createApp(
-  options: Config & { models?: Models; logger?: boolean },
+  options: Config & {
+    models?: Models;
+    providers?: readonly Provider[];
+    logger?: FastifyServerOptions["logger"];
+  },
 ) {
-  const app = Fastify({ logger: options.logger ?? true });
+  const secrets = [
+    "key",
+    "apiKey",
+    "token",
+    "access",
+    "refresh",
+    "authorization",
+  ];
+  const app = Fastify({
+    logger:
+      options.logger === false
+        ? false
+        : {
+            ...(typeof options.logger === "object" ? options.logger : {}),
+            redact: secrets.flatMap((name) => [
+              name,
+              `*.${name}`,
+              `req.headers.${name}`,
+              `req.body.${name}`,
+            ]),
+          },
+  });
   try {
     await prepareHome(options.home, (message) => app.log.warn(message));
     if (!isLoopback(options.host))
@@ -39,7 +65,8 @@ export async function createApp(
     const credentials = new SqliteCredentialStore(db, (id) =>
       app.log.warn({ providerId: id }, "Ignoring corrupt credential"),
     );
-    const models = options.models ?? createProviderModels(credentials);
+    const models =
+      options.models ?? createProviderModels(credentials, options.providers);
     const providers = createProviderService(models, credentials);
     app.decorate("providers", providers);
     app.addHook("onClose", async () => providers.close());
@@ -65,6 +92,7 @@ export async function createApp(
       preClose: async () => terminateSockets(app),
     });
     healthRoutes(app);
+    providerRoutes(app);
     socketHub(app, agent);
     await serveWeb(app, options.webDist);
     return app;
