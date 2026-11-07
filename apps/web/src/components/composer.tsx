@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, GitBranch, Paperclip, Square, X } from "lucide-react";
 import type { Workspace } from "@/features/workspace/use-workspace";
-import { models, thinkingLevels } from "@/features/workspace/data";
+import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
 import {
   InputGroup,
   InputGroupTextarea,
@@ -59,13 +59,15 @@ function SettingSelect<T extends string>({
     </Select>
   );
 }
-/** Remount per thread (via `key`) to reset the draft. */
+/** Remount per conversation (via `key`) to reset the draft. */
 export function Composer({
   ws,
   inputRef,
+  onConnect,
 }: {
   ws: Workspace;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  onConnect: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
@@ -100,7 +102,7 @@ export function Composer({
   }
   async function send() {
     const text = draft.trim();
-    if (!text || ws.running || pending) return;
+    if (!text || !ws.model || ws.running || pending) return;
     setPending(true);
     const sent = await ws.send({
       text,
@@ -115,6 +117,34 @@ export function Composer({
   }
   return (
     <div data-composer className="w-full min-w-0">
+      {ws.modelsError ? (
+        <p role="alert" className="mb-3 text-sm">
+          {ws.modelsError}{" "}
+          <Button variant="outline" onClick={ws.reloadModels}>
+            Try again
+          </Button>
+        </p>
+      ) : ws.modelsLoading ? (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          Loading models…
+        </p>
+      ) : (
+        !ws.model && (
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted-foreground">
+              Connect a provider to start
+            </p>
+            <Button variant="outline" onClick={onConnect}>
+              Connect provider
+            </Button>
+          </div>
+        )
+      )}
+      {ws.modelFallback && (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          Your default model is unavailable. Using {ws.selectedModel?.name}.
+        </p>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -157,7 +187,12 @@ export function Composer({
               <InputGroupTextarea
                 ref={inputRef}
                 aria-label="Message Alex"
-                placeholder="Ask Alex to build, fix, or explore…"
+                disabled={!ws.model}
+                placeholder={
+                  ws.model
+                    ? "Ask Alex to build, fix, or explore…"
+                    : "Connect a provider to start"
+                }
                 className="min-h-24"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
@@ -185,6 +220,7 @@ export function Composer({
                   size="icon-sm"
                   variant="ghost"
                   aria-label="Attach files"
+                  disabled={!ws.model}
                   onClick={() => fileInput.current?.click()}
                 >
                   <Paperclip />
@@ -201,18 +237,22 @@ export function Composer({
                   }}
                 />
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                  <SettingSelect
-                    label="Agent model"
-                    value={ws.model}
-                    values={models}
-                    onChange={ws.setModel}
-                  />
-                  <SettingSelect
-                    label="Thinking level"
-                    value={ws.thinking}
-                    values={thinkingLevels}
-                    onChange={ws.setThinking}
-                  />
+                  {ws.model && (
+                    <ModelPicker
+                      models={ws.models}
+                      value={ws.model}
+                      onChange={(next) => {
+                        if (next) ws.setModel(next);
+                      }}
+                    />
+                  )}
+                  {ws.thinkingLevels.some((level) => level !== "off") && (
+                    <ThinkingPicker
+                      value={ws.thinking}
+                      levels={ws.thinkingLevels}
+                      onChange={ws.setThinking}
+                    />
+                  )}
                   {ws.running ? (
                     <Button
                       type="button"
@@ -227,7 +267,7 @@ export function Composer({
                       type="submit"
                       size="icon-sm"
                       aria-label="Send message"
-                      disabled={!draft.trim() || pending}
+                      disabled={!ws.model || !draft.trim() || pending}
                       aria-busy={pending}
                     >
                       {pending ? <Spinner /> : <ArrowUp />}

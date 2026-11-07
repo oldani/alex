@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { GeneralSettings } from "@/components/general-settings";
 import { ProviderSettings } from "@/components/provider-settings";
 import { Plug, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,12 +7,14 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 export function SettingsModal({
   open,
   setOpen,
+  section,
+  setSection,
 }: {
   open: boolean;
   setOpen: (value: boolean) => void;
+  section: "general" | "providers";
+  setSection: (value: "general" | "providers") => void;
 }) {
-  const [section, setSection] = useState<"general" | "providers">("general");
-
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-[calc(100%-4rem)] sm:h-[calc(100dvh-4rem)]">
@@ -46,7 +48,7 @@ export function SettingsModal({
           <h2 id="settings-section-title" className="pr-8 text-sm font-medium">
             {section === "general" ? "General" : "Providers"}
           </h2>
-          {section === "providers" && <ProviderSettings />}
+          {section === "providers" ? <ProviderSettings /> : <GeneralSettings />}
         </section>
       </DialogContent>
     </Dialog>

@@ -42,19 +42,8 @@ export interface WorkspaceData {
     text: string;
     attachments: string[];
     branch: string | null;
-    model: Model;
-    thinking: ThinkingLevel;
+    model: { provider: string; modelId: string };
+    thinking: string;
   }): Promise<string>;
   stop(threadId: string): Promise<void>;
-}
-export const models = ["Sonnet 4.5", "GPT-5", "Opus 4.1"] as const;
-export type Model = (typeof models)[number];
-export const defaultModel: Model = "Sonnet 4.5";
-export const thinkingLevels = ["Off", "Low", "Medium", "High"] as const;
-export type ThinkingLevel = (typeof thinkingLevels)[number];
-export const defaultThinking: ThinkingLevel = "Medium";
-
-/** Returns the item after `current`, wrapping around. */
-export function cycle<T>(list: readonly [T, ...T[]], current: T): T {
-  return list[(list.indexOf(current) + 1) % list.length] ?? list[0];
 }

@@ -8,10 +8,12 @@ import { ProjectPicker } from "@/components/project-picker";
 export function NewThreadPage({
   ws,
   composerRef,
+  onConnect,
   picker: pickerState,
   onAddProject,
 }: {
   ws: Workspace;
+  onConnect: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   picker: OverlayBinding;
   onAddProject: () => void;
@@ -56,7 +58,12 @@ export function NewThreadPage({
             )}
           </div>
         </div>
-        <Composer key={ws.composerKey} ws={ws} inputRef={composerRef} />
+        <Composer
+          key={ws.composerKey}
+          ws={ws}
+          inputRef={composerRef}
+          onConnect={onConnect}
+        />
       </div>
     </div>
   );

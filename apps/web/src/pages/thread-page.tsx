@@ -7,8 +7,10 @@ import { NotFound } from "@/pages/not-found";
 export function ThreadPage({
   ws,
   composerRef,
+  onConnect,
 }: {
   ws: Workspace;
+  onConnect: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   // The URL names a thread; until the store loads we can't tell if it exists.
@@ -25,7 +27,12 @@ export function ThreadPage({
         <ThreadView thread={ws.thread} projectPath={ws.project?.path} />
       </div>
       <div className="safe-bottom mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3 px-3 pt-3 md:px-8">
-        <Composer key={ws.composerKey} ws={ws} inputRef={composerRef} />
+        <Composer
+          key={ws.composerKey}
+          ws={ws}
+          inputRef={composerRef}
+          onConnect={onConnect}
+        />
       </div>
     </>
   );

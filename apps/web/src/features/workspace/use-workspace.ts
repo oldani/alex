@@ -1,13 +1,15 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
 import { workspaceData } from "./mock-store";
+import type { WorkspaceData } from "./data";
+import type { ModelSelection } from "@alex/protocol";
+import { useModels, useSettings } from "@/features/providers/use-providers";
 import {
-  defaultModel,
-  defaultThinking,
-  type Model,
-  type ThinkingLevel,
-  type WorkspaceData,
-} from "./data";
+  clampThinking,
+  modelKey,
+  selection,
+  nextItem,
+} from "@/features/providers/model-selection";
 
 const defaultProject = "alex";
 const errorMessage = (reason: unknown) =>
@@ -27,8 +29,40 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
       ? null
       : (requested ?? defaultProject);
   const project = snapshot.projects.find((row) => row.id === projectId);
-  const [model, setModel] = useState<Model>(defaultModel);
-  const [thinking, setThinking] = useState<ThinkingLevel>(defaultThinking);
+  const { models, error: modelsError, reload: reloadModels } = useModels();
+  const { settings } = useSettings();
+  const [chosen, setChosen] = useState<ModelSelection>();
+  const [chosenThinking, setChosenThinking] = useState<string>();
+  const requestedModel = chosen ?? settings?.defaultModel;
+  const selectedModel =
+    models?.find(
+      (m) =>
+        requestedModel && modelKey(selection(m)) === modelKey(requestedModel),
+    ) ?? models?.[0];
+  const model = selectedModel ? selection(selectedModel) : null;
+  const thinkingLevels = selectedModel?.thinkingLevels ?? [];
+  const thinking = clampThinking(
+    thinkingLevels,
+    chosenThinking ?? settings?.defaultThinking ?? "medium",
+  );
+  const modelFallback =
+    !!requestedModel && !!model && modelKey(requestedModel) !== modelKey(model);
+  function setModel(next: ModelSelection) {
+    setChosen(next);
+    const selected = models?.find(
+      (m) => modelKey(selection(m)) === modelKey(next),
+    );
+    setChosenThinking(clampThinking(selected?.thinkingLevels ?? [], thinking));
+  }
+  function cycleModel() {
+    if (!models || !selectedModel) return;
+    const next = nextItem(models, selectedModel);
+    if (next) setModel(selection(next));
+  }
+  function cycleThinking() {
+    const next = nextItem(thinkingLevels, thinking);
+    if (next) setChosenThinking(next);
+  }
   const [filter, setFilter] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
@@ -55,6 +89,8 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     go(`/t/${encodeURIComponent(id)}`);
   }
   function newChat() {
+    setChosen(undefined);
+    setChosenThinking(undefined);
     setDraftId((id) => id + 1);
     const only = filter.length === 1 ? filter[0] : undefined;
     goToDraft(only === undefined ? projectId : only === "none" ? null : only);
@@ -72,6 +108,7 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     branch: string | null;
   }) {
     setError("");
+    if (!model) return false;
     try {
       const id = await data.send({
         ...input,
@@ -115,9 +152,18 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     projectId,
     projectName,
     model,
+    models: models ?? [],
+    modelsLoading: models === undefined,
+    modelsError,
+    reloadModels,
+    selectedModel,
+    modelFallback,
     setModel,
+    cycleModel,
     thinking,
-    setThinking,
+    thinkingLevels,
+    setThinking: setChosenThinking,
+    cycleThinking,
     filter,
     setFilter,
     query,

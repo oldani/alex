@@ -3,7 +3,7 @@ import { Check, Menu, RotateCcw } from "lucide-react";
 import { Route, Switch } from "wouter";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useTheme } from "@/features/workspace/use-theme";
-import { cycle, models, thinkingLevels } from "@/features/workspace/data";
+
 import {
   createShortcuts,
   ShortcutsContext,
@@ -39,6 +39,13 @@ export function Layout() {
   const theme = useTheme();
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
+  const [settingsSection, setSettingsSection] = useState<
+    "general" | "providers"
+  >("general");
+  function connectProvider() {
+    setSettingsSection("providers");
+    open("settings");
+  }
   useEffect(() => {
     if (!sidebar.isMobile) sidebar.setOpenMobile(false);
   }, [sidebar.isMobile, sidebar.setOpenMobile]);
@@ -85,8 +92,8 @@ export function Layout() {
       project: () => {
         if (!ws.thread) open("project");
       },
-      model: () => ws.setModel(cycle(models, ws.model)),
-      thinking: () => ws.setThinking(cycle(thinkingLevels, ws.thinking)),
+      model: ws.cycleModel,
+      thinking: ws.cycleThinking,
       stop: ws.stop,
       settle: () => {
         void ws.settle();
@@ -155,8 +162,8 @@ export function Layout() {
                       <Check data-icon="inline-start" />
                     )}
                     {ws.thread.status === "settled"
-                      ? "Reopen thread"
-                      : "Settle thread"}
+                      ? "Reopen conversation"
+                      : "Settle conversation"}
                   </TooltipTrigger>
                   <TooltipContent>
                     <ShortcutKbd id="settle" />
@@ -178,17 +185,26 @@ export function Layout() {
               composerRef={composer}
               picker={bind("project")}
               onAddProject={() => open("folder")}
+              onConnect={connectProvider}
             />
           </Route>
           <Route path="/t/:threadId">
-            <ThreadPage ws={ws} composerRef={composer} />
+            <ThreadPage
+              ws={ws}
+              composerRef={composer}
+              onConnect={connectProvider}
+            />
           </Route>
           <Route>
             <NotFound message="There's nothing at this address." />
           </Route>
         </Switch>
       </SidebarInset>
-      <SettingsModal {...bind("settings")} />
+      <SettingsModal
+        {...bind("settings")}
+        section={settingsSection}
+        setSection={setSettingsSection}
+      />
       <FolderBrowser
         {...bind("folder")}
         data={ws.data}
