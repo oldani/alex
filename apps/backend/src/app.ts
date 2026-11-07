@@ -1,6 +1,9 @@
 import Fastify from "fastify";
 import { createEnvironments } from "./env/environments.js";
 import { directoryRoutes } from "./routes/directories.js";
+import { projectRoutes } from "./routes/projects.js";
+import { createProjects, type Projects } from "./projects/store.js";
+import { createGit } from "./projects/git.js";
 import websocket from "@fastify/websocket";
 import type { AuthContext } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
@@ -76,6 +79,10 @@ export async function createApp(
     app.addHook("onClose", async () => logins.close());
     const environments = createEnvironments((message) => app.log.warn(message));
     app.addHook("onClose", async () => environments.close());
+    app.decorate(
+      "projects",
+      createProjects(db, createGit(environments.hostEnv)),
+    );
     const agent = await openAgent({
       createEnv: environments.createEnv,
       home: options.home,
@@ -100,6 +107,7 @@ export async function createApp(
     });
     healthRoutes(app);
     directoryRoutes(app);
+    projectRoutes(app);
     providerRoutes(app);
     loginRoutes(app);
     settingsRoutes(app);
@@ -114,6 +122,7 @@ export async function createApp(
 
 declare module "fastify" {
   interface FastifyInstance {
+    projects: Projects;
     providers: ProviderService;
     logins: Logins;
     agent: Agent;

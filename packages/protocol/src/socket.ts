@@ -4,6 +4,7 @@ export type Topic =
   | { kind: "conversation"; conversationId: string; from?: string }
   | { kind: "conversations" }
   | { kind: "providers" }
+  | { kind: "projects" }
   | { kind: "login"; loginId: string };
 export type ClientMessage =
   | { t: "sub"; id: string; topic: Topic }

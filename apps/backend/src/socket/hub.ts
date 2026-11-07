@@ -37,6 +37,7 @@ const clientMessage = union([
     topic: union([
       obj({ kind: lit("conversations") }),
       obj({ kind: lit("providers") }),
+      obj({ kind: lit("projects") }),
       obj({ kind: lit("login"), loginId: id }),
       obj({ kind: lit("conversation"), conversationId: id, from: opt(id) }),
     ]),
@@ -123,6 +124,17 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
             t: "value",
             id: subId,
             value: app.logins.state(loginId),
+          });
+          return;
+        }
+        if (message.topic.kind === "projects") {
+          sub.stop = app.projects.subscribe((value) =>
+            deliver(subId, sub, { t: "value", id: subId, value }),
+          );
+          deliver(subId, sub, {
+            t: "value",
+            id: subId,
+            value: await app.projects.list(),
           });
           return;
         }

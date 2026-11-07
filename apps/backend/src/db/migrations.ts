@@ -13,4 +13,10 @@ export const migrations: readonly SqliteMigration[] = [
       "CREATE TABLE credentials (provider_id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK (type IN ('api_key', 'oauth')), value TEXT NOT NULL, updated_at INTEGER NOT NULL)",
     ],
   },
+  {
+    version: 3,
+    statements: [
+      "CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE, kind TEXT NOT NULL CHECK (kind IN ('git', 'folder')), git_root TEXT, trusted INTEGER, created_at INTEGER NOT NULL, last_used_at INTEGER)",
+    ],
+  },
 ];
