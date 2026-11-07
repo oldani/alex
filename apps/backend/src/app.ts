@@ -1,6 +1,6 @@
 import Fastify from "fastify";
 import websocket from "@fastify/websocket";
-import { createModels, type Models } from "@earendil-works/pi-ai/models";
+import type { Models } from "@earendil-works/pi-ai/models";
 import { isLoopback, prepareHome, type Config } from "./config.js";
 import { openAlexDb } from "./db/alex-db.js";
 import { createSettingsStore } from "./settings/settings.js";
@@ -11,6 +11,11 @@ import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
 import { socketHub, terminateSockets } from "./socket/hub.js";
+import { SqliteCredentialStore } from "./providers/credential-store.js";
+import {
+  createProviderModels,
+  createProviderService,
+} from "./providers/models.js";
 
 const MAX_SOCKET_PAYLOAD_BYTES = 64 * 1024;
 
@@ -31,9 +36,16 @@ export async function createApp(
       app.log.warn(message),
     );
     const meta = createMetaStore(db);
+    const credentials = new SqliteCredentialStore(db, (id) =>
+      app.log.warn({ providerId: id }, "Ignoring corrupt credential"),
+    );
+    const models = options.models ?? createProviderModels(credentials);
+    const providers = createProviderService(models, credentials);
+    app.decorate("providers", providers);
+    app.addHook("onClose", async () => providers.close());
     const agent = await openAgent({
       home: options.home,
-      models: options.models ?? createModels(),
+      models,
       settings: {},
       onReport: (report) =>
         app.log.error({ err: report.error, kind: report.kind }, "Agent report"),
@@ -64,6 +76,7 @@ export async function createApp(
 
 declare module "fastify" {
   interface FastifyInstance {
+    providers: ReturnType<typeof createProviderService>;
     agent: Agent;
     settings: Awaited<ReturnType<typeof createSettingsStore>>;
     meta: ReturnType<typeof createMetaStore>;

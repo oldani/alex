@@ -3,5 +3,10 @@ export type ApiErrorCode =
   | "forbidden_origin"
   | "bad_request"
   | "not_found"
-  | "internal";
+  | "internal"
+  | "invalid_key"
+  | "provider_unreachable"
+  | "provider_not_found"
+  | "login_not_found"
+  | "prompt_not_found";
 export type ApiError = { code: ApiErrorCode; message: string };

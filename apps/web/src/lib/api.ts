@@ -14,6 +14,11 @@ export const errorSchema = obj({
     "bad_request",
     "not_found",
     "internal",
+    "invalid_key",
+    "provider_unreachable",
+    "provider_not_found",
+    "login_not_found",
+    "prompt_not_found",
   ]),
   message: str(),
 });

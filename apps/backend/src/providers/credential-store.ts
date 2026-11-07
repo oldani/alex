@@ -92,7 +92,14 @@ export class SqliteCredentialStore
       id,
       async () => {
         const current = await this.read(id, options);
-        const next = await fn(current);
+        let next: Credential | undefined;
+        try {
+          next = await fn(current);
+        } catch (error) {
+          if (!options?.signal?.aborted && current?.type === "oauth")
+            this.emit("credentials-error", id);
+          throw error;
+        }
         options?.signal?.throwIfAborted();
         if (next !== undefined) {
           await this.db.run(
