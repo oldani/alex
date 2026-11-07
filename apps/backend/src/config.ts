@@ -20,6 +20,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   hostname(host.includes(":") && !host.startsWith("[") ? "[" + host + "]" : host);
   const allowedHosts = env.ALEX_ALLOWED_HOSTS?.split(",").map(s => hostname(s.trim())) ?? [];
   if (env.ALEX_HOME === "") throw new Error("ALEX_HOME must not be empty");
+  if (env.ALEX_WEB_DIST === "") throw new Error("ALEX_WEB_DIST must not be empty");
   return {
     home: resolve(env.ALEX_HOME ?? resolve(homedir(), ".alex")), host, port, allowedHosts,
     webDist: resolve(env.ALEX_WEB_DIST ?? fileURLToPath(new URL("../../web/dist", import.meta.url))),

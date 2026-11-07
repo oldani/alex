@@ -46,6 +46,7 @@ test("fresh migrations, existing migrations, meta and validated settings cache",
 test("configuration rejects invalid values and prepares a private home", async t => {
   assert.equal(readConfig({}).host, "127.0.0.1");
   assert.equal(readConfig({}).port, 3000);
+  assert.throws(() => readConfig({ ALEX_WEB_DIST: "" }), /ALEX_WEB_DIST/);
   for (const value of ["0", "nan", "1.5", "65536", ""]) assert.throws(() => readConfig({ PORT: value }), /PORT/);
   for (const value of ["https://pc.ts.net", "pc.ts.net:3000", "pc.ts.net:80", "pc.ts.net/path", ""]) {
     assert.throws(() => readConfig({ ALEX_ALLOWED_HOSTS: value }));

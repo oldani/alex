@@ -16,7 +16,8 @@ async function until(check: () => boolean) {
 }
 test("faux turn converges over WebSocket, flips status, and survives restart", { timeout: 15000 }, async t => {
   const fixture = await testApp();
-  t.after(fixture.cleanup);
+  let reopened: Awaited<ReturnType<typeof testApp>> | undefined;
+  t.after(async () => { await reopened?.cleanup(); await fixture.cleanup(); });
   const { app, home } = fixture;
   const conversation = await createConversation(app.agent, { cwd: home,
     meta: { title: "First chat", projectId: null, scratch: false, settled: false, deletedAt: null, createdAt: Date.now() },
@@ -55,8 +56,7 @@ test("faux turn converges over WebSocket, flips status, and survives restart", {
   ws.terminate();
   await app.close();
   assert.equal((await stat(join(home, "durable.sqlite"))).mode & 0o777, 0o600);
-  const reopened = await testApp({ home });
-  t.after(reopened.cleanup);
+  reopened = await testApp({ home });
   assert.equal(listConversations(reopened.app.agent)[0]?.title, "First chat");
   const again = await reopened.app.injectWS("/api/socket", { headers: { host: "localhost", origin: "http://localhost" } });
   const initial = new Promise<ServerMessage>(resolve => again.once("message", data => resolve(JSON.parse(data.toString()))));

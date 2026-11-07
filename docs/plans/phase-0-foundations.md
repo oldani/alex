@@ -474,4 +474,79 @@ message → `error`; with a fake `webDist`, `/c/123` returns `index.html` and
 
 ## Notes
 
-(Fill in while working.)
+### Implementation and API findings
+
+- Implemented the Phase 0 foundations. The workspace UI still uses its mock;
+  the connection banner is dormant until a live socket subscription is made.
+  No providers, tools, or conversation command HTTP routes were added.
+- All `@earendil-works/*` direct dependencies are pinned to 1.5.0.
+  Web additionally uses pi-schema for validating socket/error envelopes, and
+  pi-durable for the verified browser transcript export.
+- Installed durable 1.5.0 IDs are branded **numbers**, not strings. The agent
+  boundary validates decimal string IDs before converting them to numeric
+  brands (no public ID decoder is exported). Summaries/topic IDs remain strings;
+  native IDs inside a ConversationView remain numeric. The socket converts
+  `ConversationTranscript.resume.from` to a string at the wire boundary.
+- `defineDoc()` tokens have no public `kind` field; the observer compares the
+  literal `"alex.conversation"`. Publication document values are native JSON
+  objects; Alex metadata is narrowed inside the agent module. Change order is
+  unspecified, so index document updates precede entry timestamps.
+- Settings use typed definition tokens (`get(setting)` / `set(setting, value)`)
+  rather than untyped string keys; SQL keys remain the declared setting names.
+- `resume()` is synchronous. Watches require async listeners; `watch.closed`
+  returns `aborted`/`listener_error` as well as the protocol reasons, mapped to
+  stopped/failed respectively. Custom Alex metadata is read via snapshot;
+  ConversationView includes the built-in documents.
+- No repository URL exists yet (confirmed with the user). pi-ai attribution
+  requires both name and URL, so attribution is explicitly disabled rather
+  than sending a made-up URL or inheriting pi attribution.
+- `@fastify/static` 10 uses FastifyReply in `setHeaders`, hence `reply.header()`.
+  Fastify 5.12 provides `request.signal`; no conversation HTTP commands exist
+  yet. Socket watches instead use a subscription AbortController, cancelled
+  on unsubscribe/close, because their lifetime exceeds the upgrade request.
+- The app creates no default Alex metadata for task-owned children. Ownerless
+  Alex conversations write their metadata atomically in `init`.
+- Harness failures stop subscriptions, then attempt one reopen after 1 second.
+  A failed reopen preserves health/static HTTP service and returns a readable
+  internal error from agent operations. Recovery and no-infinite-retry paths
+  are automated tests.
+
+### 0.9 Browser bundle probe
+
+Used throwaway branch/worktree `phase0-transcript-probe`, retaining the class
+through a global reference so it could not be tree-shaken. Vite production build
+passed: baseline main JS **645.96 kB / 207.32 kB gzip**; with
+`ConversationTranscript` imported from the durable root,
+**649.38 kB / 208.74 kB gzip**: **+1.42 kB gzip**, below the 50 kB threshold.
+Keep the package implementation, exported by
+`apps/web/src/lib/conversation-transcript.ts`; no Phase 3 port is needed.
+The temporary global reference is not part of the app.
+
+### Checks and manual handoff
+
+- Automated: SQLite migrations/reopen, settings validation/cache/notifications,
+  config/permissions, Host/Origin HTTP and upgrade checks, static/SPA/cache
+  behavior, invalid socket messages, duplicate IDs, unsubscribe, slow consumers,
+  heartbeat expiry, harness failure/recovery, and the faux-provider streaming
+  and restart E2E. Web tests cover immutable replicas, API errors, lazy sockets,
+  reconnect backoff/cancellation, transcript resume, and heartbeat.
+- Final `npm ci`, `npm run typecheck`, `npm test` (9 backend + 11 web),
+  and `npm run build` passed. Backend type-checking includes test files; the
+  production build excludes test helpers.
+- Desktop Chromium smoke checks passed: Vite-proxied `/api/health`, built app
+  served by `npm start` (isolated home on port 3100 because the existing dev
+  servers own 3000/5173), a completed mock reply, same-origin socket subscription,
+  and JSON API 404. No browser page errors. Existing dev processes were left
+  running; the isolated production process was stopped and its home removed.
+- npm reports 10 low/moderate audit findings in shadcn/PWA build-tool dependency
+  chains (none high/critical). No unrelated dependency upgrades were attempted.
+  Vite also retains its existing large-main-chunk warning.
+- `tailscale serve --bg 3000` syntax confirmed using installed Tailscale
+  **1.102.4** (`tailscale serve --help`); no tailnet publishing configuration
+  was changed.
+- **Pending user verification (agreed before implementation):** Serve's forwarded
+  Host, phone Origin (`https://<pc>.<tailnet>.ts.net`), WebSocket upgrade through
+  Serve, and real-phone PWA installation. Add the tailnet name to
+  `ALEX_ALLOWED_HOSTS`. Both possible forwarded Host forms (tailnet name or
+  loopback) are accepted; the Origin allowlist remains mandatory.
+- Full phase definition of done remains pending those real-phone checks.

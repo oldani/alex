@@ -11,8 +11,7 @@ npm run dev -w @alex/web
 
 Open http://localhost:5173.
 
-Replies, folders, branches, projects, and threads are simulated. The backend
-is not used. The folder browser does not access your actual disk; attachments
+Replies, folders, branches, projects, and threads are simulated. The prototype does not use the backend for workspace data. The folder browser does not access your actual disk; attachments
 are kept by name only. Nothing is uploaded or written.
 
 Threads and projects reset on reload. Model and thinking (default Medium) are
@@ -88,8 +87,32 @@ Safari Add to Dock behavior has not been verified.
 
 ```sh
 npm run typecheck
+npm test
 npm run build
 ```
+
+## Live foundations
+
+`src/lib/api.ts` parses API errors; `socket.ts` owns one lazy same-origin
+WebSocket with heartbeat, backoff, and active-topic resubscription.
+`view-store.ts` applies immutable Chord patches for `useSyncExternalStore`.
+`conversation-transcript.ts` exposes the browser-safe durable transcript.
+A subscription can supply `resume: () => transcript.resume`; the socket converts
+durable's numeric cursor to the wire protocol's string.
+
+The shared connection banner observes that socket without opening it.
+Consequently the prototype works on its mock even when the backend is off.
+Future live subscriptions show “Can't reach Alex on your computer” and a
+reconnect countdown on disconnect.
+
+Vite proxies HTTP and WebSocket `/api` requests to `127.0.0.1:3000`.
+The production backend serves `dist` on the API's origin; the service worker
+never handles `/api/` navigations. Follow the root README for Tailscale Serve.
+
+For optional phone development, point `tailscale serve --bg 5173` at Vite,
+add your exact `ts.net` name to Vite's `server.allowedHosts`, and set the
+same name in backend `ALEX_ALLOWED_HOSTS`. Do not use an unrestricted
+`allowedHosts: true`.
 
 Real-phone testing is still needed for the software keyboard, safe areas,
 touch feel, browser chrome resizing, and installed-mode behavior.
