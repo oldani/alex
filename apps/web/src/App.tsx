@@ -28,8 +28,9 @@ import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { ProjectPicker } from "@/components/project-picker";
 import { FolderBrowser } from "@/components/folder-browser";
 import { CommandPalette } from "@/components/command-palette";
+import { SettingsModal } from "@/components/settings-modal";
 
-type Overlay = "none" | "project" | "folder" | "palette";
+type Overlay = "none" | "project" | "folder" | "palette" | "settings";
 export default function App() {
   return (
     <TooltipProvider>
@@ -139,6 +140,7 @@ function Workspace() {
         searchRef={searchInput}
         onNavigate={closeSidebar}
         onAdd={() => open("folder")}
+        onSettings={() => open("settings")}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
         <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -242,6 +244,10 @@ function Workspace() {
           </div>
         )}
       </SidebarInset>
+      <SettingsModal
+        open={overlay === "settings"}
+        setOpen={(value) => setOverlay(value ? "settings" : "none")}
+      />
       <FolderBrowser
         data={ws.data}
         addProject={ws.addProject}

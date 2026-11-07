@@ -3,6 +3,7 @@ import {
   ChevronRight,
   FolderPlus,
   ListFilter,
+  Settings,
   SquarePen,
   X,
 } from "lucide-react";
@@ -42,11 +43,13 @@ export function WorkspaceSidebar({
   searchRef,
   onNavigate,
   onAdd,
+  onSettings,
 }: {
   ws: Workspace;
   searchRef: RefObject<HTMLInputElement | null>;
   onNavigate: () => void;
   onAdd: () => void;
+  onSettings: () => void;
 }) {
   const { setOpenMobile } = useSidebar();
   const [working, setWorking] = useState(false);
@@ -332,7 +335,18 @@ export function WorkspaceSidebar({
         </nav>
       </SidebarContent>
       <SidebarFooter className="safe-bottom">
-        <Badge variant="outline">Local environment</Badge>
+        <div className="flex items-center justify-between gap-2">
+          <Badge variant="outline">Local environment</Badge>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Open settings"
+            aria-haspopup="dialog"
+            onClick={onSettings}
+          >
+            <Settings />
+          </Button>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );
