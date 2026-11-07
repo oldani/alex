@@ -10,7 +10,48 @@ import type {
   ServerMessage,
 } from "@alex/protocol";
 import { createEnvironments } from "./env/environments.js";
+import { createGit, parseStatus } from "./projects/git.js";
 import { testApp } from "./testing/test-app.js";
+
+test("git status parsing handles tracking counts and rename filenames safely", () => {
+  const status = parseStatus(
+    [
+      "# branch.oid 0123456789abcdef",
+      "# branch.head main",
+      "# branch.ab +2 -3",
+      "2 R. rename-data",
+      "# branch.head fake-name",
+      "",
+    ].join("\0"),
+  );
+  assert.deepEqual(status, {
+    head: "0123456",
+    branch: "main",
+    ahead: 2,
+    behind: 3,
+    dirty: true,
+  });
+});
+
+test("missing git is treated as a folder", async () => {
+  const environments = createEnvironments(() => {});
+  const git = createGit({
+    ...environments.hostEnv,
+    exec: async () => ({
+      ok: false,
+      error: {
+        name: "ExecutionError",
+        message: "not installed",
+        code: "spawn_error",
+      },
+    }),
+  });
+  try {
+    assert.equal(await git.detect("/"), null);
+  } finally {
+    environments.close();
+  }
+});
 
 test("projects persist, reject canonical duplicates, publish writes, and never delete folders", async (t) => {
   const fixture = await testApp();

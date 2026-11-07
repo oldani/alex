@@ -126,7 +126,7 @@ export function ProjectPicker({
             </FieldGroup>
           </form>
         ) : (
-          <Command>
+          <Command label="Search projects">
             <CommandInput
               placeholder="Search projects…"
               aria-label="Search projects"

@@ -12,6 +12,30 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createScratchStore } from "./projects/scratch.js";
+import { testApp, testMeta } from "./testing/test-app.js";
+import { createConversation } from "./agent/index.js";
+
+test("boot sweep waits for durable cwd references before removing crash leftovers", async (t) => {
+  const fixture = await testApp();
+  t.after(() => fixture.cleanup());
+  const kept = await fixture.app.scratch.createScratch();
+  const orphan = await fixture.app.scratch.createScratch();
+  await createConversation(fixture.app.agent, {
+    cwd: kept.path,
+    meta: { ...testMeta("Scratch"), scratch: true },
+  });
+  const old = new Date(Date.now() - 3_600_001);
+  await utimes(kept.path, old, old);
+  await utimes(orphan.path, old, old);
+  await fixture.app.close();
+  const reopened = await testApp({ home: fixture.home });
+  try {
+    assert.ok((await stat(kept.path)).isDirectory());
+    await assert.rejects(stat(orphan.path), { code: "ENOENT" });
+  } finally {
+    await reopened.cleanup();
+  }
+});
 
 test("scratch lifecycle is private, path-safe and sweeps only old unreferenced directories", async (t) => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "alex-scratch-")));

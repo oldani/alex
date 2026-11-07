@@ -41,6 +41,19 @@ test("directory API defaults to home, follows directory links, and maps filesyst
   assert.equal((await get(join(home, "file"))).statusCode, 404);
   assert.equal((await get(join(home, "absent"))).statusCode, 404);
   assert.equal((await get("relative")).statusCode, 400);
+  const expanded = await get("~/.");
+  assert.equal(
+    expanded.json<DirectoryListing>().path,
+    await realpath(homedir()),
+  );
+  const many = join(home, "many");
+  await mkdir(many);
+  await Promise.all(
+    Array.from({ length: 2001 }, (_, i) => mkdir(join(many, String(i)))),
+  );
+  const capped = (await get(many)).json<DirectoryListing>();
+  assert.equal(capped.entries.length, 2000);
+  assert.equal(capped.truncated, true);
   if (process.getuid?.() !== 0)
     assert.equal((await get(join(home, "locked"))).statusCode, 403);
 });

@@ -94,7 +94,7 @@ export function FolderBrowser({
     setExisting(undefined);
   }
   function up() {
-    if (listing?.parent) changePath(directoryInput(listing.parent));
+    if (!loading && listing?.parent) changePath(directoryInput(listing.parent));
   }
   async function add(currentOnly = false) {
     if (adding || loading || !listing) return;
@@ -122,6 +122,7 @@ export function FolderBrowser({
       className="top-[15%] sm:max-w-lg"
     >
       <Command
+        label="Folder path"
         shouldFilter={false}
         value={
           visible.some((entry) => entry.path === highlighted)
@@ -137,7 +138,7 @@ export function FolderBrowser({
           } else if (event.key === "Backspace" && !query) {
             event.preventDefault();
             up();
-          } else if (event.key === "Tab" && visible.length) {
+          } else if (event.key === "Tab" && !loading && visible.length) {
             event.preventDefault();
             const folder =
               visible.find((entry) => entry.path === highlighted) ?? visible[0];
