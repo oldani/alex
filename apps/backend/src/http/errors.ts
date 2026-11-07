@@ -6,6 +6,7 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: ApiErrorCode,
     message: string,
+    readonly projectId?: string,
   ) {
     super(message);
   }
@@ -29,7 +30,11 @@ export function toApiError(error: unknown): {
   if (error instanceof HttpError)
     return {
       status: error.status,
-      error: { code: error.code, message: error.message },
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.projectId ? { projectId: error.projectId } : {}),
+      },
       expected: true,
     };
   if (error instanceof AgentError) {

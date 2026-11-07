@@ -2,6 +2,7 @@ import {
   compile,
   obj,
   oneOf,
+  opt,
   str,
   type Static,
 } from "@earendil-works/pi-schema";
@@ -19,14 +20,22 @@ export const errorSchema = obj({
     "provider_not_found",
     "login_not_found",
     "prompt_not_found",
+    "project_exists",
+    "project_not_found",
+    "project_missing",
+    "not_a_folder",
+    "not_git",
+    "permission_denied",
   ]),
   message: str(),
+  projectId: opt(str()),
 });
 // Fails to compile when the schema and the protocol type drift apart.
 true satisfies Equals<Static<typeof errorSchema>, WireError>;
 const errorResponse = compile(obj({ error: errorSchema }));
 export class ApiError extends Error {
   readonly code: WireError["code"];
+  readonly projectId: string | undefined;
   constructor(
     error: WireError,
     readonly status: number,
@@ -34,6 +43,7 @@ export class ApiError extends Error {
     super(error.message);
     this.name = "ApiError";
     this.code = error.code;
+    this.projectId = error.projectId;
   }
 }
 export async function api<T>(

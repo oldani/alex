@@ -1,5 +1,6 @@
 import Fastify from "fastify";
 import { createEnvironments } from "./env/environments.js";
+import { directoryRoutes } from "./routes/directories.js";
 import websocket from "@fastify/websocket";
 import type { AuthContext } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
@@ -98,6 +99,7 @@ export async function createApp(
       preClose: async () => terminateSockets(app),
     });
     healthRoutes(app);
+    directoryRoutes(app);
     providerRoutes(app);
     loginRoutes(app);
     settingsRoutes(app);
