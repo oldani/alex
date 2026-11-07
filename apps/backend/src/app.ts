@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { createEnvironments } from "./env/environments.js";
 import websocket from "@fastify/websocket";
 import type { AuthContext } from "@earendil-works/pi-ai";
 import type { Provider } from "@earendil-works/pi-ai/models";
@@ -72,7 +73,10 @@ export async function createApp(
     const logins = createLogins(providers, meta);
     app.decorate("logins", logins);
     app.addHook("onClose", async () => logins.close());
+    const environments = createEnvironments((message) => app.log.warn(message));
+    app.addHook("onClose", async () => environments.close());
     const agent = await openAgent({
+      createEnv: environments.createEnv,
       home: options.home,
       models: providers.models,
       settings: {},
