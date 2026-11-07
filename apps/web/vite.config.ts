@@ -32,6 +32,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,woff2}"],
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
@@ -42,7 +43,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": "http://127.0.0.1:3000",
+      "/api": { target: "http://127.0.0.1:3000", ws: true },
     },
   },
 });
