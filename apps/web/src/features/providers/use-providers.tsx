@@ -1,71 +1,63 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import type { ModelInfo, ProviderStatus, UserSettings } from "@alex/protocol";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { socketClient } from "@/lib/socket";
-import {
-  modelsValidator,
-  providersValidator,
-  settingsValidator,
-} from "./schemas";
+import { settingsValidator, snapshotValidator } from "./schemas";
 
 type ProviderData = {
+  /** Providers and models arrive together from the `providers` topic. */
   providers: ProviderStatus[] | undefined;
   models: ModelInfo[] | undefined;
+  providersError: string;
   settings: UserSettings | undefined;
-  error: string;
+  settingsError: string;
   reload: () => void;
   patchSettings: (patch: Partial<UserSettings>) => Promise<void>;
 };
 const Context = createContext<ProviderData | null>(null);
-export const message = (error: unknown) =>
-  error instanceof Error
-    ? error.message
-    : "Unable to load providers. Try again.";
 export function ProvidersProvider({ children }: { children: ReactNode }) {
-  const [providers, setProviders] = useState<ProviderStatus[]>();
-  const [models, setModels] = useState<ModelInfo[]>();
+  const [snapshot, setSnapshot] = useState<{
+    providers: ProviderStatus[];
+    models: ModelInfo[];
+  }>();
   const [settings, setSettings] = useState<UserSettings>();
-  const [error, setError] = useState("");
+  const [providersError, setProvidersError] = useState("");
+  const [settingsError, setSettingsError] = useState("");
   const [revision, setRevision] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: explicit retry recreates the subscription and initial fetch.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: explicit retry recreates the subscription and fetch.
   useEffect(() => {
     let active = true;
-    let generation = 0;
-    async function refresh() {
-      const current = ++generation;
-      try {
-        const [m, s] = await Promise.all([
-          api<unknown>("GET", "/api/models"),
-          api<unknown>("GET", "/api/settings"),
-        ]);
-        if (!modelsValidator.check(m) || !settingsValidator.check(s))
-          throw new Error("Unexpected response from Alex");
-        if (active && current === generation) {
-          setModels(m);
-          setSettings(s);
-          setError("");
-        }
-      } catch (error) {
-        if (active && current === generation) setError(message(error));
-      }
-    }
-    void refresh();
+    setProvidersError("");
+    setSettingsError("");
+    api<unknown>("GET", "/api/settings").then(
+      (value) => {
+        if (!active) return;
+        if (settingsValidator.check(value)) setSettings(value);
+        else setSettingsError("Unexpected response from Alex");
+      },
+      (error) => {
+        if (active) setSettingsError(errorMessage(error));
+      },
+    );
     const stop = socketClient.subscribe(
       { kind: "providers" },
       {
         message: (update) => {
           if (update.t === "value") {
-            if (!providersValidator.check(update.value))
-              throw new Error("Invalid provider status");
-            setProviders(update.value);
-            void refresh();
-          } else if (update.t === "error") setError(update.error.message);
+            if (!snapshotValidator.check(update.value))
+              throw new Error("Invalid provider snapshot");
+            setSnapshot(update.value);
+            setProvidersError("");
+          } else if (update.t === "error")
+            setProvidersError(update.error.message);
         },
       },
     );
@@ -74,37 +66,29 @@ export function ProvidersProvider({ children }: { children: ReactNode }) {
       stop();
     };
   }, [revision]);
-  async function patchSettings(patch: Partial<UserSettings>) {
+  const reload = useCallback(() => setRevision((n) => n + 1), []);
+  const patchSettings = useCallback(async (patch: Partial<UserSettings>) => {
     const next = await api<unknown>("PATCH", "/api/settings", patch);
     if (!settingsValidator.check(next))
       throw new Error("Unexpected response from Alex");
     setSettings(next);
-  }
-  return (
-    <Context.Provider
-      value={{
-        providers,
-        models,
-        settings,
-        error,
-        reload: () => setRevision((n) => n + 1),
-        patchSettings,
-      }}
-    >
-      {children}
-    </Context.Provider>
+  }, []);
+  const value = useMemo(
+    () => ({
+      providers: snapshot?.providers,
+      models: snapshot?.models,
+      providersError,
+      settings,
+      settingsError,
+      reload,
+      patchSettings,
+    }),
+    [snapshot, providersError, settings, settingsError, reload, patchSettings],
   );
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useProviders() {
   const value = useContext(Context);
   if (!value) throw new Error("ProvidersProvider is missing");
   return value;
-}
-export function useModels() {
-  const { models, error, reload } = useProviders();
-  return { models, error, reload };
-}
-export function useSettings() {
-  const { settings, patchSettings } = useProviders();
-  return { settings, patchSettings };
 }

@@ -11,7 +11,11 @@ test("credentials serialize per provider, run independently, abort safely, and s
   let db = await openAlexDb(home);
   try {
     const warnings: string[] = [];
-    let store = new SqliteCredentialStore(db, (id) => warnings.push(id));
+    const changes: string[] = [];
+    let store = new SqliteCredentialStore(db, {
+      onCorrupt: (id) => warnings.push(id),
+      onChange: (id) => changes.push(id),
+    });
     let release = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -48,12 +52,19 @@ test("credentials serialize per provider, run independently, abort safely, and s
     );
     assert.equal(await store.read("bad"), undefined);
     assert.deepEqual(warnings, ["bad"]);
+    assert.deepEqual(changes, ["b", "a", "a"]);
     await db.close();
     db = await openAlexDb(home);
     store = new SqliteCredentialStore(db);
     assert.deepEqual(await store.read("a"), { type: "api_key", key: "second" });
+    const deleted: string[] = [];
+    store = new SqliteCredentialStore(db, {
+      onChange: (id) => deleted.push(id),
+    });
+    await store.delete("a");
     await store.delete("a");
     assert.equal(await store.read("a"), undefined);
+    assert.deepEqual(deleted, ["a"]);
   } finally {
     await db.close();
     await rm(home, { recursive: true, force: true });

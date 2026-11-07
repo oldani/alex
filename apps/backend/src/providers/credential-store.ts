@@ -1,4 +1,3 @@
-import { EventEmitter } from "node:events";
 import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
 import type {
   AuthOperationOptions,
@@ -6,6 +5,10 @@ import type {
   CredentialInfo,
   CredentialStore,
 } from "@earendil-works/pi-ai";
+import {
+  operationSignal,
+  raceWithAbortSignal,
+} from "@earendil-works/pi-ai/utils/abort";
 import {
   compile,
   lit,
@@ -36,26 +39,32 @@ const credential = compile(
   ]),
 );
 
-export class SqliteCredentialStore
-  extends EventEmitter
-  implements CredentialStore
-{
+export type CredentialEvents = {
+  /** A credential was written or removed. */
+  onChange?: (providerId: string) => void;
+  /** A stored OAuth credential failed to refresh. */
+  onRefreshFailed?: (providerId: string) => void;
+  /** A stored row is unreadable; it reads as absent. Never log its contents. */
+  onCorrupt?: (providerId: string) => void;
+};
+
+/** Writes are serialized per provider, mirroring pi-ai's `InMemoryCredentialStore`. */
+export class SqliteCredentialStore implements CredentialStore {
   private chains = new Map<string, Promise<unknown>>();
   constructor(
     private db: SqliteDatabase,
-    private warn: (providerId: string) => void = () => {},
-  ) {
-    super();
-  }
+    private events: CredentialEvents = {},
+  ) {}
   private enqueue<T>(
     id: string,
     task: () => Promise<T>,
     options?: AuthOperationOptions,
   ): Promise<T> {
+    const signal = operationSignal(options?.signal);
     const previous = this.chains.get(id) ?? Promise.resolve();
     const queued = (async () => {
       await previous.catch(() => {});
-      options?.signal?.throwIfAborted();
+      signal.throwIfAborted();
       return task();
     })();
     const tail = queued.catch(() => {});
@@ -63,16 +72,7 @@ export class SqliteCredentialStore
     void tail.then(() => {
       if (this.chains.get(id) === tail) this.chains.delete(id);
     });
-    const signal = options?.signal;
-    if (!signal) return queued;
-    return new Promise<T>((resolve, reject) => {
-      const abort = () => reject(signal.reason);
-      signal.addEventListener("abort", abort, { once: true });
-      if (signal.aborted) abort();
-      void queued
-        .then(resolve, reject)
-        .finally(() => signal.removeEventListener("abort", abort));
-    });
+    return raceWithAbortSignal(queued, signal);
   }
   async read(
     id: string,
@@ -88,9 +88,9 @@ export class SqliteCredentialStore
       const value: unknown = JSON.parse(row.value);
       if (credential.check(value)) return value;
     } catch {
-      /* Corrupt rows are absent, never print their contents. */
+      // Reported below as corrupt.
     }
-    this.warn(id);
+    this.events.onCorrupt?.(id);
     return undefined;
   }
   async list(
@@ -114,8 +114,9 @@ export class SqliteCredentialStore
         try {
           next = await fn(current);
         } catch (error) {
+          // pi-ai refreshes OAuth inside modify(); a throw here is a failed refresh.
           if (!options?.signal?.aborted && current?.type === "oauth")
-            this.emit("credentials-error", id);
+            this.events.onRefreshFailed?.(id);
           throw error;
         }
         options?.signal?.throwIfAborted();
@@ -127,7 +128,7 @@ export class SqliteCredentialStore
             JSON.stringify(next),
             Date.now(),
           );
-          this.emit("credentials-changed", id);
+          this.events.onChange?.(id);
         }
         return next ?? current;
       },
@@ -138,8 +139,13 @@ export class SqliteCredentialStore
     return this.enqueue(
       id,
       async () => {
+        const row = await this.db.get(
+          "SELECT 1 FROM credentials WHERE provider_id = ?",
+          id,
+        );
+        if (!row) return;
         await this.db.run("DELETE FROM credentials WHERE provider_id = ?", id);
-        this.emit("credentials-changed", id);
+        this.events.onChange?.(id);
       },
       options,
     );

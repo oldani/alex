@@ -127,21 +127,9 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
           return;
         }
         if (message.topic.kind === "providers") {
-          // Serialize snapshots so an older auth read cannot overwrite a newer one.
-          let tail = Promise.resolve();
-          const update = () => {
-            tail = tail
-              .then(async () => {
-                if (sub.controller.signal.aborted) return;
-                const value = await app.providers.statuses();
-                deliver(subId, sub, { t: "value", id: subId, value });
-              })
-              .catch(() =>
-                end(subId, sub, "failed", "Unable to load providers"),
-              );
-          };
-          sub.stop = app.providers.subscribe(update);
-          update();
+          sub.stop = app.providers.subscribe((value) =>
+            deliver(subId, sub, { t: "value", id: subId, value }),
+          );
           return;
         }
         if (message.topic.kind === "conversations") {

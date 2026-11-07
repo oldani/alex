@@ -1,6 +1,7 @@
-import Fastify, { type FastifyServerOptions } from "fastify";
+import Fastify from "fastify";
 import websocket from "@fastify/websocket";
-import type { Models, Provider } from "@earendil-works/pi-ai/models";
+import type { AuthContext } from "@earendil-works/pi-ai";
+import type { Provider } from "@earendil-works/pi-ai/models";
 import { isLoopback, prepareHome, type Config } from "./config.js";
 import { openAlexDb } from "./db/alex-db.js";
 import { settingsRoutes } from "./routes/settings.js";
@@ -12,45 +13,42 @@ import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
 import { socketHub, terminateSockets } from "./socket/hub.js";
-import { createLogins } from "./providers/logins.js";
+import { createLogins, type Logins } from "./providers/logins.js";
 import { loginRoutes } from "./routes/logins.js";
 import { providerRoutes } from "./routes/providers.js";
-import { SqliteCredentialStore } from "./providers/credential-store.js";
 import {
-  createProviderModels,
   createProviderService,
-} from "./providers/models.js";
+  type ProviderService,
+} from "./providers/service.js";
 
 const MAX_SOCKET_PAYLOAD_BYTES = 64 * 1024;
+const SECRET_FIELDS = [
+  "key",
+  "apiKey",
+  "token",
+  "access",
+  "refresh",
+  "authorization",
+];
+// Pino wildcards match one level each, so cover top-level, one, and two levels deep.
+const REDACT = SECRET_FIELDS.flatMap((name) => [
+  name,
+  `*.${name}`,
+  `*.*.${name}`,
+]);
 
 export async function createApp(
   options: Config & {
-    models?: Models;
+    /** Replaces the built-in provider list (tests use faux providers). */
     providers?: readonly Provider[];
-    logger?: FastifyServerOptions["logger"];
+    authContext?: AuthContext;
+    /** `false` disables logging; a stream captures it. Redaction always applies. */
+    logger?: false | { stream: NodeJS.WritableStream };
   },
 ) {
-  const secrets = [
-    "key",
-    "apiKey",
-    "token",
-    "access",
-    "refresh",
-    "authorization",
-  ];
   const app = Fastify({
     logger:
-      options.logger === false
-        ? false
-        : {
-            ...(typeof options.logger === "object" ? options.logger : {}),
-            redact: secrets.flatMap((name) => [
-              name,
-              `*.${name}`,
-              `req.headers.${name}`,
-              `req.body.${name}`,
-            ]),
-          },
+      options.logger === false ? false : { ...options.logger, redact: REDACT },
   });
   try {
     await prepareHome(options.home, (message) => app.log.warn(message));
@@ -64,20 +62,19 @@ export async function createApp(
       app.log.warn(message),
     );
     const meta = createMetaStore(db);
-    const credentials = new SqliteCredentialStore(db, (id) =>
-      app.log.warn({ providerId: id }, "Ignoring corrupt credential"),
-    );
-    const models =
-      options.models ?? createProviderModels(credentials, options.providers);
-    const providers = createProviderService(models, credentials);
+    const providers = createProviderService({
+      db,
+      log: app.log,
+      ...(options.providers ? { providers: options.providers } : {}),
+      ...(options.authContext ? { authContext: options.authContext } : {}),
+    });
     app.decorate("providers", providers);
     const logins = createLogins(providers, meta);
     app.decorate("logins", logins);
     app.addHook("onClose", async () => logins.close());
-    app.addHook("onClose", async () => providers.close());
     const agent = await openAgent({
       home: options.home,
-      models,
+      models: providers.models,
       settings: {},
       onReport: (report) =>
         app.log.error({ err: report.error, kind: report.kind }, "Agent report"),
@@ -111,8 +108,8 @@ export async function createApp(
 
 declare module "fastify" {
   interface FastifyInstance {
-    providers: ReturnType<typeof createProviderService>;
-    logins: ReturnType<typeof createLogins>;
+    providers: ProviderService;
+    logins: Logins;
     agent: Agent;
     settings: Awaited<ReturnType<typeof createSettingsStore>>;
     meta: ReturnType<typeof createMetaStore>;

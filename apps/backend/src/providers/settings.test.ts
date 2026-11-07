@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { providerTestApp } from "../testing/provider-app.js";
-test("settings expose only user settings, validate catalog models, and invalidate available cache", async () => {
+test("settings expose only user settings, validate catalog models, and list available models", async () => {
   const f = await providerTestApp();
   const { app } = f;
   try {
@@ -19,7 +19,7 @@ test("settings expose only user settings, validate catalog models, and invalidat
       headers,
       payload: { defaultModel: { provider: "fake", modelId: "missing" } },
     });
-    assert.equal(invalid.statusCode, 422);
+    assert.equal(invalid.statusCode, 400);
     const saved = await app.inject({
       method: "PATCH",
       url: "/api/settings",
@@ -36,7 +36,7 @@ test("settings expose only user settings, validate catalog models, and invalidat
       key: "secret",
     }));
     assert.ok((await app.inject("/api/models")).json().length > 0);
-    await app.providers.models.logout("fake");
+    await app.providers.logout("fake");
     assert.deepEqual((await app.inject("/api/models")).json(), []);
     const bad = await app.inject({
       method: "PATCH",

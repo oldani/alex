@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { clampThinking, modelKey, nextItem } from "./model-selection";
 import {
   loginValidator,
-  providersValidator,
   settingsValidator,
+  snapshotValidator,
 } from "./schemas";
 describe("model selection", () => {
   it("clamps like pi-ai and cycles real lists, including empty lists", () => {
@@ -19,9 +19,10 @@ describe("model selection", () => {
   });
   it("validates provider, login, and settings payloads at the network boundary", () => {
     expect(
-      providersValidator.check([
-        { id: "fake", name: "Fake", configured: false, methods: [] },
-      ]),
+      snapshotValidator.check({
+        providers: [{ id: "fake", name: "Fake", methods: [] }],
+        models: [],
+      }),
     ).toBe(true);
     expect(
       loginValidator.check({

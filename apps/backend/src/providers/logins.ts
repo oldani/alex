@@ -4,7 +4,7 @@ import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-ai";
 import type { LoginEvent, LoginPrompt, LoginState } from "@alex/protocol";
 import { HttpError } from "../http/errors.js";
 import type { createMetaStore } from "../settings/meta.js";
-import type { ProviderService } from "./models.js";
+import type { ProviderService } from "./service.js";
 
 export function httpsUrl(value: string) {
   try {
@@ -13,6 +13,65 @@ export function httpsUrl(value: string) {
   } catch {
     return false;
   }
+}
+/** Copy only the public fields of each event; never forward the SDK object. */
+function toWire(event: AuthEvent): LoginEvent {
+  switch (event.type) {
+    case "info":
+      return {
+        type: "info",
+        message: event.message,
+        ...(event.links
+          ? {
+              links: event.links
+                .filter((link) => httpsUrl(link.url))
+                .map(({ url, label }) => ({
+                  url,
+                  ...(label !== undefined ? { label } : {}),
+                })),
+            }
+          : {}),
+      };
+    case "auth_url":
+      return {
+        type: "auth_url",
+        url: event.url,
+        ...(event.instructions !== undefined
+          ? { instructions: event.instructions }
+          : {}),
+      };
+    case "device_code":
+      return {
+        type: "device_code",
+        userCode: event.userCode,
+        verificationUri: event.verificationUri,
+        ...(event.expiresInSeconds !== undefined
+          ? { expiresInSeconds: event.expiresInSeconds }
+          : {}),
+      };
+    case "progress":
+      return { type: "progress", message: event.message };
+  }
+}
+function toWirePrompt(p: AuthPrompt): LoginPrompt {
+  const id = randomUUID();
+  if (p.type === "select")
+    return {
+      id,
+      type: "select",
+      message: p.message,
+      options: p.options.map(({ id, label, description }) => ({
+        id,
+        label,
+        ...(description !== undefined ? { description } : {}),
+      })),
+    };
+  return {
+    id,
+    type: p.type,
+    message: p.message,
+    ...(p.placeholder !== undefined ? { placeholder: p.placeholder } : {}),
+  };
 }
 type Login = {
   providerId: string;
@@ -44,6 +103,7 @@ export function createLogins(
     })();
     return device;
   }
+  /** For public API calls; internal callbacks hold their `Login` directly. */
   function get(id: string) {
     const login = logins.get(id);
     if (!login)
@@ -54,11 +114,10 @@ export function createLogins(
       );
     return login;
   }
-  function publish(id: string) {
-    events.emit(id, get(id).state);
+  function publish(id: string, login: Login) {
+    events.emit(id, login.state);
   }
-  function finish(id: string, state: LoginState) {
-    const login = get(id);
+  function finish(id: string, login: Login, state: LoginState) {
     if (login.state.status !== "running") return;
     login.state = state;
     clearTimeout(login.expiry);
@@ -67,74 +126,42 @@ export function createLogins(
       events.removeAllListeners(id);
     }, 60_000);
     login.removal.unref();
-    publish(id);
+    publish(id, login);
   }
-  function cancel(id: string) {
-    const login = get(id);
+  function cancelLogin(id: string, login: Login) {
     if (login.state.status !== "running") return;
-    finish(id, { status: "cancelled" });
+    finish(id, login, { status: "cancelled" });
     login.controller.abort();
   }
-  function notify(id: string, event: AuthEvent) {
-    const login = get(id);
+  function cancel(id: string) {
+    cancelLogin(id, get(id));
+  }
+  function notify(id: string, login: Login, event: AuthEvent) {
     if (login.state.status !== "running") return;
     if (
       (event.type === "auth_url" && !httpsUrl(event.url)) ||
       (event.type === "device_code" && !httpsUrl(event.verificationUri))
     ) {
-      finish(id, { status: "failed", message: "Unexpected login URL" });
+      finish(id, login, { status: "failed", message: "Unexpected login URL" });
       login.controller.abort();
       throw new Error("Unexpected login URL");
     }
-    let wire: LoginEvent;
-    switch (event.type) {
-      case "info":
-        wire = {
-          type: "info",
-          message: event.message,
-          ...(event.links
-            ? {
-                links: event.links
-                  .filter((link) => httpsUrl(link.url))
-                  .map((link) => ({ ...link })),
-              }
-            : {}),
-        };
-        break;
-      case "device_code":
-        wire = {
-          type: event.type,
-          userCode: event.userCode,
-          verificationUri: event.verificationUri,
-          ...(event.expiresInSeconds !== undefined
-            ? { expiresInSeconds: event.expiresInSeconds }
-            : {}),
-        };
-        break;
-      default:
-        wire = event;
-    }
+    const wire = toWire(event);
+    // Flows may repeat a notice (e.g. on retry); show each one once.
+    const key = JSON.stringify(wire);
+    if (login.state.events.some((e) => JSON.stringify(e) === key)) return;
     login.state = {
       ...login.state,
       events: [...login.state.events.slice(-99), wire],
     };
-    publish(id);
+    publish(id, login);
   }
-  function prompt(id: string, p: AuthPrompt): Promise<string> {
-    const login = get(id);
+  function prompt(id: string, login: Login, p: AuthPrompt): Promise<string> {
     const signal = p.signal
       ? AbortSignal.any([login.controller.signal, p.signal])
       : login.controller.signal;
     signal.throwIfAborted();
-    const { signal: _signal, ...fields } = p;
-    const wire: LoginPrompt =
-      fields.type === "select"
-        ? {
-            ...fields,
-            id: randomUUID(),
-            options: fields.options.map((o) => ({ ...o })),
-          }
-        : { ...fields, id: randomUUID() };
+    const wire = toWirePrompt(p);
     return new Promise((resolve, reject) => {
       function clear() {
         signal.removeEventListener("abort", abort);
@@ -142,7 +169,7 @@ export function createLogins(
         if (login.state.status === "running") {
           const { prompt: _prompt, ...state } = login.state;
           login.state = state;
-          publish(id);
+          publish(id, login);
         }
       }
       function abort() {
@@ -163,7 +190,7 @@ export function createLogins(
       signal.addEventListener("abort", abort, { once: true });
       if (login.state.status === "running") {
         login.state = { ...login.state, prompt: wire };
-        publish(id);
+        publish(id, login);
       }
     });
   }
@@ -179,7 +206,7 @@ export function createLogins(
       const previous = [...logins.entries()].filter(
         ([, l]) => l.providerId === providerId,
       );
-      for (const [id] of previous) cancel(id);
+      for (const [id, l] of previous) cancelLogin(id, l);
 
       const id = randomUUID();
       const controller = new AbortController();
@@ -187,7 +214,7 @@ export function createLogins(
         providerId,
         controller,
         state: { status: "running", events: [] },
-        expiry: setTimeout(() => cancel(id), 10 * 60_000),
+        expiry: setTimeout(() => cancelLogin(id, login), 10 * 60_000),
         finished: Promise.resolve(),
       };
       login.expiry.unref();
@@ -203,18 +230,19 @@ export function createLogins(
             "oauth",
             {
               signal: controller.signal,
-              notify: (e) => notify(id, e),
-              prompt: (p) => prompt(id, p),
+              notify: (e) => notify(id, login, e),
+              prompt: (p) => prompt(id, login, p),
             },
             { getDeviceId: () => device, agentName: "alex" },
           );
-          finish(id, {
+          finish(id, login, {
             status: "done",
             provider: await providers.status(providerId),
           });
         } catch {
           finish(
             id,
+            login,
             controller.signal.aborted
               ? { status: "cancelled" }
               : { status: "failed", message: "Sign-in failed. Try again." },
@@ -247,7 +275,7 @@ export function createLogins(
     },
     async close() {
       for (const [id, login] of logins) {
-        cancel(id);
+        cancelLogin(id, login);
         clearTimeout(login.expiry);
         if (login.removal) clearTimeout(login.removal);
       }

@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import type { ServerMessage, ProviderStatus, LoginState } from "@alex/protocol";
+import type {
+  LoginState,
+  ProvidersSnapshot,
+  ServerMessage,
+} from "@alex/protocol";
 import { providerTestApp } from "../testing/provider-app.js";
 const headers = { origin: "http://localhost", host: "localhost" };
 async function until(check: () => boolean) {
@@ -40,13 +44,13 @@ test("HTTP login answers and refresh failures reach every providers subscriber w
     const first = await f.app.injectWS("/api/socket", { headers });
     const second = await f.app.injectWS("/api/socket", { headers });
     const messages: ServerMessage[] = [];
-    const snapshots: ProviderStatus[][] = [];
+    const snapshots: ProvidersSnapshot[] = [];
     const states: LoginState[] = [];
     first.on("message", (data) => {
       const m: ServerMessage = JSON.parse(data.toString());
       messages.push(m);
       if (m.t === "value" && m.id === "providers")
-        snapshots.push(m.value as ProviderStatus[]);
+        snapshots.push(m.value as ProvidersSnapshot);
       if (m.t === "value" && m.id === "login")
         states.push(m.value as LoginState);
     });
@@ -95,11 +99,13 @@ test("HTTP login answers and refresh failures reach every providers subscriber w
     await until(
       () =>
         states.some((s) => s.status === "done") &&
-        snapshots.some((s) => s[0]?.stored === "oauth") &&
+        snapshots.some((s) => s.providers[0]?.stored === "oauth") &&
         other.length > 1,
     );
     await assert.rejects(f.app.providers.models.getAuth("fake"));
-    await until(() => snapshots.some((s) => s[0]?.error?.code === "oauth"));
+    await until(() =>
+      snapshots.some((s) => s.providers[0]?.error?.code === "oauth"),
+    );
     const output = JSON.stringify({ messages, other, logs: f.logs() });
     for (const secret of ["access-secret", "refresh-secret", "secret-code"])
       assert.ok(!output.includes(secret));

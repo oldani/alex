@@ -1,31 +1,26 @@
 import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
+import { ModelThinkingLevelSchema as thinkingSchema } from "@earendil-works/pi-ai/providers/model-schema";
 import {
   compile,
   nullable,
   obj,
-  oneOf,
   str,
   type Schema,
   type Static,
 } from "@earendil-works/pi-schema";
 import type { Equals, UserSettings } from "@alex/protocol";
+export { thinkingSchema };
 export const modelSelectionSchema = nullable(
   obj({ provider: str({ minLength: 1 }), modelId: str({ minLength: 1 }) }),
 );
-export const thinkingSchema = oneOf([
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-]);
-export const userSettingsSchema = obj({
-  defaultModel: modelSelectionSchema,
-  defaultThinking: thinkingSchema,
-});
-true satisfies Equals<Static<typeof userSettingsSchema>, UserSettings>;
+true satisfies Equals<
+  Static<typeof modelSelectionSchema>,
+  UserSettings["defaultModel"]
+>;
+true satisfies Equals<
+  Static<typeof thinkingSchema>,
+  UserSettings["defaultThinking"]
+>;
 export const defaultModelSetting = defineSetting(
   "defaultModel",
   modelSelectionSchema,

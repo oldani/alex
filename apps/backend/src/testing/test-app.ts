@@ -1,7 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createModels } from "@earendil-works/pi-ai/models";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -18,15 +17,13 @@ export async function testApp(
     tokenSize: { min: 1, max: 1 },
   });
   faux.setResponses([fauxAssistantMessage("world")]);
-  const models = createModels();
-  models.setProvider(faux.provider);
   const app = await createApp({
     home,
     host: "127.0.0.1",
     port: 0, // Unused: tests inject requests instead of listening.
     allowedHosts: ["my-pc.tail1234.ts.net"],
     webDist: options.webDist ?? join(home, "no-web-build"),
-    models,
+    providers: [faux.provider],
     logger: false,
   });
   await app.ready();

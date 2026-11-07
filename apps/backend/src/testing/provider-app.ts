@@ -10,11 +10,20 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { createApp } from "../app.js";
 
+/**
+ * An app with one keyed fake provider. Like real adapters, each request goes
+ * through `options.fetch`, so tests decide the HTTP outcome by mocking
+ * `globalThis.fetch`.
+ */
 export async function providerTestApp() {
   const home = await mkdtemp(join(tmpdir(), "alex-providers-"));
   const faux = fauxProvider();
-  faux.setResponses([fauxAssistantMessage("ok"), fauxAssistantMessage("ok")]);
-  let httpStatus = 200;
+  faux.setResponses(
+    Array.from({ length: 10 }, () => async (_context, options) => {
+      await options?.fetch?.("https://fake.test/v1/messages");
+      return fauxAssistantMessage("ok");
+    }),
+  );
   const provider = createProvider({
     id: "fake",
     name: "Fake",
@@ -22,13 +31,7 @@ export async function providerTestApp() {
     auth: { apiKey: envApiKeyAuth("Fake key", []) },
     api: {
       stream: faux.provider.stream,
-      streamSimple: (model, context, options) => {
-        void options?.onResponse?.({ status: httpStatus, headers: {} }, model);
-        return faux.provider.streamSimple(model, context, {
-          ...options,
-          onResponse: () => {},
-        });
-      },
+      streamSimple: faux.provider.streamSimple,
     },
   });
   let logs = "";
@@ -54,9 +57,6 @@ export async function providerTestApp() {
     provider,
     faux,
     logs: () => logs,
-    setStatus: (status: number) => {
-      httpStatus = status;
-    },
     cleanup: async () => {
       await app.close();
       await rm(home, { recursive: true, force: true });

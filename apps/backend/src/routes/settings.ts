@@ -19,7 +19,6 @@ export function settingsRoutes(app: FastifyInstance) {
     defaultModel: app.settings.get(defaultModelSetting),
     defaultThinking: app.settings.get(defaultThinkingSetting),
   });
-  app.get("/api/models", async () => app.providers.available());
   app.get("/api/settings", async () => current());
   app.patch("/api/settings", async (request) => {
     if (!patch.check(request.body))
@@ -33,10 +32,12 @@ export function settingsRoutes(app: FastifyInstance) {
       )
     )
       throw new HttpError(
-        422,
+        400,
         "bad_request",
         "Choose a model from the catalog",
       );
+    // defaultThinking is not tied to one model: readers clamp it to the
+    // selected model's supported levels, as pi-ai does.
     if (defaultModel !== undefined)
       await app.settings.set(defaultModelSetting, defaultModel);
     if (defaultThinking !== undefined)

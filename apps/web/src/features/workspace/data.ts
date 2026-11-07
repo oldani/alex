@@ -1,3 +1,4 @@
+import type { ModelSelection, ThinkingLevel } from "@alex/protocol";
 export type Project = { id: string; name: string; path: string };
 export type ThreadStatus = "waiting" | "working" | "settled";
 export type ChatMessage =
@@ -42,8 +43,8 @@ export interface WorkspaceData {
     text: string;
     attachments: string[];
     branch: string | null;
-    model: { provider: string; modelId: string };
-    thinking: string;
+    model: ModelSelection;
+    thinking: ThinkingLevel;
   }): Promise<string>;
   stop(threadId: string): Promise<void>;
 }

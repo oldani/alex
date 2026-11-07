@@ -14,12 +14,13 @@ import {
 } from "@earendil-works/pi-schema";
 import type {
   Equals,
-  ProviderStatus,
-  ModelInfo,
   LoginState,
+  ProvidersSnapshot,
+  ThinkingLevel,
   UserSettings,
 } from "@alex/protocol";
-export const thinkingSchema = oneOf([
+/** pi-ai's levels, lowest first; the order drives clamping. */
+export const THINKING_LEVELS = [
   "off",
   "minimal",
   "low",
@@ -27,7 +28,9 @@ export const thinkingSchema = oneOf([
   "high",
   "xhigh",
   "max",
-]);
+] as const;
+true satisfies Equals<(typeof THINKING_LEVELS)[number], ThinkingLevel>;
+const thinkingSchema = oneOf(THINKING_LEVELS);
 const provider = obj({
   id: str(),
   name: str(),
@@ -39,7 +42,6 @@ const provider = obj({
       loginLabel: opt(str()),
     }),
   ),
-  configured: bool(),
   active: opt(obj({ type: oneOf(["api_key", "oauth"]), source: str() })),
   stored: opt(oneOf(["api_key", "oauth"])),
   error: opt(obj({ code: oneOf(["oauth", "auth"]), message: str() })),
@@ -51,7 +53,7 @@ const model = obj({
   contextWindow: num(),
   maxTokens: opt(num()),
   reasoning: bool(),
-  thinkingLevels: arr(str()),
+  thinkingLevels: arr(thinkingSchema),
   input: arr(oneOf(["text", "image"])),
   cost: opt(
     obj({
@@ -98,11 +100,10 @@ const login = union([
   obj({ status: lit("failed"), message: str() }),
   obj({ status: lit("cancelled") }),
 ]);
-true satisfies Equals<Static<typeof provider>, ProviderStatus>;
-true satisfies Equals<Static<typeof model>, ModelInfo>;
+const snapshot = obj({ providers: arr(provider), models: arr(model) });
+true satisfies Equals<Static<typeof snapshot>, ProvidersSnapshot>;
 true satisfies Equals<Static<typeof settings>, UserSettings>;
 true satisfies Equals<Static<typeof login>, LoginState>;
-export const providersValidator = compile(arr(provider));
-export const modelsValidator = compile(arr(model));
+export const snapshotValidator = compile(snapshot);
 export const settingsValidator = compile(settings);
 export const loginValidator = compile(login);

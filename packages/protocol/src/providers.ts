@@ -8,7 +8,6 @@ export type ProviderStatus = {
   id: string;
   name: string;
   methods: AuthMethod[];
-  configured: boolean;
   active?: { type: "api_key" | "oauth"; source: string };
   stored?: "api_key" | "oauth";
   error?: { code: "oauth" | "auth"; message: string };
@@ -20,7 +19,7 @@ export type ModelInfo = {
   contextWindow: number;
   maxTokens?: number;
   reasoning: boolean;
-  thinkingLevels: string[];
+  thinkingLevels: ThinkingLevel[];
   input: ("text" | "image")[];
   cost?: {
     input: number;
@@ -37,6 +36,11 @@ export type ThinkingLevel =
   | "high"
   | "xhigh"
   | "max";
+/** The `providers` socket topic: every change to auth also changes the available models. */
+export type ProvidersSnapshot = {
+  providers: ProviderStatus[];
+  models: ModelInfo[];
+};
 export type ModelSelection = { provider: string; modelId: string };
 export type UserSettings = {
   defaultModel: ModelSelection | null;

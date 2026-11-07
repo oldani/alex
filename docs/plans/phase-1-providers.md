@@ -93,7 +93,6 @@ export type ProviderStatus = {
   id: string;
   name: string;
   methods: AuthMethod[];
-  configured: boolean;
   active?: { type: "api_key" | "oauth"; source: string }; // e.g. "stored credential", "OAuth", "ANTHROPIC_API_KEY"
   stored?: "api_key" | "oauth"; // what's in the credentials table, if anything
   error?: { code: "oauth" | "auth"; message: string }; // refresh failed, etc.
@@ -105,7 +104,7 @@ export type ModelInfo = {
   contextWindow: number;
   maxTokens?: number;
   reasoning: boolean;
-  thinkingLevels: string[];
+  thinkingLevels: ThinkingLevel[];
   input: ("text" | "image")[];
   cost?: {
     input: number;
@@ -163,9 +162,10 @@ export type LoginPrompt = { id: string } & (
 Add new error codes: `invalid_key`, `provider_not_found`, `login_not_found`,
 `prompt_not_found`.
 
-Also add a `providers` socket topic sending `ProviderStatus[]` whenever a
-credential changes (save, logout, login done, background refresh failure),
-so every open tab updates.
+Also add a `providers` socket topic sending `ProvidersSnapshot` (`{ providers:
+ProviderStatus[]; models: ModelInfo[] }`) whenever a credential changes (save,
+logout, login done, background refresh failure), so every open tab updates
+both lists without a second request.
 
 ## Tasks
 
@@ -257,9 +257,9 @@ signal abort clears the prompt.
   `{ provider: string, modelId: string } | null`, default `null`),
   `defaultThinking` (enum of thinking levels, default `"medium"`).
 - `GET /api/models`: `await models.getAvailable()` → `ModelInfo[]`, sorted
-  by provider then name. Cache 30 s; invalidate on `credentials-changed`.
+  by provider then name. Not cached: availability is a local auth check.
 - `PATCH /api/settings`: validate `defaultModel` exists in the catalog
-  (`models.getModel`), else 422 `bad_request`.
+  (`models.getModel`), else 400 `bad_request`.
 
 ### 1.6 Settings → Providers UI
 
@@ -346,6 +346,16 @@ dialog shell):
 - Built-UI Chromium smoke checks used a temporary fake provider: API key save,
   live status, saved defaults after reload, OAuth manual answer, logout, cancel,
   and disabled composer. No browser errors; no horizontal overflow at 390px.
+- Review follow-up: `providers/service.ts` owns the credential store, `Models`,
+  status, API-key validation (`saveApiKey`), logout, and serialized snapshots.
+  The store reports changes through constructor callbacks instead of an
+  `EventEmitter`. `createApp` accepts `providers` (and `authContext`) only, so
+  tests use the same SQLite-backed `Models` as production. `configured` was
+  dropped from `ProviderStatus` (it equals `!!active`), and the 30 s models
+  cache was removed. Key validation reads the HTTP status only through the
+  `fetch` override; the fake provider routes through `options.fetch` like real
+  adapters. The login dialog cancels only on an explicit close, so React
+  StrictMode's remount no longer cancels sign-in in development.
 - Manual verification still pending: real Anthropic/OpenAI credentials and
   subscription sign-in, callback completion on the PC, pasted redirects from a
   physical phone, and the Phase 0 Tailscale/PWA checks. No real account was used

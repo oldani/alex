@@ -1,8 +1,8 @@
-import type { ModelInfo, ModelSelection } from "@alex/protocol";
+import type { ModelInfo, ModelSelection, ThinkingLevel } from "@alex/protocol";
 import {
+  capitalize,
   modelKey,
   selection,
-  capitalize,
 } from "@/features/providers/model-selection";
 import {
   Select,
@@ -13,6 +13,7 @@ import {
   SelectLabel,
   SelectItem,
 } from "@/components/ui/select";
+const AUTOMATIC = "automatic";
 export function ModelPicker({
   models,
   value,
@@ -28,21 +29,25 @@ export function ModelPicker({
   disabled?: boolean;
   allowAutomatic?: boolean;
 }) {
-  const groups = [...new Set(models.map((m) => m.provider))];
-  const items = models.map((m) => ({
-    value: modelKey(selection(m)),
-    label: m.name,
-  }));
-  if (allowAutomatic)
-    items.unshift({ value: "automatic", label: "First available model" });
+  const byKey = new Map(models.map((m) => [modelKey(selection(m)), m]));
+  const groups = new Map<string, ModelInfo[]>();
+  for (const m of models)
+    groups.set(m.provider, [...(groups.get(m.provider) ?? []), m]);
+  // `items` lets the trigger show the label of the selected value.
+  const items = [
+    ...(allowAutomatic
+      ? [{ value: AUTOMATIC, label: "First available model" }]
+      : []),
+    ...[...byKey].map(([value, m]) => ({ value, label: m.name })),
+  ];
   return (
     <Select
       items={items}
-      value={value ? modelKey(value) : "automatic"}
+      value={value ? modelKey(value) : AUTOMATIC}
       disabled={disabled}
       onValueChange={(key) => {
-        if (key === "automatic") onChange(null);
-        const model = models.find((m) => modelKey(selection(m)) === key);
+        if (key === AUTOMATIC) return onChange(null);
+        const model = key === null ? undefined : byKey.get(key);
         if (model) onChange(selection(model));
       }}
     >
@@ -52,22 +57,20 @@ export function ModelPicker({
       <SelectContent>
         {allowAutomatic && (
           <SelectGroup>
-            <SelectItem value="automatic">First available model</SelectItem>
+            <SelectItem value={AUTOMATIC}>First available model</SelectItem>
           </SelectGroup>
         )}
-        {groups.map((provider) => (
+        {[...groups].map(([provider, group]) => (
           <SelectGroup key={provider}>
             <SelectLabel>{capitalize(provider)}</SelectLabel>
-            {models
-              .filter((m) => m.provider === provider)
-              .map((m) => (
-                <SelectItem
-                  key={modelKey(selection(m))}
-                  value={modelKey(selection(m))}
-                >
+            {group.map((m) => {
+              const key = modelKey(selection(m));
+              return (
+                <SelectItem key={key} value={key}>
                   {m.name}
                 </SelectItem>
-              ))}
+              );
+            })}
           </SelectGroup>
         ))}
       </SelectContent>
@@ -81,9 +84,9 @@ export function ThinkingPicker({
   label = "Thinking level",
   disabled = false,
 }: {
-  levels: readonly string[];
-  value: string;
-  onChange: (value: string) => void;
+  levels: readonly ThinkingLevel[];
+  value: ThinkingLevel;
+  onChange: (value: ThinkingLevel) => void;
   label?: string;
   disabled?: boolean;
 }) {
@@ -93,7 +96,8 @@ export function ThinkingPicker({
       value={value}
       disabled={disabled}
       onValueChange={(v) => {
-        if (v !== null) onChange(v);
+        const level = levels.find((l) => l === v);
+        if (level) onChange(level);
       }}
     >
       <SelectTrigger aria-label={label} size="sm">

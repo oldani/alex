@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ProviderStatus } from "@alex/protocol";
-import { api } from "@/lib/api";
-import { message, useProviders } from "@/features/providers/use-providers";
+import { api, errorMessage } from "@/lib/api";
+import { useProviders } from "@/features/providers/use-providers";
 import { ProviderLogin } from "@/components/provider-login";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
       await api("PUT", `${path}/api-key`, { key });
       setKey("");
     } catch (error) {
-      setError(message(error));
+      setError(errorMessage(error));
     } finally {
       setPending(false);
     }
@@ -47,7 +47,7 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
       const result = await api<{ loginId: string }>("POST", `${path}/login`);
       setLoginId(result.loginId);
     } catch (error) {
-      setError(message(error));
+      setError(errorMessage(error));
     } finally {
       setPending(false);
     }
@@ -59,14 +59,14 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
     try {
       await api("DELETE", `${path}/credential`);
     } catch (error) {
-      setError(message(error));
+      setError(errorMessage(error));
     } finally {
       setPending(false);
     }
   }
   const source =
     provider.active?.type === "oauth" ? "OAuth" : provider.active?.source;
-  const env = !provider.stored && provider.configured;
+  const env = !provider.stored && !!provider.active;
   return (
     <section
       className="flex flex-col gap-4 rounded-lg border p-4"
@@ -75,13 +75,11 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-medium">{provider.name}</h3>
         <Badge
-          variant={
-            provider.configured && !provider.error ? "secondary" : "outline"
-          }
+          variant={provider.active && !provider.error ? "secondary" : "outline"}
         >
           {provider.error
             ? "Connection error"
-            : provider.configured
+            : provider.active
               ? `Connected · ${source}`
               : "Not connected"}
         </Badge>
@@ -202,7 +200,7 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
   );
 }
 export function ProviderSettings() {
-  const { providers, error, reload } = useProviders();
+  const { providers, providersError: error, reload } = useProviders();
   return (
     <div className="mt-6 flex max-w-2xl flex-col gap-4">
       <p className="text-sm text-muted-foreground">

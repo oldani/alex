@@ -2,10 +2,11 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
 import { workspaceData } from "./mock-store";
 import type { WorkspaceData } from "./data";
-import type { ModelSelection } from "@alex/protocol";
-import { useModels, useSettings } from "@/features/providers/use-providers";
+import type { ModelSelection, ThinkingLevel } from "@alex/protocol";
+import { useProviders } from "@/features/providers/use-providers";
 import {
   clampThinking,
+  findModel,
   modelKey,
   selection,
   nextItem,
@@ -29,16 +30,16 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
       ? null
       : (requested ?? defaultProject);
   const project = snapshot.projects.find((row) => row.id === projectId);
-  const { models, error: modelsError, reload: reloadModels } = useModels();
-  const { settings } = useSettings();
+  const {
+    models,
+    settings,
+    providersError: modelsError,
+    reload: reloadModels,
+  } = useProviders();
   const [chosen, setChosen] = useState<ModelSelection>();
-  const [chosenThinking, setChosenThinking] = useState<string>();
+  const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
   const requestedModel = chosen ?? settings?.defaultModel;
-  const selectedModel =
-    models?.find(
-      (m) =>
-        requestedModel && modelKey(selection(m)) === modelKey(requestedModel),
-    ) ?? models?.[0];
+  const selectedModel = findModel(models, requestedModel) ?? models?.[0];
   const model = selectedModel ? selection(selectedModel) : null;
   const thinkingLevels = selectedModel?.thinkingLevels ?? [];
   const thinking = clampThinking(
@@ -49,10 +50,9 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     !!requestedModel && !!model && modelKey(requestedModel) !== modelKey(model);
   function setModel(next: ModelSelection) {
     setChosen(next);
-    const selected = models?.find(
-      (m) => modelKey(selection(m)) === modelKey(next),
+    setChosenThinking(
+      clampThinking(findModel(models, next)?.thinkingLevels ?? [], thinking),
     );
-    setChosenThinking(clampThinking(selected?.thinkingLevels ?? [], thinking));
   }
   function cycleModel() {
     if (!models || !selectedModel) return;

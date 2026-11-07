@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LoginEvent, LoginPrompt, LoginState } from "@alex/protocol";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { socketClient } from "@/lib/socket";
 import { loginValidator } from "@/features/providers/schemas";
-import { message } from "@/features/providers/use-providers";
 import {
   Dialog,
   DialogContent,
@@ -135,7 +134,7 @@ function PromptForm({
       });
       setValue("");
     } catch (error) {
-      setError(message(error));
+      setError(errorMessage(error));
     } finally {
       setPending(false);
     }
@@ -227,20 +226,23 @@ export function ProviderLogin({
       ),
     [loginId],
   );
+  const status = state?.status;
   useEffect(() => {
-    if (state?.status === "done" || state?.status === "cancelled") onClose();
-  }, [state, onClose]);
-  useEffect(
-    () => () => {
+    if (status === "done" || status === "cancelled") onClose();
+  }, [status, onClose]);
+  // Cancel only on an explicit close, so StrictMode's remount and finished logins don't send it.
+  const running = useRef(true);
+  running.current = !state || state.status === "running";
+  function close() {
+    if (running.current)
       void api("DELETE", `/api/logins/${loginId}`).catch(() => {});
-    },
-    [loginId],
-  );
+    onClose();
+  }
   return (
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
@@ -257,12 +259,10 @@ export function ProviderLogin({
         )}
         {state?.status === "running" && (
           <>
-            {[
-              ...new Map(
-                state.events.map((event) => [JSON.stringify(event), event]),
-              ).entries(),
-            ].map(([key, event]) => (
-              <LoginEventView key={key} event={event} />
+            {state.events.map((event, index) => (
+              // Events are append-only and deduplicated by the backend.
+              // biome-ignore lint/suspicious/noArrayIndexKey: stable append-only list.
+              <LoginEventView key={index} event={event} />
             ))}
             {state.prompt ? (
               <PromptForm
@@ -281,7 +281,7 @@ export function ProviderLogin({
             <Button onClick={onRetry}>Try again</Button>
           </>
         )}
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" onClick={close}>
           Cancel
         </Button>
       </DialogContent>
