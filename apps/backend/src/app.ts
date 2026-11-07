@@ -3,7 +3,8 @@ import websocket from "@fastify/websocket";
 import type { Models, Provider } from "@earendil-works/pi-ai/models";
 import { isLoopback, prepareHome, type Config } from "./config.js";
 import { openAlexDb } from "./db/alex-db.js";
-import { createSettingsStore } from "./settings/settings.js";
+import { settingsRoutes } from "./routes/settings.js";
+import { userSettings, createSettingsStore } from "./settings/settings.js";
 import { createMetaStore } from "./settings/meta.js";
 import { openAgent, type Agent } from "./agent/index.js";
 import { originGuard } from "./http/origin-guard.js";
@@ -59,8 +60,7 @@ export async function createApp(
       );
     const db = await openAlexDb(options.home);
     app.addHook("onClose", async () => db.close());
-    // Phase 1 defines the first settings; meta holds the OAuth device id.
-    const settings = await createSettingsStore(db, [], (message) =>
+    const settings = await createSettingsStore(db, userSettings, (message) =>
       app.log.warn(message),
     );
     const meta = createMetaStore(db);
@@ -99,6 +99,7 @@ export async function createApp(
     healthRoutes(app);
     providerRoutes(app);
     loginRoutes(app);
+    settingsRoutes(app);
     socketHub(app, agent);
     await serveWeb(app, options.webDist);
     return app;

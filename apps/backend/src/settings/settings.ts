@@ -1,5 +1,42 @@
 import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
-import { compile, type Schema, type Static } from "@earendil-works/pi-schema";
+import {
+  compile,
+  nullable,
+  obj,
+  oneOf,
+  str,
+  type Schema,
+  type Static,
+} from "@earendil-works/pi-schema";
+import type { Equals, UserSettings } from "@alex/protocol";
+export const modelSelectionSchema = nullable(
+  obj({ provider: str({ minLength: 1 }), modelId: str({ minLength: 1 }) }),
+);
+export const thinkingSchema = oneOf([
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
+export const userSettingsSchema = obj({
+  defaultModel: modelSelectionSchema,
+  defaultThinking: thinkingSchema,
+});
+true satisfies Equals<Static<typeof userSettingsSchema>, UserSettings>;
+export const defaultModelSetting = defineSetting(
+  "defaultModel",
+  modelSelectionSchema,
+  null,
+);
+export const defaultThinkingSetting = defineSetting(
+  "defaultThinking",
+  thinkingSchema,
+  "medium",
+);
+export const userSettings = [defaultModelSetting, defaultThinkingSetting];
 
 export function defineSetting<S extends Schema>(
   key: string,

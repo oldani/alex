@@ -1,0 +1,46 @@
+import type { FastifyInstance } from "fastify";
+import { compile, obj, opt, type Static } from "@earendil-works/pi-schema";
+import type { Equals, UserSettings } from "@alex/protocol";
+import {
+  defaultModelSetting,
+  defaultThinkingSetting,
+  modelSelectionSchema,
+  thinkingSchema,
+} from "../settings/settings.js";
+import { HttpError } from "../http/errors.js";
+const patchSchema = obj({
+  defaultModel: opt(modelSelectionSchema),
+  defaultThinking: opt(thinkingSchema),
+});
+true satisfies Equals<Static<typeof patchSchema>, Partial<UserSettings>>;
+const patch = compile(patchSchema);
+export function settingsRoutes(app: FastifyInstance) {
+  const current = (): UserSettings => ({
+    defaultModel: app.settings.get(defaultModelSetting),
+    defaultThinking: app.settings.get(defaultThinkingSetting),
+  });
+  app.get("/api/models", async () => app.providers.available());
+  app.get("/api/settings", async () => current());
+  app.patch("/api/settings", async (request) => {
+    if (!patch.check(request.body))
+      throw new HttpError(400, "bad_request", "Invalid settings");
+    const { defaultModel, defaultThinking } = request.body;
+    if (
+      defaultModel &&
+      !app.providers.models.getModel(
+        defaultModel.provider,
+        defaultModel.modelId,
+      )
+    )
+      throw new HttpError(
+        422,
+        "bad_request",
+        "Choose a model from the catalog",
+      );
+    if (defaultModel !== undefined)
+      await app.settings.set(defaultModelSetting, defaultModel);
+    if (defaultThinking !== undefined)
+      await app.settings.set(defaultThinkingSetting, defaultThinking);
+    return current();
+  });
+}
