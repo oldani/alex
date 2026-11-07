@@ -18,14 +18,24 @@ import {
   FieldLabel,
   FieldDescription,
 } from "@/components/ui/field";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 const thinkingValidator = compile(thinkingSchema);
 export function GeneralSettings() {
-  const { models } = useModels();
+  const { models, error: loadError, reload } = useModels();
   const { settings, patchSettings } = useSettings();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  if (loadError)
+    return (
+      <div role="alert" className="mt-6 flex flex-col gap-3">
+        <p className="text-sm">{loadError}</p>
+        <Button variant="outline" onClick={reload}>
+          Try again
+        </Button>
+      </div>
+    );
   if (!settings || !models)
     return (
       <p role="status" className="mt-6">

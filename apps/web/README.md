@@ -11,12 +11,36 @@ npm run dev -w @alex/web
 
 Open http://localhost:5173.
 
-Replies, folders, branches, projects, and threads are simulated. The prototype does not use the backend for workspace data. The folder browser does not access your actual disk; attachments
-are kept by name only. Nothing is uploaded or written.
+Replies, folders, branches, projects, and conversations are simulated. The
+folder browser does not access your actual disk; attachments are kept by name
+only. Provider credentials and defaults use the live backend; run `npm run dev`
+from the root to start both apps.
 
-Threads and projects reset on reload. Model and thinking (default Medium) are
-shared across the session. Only the theme is persisted, under `alex-theme` in
-localStorage. Alex follows the system until you toggle the theme with `d`.
+Conversations and projects reset on reload. Provider connections, the default
+model, and default thinking (Medium) persist in the backend SQLite database.
+Composer selections use real authenticated models and supported thinking levels;
+New chat resets them to the saved defaults. The theme is persisted under
+`alex-theme` in localStorage. Alex follows the system until you toggle it with `d`.
+
+## Providers and defaults
+
+Open Settings → Providers to save an API key or sign in with an Anthropic or
+OpenAI subscription. Status updates live across tabs. Keys stay in password
+inputs and clear after saving; tokens never reach the browser. Removing a saved
+credential requires confirmation. Environment-sourced connections cannot be
+removed from Alex.
+
+Sign-in opens a dialog with the provider page, copyable address, status, and
+prompt. On a phone, paste the code or final redirect address if localhost does
+not reach your PC. Closing the dialog cancels sign-in. Settings → General saves
+the defaults for new conversations. See the root README for environment keys
+and credential backup precautions.
+
+The model picker groups available models by provider. Thinking levels are
+capitalized pi-ai names and clamp to supported levels when the model changes.
+The thinking picker is hidden for non-reasoning models. With no model available,
+the composer is disabled and offers Connect provider. A missing saved default
+falls back to the first available model with an inline notice.
 
 ## Projects and threads
 
@@ -101,9 +125,10 @@ A subscription can supply `resume: () => transcript.resume`; the socket converts
 durable's numeric cursor to the wire protocol's string.
 
 The shared connection banner observes that socket without opening it.
-Consequently the prototype works on its mock even when the backend is off.
-Future live subscriptions show “Can't reach Alex on your computer” and a
-reconnect countdown on disconnect.
+Provider status uses a live subscription as soon as the app opens. The banner
+shows “Can't reach Alex on your computer” and a reconnect countdown on disconnect.
+The provider and login payloads are checked at the network boundary; model and
+settings hooks refetch after provider changes.
 
 Vite proxies HTTP and WebSocket `/api` requests to `127.0.0.1:3000`.
 The production backend serves `dist` on the API's origin; the service worker

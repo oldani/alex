@@ -23,20 +23,19 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 
 function LoginEventView({ event }: { event: LoginEvent }) {
-  const [remaining, setRemaining] = useState(
-    event.type === "device_code" ? event.expiresInSeconds : undefined,
-  );
+  const expiresInSeconds =
+    event.type === "device_code" ? event.expiresInSeconds : undefined;
+  const [remaining, setRemaining] = useState(expiresInSeconds);
   const [copied, setCopied] = useState("");
   useEffect(() => {
-    if (event.type !== "device_code" || event.expiresInSeconds === undefined)
-      return;
-    const until = Date.now() + event.expiresInSeconds * 1000;
+    if (expiresInSeconds === undefined) return;
+    const until = Date.now() + expiresInSeconds * 1000;
     const timer = setInterval(
       () => setRemaining(Math.max(0, Math.ceil((until - Date.now()) / 1000))),
       1000,
     );
     return () => clearInterval(timer);
-  }, [event]);
+  }, [expiresInSeconds]);
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);

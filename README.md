@@ -15,8 +15,9 @@ npm run dev
 
 - Web: http://localhost:5173
 - Backend health: http://127.0.0.1:3000/api/health
-- The prototype still uses mock workspace data. The live API/socket foundations
-  are available for subsequent phases; no model providers or tools are enabled.
+- Provider connections, model lists, and defaults use the live backend.
+  Conversations, projects, replies, and tools still use the prototype mock until
+  subsequent phases.
 
 ## Structure
 
@@ -73,15 +74,46 @@ The dev and production commands load that file automatically.
 | `ALEX_ALLOWED_HOSTS` | (none)          | Additional comma-separated host names, without schemes or ports |
 | `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                         |
 
-Alex creates `ALEX_HOME` with mode 0700 and `alex.sqlite` (settings/meta)
+Alex creates `ALEX_HOME` with mode 0700 and `alex.sqlite` (settings/meta/credentials)
 and `durable.sqlite` (conversations) with mode 0600. Existing readable
 directories produce a warning; fix them with `chmod 700 <directory>`.
-Back up both databases. Only one Alex process should own a home at a time.
+Back up both databases. `alex.sqlite` contains plaintext API keys and OAuth
+credentials: protect its backups like passwords. Only one Alex process should
+own a home at a time.
 Alex does not read pi settings or credentials.
 
 The web dev server proxies HTTP and WebSocket `/api` requests to port 3000.
 Visit `http://localhost:5173/api/health` to check it. If you change the backend
 port, update the Vite proxy too.
+
+## Connect a provider
+
+Open **Settings → Providers**, then connect Anthropic or OpenAI:
+
+- Enter an API key and choose **Save key**. Alex checks it with a small model
+  request before saving; this request may incur a small charge.
+- Or sign in with Claude Pro/Max or your ChatGPT subscription. Open the sign-in
+  page and complete the provider's flow. Respect your provider's subscription terms.
+- On your phone, the final localhost redirect may fail because it points at the
+  phone, not your PC. Copy the code or the final page address and paste it into
+  Alex's sign-in dialog. Anthropic also offers a copy-code login option.
+- Use **Log out** or **Remove key** to remove the saved credential. Saving a key
+  replaces a saved subscription sign-in after confirmation.
+
+Credentials survive restarts in `alex.sqlite`. OAuth refreshes automatically on
+the next authenticated request. One sign-in runs per provider; starting another
+cancels the previous attempt. Close the sign-in dialog to cancel.
+
+Environment keys still work: set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in
+`apps/backend/.env` or the backend's environment. A saved credential takes
+precedence; removing it reveals any environment key. Alex cannot remove an
+environment variable. Provider status and model lists update in every open tab.
+
+**Settings → General** saves the default model and thinking level. The composer
+lists authenticated models and each model's supported thinking levels. If your
+default is unavailable, it uses the first available model and tells you. With
+no connected provider, connect one before composing. Sending still produces
+mock replies in this phase.
 
 ## Production and your phone
 
@@ -115,16 +147,17 @@ allowed Origin, even for command-line clients:
 curl -H 'Origin: http://localhost:3000' -X POST http://127.0.0.1:3000/api/example
 ```
 
-Phase 0 exposes `GET /api/health` and `/api/socket` subscriptions, not
-conversation command routes. API errors use
+The API exposes health, provider connections and login commands, available models,
+user settings, and `/api/socket` subscriptions. Conversation command routes are
+not exposed yet. API errors use
 `{ "error": { "code": "...", "message": "..." } }`.
 The example POST therefore returns a JSON 404, rather than an Origin rejection.
 
 **Manual verification pending:** confirm the forwarded Host and phone Origin
 in browser/network diagnostics, open a WebSocket through Serve, and install the
 PWA. See [Phase 0 notes](docs/plans/phase-0-foundations.md#notes).
-The prototype keeps using its mock. The lazy socket and its reconnect banner
-activate only when a live subscription is made.
+The workspace still uses mock conversations. Provider subscriptions now activate
+the shared socket and reconnect banner when the app opens.
 
 ## shadcn/ui
 

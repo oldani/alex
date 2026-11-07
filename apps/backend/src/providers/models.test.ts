@@ -53,6 +53,51 @@ test("provider metadata and model availability follow stored credentials over en
         .map(modelInfo)
         .sort((a, b) => a.name.localeCompare(b.name)),
     );
+    let refreshes = 0;
+    provider.auth.oauth = {
+      name: "Fake subscription",
+      login: async () => ({
+        type: "oauth",
+        access: "initial",
+        refresh: "refresh",
+        expires: 0,
+      }),
+      refresh: async (current) => {
+        refreshes++;
+        return {
+          ...current,
+          access: "refreshed",
+          expires: Date.now() + 3600_000,
+        };
+      },
+      toAuth: async (current) => ({ apiKey: current.access }),
+    };
+    await credentials.modify("fake", async () => ({
+      type: "oauth",
+      access: "expired",
+      refresh: "refresh",
+      expires: 0,
+    }));
+    const auth = await Promise.all([
+      models.getAuth("fake"),
+      models.getAuth("fake"),
+    ]);
+    assert.equal(refreshes, 1);
+    assert.ok(auth.every((result) => result?.auth.apiKey === "refreshed"));
+    assert.equal((await credentials.read("fake"))?.type, "oauth");
+    await credentials.modify("fake", async () => ({
+      type: "oauth",
+      access: "expired",
+      refresh: "refresh",
+      expires: 0,
+    }));
+    provider.auth.oauth.refresh = async () => {
+      throw new Error("refresh-secret");
+    };
+    await assert.rejects(models.getAuth("fake"));
+    assert.equal((await service.status("fake")).error?.code, "oauth");
+    // Failed OAuth must not fall back to FAKE_KEY from the environment.
+    assert.equal((await service.status("fake")).active?.type, "oauth");
     await models.logout("fake");
     assert.equal((await service.status("fake")).stored, undefined);
     service.close();

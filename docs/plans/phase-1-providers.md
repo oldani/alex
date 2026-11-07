@@ -321,4 +321,32 @@ dialog shell):
 
 ## Notes
 
-(Fill in while working.)
+- Implemented tasks 1.1–1.7 with migration 2, persistent credentials, shared
+  Models, HTTP/socket login bridge, settings, and live provider/model UI.
+- Checked the installed pi-ai 1.5.0 declarations and implementation against the
+  scratch source checkout. User messages require `timestamp`, so the one-token
+  validation request includes it. SDK HTTP rejections occur before
+  `onResponse`; validation also captures status through the supported `fetch`
+  override, so 401/403 reliably map to `invalid_key`.
+- Upstream error details are not forwarded: SDK/OAuth errors can contain token
+  response bodies. Responses use safe actionable messages instead. Auth URLs,
+  device codes, and prompt instructions are the intended public login data.
+- `checkAuth` checks credential metadata without refreshing OAuth. The store
+  reports failed refresh mutations separately, allowing the providers topic to
+  publish a reconnect error without exposing the upstream exception. Successful
+  refresh writes invalidate the models cache and clear the error.
+- The default request attribution URL is the local app address
+  `http://localhost:3000`; no public repository URL is configured.
+- Automated checks: format/lint, typecheck, backend node:test, web Vitest, and
+  production build. Fake providers cover serialized writes, abort, corruption,
+  restart persistence, env precedence, key rejection/transport errors, OAuth
+  answer/cancel/race, concurrent login replacement, token refresh locking,
+  settings/catalog validation, cache invalidation, cross-tab socket updates,
+  and secret-free responses/logs. No test calls a model service.
+- Built-UI Chromium smoke checks used a temporary fake provider: API key save,
+  live status, saved defaults after reload, OAuth manual answer, logout, cancel,
+  and disabled composer. No browser errors; no horizontal overflow at 390px.
+- Manual verification still pending: real Anthropic/OpenAI credentials and
+  subscription sign-in, callback completion on the PC, pasted redirects from a
+  physical phone, and the Phase 0 Tailscale/PWA checks. No real account was used
+  during implementation.
