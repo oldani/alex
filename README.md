@@ -15,9 +15,9 @@ npm run dev
 
 - Web: http://localhost:5173
 - Backend health: http://127.0.0.1:3000/api/health
-- Provider connections, model lists, and defaults use the live backend.
-  Conversations, projects, replies, and tools still use the prototype mock until
-  subsequent phases.
+- Provider connections, model lists, defaults, projects, folder browsing, and git
+  details use the live backend. Conversations, replies, and attachments in the UI
+  remain a prototype until subsequent phases.
 
 ## Structure
 
@@ -74,7 +74,7 @@ The dev and production commands load that file automatically.
 | `ALEX_ALLOWED_HOSTS` | (none)          | Additional comma-separated host names, without schemes or ports |
 | `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                         |
 
-Alex creates `ALEX_HOME` with mode 0700 and `alex.sqlite` (settings/meta/credentials)
+Alex creates `ALEX_HOME` with mode 0700 and `alex.sqlite` (projects/settings/meta/credentials)
 and `durable.sqlite` (conversations) with mode 0600. Existing readable
 directories produce a warning; fix them with `chmod 700 <directory>`.
 Back up both databases. `alex.sqlite` contains plaintext API keys and OAuth
@@ -115,6 +115,36 @@ default is unavailable, it uses the first available model and tells you. With
 no connected provider, connect one before composing. Sending still produces
 mock replies in this phase.
 
+## Local projects
+
+Use **Add project** (⌘⇧N) to browse real folders on the backend computer,
+including plain folders and subfolders of git repositories. Paths are canonical,
+absolute paths; the backend supplies the `~` display prefix. Enter opens a folder,
+Tab completes it, Backspace at a slash goes up, and ⌘Enter adds the current
+folder. Type a dot to show hidden folders. Duplicate paths, including symlink
+aliases, offer **Select existing project**.
+
+The project picker includes rename and remove actions. Removing a project only
+deletes its database row, never its folder or conversation history. Missing
+folders are disabled with **Folder not found**. Projects persist across restarts
+and update across tabs through the `projects` socket topic.
+
+Before the first message, the composer shows the current git branch (or detached
+HEAD) and a dot for uncommitted changes, refreshed on focus. This is read-only;
+switch branches in your terminal. Checkout and worktrees are not implemented.
+
+Agent execution uses a cheap per-call pi-env `LocalExecutionEnv`, sharing one
+lazy daemon connection. If the daemon cannot start, Alex warns and falls back
+to `NodeExecutionEnv` without `listFiles`. Git commands run through the host
+environment with a five-second timeout and prompts/optional locks disabled.
+Folder browsing and scratch lifecycle operations are explicitly host-only Node
+filesystem code. The directory API can browse any readable directory; it returns
+directory names and metadata only, not file contents.
+
+Scratch helpers create private 0700 folders under `<ALEX_HOME>/scratch/<uuid>`
+and sweep unreferenced crash leftovers older than an hour at startup, after
+loading durable cwd references. The conversation UI will use them in Phase 3.
+
 ## Production and your phone
 
 ```sh
@@ -148,7 +178,8 @@ curl -H 'Origin: http://localhost:3000' -X POST http://127.0.0.1:3000/api/exampl
 ```
 
 The API exposes health, provider connections and login commands, available models,
-user settings, and `/api/socket` subscriptions. Conversation command routes are
+user settings, project CRUD/git/branches, `/api/fs/directories`, and `/api/socket`
+subscriptions. Conversation command routes are
 not exposed yet. API errors use
 `{ "error": { "code": "...", "message": "..." } }`.
 The example POST therefore returns a JSON 404, rather than an Origin rejection.

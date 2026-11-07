@@ -11,12 +11,12 @@ npm run dev -w @alex/web
 
 Open http://localhost:5173.
 
-Replies, folders, branches, projects, and conversations are simulated. The
-folder browser does not access your actual disk; attachments are kept by name
-only. Provider credentials and defaults use the live backend; run `npm run dev`
-from the root to start both apps.
+Projects, folders, git status, provider credentials, and defaults use the live
+backend on your computer. Replies and conversations are still simulated, and
+attachments are kept by name only. Run `npm run dev` from the root to start both
+apps.
 
-Conversations and projects reset on reload. Provider connections, the default
+Conversations reset on reload. Projects, provider connections, the default
 model, and default thinking (Medium) persist in the backend SQLite database.
 Composer selections use real authenticated models and supported thinking levels;
 New chat resets them to the saved defaults. The theme is persisted under
@@ -42,18 +42,29 @@ The thinking picker is hidden for non-reasoning models. With no model available,
 the composer is disabled and offers Connect provider. A missing saved default
 falls back to the first available model with an inline notice.
 
-## Projects and threads
+## Projects and conversations
 
-Choose a project or no project before sending the first message. Threads keep
-that association for their lifetime: neither the composer, palette, nor
-shortcuts can change it afterward. Checkout and branch selection appear only
-before a project thread starts.
+Choose a project or no project before sending the first message. Conversations
+keep that association: neither the composer, palette, nor shortcuts can change
+it afterward. Before the first message, git projects show their current branch
+(or detached HEAD) and an uncommitted-changes dot, refreshed when the composer
+gains focus. The branch control is read-only: switch branches in your terminal.
 
 Add projects through the folder browser. Type a full path or filter after the
 last slash; Enter opens a folder, Tab completes it, Backspace at a slash goes
 up, and ⌘Enter adds the current folder. Type a dot to see hidden folders.
-Duplicate paths cannot be added. Adding a project during an existing thread
-does not change that thread’s project.
+Listings are debounced by 100 ms, stale requests are cancelled, and git roots
+have a badge. The backend supplies real absolute paths and the `~` display
+prefix; the browser never guesses its home directory. Duplicate canonical paths
+(including symlink aliases) show **Already added** and a button to select the
+existing project. Other errors appear inline.
+
+Rename or remove projects from the picker’s **Manage projects** group. Removal
+never deletes disk files. Missing folders are disabled with **Folder not found**
+and can still be removed. The picker and sidebar filters share the live
+`projects` topic across tabs. Adding a project during an existing conversation
+does not change that conversation’s project. Old mock conversations whose
+project no longer exists show **Project removed**.
 
 New chat uses the current project unless exactly one sidebar project filter
 (or No project) is checked. Filters do not alter existing threads.
@@ -92,7 +103,11 @@ the PWA. ⌘W and ⌘Q still close installed windows.
 
 ## Data and PWA
 
-`src/features/workspace/data.ts` defines the async `WorkspaceData` contract.
+`src/features/projects/` validates the real project, directory, and git responses
+at the network boundary. The `projects` socket topic owns the project list;
+HTTP commands add, rename, and remove rows.
+
+`src/features/workspace/data.ts` defines the remaining mock conversation contract.
 The in-memory adapter adds a random 100–300 ms delay; `?latency=0` disables it.
 Replies stream over roughly 1.5 seconds. Stop retains partial text.
 The seed Working thread stays working until stopped.

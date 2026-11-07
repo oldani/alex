@@ -268,4 +268,34 @@ terminal for now".
 
 ## Notes
 
-(Fill in while working.)
+Implemented tasks 2.1–2.7.
+
+- Verified the pinned pi-env/durable 1.5.0 APIs and read the upstream source and
+  sandbox example in a scratch clone outside the repository.
+- Durable imports remain confined to `src/agent/`: its execution-env adapter
+  exports the Node fallback and environment types to `env/environments.ts`.
+  The shared connection starts only when first needed by daemon-backed
+  `listFiles`; ordinary local tool operations remain Node-backed, as pi-env
+  specifies. A startup failure warns once and disables daemon-backed listing.
+- The folder browser uses the explicitly permitted host-only `fs.opendir`,
+  `realpath`, and `stat` path. Scratch lifecycle operations are host-only too.
+  Git always uses `hostEnv.exec` with argv; its `timeout` option is in seconds.
+- Migration 3 stores canonical project paths and git roots. Duplicate errors
+  include optional `error.projectId` for the select-existing action.
+- Scratch sweep runs after the conversation index loads and obtains every
+  persisted cwd through the agent boundary, including hidden conversations.
+  Conversation creation/touch integration remains Phase 3 as planned.
+- The remaining mock adapter contains conversations only. The browser, picker,
+  sidebar project filters, and composer git details use the real API/topic.
+  Rename/remove actions live in the project picker.
+- Automated checks: format/lint, all workspace typechecks, backend node:test
+  integration tests, web Vitest tests, and production builds pass. Tests cover
+  canonical duplicates, restart persistence, missing folders/cache expiry,
+  permissions, symlinks, listing cap, clean/dirty/detached git, branch parsing,
+  daemon fallback, scratch traversal/symlink safety and boot recovery. A faux
+  durable bash turn verifies a LocalExecutionEnv and the project cwd.
+- Headless Chrome against an isolated production backend verified real disk
+  browsing, hidden folders, Tab/Enter/Backspace/⌘Enter, git badges and dirty
+  state, rename, reload persistence, duplicate selection, and plain-folder
+  add/remove, without browser runtime errors. Physical-phone verification
+  remains manual; no checkout or worktree behavior was added.
