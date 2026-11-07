@@ -2,7 +2,9 @@ import type { Op } from "@earendil-works/chord/delta";
 import type { ApiError } from "./errors.js";
 export type Topic =
   | { kind: "conversation"; conversationId: string; from?: string }
-  | { kind: "conversations" };
+  | { kind: "conversations" }
+  | { kind: "providers" }
+  | { kind: "login"; loginId: string };
 export type ClientMessage =
   | { t: "sub"; id: string; topic: Topic }
   | { t: "unsub"; id: string }

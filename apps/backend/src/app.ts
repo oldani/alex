@@ -11,6 +11,8 @@ import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
 import { socketHub, terminateSockets } from "./socket/hub.js";
+import { createLogins } from "./providers/logins.js";
+import { loginRoutes } from "./routes/logins.js";
 import { providerRoutes } from "./routes/providers.js";
 import { SqliteCredentialStore } from "./providers/credential-store.js";
 import {
@@ -69,6 +71,9 @@ export async function createApp(
       options.models ?? createProviderModels(credentials, options.providers);
     const providers = createProviderService(models, credentials);
     app.decorate("providers", providers);
+    const logins = createLogins(providers, meta);
+    app.decorate("logins", logins);
+    app.addHook("onClose", async () => logins.close());
     app.addHook("onClose", async () => providers.close());
     const agent = await openAgent({
       home: options.home,
@@ -93,6 +98,7 @@ export async function createApp(
     });
     healthRoutes(app);
     providerRoutes(app);
+    loginRoutes(app);
     socketHub(app, agent);
     await serveWeb(app, options.webDist);
     return app;
@@ -105,6 +111,7 @@ export async function createApp(
 declare module "fastify" {
   interface FastifyInstance {
     providers: ReturnType<typeof createProviderService>;
+    logins: ReturnType<typeof createLogins>;
     agent: Agent;
     settings: Awaited<ReturnType<typeof createSettingsStore>>;
     meta: ReturnType<typeof createMetaStore>;

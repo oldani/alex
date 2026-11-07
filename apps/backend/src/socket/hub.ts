@@ -36,6 +36,8 @@ const clientMessage = union([
     id,
     topic: union([
       obj({ kind: lit("conversations") }),
+      obj({ kind: lit("providers") }),
+      obj({ kind: lit("login"), loginId: id }),
       obj({ kind: lit("conversation"), conversationId: id, from: opt(id) }),
     ]),
   }),
@@ -112,6 +114,36 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
       };
       subscriptions.set(subId, sub);
       try {
+        if (message.topic.kind === "login") {
+          const { loginId } = message.topic;
+          sub.stop = app.logins.subscribe(loginId, (value) =>
+            deliver(subId, sub, { t: "value", id: subId, value }),
+          );
+          deliver(subId, sub, {
+            t: "value",
+            id: subId,
+            value: app.logins.state(loginId),
+          });
+          return;
+        }
+        if (message.topic.kind === "providers") {
+          // Serialize snapshots so an older auth read cannot overwrite a newer one.
+          let tail = Promise.resolve();
+          const update = () => {
+            tail = tail
+              .then(async () => {
+                if (sub.controller.signal.aborted) return;
+                const value = await app.providers.statuses();
+                deliver(subId, sub, { t: "value", id: subId, value });
+              })
+              .catch(() =>
+                end(subId, sub, "failed", "Unable to load providers"),
+              );
+          };
+          sub.stop = app.providers.subscribe(update);
+          update();
+          return;
+        }
         if (message.topic.kind === "conversations") {
           const value = () => listConversations(agent);
           deliver(subId, sub, { t: "value", id: subId, value: value() });
