@@ -207,7 +207,7 @@ export function Layout() {
       />
       <FolderBrowser
         {...bind("folder")}
-        data={ws.data}
+        selectProject={ws.setProject}
         addProject={ws.addProject}
       />
       <CommandPalette

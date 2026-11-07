@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Folder } from "lucide-react";
-import type { Directory, WorkspaceData } from "@/features/workspace/data";
-import { normalizePath, parentPath } from "@/features/workspace/paths";
-import { errorMessage } from "@/features/workspace/use-workspace";
+import type { DirectoryListing } from "@alex/protocol";
+import { ApiError, errorMessage } from "@/lib/api";
+import { listDirectories } from "@/features/projects/api";
+import {
+  browserInput,
+  directoryInput,
+  visibleDirectories,
+} from "@/features/projects/browser";
 import {
   CommandDialog,
   Command,
@@ -13,6 +18,7 @@ import {
   CommandEmpty,
 } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,73 +28,87 @@ import {
 } from "@/features/shortcuts/shortcuts";
 
 export function FolderBrowser({
-  data,
   addProject,
+  selectProject,
   open,
   setOpen,
 }: {
-  data: Pick<WorkspaceData, "listDirectory">;
   addProject: (path: string) => Promise<void>;
+  selectProject: (id: string) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
-  const [path, setPath] = useState("~/");
-  const [directories, setDirectories] = useState<Directory[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [path, setPath] = useState("");
+  const [listing, setListing] = useState<DirectoryListing>();
+  const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [highlighted, setHighlighted] = useState("");
   const [error, setError] = useState("");
-  const slash = path.lastIndexOf("/");
-  const current = normalizePath(path.slice(0, slash + 1) || "~");
-  const query = path.slice(slash + 1);
-  const visible = directories.filter(
-    (folder) =>
-      (!folder.name.startsWith(".") || query.includes(".")) &&
-      folder.name.toLowerCase().startsWith(query.toLowerCase()),
-  );
+  const [existing, setExisting] = useState<string>();
+  const { directory, query } = browserInput(path);
+  const visible = visibleDirectories(listing, query);
   useEffect(() => {
     if (open) {
-      setPath("~/");
+      setPath("");
+      setListing(undefined);
       setError("");
+      setExisting(undefined);
     }
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    let active = true;
+    const controller = new AbortController();
     setLoading(true);
     setError("");
-    data
-      .listDirectory(current)
-      .then((rows) => {
-        if (active) setDirectories(rows);
-      })
-      .catch((reason) => {
-        if (active) {
-          setDirectories([]);
-          setError(errorMessage(reason));
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    setExisting(undefined);
+    const timer = setTimeout(() => {
+      void listDirectories(directory, controller.signal)
+        .then((next) => {
+          if (controller.signal.aborted) return;
+          setListing(next);
+          setHighlighted("");
+          // Canonical, server-provided display path; retain the typed filter.
+          setPath(
+            (current) =>
+              directoryInput(next.displayPath) + browserInput(current).query,
+          );
+        })
+        .catch((reason) => {
+          if (!controller.signal.aborted) {
+            setListing(undefined);
+            setError(errorMessage(reason));
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 100);
     return () => {
-      active = false;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [current, open, data]);
-  // A typed or pasted full path adds that folder, not its parent.
-  const target =
-    directories.find((folder) => folder.name === query)?.path ?? current;
-  function up() {
-    setPath(`${parentPath(current).replace(/\/$/, "")}/`);
+  }, [directory, open]);
+  function changePath(next: string) {
+    setPath(next);
+    setError("");
+    setExisting(undefined);
   }
-  async function add() {
-    if (adding || loading || error) return;
+  function up() {
+    if (listing?.parent) changePath(directoryInput(listing.parent));
+  }
+  async function add(currentOnly = false) {
+    if (adding || loading || !listing) return;
+    const target =
+      !currentOnly && listing.entries.find((entry) => entry.name === query);
     setAdding(true);
+    setError("");
     try {
-      await addProject(target);
+      await addProject(target ? target.path : listing.path);
       setOpen(false);
     } catch (reason) {
       setError(errorMessage(reason));
+      if (reason instanceof ApiError && reason.code === "project_exists")
+        setExisting(reason.projectId);
     } finally {
       setAdding(false);
     }
@@ -104,7 +124,7 @@ export function FolderBrowser({
       <Command
         shouldFilter={false}
         value={
-          visible.some((folder) => folder.path === highlighted)
+          visible.some((entry) => entry.path === highlighted)
             ? highlighted
             : (visible[0]?.path ?? "")
         }
@@ -113,15 +133,15 @@ export function FolderBrowser({
           if (isModEvent(event) && event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
-            void add();
+            void add(true);
           } else if (event.key === "Backspace" && !query) {
             event.preventDefault();
             up();
           } else if (event.key === "Tab" && visible.length) {
             event.preventDefault();
             const folder =
-              visible.find((row) => row.path === highlighted) ?? visible[0];
-            if (folder) setPath(`${folder.path}/`);
+              visible.find((entry) => entry.path === highlighted) ?? visible[0];
+            if (folder) changePath(directoryInput(folder.path));
           }
         }}
       >
@@ -130,6 +150,7 @@ export function FolderBrowser({
             size="icon-sm"
             variant="ghost"
             aria-label="Go up one folder"
+            disabled={!listing?.parent || loading}
             onClick={up}
           >
             <ArrowLeft />
@@ -138,18 +159,19 @@ export function FolderBrowser({
             <CommandInput
               aria-label="Folder path"
               value={path}
-              onValueChange={setPath}
+              onValueChange={changePath}
+              placeholder="Loading home folder…"
             />
           </div>
           <Button
             size="sm"
-            disabled={adding || loading || !!error}
+            disabled={adding || loading || !listing}
             onClick={() => void add()}
           >
             Add <Kbd>{modKey}↵</Kbd>
           </Button>
         </div>
-        <CommandList>
+        <CommandList aria-busy={loading}>
           {loading ? (
             <div className="flex flex-col gap-2 p-3">
               <Skeleton className="h-8" />
@@ -163,20 +185,43 @@ export function FolderBrowser({
                   <CommandItem
                     key={folder.path}
                     value={folder.path}
-                    onSelect={() => setPath(`${folder.path}/`)}
+                    onSelect={() => changePath(directoryInput(folder.path))}
                   >
                     <Folder />
-                    {folder.name}
+                    <span className="min-w-0 flex-1 truncate">
+                      {folder.name}
+                    </span>
+                    {folder.isGitRoot && <Badge variant="outline">Git</Badge>}
                   </CommandItem>
                 ))}
               </CommandGroup>
             </>
           )}
         </CommandList>
-        {error && (
-          <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {error}
+        {listing?.truncated && (
+          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+            Showing the first 2,000 folders.
           </p>
+        )}
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
+          >
+            <span>{error}</span>
+            {existing && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  selectProject(existing);
+                  setOpen(false);
+                }}
+              >
+                Select existing project
+              </Button>
+            )}
+          </div>
         )}
         <KeyHintFooter back />
       </Command>

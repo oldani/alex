@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
+import { errorMessage } from "@/lib/api";
 import {
   ChevronRight,
   FolderPlus,
@@ -32,6 +33,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import {
   Collapsible,
@@ -51,6 +53,7 @@ export function WorkspaceSidebar({
   onOpen: (overlay: Overlay) => void;
 }) {
   const { setOpenMobile } = useSidebar();
+  const [projectError, setProjectError] = useState("");
   const [working, setWorking] = useState(false);
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
@@ -162,13 +165,31 @@ export function WorkspaceSidebar({
                 {ws.projects.map((project) => (
                   <DropdownMenuCheckboxItem
                     key={project.id}
+                    disabled={project.missing}
                     checked={ws.filter.includes(project.id)}
                     closeOnClick={false}
                     onCheckedChange={() => toggleFilter(project.id)}
                   >
                     {project.name}
+                    {project.missing && " · Folder not found"}
                   </DropdownMenuCheckboxItem>
                 ))}
+                {ws.projects
+                  .filter((project) => project.missing)
+                  .map((project) => (
+                    <DropdownMenuItem
+                      key={project.id}
+                      onClick={() => {
+                        void ws
+                          .removeProject(project.id)
+                          .catch((reason) =>
+                            setProjectError(errorMessage(reason)),
+                          );
+                      }}
+                    >
+                      Remove {project.name}
+                    </DropdownMenuItem>
+                  ))}
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -206,6 +227,26 @@ export function WorkspaceSidebar({
               <X />
             </Button>
           </Badge>
+        )}
+        {ws.projectsLoading && (
+          <p role="status" className="text-xs text-muted-foreground">
+            Loading projects…
+          </p>
+        )}
+        {(projectError || ws.projectsError) && (
+          <p role="alert" className="text-xs text-destructive">
+            {projectError || ws.projectsError}{" "}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setProjectError("");
+                ws.reloadProjects();
+              }}
+            >
+              Try again
+            </Button>
+          </p>
         )}
       </SidebarHeader>
       <SidebarContent>

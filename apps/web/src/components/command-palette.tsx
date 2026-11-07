@@ -1,5 +1,6 @@
 import { useContext } from "react";
-import type { Project, Thread } from "@/features/workspace/data";
+import type { Thread } from "@/features/workspace/data";
+import type { Project } from "@alex/protocol";
 import {
   ShortcutsContext,
   ShortcutKbd,
@@ -87,13 +88,14 @@ export function CommandPalette({
               <CommandItem
                 key={project.id}
                 value={`Switch to ${project.name}`}
-                disabled={hasThread}
+                disabled={project.missing || hasThread}
                 onSelect={() => {
                   onSelectProject(project.id);
                   setOpen(false);
                 }}
               >
                 Switch to {project.name}
+                {project.missing && " · Folder not found"}
               </CommandItem>
             ))}
           </CommandGroup>

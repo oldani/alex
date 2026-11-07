@@ -1,5 +1,4 @@
 import type { ModelSelection, ThinkingLevel } from "@alex/protocol";
-export type Project = { id: string; name: string; path: string };
 export type ThreadStatus = "waiting" | "working" | "settled";
 export type ChatMessage =
   | { id: string; role: "user"; text: string; attachments: string[] }
@@ -16,10 +15,8 @@ export type Thread = {
   status: ThreadStatus;
   messages: ChatMessage[];
 };
-export type Directory = { name: string; path: string };
 export type WorkspaceSnapshot = {
   threads: Thread[];
-  projects: Project[];
   loaded: boolean;
 };
 
@@ -29,20 +26,15 @@ export interface WorkspaceData {
   getSnapshot(): WorkspaceSnapshot;
   load(): Promise<void>;
   listThreads(): Promise<Thread[]>;
-  listProjects(): Promise<Project[]>;
-  addProject(path: string): Promise<Project>;
   setThreadStatus(input: {
     threadId: string;
     status: "waiting" | "settled";
   }): Promise<void>;
-  listDirectory(path: string): Promise<Directory[]>;
-  listBranches(projectId: string): Promise<string[]>;
   send(input: {
     threadId: string | null;
     projectId: string | null;
     text: string;
     attachments: string[];
-    branch: string | null;
     model: ModelSelection;
     thinking: ThinkingLevel;
   }): Promise<string>;

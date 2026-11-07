@@ -12,12 +12,19 @@ import {
   nextItem,
 } from "@/features/providers/model-selection";
 
-const defaultProject = "alex";
+import { useProjects } from "@/features/projects/use-projects";
+import {
+  addProject as addRealProject,
+  renameProject,
+  removeProject,
+} from "@/features/projects/api";
 const errorMessage = (reason: unknown) =>
   reason instanceof Error ? reason.message : String(reason);
 
 export function useWorkspace(data: WorkspaceData = workspaceData) {
   const snapshot = useSyncExternalStore(data.subscribe, data.getSnapshot);
+  const projectData = useProjects();
+  const { projects } = projectData;
   const [, navigate] = useLocation();
   const [, params] = useRoute("/t/:threadId");
   const search = useSearch();
@@ -28,8 +35,8 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     ? thread.projectId
     : requested === "none"
       ? null
-      : (requested ?? defaultProject);
-  const project = snapshot.projects.find((row) => row.id === projectId);
+      : requested;
+  const project = projects.find((row) => row.id === projectId);
   const {
     models,
     settings,
@@ -99,14 +106,10 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     if (!thread) goToDraft(id);
   }
   async function addProject(path: string) {
-    const added = await data.addProject(path);
+    const added = await addRealProject(path);
     setProject(added.id);
   }
-  async function send(input: {
-    text: string;
-    attachments: string[];
-    branch: string | null;
-  }) {
+  async function send(input: { text: string; attachments: string[] }) {
     setError("");
     if (!model) return false;
     try {
@@ -135,7 +138,9 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
     }
   }
   const projectName = (id: string | null) =>
-    snapshot.projects.find((p) => p.id === id)?.name ?? "No project";
+    id === null
+      ? "No project"
+      : (projects.find((p) => p.id === id)?.name ?? "Project removed");
   const visible = snapshot.threads.filter(
     (row) =>
       (!filter.length || filter.includes(row.projectId ?? "none")) &&
@@ -145,6 +150,9 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   );
   return {
     ...snapshot,
+    ...projectData,
+    renameProject,
+    removeProject,
     data,
     thread,
     composerKey: thread?.id ?? `draft-${draftId}`,

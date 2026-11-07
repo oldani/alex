@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { useProjectGit } from "@/features/projects/use-project-git";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@/components/ui/tooltip";
 import { ArrowUp, GitBranch, Paperclip, Square, X } from "lucide-react";
 import type { Workspace } from "@/features/workspace/use-workspace";
 import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
@@ -7,14 +13,6 @@ import {
   InputGroupTextarea,
   InputGroupAddon,
 } from "@/components/ui/input-group";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -26,39 +24,6 @@ import {
 } from "@/components/ui/attachment";
 import { Field, FieldGroup } from "@/components/ui/field";
 
-function SettingSelect<T extends string>({
-  label,
-  value,
-  values,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  values: readonly T[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <Select
-      value={value}
-      onValueChange={(next) => {
-        if (next !== null) onChange(next);
-      }}
-    >
-      <SelectTrigger aria-label={label} size="sm">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {values.map((option) => (
-            <SelectItem key={option} value={option}>
-              {option}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-}
 /** Remount per conversation (via `key`) to reset the draft. */
 export function Composer({
   ws,
@@ -73,28 +38,7 @@ export function Composer({
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
-  const [branches, setBranches] = useState<string[]>([]);
-  const [branch, setBranch] = useState<string | null>(null);
-  const loadBranches = !ws.thread && ws.projectId;
-  useEffect(() => {
-    let active = true;
-    setBranches([]);
-    setBranch(null);
-    if (loadBranches)
-      ws.data
-        .listBranches(loadBranches)
-        .then((rows) => {
-          if (!active) return;
-          setBranches(rows);
-          setBranch(rows[0] ?? null);
-        })
-        .catch(() => {
-          /* The branch picker stays empty; sending still works. */
-        });
-    return () => {
-      active = false;
-    };
-  }, [loadBranches, ws.data]);
+  const git = useProjectGit(ws.thread ? null : ws.projectId);
   function attach(files: File[]) {
     setAttachments((previous) => [
       ...new Set([...previous, ...files.map((file) => file.name)]),
@@ -102,12 +46,12 @@ export function Composer({
   }
   async function send() {
     const text = draft.trim();
-    if (!text || !ws.model || ws.running || pending) return;
+    if (!text || !ws.model || ws.project?.missing || ws.running || pending)
+      return;
     setPending(true);
     const sent = await ws.send({
       text,
       attachments,
-      branch: ws.thread ? null : branch,
     });
     setPending(false);
     if (sent) {
@@ -116,7 +60,13 @@ export function Composer({
     }
   }
   return (
-    <div data-composer className="w-full min-w-0">
+    <div
+      data-composer
+      className="w-full min-w-0"
+      onFocusCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) git.refresh();
+      }}
+    >
       {ws.modelsError ? (
         <p role="alert" className="mb-3 text-sm">
           {ws.modelsError}{" "}
@@ -267,7 +217,12 @@ export function Composer({
                       type="submit"
                       size="icon-sm"
                       aria-label="Send message"
-                      disabled={!ws.model || !draft.trim() || pending}
+                      disabled={
+                        !ws.model ||
+                        ws.project?.missing ||
+                        !draft.trim() ||
+                        pending
+                      }
                       aria-busy={pending}
                     >
                       {pending ? <Spinner /> : <ArrowUp />}
@@ -279,19 +234,38 @@ export function Composer({
           </Field>
         </FieldGroup>
       </form>
-      {ws.project && !ws.thread && branch && (
+      {git.status && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Current checkout</span>
-          <div className="flex items-center gap-1">
-            <GitBranch className="size-3.5" />
-            <SettingSelect
-              label="Git branch"
-              value={branch}
-              values={branches}
-              onChange={setBranch}
-            />
-          </div>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Current git branch (read only)"
+                />
+              }
+            >
+              <GitBranch data-icon="inline-start" />
+              {git.status.branch ?? `Detached · ${git.status.head}`}
+              {git.status.dirty && (
+                <span role="img" aria-label="Uncommitted changes">
+                  ●
+                </span>
+              )}
+            </TooltipTrigger>
+            <TooltipContent>
+              Switch branches in your terminal for now
+            </TooltipContent>
+          </Tooltip>
         </div>
+      )}
+      {git.error && (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {git.error}
+        </p>
       )}
     </div>
   );

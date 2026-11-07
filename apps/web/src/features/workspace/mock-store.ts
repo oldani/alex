@@ -1,15 +1,9 @@
 import type {
   ChatMessage,
-  Project,
   Thread,
   WorkspaceData,
   WorkspaceSnapshot,
 } from "./data";
-import {
-  directoryExists,
-  normalizePath,
-  readDirectory,
-} from "./mock-file-system";
 
 const reply =
   "I’ve prepared a focused response for this request. Review the next step, continue the conversation, or settle this thread when you’re finished. This is a simulated response; no files were changed.";
@@ -77,11 +71,6 @@ const seeds: {
 export function createMockWorkspace(): WorkspaceData {
   let snapshot: WorkspaceSnapshot = {
     loaded: false,
-    projects: ["alex", "studio", "relay-api"].map((name) => ({
-      id: name,
-      name,
-      path: `~/Documents/repos/${name}`,
-    })),
     threads: seeds.map(({ prompt, ...thread }) => ({
       ...thread,
       messages: [
@@ -170,34 +159,6 @@ export function createMockWorkspace(): WorkspaceData {
     async listThreads() {
       await wait();
       return snapshot.threads;
-    },
-    async listProjects() {
-      await wait();
-      return snapshot.projects;
-    },
-    async listDirectory(path) {
-      await wait();
-      return readDirectory(path);
-    },
-    async listBranches(projectId) {
-      await wait();
-      return snapshot.projects.some((project) => project.id === projectId)
-        ? ["main", "feat/keyboard-nav", "fix/empty-state"]
-        : [];
-    },
-    async addProject(path) {
-      await wait();
-      const normalized = normalizePath(path);
-      if (!directoryExists(normalized)) throw new Error("Folder not found.");
-      if (snapshot.projects.some((project) => project.path === normalized))
-        throw new Error("This project has already been added.");
-      const project: Project = {
-        id: crypto.randomUUID(),
-        name: normalized === "~" ? "alex" : normalized.split("/").at(-1) || "/",
-        path: normalized,
-      };
-      publish({ ...snapshot, projects: [...snapshot.projects, project] });
-      return project;
     },
     async setThreadStatus({ threadId, status }) {
       await wait();

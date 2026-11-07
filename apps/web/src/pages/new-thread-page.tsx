@@ -25,6 +25,8 @@ export function NewThreadPage({
       current={ws.project}
       onSelect={ws.setProject}
       onAdd={onAddProject}
+      onRename={ws.renameProject}
+      onRemove={ws.removeProject}
     />
   );
   return (

@@ -50,12 +50,14 @@ export async function api<T>(
   method: string,
   path: string,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       credentials: "same-origin",
+      ...(signal ? { signal } : {}),
       ...(body !== undefined
         ? {
             headers: { "Content-Type": "application/json" },
@@ -64,6 +66,7 @@ export async function api<T>(
         : {}),
     });
   } catch (cause) {
+    if (signal?.aborted) throw cause;
     throw new Error("Can't reach Alex on your computer", { cause });
   }
   if (response.status === 204 && response.ok) return undefined as T;
