@@ -18,7 +18,8 @@ export type ApiErrorCode =
   | "project_missing"
   | "not_a_folder"
   | "not_git"
-  | "permission_denied";
+  | "permission_denied"
+  | "unknown_command";
 export type ApiError = {
   code: ApiErrorCode;
   message: string;

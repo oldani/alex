@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { createAlexRegistry } from "./registry.js";
+import { createResourceLoader } from "../resources/loader.js";
 import { NodeExecutionEnv } from "./execution-env.js";
 
 test("Alex prompt is deterministic and follows the offered tools", async () => {
@@ -29,7 +30,9 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
       return fauxAssistantMessage("Done again");
     },
   ]);
-  const registry = await createAlexRegistry();
+  const registry = await createAlexRegistry(
+    createResourceLoader({ alexHome: "/nonexistent/alex-home" }),
+  );
   const harness = await Harness.open(
     new MemoryStorage(),
     {

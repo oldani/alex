@@ -1,0 +1,193 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import { testApp } from "./testing/test-app.js";
+
+const headers = { host: "localhost", origin: "http://localhost" };
+
+test("resources, files, and command expansion follow the conversation's cwd", async (t) => {
+  const fixture = await testApp({ tokensPerSecond: 100000 });
+  const repo = await realpath(await mkdtemp(join(tmpdir(), "alex-repo-")));
+  t.after(async () => {
+    await fixture.cleanup();
+    await rm(repo, { recursive: true, force: true });
+  });
+  const { app, home, faux } = fixture;
+  await mkdir(join(repo, ".git"));
+  await writeFile(join(repo, ".git", "HEAD"), "ref: refs/heads/main\n");
+  await writeFile(join(repo, "AGENTS.md"), "Use tabs.");
+  await mkdir(join(repo, "src"));
+  await writeFile(join(repo, "src", "main.ts"), "");
+  await mkdir(join(repo, ".agents", "prompts"), { recursive: true });
+  await writeFile(
+    join(repo, ".agents", "prompts", "fix.md"),
+    "---\ndescription: Fix an issue\nargument-hint: <issue>\n---\nFix issue $1 now.",
+  );
+  await mkdir(join(home, "skills", "deploy"), { recursive: true });
+  await writeFile(
+    join(home, "skills", "deploy", "SKILL.md"),
+    "---\nname: deploy\ndescription: Deploy the app.\n---\nRun the deploy.",
+  );
+  await mkdir(join(home, "skills", "broken"), { recursive: true });
+  await writeFile(join(home, "skills", "broken", "SKILL.md"), "no frontmatter");
+
+  const project = await app.inject({
+    method: "POST",
+    url: "/api/projects",
+    payload: { path: repo },
+    headers,
+  });
+  const projectId: string = project.json().project?.id ?? project.json().id;
+  assert.ok(projectId);
+
+  const resources = await app.inject({
+    url: `/api/resources?projectId=${projectId}`,
+  });
+  assert.equal(resources.statusCode, 200);
+  const value = resources.json();
+  assert.deepEqual(
+    value.contextFiles.map((file: { path: string }) => file.path),
+    [join(repo, "AGENTS.md")],
+  );
+  assert.deepEqual(value.skills, [
+    {
+      name: "deploy",
+      description: "Deploy the app.",
+      path: join(home, "skills", "deploy", "SKILL.md"),
+      scope: "global",
+      modelInvocable: true,
+    },
+  ]);
+  assert.deepEqual(value.templates, [
+    {
+      name: "fix",
+      description: "Fix an issue",
+      argumentHint: "<issue>",
+      scope: "project",
+    },
+  ]);
+  assert.match(value.diagnostics[0].message, /description is required/);
+
+  const files = await app.inject({
+    url: `/api/projects/${projectId}/files?q=main`,
+  });
+  assert.deepEqual(files.json(), {
+    items: [{ path: "src/main.ts", kind: "file" }],
+    truncated: false,
+  });
+
+  const expand = (payload: object) =>
+    app.inject({
+      method: "POST",
+      url: "/api/commands/expand",
+      payload,
+      headers,
+    });
+  assert.deepEqual((await expand({ projectId, text: "/fix 42" })).json(), {
+    text: "Fix issue 42 now.",
+  });
+  const skill = await expand({ text: "/skill:deploy staging" });
+  assert.match(skill.json().text, /^<skill name="deploy"[\s\S]*\n\nstaging$/);
+  const unknown = await expand({ projectId, text: "/nope" });
+  assert.equal(unknown.statusCode, 404);
+  assert.equal(unknown.json().error.code, "unknown_command");
+
+  // The prompt of a project conversation carries its context file and the global skill.
+  let system: unknown;
+  faux.setResponses([
+    async (context) => {
+      system = context.messages.find((message) => message.role === "system");
+      return fauxAssistantMessage("Done");
+    },
+    fauxAssistantMessage('"Title"'),
+  ]);
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/conversations",
+    payload: {
+      requestId: randomUUID(),
+      projectId,
+      model: { provider: "faux", modelId: "faux-1" },
+      thinking: "medium",
+      content: "hello",
+    },
+    headers,
+  });
+  const conversationId: string = created.json().conversationId;
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  const sections = (system as { sections?: Record<string, string> }).sections;
+  assert.equal(
+    sections?.project_context,
+    `<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path="${join(repo, "AGENTS.md")}">\nUse tabs.\n</project_instructions>\n</project_context>`,
+  );
+  assert.match(sections?.skills ?? "", /<name>deploy<\/name>/);
+  assert.deepEqual(Object.keys(sections ?? {}), [
+    "preamble",
+    "tools",
+    "rules",
+    "project_context",
+    "skills",
+    "cwd",
+  ]);
+
+  const byConversation = await app.inject({
+    url: `/api/conversations/${conversationId}/files?q=src/`,
+  });
+  assert.deepEqual(byConversation.json().items, [
+    { path: "src/main.ts", kind: "file" },
+  ]);
+  assert.equal(
+    (await expand({ conversationId, text: "/fix 7" })).json().text,
+    "Fix issue 7 now.",
+  );
+  const both = await expand({ conversationId, projectId, text: "/fix" });
+  assert.equal(both.statusCode, 400);
+});
+
+test("scratch conversations get global resources only", async (t) => {
+  const fixture = await testApp({ tokensPerSecond: 100000 });
+  t.after(() => fixture.cleanup());
+  const { app, home, faux } = fixture;
+  await writeFile(join(home, "AGENTS.md"), "Global rules.");
+  let system: { sections?: Record<string, string> } | undefined;
+  faux.setResponses([
+    async (context) => {
+      system = context.messages.find(
+        (message) => message.role === "system",
+      ) as typeof system;
+      return fauxAssistantMessage("Done");
+    },
+    fauxAssistantMessage('"Title"'),
+  ]);
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/conversations",
+    payload: {
+      requestId: randomUUID(),
+      projectId: null,
+      model: { provider: "faux", modelId: "faux-1" },
+      thinking: "medium",
+      content: "hello",
+    },
+    headers,
+  });
+  const conversationId: string = created.json().conversationId;
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  // The scratch folder is inside ALEX_HOME, whose AGENTS.md is global: it loads once.
+  assert.equal(
+    system?.sections?.project_context,
+    `<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path="${join(home, "AGENTS.md")}">\nGlobal rules.\n</project_instructions>\n</project_context>`,
+  );
+  const resources = await app.inject({
+    url: `/api/resources?conversationId=${conversationId}`,
+  });
+  assert.deepEqual(
+    resources.json().contextFiles.map((file: { scope: string }) => file.scope),
+    ["global"],
+  );
+});

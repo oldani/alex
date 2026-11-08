@@ -16,6 +16,10 @@ import {
 } from "../settings/settings.js";
 
 import { AlexTitles } from "./titles.js";
+import { AlexConversationDoc } from "./conversation-doc.js";
+import type { ResourceLoader } from "../resources/loader.js";
+import { renderProjectContext } from "../resources/context-files.js";
+import { formatSkillsForPrompt } from "../resources/skills.js";
 
 const snippets: Record<string, string> = {
   read: "Read file contents",
@@ -48,47 +52,95 @@ function rules(names: string[]) {
   return result.map((rule) => `- ${rule}`).join("\n");
 }
 
-export const AlexCore = defineExtension({
-  name: "alex.core",
-  // Durable keeps structuredOutput for programs, not transcript results. Preserve
-  // shell metadata as details so every late-joining client gets exit/truncation info.
-  hooks: [
-    hook(ToolTask, {
-      afterTool(call, result) {
-        return call.name === "bash" && result.structuredOutput !== undefined
-          ? {
-              ...result,
-              details: { structuredOutput: result.structuredOutput },
-            }
-          : result;
-      },
-    }),
-  ],
-  sections: [
-    section(
-      "preamble",
-      () =>
-        "You are a coding assistant running inside Alex, a coding agent harness. Help users inspect files, run commands, and modify code.",
-      { tag: false },
-    ),
-    section(
-      "tools",
-      (input) =>
-        `${input.agent.tools.map((tool) => `- ${tool.name}: ${snippets[tool.name] ?? tool.description.split("\n")[0]}`).join("\n") || "(none)"}\n\nAdditional tools may be available.`,
-    ),
-    section("rules", (input) =>
-      rules(input.agent.tools.map((tool) => tool.name)),
-    ),
-    section("cwd", (input) => input.env?.cwd),
-  ],
-});
+/** The tool the skills section tells the model to read skill files with, as pi chooses it; none omits the section. */
+function skillReader(agent: {
+  tools: readonly { name: string }[];
+  callable: readonly { name: string }[];
+}) {
+  const offered = agent.tools.map((tool) => tool.name);
+  const callable = agent.callable.map((tool) => tool.name);
+  if (offered.includes("read")) return "read" as const;
+  if (offered.includes("bash")) return "bash" as const;
+  if (callable.includes("read") || callable.includes("bash"))
+    return "indirect" as const;
+  return undefined;
+}
 
-export async function createAlexRegistry() {
+/**
+ * Alex's prompt and tool conventions. `resources` supplies context files and skills for the request's cwd;
+ * scratch conversations get global resources only.
+ */
+export const createAlexCore = (resources: ResourceLoader) =>
+  defineExtension({
+    name: "alex.core",
+    // Durable keeps structuredOutput for programs, not transcript results. Preserve
+    // shell metadata as details so every late-joining client gets exit/truncation info.
+    hooks: [
+      hook(ToolTask, {
+        afterTool(call, result) {
+          return call.name === "bash" && result.structuredOutput !== undefined
+            ? {
+                ...result,
+                details: { structuredOutput: result.structuredOutput },
+              }
+            : result;
+        },
+      }),
+    ],
+    sections: [
+      section(
+        "preamble",
+        () =>
+          "You are a coding assistant running inside Alex, a coding agent harness. Help users inspect files, run commands, and modify code.",
+        { tag: false },
+      ),
+      section(
+        "tools",
+        (input) =>
+          `${input.agent.tools.map((tool) => `- ${tool.name}: ${snippets[tool.name] ?? tool.description.split("\n")[0]}`).join("\n") || "(none)"}\n\nAdditional tools may be available.`,
+      ),
+      section("rules", (input) =>
+        rules(input.agent.tools.map((tool) => tool.name)),
+      ),
+      section("project_context", async (input, context) => {
+        const { contextFiles } = resources.load(
+          await resourceCwd(input, context),
+        );
+        return contextFiles.length > 0
+          ? renderProjectContext(contextFiles)
+          : undefined;
+      }),
+      section("skills", async (input, context) => {
+        const reader = skillReader(input.agent);
+        if (!reader) return undefined;
+        const { skills } = resources.load(await resourceCwd(input, context));
+        return formatSkillsForPrompt(skills, reader) || undefined;
+      }),
+      section("cwd", (input) => input.env?.cwd),
+    ],
+  });
+
+/** The cwd whose project resources apply, or `null` for a scratch conversation (or no environment). */
+async function resourceCwd(
+  input: Parameters<Parameters<typeof section>[1]>[0],
+  context: Parameters<Parameters<typeof section>[1]>[1],
+) {
+  const cwd = input.env?.cwd;
+  if (!cwd) return null;
+  const doc = await input.read.snapshot(
+    AlexConversationDoc,
+    input.conversationId,
+    context,
+  );
+  return doc?.scratch ? null : cwd;
+}
+
+export async function createAlexRegistry(resources: ResourceLoader) {
   const registry = createRegistry();
   registry.install(
     createCodingTools({ images: await createNodePhotonImages() }),
   );
-  registry.install(AlexCore);
+  registry.install(createAlexCore(resources));
   registry.install(AlexTitles);
   return registry;
 }

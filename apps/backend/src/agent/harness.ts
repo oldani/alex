@@ -12,6 +12,10 @@ import { AgentError } from "./errors.js";
 import { createAlexRegistry } from "./registry.js";
 export { agentSettings } from "./registry.js";
 import type { ExecutionEnv } from "./execution-env.js";
+import {
+  createResourceLoader,
+  type ResourceLoader,
+} from "../resources/loader.js";
 
 type Options = {
   home: string;
@@ -19,6 +23,8 @@ type Options = {
   /** Builds the environment for each tool call; the caller owns its lifetime. */
   createEnv: (cwd: string) => ExecutionEnv;
   registry?: HarnessOptions["registry"];
+  /** Context files and skills for Alex's prompt; default: loaded from `home`. */
+  resources?: ResourceLoader;
   settings?: HarnessOptions["settings"];
   onReport: NonNullable<HarnessOptions["onReport"]>;
   /** Overridable for tests. */
@@ -55,7 +61,12 @@ export async function openAgent(options: Options) {
         storage,
         {
           models: options.models,
-          registry: options.registry ?? (await createAlexRegistry()),
+          registry:
+            options.registry ??
+            (await createAlexRegistry(
+              options.resources ??
+                createResourceLoader({ alexHome: options.home }),
+            )),
           settings: options.settings ?? {},
           identity: { attribution: null }, // No public repository URL yet; do not attribute Alex to pi.
           env: ({ cwd }) => options.createEnv(cwd ?? options.home),

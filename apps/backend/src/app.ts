@@ -32,6 +32,12 @@ import { socketHub, terminateSockets } from "./socket/hub.js";
 import { createLogins, type Logins } from "./providers/logins.js";
 import { loginRoutes } from "./routes/logins.js";
 import { providerRoutes } from "./routes/providers.js";
+import { resourceRoutes } from "./routes/resources.js";
+import {
+  createResourceLoader,
+  type ResourceLoader,
+} from "./resources/loader.js";
+import { createFileSearch, type FileSearch } from "./resources/files.js";
 import {
   createProviderService,
   type ProviderService,
@@ -97,9 +103,16 @@ export async function createApp(
     );
     app.decorate("projects", projects);
     app.addHook("onClose", async () => projects.close());
+    const resources = createResourceLoader({ alexHome: options.home });
+    app.decorate("resources", resources);
+    app.decorate(
+      "files",
+      createFileSearch({ createEnv: environments.createEnv }),
+    );
     const agent = await openAgent({
       createEnv: environments.createEnv,
       home: options.home,
+      resources,
       models: providers.models,
       settings: agentSettings(settings),
       onReport: (report) =>
@@ -143,6 +156,7 @@ export async function createApp(
     providerRoutes(app);
     loginRoutes(app);
     settingsRoutes(app);
+    resourceRoutes(app);
     socketHub(app, agent);
     await serveWeb(app, options.webDist);
     return app;
@@ -155,6 +169,8 @@ export async function createApp(
 declare module "fastify" {
   interface FastifyInstance {
     conversations: ConversationService;
+    resources: ResourceLoader;
+    files: FileSearch;
     scratch: ScratchStore;
     projects: Projects;
     providers: ProviderService;

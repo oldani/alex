@@ -194,6 +194,12 @@ export function createConversationService(options: {
   return {
     list: () => agent.get().index.list(),
     meta,
+    /** The conversation's cwd, and whether it is a scratch folder (which has no project resources). */
+    async location(id: string) {
+      const { conversation, doc } = await getConversation(agent, id);
+      const { cwd } = await conversation.agent(BACKGROUND_CONTEXT);
+      return { cwd: cwd ?? null, scratch: doc.scratch };
+    },
     create(body: CreateConversationBody) {
       let result = creating.get(body.requestId);
       if (!result) {
