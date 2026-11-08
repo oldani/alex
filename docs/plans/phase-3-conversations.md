@@ -357,5 +357,27 @@ unrelated words (review each hit).
   documents in one conversation commit, so settling cannot race admission.
 - Creation deduplication reserves concurrent requests for ten minutes and also
   looks up persisted request IDs in the rebuilt conversation index.
+- Durable entry pages return an object cursor, not a string. HTTP `next`
+  exposes the last entry ID as an exclusive paging bound. The transcript
+  loader retains cursor presence (needed to keep "Load earlier" available)
+  without exposing durable storage cursors.
+- Durable shell `structuredOutput` is normally program-only. An `afterTool`
+  hook preserves it in result `details` for exit-code and truncation rendering,
+  including on late join.
+- `showThinking` is an Alex user setting, default false. Tool expansion is a
+  view-local toggle. The wire thinking value uses the shared `ThinkingLevel`
+  union rather than an unconstrained string.
+- Verification: backend lifecycle tests cover queue ordering, withdrawal,
+  abort/continue, deletion, v1 document migration, paging, creation deduplication,
+  and an actual SIGKILL/restart during streaming. Web tests cover selectors and
+  multi-page earlier/gap loading. Chromium against the built app with a faux
+  provider exercised read/write/edit/bash, queue/withdraw, stop, failures,
+  rename, settle/reopen, deletion, persisted drafts/thinking, legacy redirects,
+  late join, offline/reconnect, and long-history paging. Layouts at 320px,
+  390px, and desktop had no horizontal overflow.
+- Real provider accounts and physical-phone/PWA behavior were not verified;
+  they remain manual checks. No real model API was called by tests.
+- The remaining case-insensitive `thread|mock` matches in web source are
+  Vitest's `mockResolvedValue`/`mockRejectedValue` test-double methods only.
 - Storage/socket fixtures can create empty conversations only through
   `agent/testing.ts`; production creation always submits the first message.

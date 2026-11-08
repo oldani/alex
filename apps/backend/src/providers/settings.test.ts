@@ -6,6 +6,7 @@ test("settings expose only user settings, validate catalog models, and list avai
   const { app } = f;
   try {
     assert.deepEqual((await app.inject("/api/settings")).json(), {
+      showThinking: false,
       defaultModel: null,
       defaultThinking: "medium",
     });
@@ -17,9 +18,16 @@ test("settings expose only user settings, validate catalog models, and list avai
       method: "PATCH",
       url: "/api/settings",
       headers,
-      payload: { defaultModel: { provider: "fake", modelId: "missing" } },
+      payload: {
+        defaultModel: { provider: "fake", modelId: "missing" },
+        showThinking: true,
+      },
     });
     assert.equal(invalid.statusCode, 400);
+    assert.equal(
+      (await app.inject("/api/settings")).json().showThinking,
+      false,
+    );
     const saved = await app.inject({
       method: "PATCH",
       url: "/api/settings",
@@ -27,10 +35,12 @@ test("settings expose only user settings, validate catalog models, and list avai
       payload: {
         defaultModel: { provider: "fake", modelId: model.id },
         defaultThinking: "high",
+        showThinking: true,
       },
     });
     assert.equal(saved.statusCode, 200);
     assert.equal(saved.json().defaultThinking, "high");
+    assert.equal(saved.json().showThinking, true);
     await app.providers.credentials.modify("fake", async () => ({
       type: "api_key",
       key: "secret",

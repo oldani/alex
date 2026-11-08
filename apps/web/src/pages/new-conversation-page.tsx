@@ -1,18 +1,18 @@
 import type { RefObject } from "react";
 import { Sparkles } from "lucide-react";
-import type { Workspace } from "@/features/workspace/use-workspace";
+import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
 
-export function NewThreadPage({
+export function NewConversationPage({
   ws,
   composerRef,
   onConnect,
   picker: pickerState,
   onAddProject,
 }: {
-  ws: Workspace;
+  ws: ConversationWorkspace;
   onConnect: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   picker: OverlayBinding;

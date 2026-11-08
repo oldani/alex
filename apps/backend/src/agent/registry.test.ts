@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { createAlexRegistry } from "./registry.js";
+import { NodeExecutionEnv } from "./execution-env.js";
 
 test("Alex prompt is deterministic and follows the offered tools", async () => {
   const faux = fauxProvider();
@@ -28,11 +29,13 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
       return fauxAssistantMessage("Done again");
     },
   ]);
+  const registry = await createAlexRegistry();
   const harness = await Harness.open(
     new MemoryStorage(),
     {
       models,
-      registry: await createAlexRegistry(),
+      registry,
+      env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? "/work/repo" }),
     },
     BACKGROUND_CONTEXT,
   );
@@ -67,6 +70,7 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
     assert.equal(system?.role, "system");
     if (system?.role !== "system") return;
     assert.deepEqual(system.sections, {
+      cwd: "<cwd>\n/work/repo\n</cwd>",
       preamble:
         "You are a coding assistant running inside Alex, a coding agent harness. Help users inspect files, run commands, and modify code.",
       tools:
@@ -74,6 +78,32 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
       rules:
         "<rules>\n- Use bash for file operations like ls, rg, find\n- Use read to examine files instead of cat or sed.\n- Use write only for new files or complete rewrites.\n- Use edit for targeted changes. Batch changes to one file in a single call.\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\n- Be concise in your responses\n- Show file paths clearly when working with files\n</rules>",
     });
+    const reader = registry
+      .snapshot()
+      .tools()
+      .find((row) => row.tool.name === "read")?.tool;
+    assert.ok(reader);
+    await conversation.configure({ tools: [reader] }, BACKGROUND_CONTEXT);
+    faux.appendResponses([fauxAssistantMessage("Read only")]);
+    await (
+      await conversation.submit(
+        { type: "input", content: "one more" },
+        BACKGROUND_CONTEXT,
+      )
+    ).wait(BACKGROUND_CONTEXT);
+    const changed = (
+      await conversation.entries({}, 20, undefined, BACKGROUND_CONTEXT)
+    ).items
+      .flatMap((entry) => entry.model ?? [])
+      .find((message) => message.role === "system");
+    assert.equal(changed?.role, "system");
+    if (changed?.role === "system") {
+      assert.equal(
+        changed.sections?.tools,
+        "<tools>\n- read: Read file contents\n\nAdditional tools may be available.\n</tools>",
+      );
+      assert.ok(!changed.sections?.rules?.includes("Use bash"));
+    }
   } finally {
     await harness.close(BACKGROUND_CONTEXT);
   }

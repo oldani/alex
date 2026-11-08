@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdir, rm } from "node:fs/promises";
+import { access, mkdir, rm, mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { compile, obj, str } from "@earendil-works/pi-schema";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -8,7 +12,11 @@ import {
   fauxAssistantMessage,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { LiveDoc, type ConversationId } from "@earendil-works/pi-durable";
+import {
+  defineDoc,
+  LiveDoc,
+  type ConversationId,
+} from "@earendil-works/pi-durable";
 import { testApp } from "../testing/test-app.js";
 import { AlexConversationDoc } from "./conversation-doc.js";
 import { decodeId, watchConversation } from "./index.js";
@@ -328,6 +336,248 @@ test("project cwd, removed project metadata, unavailable model and missing proje
   await assert.rejects(
     app.conversations.create({ ...body(), projectId: second.id }),
     /existing project/,
+  );
+});
+
+test("deletion while working aborts and removes scratch; cached create retries reject deletion", async (t) => {
+  const { app, faux, cleanup } = await testApp({ tokensPerSecond: 100000 });
+  t.after(cleanup);
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall("bash", { command: "printf started; sleep 20" }),
+      { stopReason: "toolUse" },
+    ),
+  ]);
+  const input = body("Delete while working");
+  const { conversationId: id } = await app.conversations.create(input);
+  const cwd = (await app.conversations.meta(id)).cwd;
+  const numeric = decodeId<ConversationId>(id);
+  await until(
+    async () =>
+      !!(
+        await app.agent
+          .get()
+          .harness.snapshot(LiveDoc, numeric, BACKGROUND_CONTEXT)
+      )?.tools,
+  );
+  await app.conversations.delete(id);
+  await assert.rejects(access(cwd));
+  assert.equal(app.conversations.list().length, 0);
+  assert.equal(
+    (
+      await app.agent
+        .get()
+        .harness.snapshot(LiveDoc, numeric, BACKGROUND_CONTEXT)
+    )?.runFailure?.reason,
+    "aborted",
+  );
+  await assert.rejects(app.conversations.create(input), /deleted/);
+});
+
+test("entry pages expose string bounds, traverse every page, and retain shell diagnostics", async (t) => {
+  const { app, faux, cleanup } = await testApp({ tokensPerSecond: 100000 });
+  t.after(cleanup);
+  faux.setResponses([
+    fauxAssistantMessage(
+      fauxToolCall("bash", { command: "printf failure; exit 7" }),
+      { stopReason: "toolUse" },
+    ),
+    fauxAssistantMessage("Command failed"),
+    fauxAssistantMessage("Shell failure title"),
+  ]);
+  const { conversationId: id } = await app.conversations.create(body());
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  const conversation = await app.agent
+    .get()
+    .harness.conversation(decodeId<ConversationId>(id), BACKGROUND_CONTEXT);
+  assert.ok(conversation);
+  for (let n = 0; n < 130; n++)
+    await conversation.commit(
+      (tx) =>
+        tx.appendEntry(conversation.id, { kind: "app.note", data: String(n) }),
+      BACKGROUND_CONTEXT,
+    );
+  let before: string | undefined;
+  const seen = new Set<number>();
+  do {
+    const response = await app.inject({
+      url: `/api/conversations/${id}/entries?limit=30${before ? `&before=${before}` : ""}`,
+    });
+    assert.equal(response.statusCode, 200);
+    const page =
+      response.json<Awaited<ReturnType<typeof app.conversations.entries>>>();
+    assert.ok(!page.next || typeof page.next === "string");
+    for (const entry of page.items) {
+      assert.equal(seen.has(entry.id), false);
+      seen.add(entry.id);
+      for (const message of entry.model ?? [])
+        if (message.role === "toolResult") {
+          assert.deepEqual(message.details, {
+            structuredOutput: {
+              output: "failure",
+              exitCode: 7,
+              truncated: false,
+            },
+          });
+          assert.equal(message.isError, true);
+          assert.match(JSON.stringify(entry.data), /exit_code/);
+        }
+    }
+    before = page.next;
+  } while (before);
+  assert.equal(
+    seen.size,
+    (await app.conversations.entries(id, { limit: 200 })).items.length,
+  );
+  assert.deepEqual(
+    (await app.conversations.entries(id, { before: "1" })).items,
+    [],
+  );
+  assert.equal(
+    (
+      await app.inject({
+        url: `/api/conversations/${id}/entries?before=9007199254740993`,
+      })
+    ).statusCode,
+    400,
+  );
+});
+
+test("SIGKILL mid-stream resumes the persisted run without duplicating its input", {
+  timeout: 20000,
+}, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "alex-crash-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const child = fork(
+    new URL("./testing/crash-worker.ts", import.meta.url),
+    [home],
+    {
+      execArgv: ["--import", "tsx"],
+      stdio: ["ignore", "ignore", "pipe", "ipc"],
+    },
+  );
+  let stderr = "";
+  child.stderr?.on("data", (data) => {
+    stderr += String(data);
+  });
+  t.after(() => {
+    child.kill("SIGKILL");
+  });
+  const message: unknown = await Promise.race([
+    once(child, "message", { signal: AbortSignal.timeout(10000) }).then(
+      ([message]) => message,
+    ),
+    once(child, "exit").then(([code]) => {
+      throw new Error(`Worker exited ${code}: ${stderr}`);
+    }),
+  ]);
+  const ready = compile(obj({ conversationId: str() }));
+  assert.ok(ready.check(message));
+  const exited = once(child, "exit");
+  child.kill("SIGKILL");
+  await exited;
+  const reopened = await testApp({ home, tokensPerSecond: 100000 });
+  t.after(() => reopened.cleanup());
+  await reopened.app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  const page = await reopened.app.conversations.entries(
+    message.conversationId,
+    { limit: 200 },
+  );
+  assert.equal(
+    page.items.filter((entry) => entry.kind === "pi.user").length,
+    1,
+  );
+  assert.ok(
+    page.items.some((entry) =>
+      entry.model?.some(
+        (message) =>
+          message.role === "assistant" && message.stopReason === "stop",
+      ),
+    ),
+  );
+  assert.equal(
+    (await reopened.app.conversations.meta(message.conversationId)).status,
+    "waiting",
+  );
+});
+
+test("v1 conversation documents migrate and incomplete creation retries admit their first message", async (t) => {
+  const fixture = await testApp({ tokensPerSecond: 100000 });
+  t.after(() => fixture.cleanup());
+  const legacy = defineDoc({
+    kind: "alex.conversation",
+    checkpointWhen: () => true,
+    version: 1,
+    scope: "conversation",
+    history: "latest",
+    fork: "current",
+    initial: () => ({
+      title: "Legacy",
+      projectId: null,
+      scratch: false,
+      settled: false,
+      deletedAt: null,
+      createdAt: 1,
+    }),
+  });
+  const conversation = await fixture.app.agent.get().harness.createConversation(
+    {
+      ownership: { kind: "ownerless" },
+      init: async (tx, id) => {
+        await tx.doc(legacy, id);
+      },
+    },
+    BACKGROUND_CONTEXT,
+  );
+  // Simulate the narrow crash window between creation and admission using the low-level fixture API.
+  const pending = body("First message after a crash");
+  const cwd = (await fixture.app.scratch.createScratch()).path;
+  const incomplete = await fixture.app.agent.get().harness.createConversation(
+    {
+      ownership: { kind: "ownerless" },
+      agent: { cwd, model: pending.model, thinkingLevel: pending.thinking },
+      init: async (tx, id) => {
+        Object.assign(await tx.doc(AlexConversationDoc, id), {
+          title: pending.content,
+          titleSource: "auto",
+          projectId: null,
+          scratch: true,
+          settled: false,
+          deletedAt: null,
+          createdAt: Date.now(),
+          requestId: pending.requestId,
+        });
+      },
+    },
+    BACKGROUND_CONTEXT,
+  );
+  await fixture.app.close();
+  const reopened = await testApp({
+    home: fixture.home,
+    tokensPerSecond: 100000,
+  });
+  t.after(() => reopened.cleanup());
+  assert.equal(
+    (
+      await reopened.app.agent
+        .get()
+        .harness.snapshot(
+          AlexConversationDoc,
+          conversation.id,
+          BACKGROUND_CONTEXT,
+        )
+    )?.titleSource,
+    "auto",
+  );
+  assert.deepEqual(await reopened.app.conversations.create(pending), {
+    conversationId: String(incomplete.id),
+  });
+  await reopened.app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  assert.equal(
+    (
+      await reopened.app.conversations.entries(String(incomplete.id), {})
+    ).items.filter((entry) => entry.kind === "pi.user").length,
+    1,
   );
 });
 

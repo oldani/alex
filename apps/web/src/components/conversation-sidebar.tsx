@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
 import { errorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import {
   ChevronRight,
   FolderPlus,
@@ -8,8 +9,8 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
-import type { Workspace } from "@/features/workspace/use-workspace";
-import type { Thread } from "@/features/workspace/data";
+import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { ConversationSummary } from "@alex/protocol";
 import type { Overlay } from "@/lib/overlay";
 import {
   useSidebar,
@@ -41,13 +42,13 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 
-export function WorkspaceSidebar({
+export function ConversationSidebar({
   ws,
   searchRef,
   onNavigate,
   onOpen,
 }: {
-  ws: Workspace;
+  ws: ConversationWorkspace;
   searchRef: RefObject<HTMLInputElement | null>;
   onNavigate: () => void;
   onOpen: (overlay: Overlay) => void;
@@ -66,7 +67,7 @@ export function WorkspaceSidebar({
   ];
   const tabId =
     rows.find((row) => row.id === focused)?.id ??
-    rows.find((row) => row.id === ws.thread?.id)?.id ??
+    rows.find((row) => row.id === ws.conversation?.id)?.id ??
     rows[0]?.id;
   function toggleFilter(id: string) {
     ws.setFilter((previous) =>
@@ -75,25 +76,39 @@ export function WorkspaceSidebar({
         : [...previous, id],
     );
   }
-  function renderThread(thread: Thread) {
+  function renderConversation(conversation: ConversationSummary) {
     return (
-      <SidebarMenuItem key={thread.id}>
+      <SidebarMenuItem key={conversation.id}>
         <SidebarMenuButton
-          data-thread={thread.id}
+          data-conversation={conversation.id}
           size="lg"
-          isActive={ws.thread?.id === thread.id}
-          aria-current={ws.thread?.id === thread.id ? "page" : undefined}
-          tabIndex={tabId === thread.id ? 0 : -1}
-          onFocus={() => setFocused(thread.id)}
+          isActive={ws.conversation?.id === conversation.id}
+          aria-current={
+            ws.conversation?.id === conversation.id ? "page" : undefined
+          }
+          tabIndex={tabId === conversation.id ? 0 : -1}
+          onFocus={() => setFocused(conversation.id)}
           onClick={() => {
-            ws.select(thread.id);
+            ws.select(conversation.id);
             onNavigate();
           }}
           className="h-auto min-h-16"
         >
+          <span
+            role="img"
+            aria-label={conversation.status}
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              conversation.status === "working"
+                ? "bg-foreground"
+                : conversation.status === "waiting"
+                  ? "border-2 border-foreground"
+                  : "bg-muted-foreground/40",
+            )}
+          />
           <span className="flex min-w-0 flex-col items-start gap-1">
-            <strong>{ws.projectName(thread.projectId)}</strong>
-            <span className="max-w-full truncate">{thread.title}</span>
+            <strong>{ws.projectName(conversation.projectId)}</strong>
+            <span className="max-w-full truncate">{conversation.title}</span>
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -128,7 +143,7 @@ export function WorkspaceSidebar({
         <div className="flex items-center gap-1">
           <Input
             ref={searchRef}
-            aria-label="Search threads"
+            aria-label="Search conversations"
             placeholder="Search"
             value={ws.query}
             onChange={(event) => ws.setQuery(event.target.value)}
@@ -252,13 +267,13 @@ export function WorkspaceSidebar({
       <SidebarContent>
         <nav
           ref={list}
-          aria-label="Threads"
+          aria-label="Conversations"
           className="flex min-h-full flex-col"
           onKeyDown={(event) => {
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
             const buttons = Array.from(
               list.current?.querySelectorAll<HTMLButtonElement>(
-                "[data-thread]",
+                "[data-conversation]",
               ) ?? [],
             );
             const index = buttons.findIndex(
@@ -282,7 +297,7 @@ export function WorkspaceSidebar({
             {!ws.loaded ? (
               <div
                 role="status"
-                aria-label="Loading threads"
+                aria-label="Loading conversations"
                 className="flex flex-col gap-3 p-2"
               >
                 {[0, 1, 2].map((index) => (
@@ -290,13 +305,13 @@ export function WorkspaceSidebar({
                 ))}
               </div>
             ) : (
-              <SidebarMenu>{waiting.map(renderThread)}</SidebarMenu>
+              <SidebarMenu>{waiting.map(renderConversation)}</SidebarMenu>
             )}
             {ws.loaded && !waiting.length && (
               <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground">
                 <p>
                   {ws.query || ws.filter.length
-                    ? "No matching threads waiting on you."
+                    ? "No matching conversations waiting on you."
                     : "You’re all caught up."}
                 </p>
                 {(ws.query || !!ws.filter.length) && (
@@ -331,7 +346,7 @@ export function WorkspaceSidebar({
                 },
               ] satisfies {
                 name: string;
-                status: Thread["status"];
+                status: ConversationSummary["status"];
                 open: boolean;
                 setOpen: (value: boolean) => void;
               }[]
@@ -366,7 +381,7 @@ export function WorkspaceSidebar({
                     <SidebarMenu>
                       {ws.visible
                         .filter((row) => row.status === group.status)
-                        .map(renderThread)}
+                        .map(renderConversation)}
                     </SidebarMenu>
                   </CollapsibleContent>
                 </SidebarGroup>

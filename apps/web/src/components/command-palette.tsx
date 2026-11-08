@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import type { Thread } from "@/features/workspace/data";
+import type { ConversationSummary } from "@alex/protocol";
 import type { Project } from "@alex/protocol";
 import {
   ShortcutsContext,
@@ -18,18 +18,18 @@ import {
 } from "@/components/ui/command";
 
 export function CommandPalette({
-  threads,
+  conversations,
   projects,
-  hasThread,
-  onSelectThread,
+  hasConversation,
+  onSelectConversation,
   onSelectProject,
   open,
   setOpen,
 }: {
-  threads: Thread[];
+  conversations: ConversationSummary[];
   projects: Project[];
-  hasThread: boolean;
-  onSelectThread: (id: string) => void;
+  hasConversation: boolean;
+  onSelectConversation: (id: string) => void;
   onSelectProject: (id: string) => void;
   open: boolean;
   setOpen: (value: boolean) => void;
@@ -44,8 +44,8 @@ export function CommandPalette({
     >
       <Command>
         <CommandInput
-          aria-label="Search commands, threads, and projects"
-          placeholder="Search commands, threads, projects…"
+          aria-label="Search commands, conversations, and projects"
+          placeholder="Search commands, conversations, projects…"
         />
         <CommandList>
           <CommandEmpty>No matches found.</CommandEmpty>
@@ -69,17 +69,17 @@ export function CommandPalette({
                 </CommandItem>
               ))}
           </CommandGroup>
-          <CommandGroup heading="Threads">
-            {threads.map((thread) => (
+          <CommandGroup heading="Conversations">
+            {conversations.map((conversation) => (
               <CommandItem
-                key={thread.id}
-                value={`thread ${thread.title}`}
+                key={conversation.id}
+                value={`conversation ${conversation.title}`}
                 onSelect={() => {
-                  onSelectThread(thread.id);
+                  onSelectConversation(conversation.id);
                   setOpen(false);
                 }}
               >
-                {thread.title}
+                {conversation.title}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -88,7 +88,7 @@ export function CommandPalette({
               <CommandItem
                 key={project.id}
                 value={`Switch to ${project.name}`}
-                disabled={project.missing || hasThread}
+                disabled={project.missing || hasConversation}
                 onSelect={() => {
                   onSelectProject(project.id);
                   setOpen(false);

@@ -2,6 +2,8 @@ import {
   createRegistry,
   defineExtension,
   section,
+  hook,
+  ToolTask,
   type HarnessSettings,
 } from "@earendil-works/pi-durable";
 import { createCodingTools } from "@earendil-works/pi-durable/tools";
@@ -55,6 +57,20 @@ function rules(names: string[]) {
 
 export const AlexCore = defineExtension({
   name: "alex.core",
+  // Durable keeps structuredOutput for programs, not transcript results. Preserve
+  // shell metadata as details so every late-joining client gets exit/truncation info.
+  hooks: [
+    hook(ToolTask, {
+      afterTool(call, result) {
+        return call.name === "bash" && result.structuredOutput !== undefined
+          ? {
+              ...result,
+              details: { structuredOutput: result.structuredOutput },
+            }
+          : result;
+      },
+    }),
+  ],
   sections: [
     section(
       "preamble",

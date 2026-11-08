@@ -45,6 +45,7 @@ export type ModelSelection = { provider: string; modelId: string };
 export type UserSettings = {
   defaultModel: ModelSelection | null;
   defaultThinking: ThinkingLevel;
+  showThinking: boolean;
 };
 export type LoginState =
   | { status: "running"; events: LoginEvent[]; prompt?: LoginPrompt }

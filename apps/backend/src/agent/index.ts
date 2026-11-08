@@ -24,6 +24,7 @@ import type {
   EntriesQuery,
 } from "@alex/protocol";
 import type { Projects } from "../projects/store.js";
+import { ProjectError } from "../projects/errors.js";
 import type { ScratchStore } from "../projects/scratch.js";
 import { AlexConversationDoc } from "./conversation-doc.js";
 import { AgentError } from "./errors.js";
@@ -119,7 +120,7 @@ export function createConversationService(options: {
   async function requireModel(model: CreateConversationBody["model"]) {
     if (
       !models.getModel(model.provider, model.modelId) ||
-      !(await models.checkAuth(model.provider))
+      !(await models.checkAuth(model.provider).catch(() => undefined))
     )
       throw new AgentError(
         "model_unavailable",
@@ -189,12 +190,28 @@ export function createConversationService(options: {
     for (const [key, entry] of creates)
       if (Date.now() - entry.at > CREATE_TTL) creates.delete(key);
     const existing = creates.get(body.requestId);
-    if (existing) return existing.result;
+    if (existing) {
+      const result = await existing.result;
+      await getConversation(agent, result.conversationId);
+      return result;
+    }
     const result = durable(async () => {
       // Rebuilt index contains persisted creation request IDs, including after restart.
       const previous = agent.get().index.byRequestId(body.requestId);
       if (previous) {
-        await getConversation(agent, previous);
+        const conversation = await getConversation(agent, previous);
+        const submission = await conversation.commit(
+          (tx) => tx.submissionByRequest(conversation.id, body.requestId),
+          BACKGROUND_CONTEXT,
+        );
+        if (!submission) {
+          // Recover a crash between creation and its first admission.
+          await admit(conversation, {
+            type: "input",
+            content: body.content,
+            requestId: body.requestId,
+          });
+        }
         return { conversationId: previous };
       }
       await requireModel(body.model);
@@ -202,7 +219,12 @@ export function createConversationService(options: {
       if (body.projectId !== null) {
         try {
           cwd = (await projects.requireAvailable(body.projectId)).path;
-        } catch {
+        } catch (error) {
+          if (
+            !(error instanceof ProjectError) ||
+            (error.kind !== "not_found" && error.kind !== "missing")
+          )
+            throw error;
           throw new AgentError(
             "project_missing",
             "Choose an existing project folder",
@@ -267,8 +289,12 @@ export function createConversationService(options: {
   }
   async function touch(projectId: string) {
     // Removing a project concurrently must not turn a successful admission into a failed command.
-    if ((await projects.list()).some((project) => project.id === projectId))
+    try {
       await projects.touch(projectId);
+    } catch (error) {
+      if (!(error instanceof ProjectError) || error.kind !== "not_found")
+        throw error;
+    }
   }
   async function admit(conversation: Conversation, draft: SubmissionDraft) {
     return conversation.commit(async (tx) => {
@@ -282,7 +308,7 @@ export function createConversationService(options: {
   }
   return {
     create,
-    meta,
+    meta: (id: string) => durable(() => meta(id)),
     list: () => listConversations(agent),
     submit: (id: string, body: SubmitBody) =>
       durable(async () => {
@@ -365,8 +391,10 @@ export function createConversationService(options: {
     entries: (id: string, query: EntriesQuery) =>
       durable(async () => {
         const conversation = await getConversation(agent, id);
+        if (query.before) decodeId<EntryId>(query.before);
+        if (query.after && query.after !== "0") decodeId<EntryId>(query.after);
         if (query.before === "1") return { items: [] };
-        return conversation.entries(
+        const page = await conversation.entries(
           {
             ...(query.before
               ? {
@@ -388,6 +416,11 @@ export function createConversationService(options: {
           undefined,
           BACKGROUND_CONTEXT,
         );
+        const last = page.items.at(-1);
+        return {
+          items: page.items,
+          ...(page.next && last ? { next: String(last.id) } : {}),
+        };
       }),
   };
 }

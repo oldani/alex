@@ -18,6 +18,8 @@ export type ShortcutId =
   | "project"
   | "model"
   | "thinking"
+  | "showThinking"
+  | "tools"
   | "stop"
   | "settle"
   | "add"
@@ -45,7 +47,7 @@ const digits = Array.from({ length: 9 }, (_, index) => String(index + 1));
 
 export function createShortcuts(
   actions: ShortcutActions,
-  state: { running: boolean; hasThread: boolean; waitingCount: number },
+  state: { running: boolean; hasConversation: boolean; waitingCount: number },
 ): Shortcut[] {
   const row = (
     id: ShortcutId,
@@ -71,13 +73,15 @@ export function createShortcuts(
     row("palette", "Command palette", [{ key: "k", mod: true }]),
     row("sidebar", "Toggle sidebar", [{ key: "b", mod: true }]),
     row("composer", "Focus composer", [{ key: "l", mod: true }]),
-    row("search", "Search threads", [{ key: "f", mod: true, shift: true }]),
-    row("previous", "Previous thread", [{ key: "ArrowUp", alt: true }]),
-    row("next", "Next thread", [{ key: "ArrowDown", alt: true }]),
+    row("search", "Search conversations", [
+      { key: "f", mod: true, shift: true },
+    ]),
+    row("previous", "Previous conversation", [{ key: "ArrowUp", alt: true }]),
+    row("next", "Next conversation", [{ key: "ArrowDown", alt: true }]),
     {
       ...row(
         "waiting",
-        "Jump to waiting thread",
+        "Jump to waiting conversation",
         digits.map((key) => ({ key, mod: true })),
         state.waitingCount > 0,
       ),
@@ -90,16 +94,20 @@ export function createShortcuts(
         { key: "p", mod: true },
         { key: "p", mod: true, shift: true },
       ],
-      !state.hasThread,
+      !state.hasConversation,
     ),
     row("model", "Cycle model", [{ key: "m", mod: true, shift: true }]),
     row("thinking", "Cycle thinking", [{ key: "t", mod: true, shift: true }]),
+    row("showThinking", "Toggle thinking blocks", [
+      { key: "h", mod: true, shift: true },
+    ]),
+    row("tools", "Expand / collapse tool output", [{ key: "o", mod: true }]),
     row("stop", "Stop run", [{ key: "Escape" }], state.running, "composer"),
     row(
       "settle",
-      "Settle / reopen thread",
+      "Settle / reopen conversation",
       [{ key: "Enter", mod: true, shift: true }],
-      state.hasThread && !state.running,
+      state.hasConversation && !state.running,
     ),
     row("add", "Add project", [{ key: "n", mod: true, shift: true }]),
     row("theme", "Toggle theme", [{ key: "d" }]),

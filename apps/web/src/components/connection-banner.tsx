@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { socketClient } from "@/lib/socket";
 
-// Observes the lazy socket without opening it: the prototype remains on its mock.
+// Observe the shared connection without owning a subscription.
 export function ConnectionBanner() {
   const state = useSyncExternalStore(
     socketClient.subscribeConnection,

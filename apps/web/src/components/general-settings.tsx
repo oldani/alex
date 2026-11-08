@@ -98,6 +98,22 @@ export function GeneralSettings() {
           onChange={(value) => void save({ defaultThinking: value })}
         />
       </Field>
+      <Field>
+        <FieldLabel>Thinking blocks</FieldLabel>
+        <Button
+          variant="outline"
+          aria-pressed={settings.showThinking}
+          disabled={pending}
+          onClick={() => void save({ showThinking: !settings.showThinking })}
+        >
+          {settings.showThinking
+            ? "Expanded by default"
+            : "Collapsed by default"}
+        </Button>
+        <FieldDescription>
+          Toggle all thinking blocks with ⌘⇧H (Ctrl+Shift+H on Windows/Linux).
+        </FieldDescription>
+      </Field>
       {pending && (
         <p role="status" className="text-sm">
           <Spinner />

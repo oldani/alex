@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Menu, RotateCcw } from "lucide-react";
-import { Route, Switch } from "wouter";
-import { useWorkspace } from "@/features/workspace/use-workspace";
-import { useTheme } from "@/features/workspace/use-theme";
+import { Menu } from "lucide-react";
+import { Redirect, Route, Switch } from "wouter";
+import { useProviders } from "@/features/providers/use-providers";
+import { ConversationHeader } from "@/components/conversation-header";
+import { useConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import { useTheme } from "@/features/settings/use-theme";
 
 import {
   createShortcuts,
@@ -17,13 +19,12 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { WorkspaceSidebar } from "@/components/workspace-sidebar";
+import { ConversationSidebar } from "@/components/conversation-sidebar";
 import { FolderBrowser } from "@/components/folder-browser";
 import { CommandPalette } from "@/components/command-palette";
 import { SettingsModal } from "@/components/settings-modal";
-import { NewThreadPage } from "@/pages/new-thread-page";
-import { ThreadPage } from "@/pages/thread-page";
+import { NewConversationPage } from "@/pages/new-conversation-page";
+import { ConversationPage } from "@/pages/conversation-page";
 import { NotFound } from "@/pages/not-found";
 import type { Overlay, OverlayBinding } from "@/lib/overlay";
 
@@ -33,7 +34,19 @@ import type { Overlay, OverlayBinding } from "@/lib/overlay";
  * from several places) and the global keyboard shortcuts.
  */
 export function Layout() {
-  const ws = useWorkspace();
+  const ws = useConversationWorkspace();
+  const { settings, patchSettings } = useProviders();
+  const [expandedTools, setExpandedTools] = useState(false);
+  const [settingError, setSettingError] = useState("");
+  const showThinking = settings?.showThinking ?? false;
+  function toggleThinking() {
+    void patchSettings({ showThinking: !showThinking }).catch(() =>
+      setSettingError("Unable to save thinking visibility. Try again."),
+    );
+  }
+  function toggleTools() {
+    setExpandedTools((value) => !value);
+  }
   const composer = useRef<HTMLTextAreaElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const theme = useTheme();
@@ -63,10 +76,10 @@ export function Layout() {
       setOpen: (value) => setOverlay(value ? name : "none"),
     };
   }
-  function navigateThread(delta: 1 | -1) {
+  function navigateConversation(delta: 1 | -1) {
     const count = ws.visible.length;
-    const index = ws.visible.findIndex((row) => row.id === ws.thread?.id);
-    // With no thread selected, ↓ starts at the top and ↑ at the bottom.
+    const index = ws.visible.findIndex((row) => row.id === ws.conversation?.id);
+    // With no conversation selected, ↓ starts at the top and ↑ at the bottom.
     const next = index < 0 ? (delta > 0 ? 0 : count - 1) : index + delta;
     const row = ws.visible[(next + count) % count];
     if (row) ws.select(row.id);
@@ -87,13 +100,15 @@ export function Layout() {
         // Wait for the Sheet to mount; its own initial focus then lands on search.
         requestAnimationFrame(() => searchInput.current?.focus());
       },
-      previous: () => navigateThread(-1),
-      next: () => navigateThread(1),
+      previous: () => navigateConversation(-1),
+      next: () => navigateConversation(1),
       project: () => {
-        if (!ws.thread) open("project");
+        if (!ws.conversation) open("project");
       },
       model: ws.cycleModel,
       thinking: ws.cycleThinking,
+      showThinking: toggleThinking,
+      tools: toggleTools,
       stop: ws.stop,
       settle: () => {
         void ws.settle();
@@ -101,20 +116,20 @@ export function Layout() {
       add: () => open("folder"),
       theme: theme.toggle,
       waiting: (index) => {
-        const thread = waiting[index];
-        if (thread) ws.select(thread.id);
+        const conversation = waiting[index];
+        if (conversation) ws.select(conversation.id);
       },
     },
     {
-      running: ws.running,
-      hasThread: Boolean(ws.thread),
+      running: !!ws.running,
+      hasConversation: Boolean(ws.conversation),
       waitingCount: waiting.length,
     },
   );
   useShortcutHandler(shortcuts);
   return (
     <ShortcutsContext.Provider value={shortcuts}>
-      <WorkspaceSidebar
+      <ConversationSidebar
         ws={ws}
         searchRef={searchInput}
         onNavigate={closeSidebar}
@@ -139,48 +154,23 @@ export function Layout() {
               Toggle sidebar <ShortcutKbd id="sidebar" />
             </TooltipContent>
           </Tooltip>
-          <div className="flex min-w-0 items-center gap-2">
-            {ws.thread && (
-              <>
-                <Badge variant="secondary">{ws.thread.status}</Badge>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={ws.running}
-                        onClick={() => {
-                          void ws.settle();
-                        }}
-                      />
-                    }
-                  >
-                    {ws.thread.status === "settled" ? (
-                      <RotateCcw data-icon="inline-start" />
-                    ) : (
-                      <Check data-icon="inline-start" />
-                    )}
-                    {ws.thread.status === "settled"
-                      ? "Reopen conversation"
-                      : "Settle conversation"}
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    <ShortcutKbd id="settle" />
-                  </TooltipContent>
-                </Tooltip>
-              </>
-            )}
-          </div>
+          <ConversationHeader
+            key={ws.conversationId ?? "new"}
+            ws={ws}
+            showThinking={showThinking}
+            toggleThinking={toggleThinking}
+            expandedTools={expandedTools}
+            toggleTools={toggleTools}
+          />
         </header>
-        {ws.error && (
+        {(ws.error || settingError) && (
           <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {ws.error}
+            {ws.error || settingError}
           </p>
         )}
         <Switch>
           <Route path="/">
-            <NewThreadPage
+            <NewConversationPage
               ws={ws}
               composerRef={composer}
               picker={bind("project")}
@@ -188,8 +178,15 @@ export function Layout() {
               onConnect={connectProvider}
             />
           </Route>
-          <Route path="/t/:threadId">
-            <ThreadPage
+          <Route path="/t/:id">
+            {(params) => (
+              <Redirect to={`/c/${encodeURIComponent(params.id)}`} replace />
+            )}
+          </Route>
+          <Route path="/c/:conversationId">
+            <ConversationPage
+              showThinking={showThinking}
+              expandedTools={expandedTools}
               ws={ws}
               composerRef={composer}
               onConnect={connectProvider}
@@ -212,10 +209,10 @@ export function Layout() {
       />
       <CommandPalette
         {...bind("palette")}
-        threads={ws.threads}
+        conversations={ws.conversations}
         projects={ws.projects}
-        hasThread={Boolean(ws.thread)}
-        onSelectThread={ws.select}
+        hasConversation={Boolean(ws.conversation)}
+        onSelectConversation={ws.select}
         onSelectProject={ws.setProject}
       />
     </ShortcutsContext.Provider>

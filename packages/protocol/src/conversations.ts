@@ -36,11 +36,14 @@ export type UpdateConversationBody = {
   title?: string;
   settled?: boolean;
 };
-export type ConversationMeta = ConversationSummary & {
+type ConversationDetails = ConversationSummary & {
   cwd: string;
   projectMissing: boolean;
   model?: ModelSelection;
   thinking: ThinkingLevel;
+};
+export type ConversationMeta = {
+  [K in keyof ConversationDetails]: ConversationDetails[K];
 };
 export type EntriesQuery = {
   before?: string;

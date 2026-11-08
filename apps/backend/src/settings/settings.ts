@@ -2,6 +2,7 @@ import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
 import { ModelThinkingLevelSchema as thinkingSchema } from "@earendil-works/pi-ai/providers/model-schema";
 import {
   compile,
+  bool,
   int,
   num,
   oneOf,
@@ -60,7 +61,9 @@ export const queueModeSetting = {
     "one-at-a-time",
   ),
 };
+export const showThinkingSetting = defineSetting("showThinking", bool(), false);
 export const userSettings = [
+  showThinkingSetting,
   defaultModelSetting,
   defaultThinkingSetting,
   retrySetting,

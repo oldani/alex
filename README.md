@@ -15,9 +15,9 @@ npm run dev
 
 - Web: http://localhost:5173
 - Backend health: http://127.0.0.1:3000/api/health
-- Provider connections, model lists, defaults, projects, folder browsing, and git
-  details use the live backend. Conversations, replies, and attachments in the UI
-  remain a prototype until subsequent phases.
+- Projects, providers, conversations, streaming answers, and coding tools use the
+  live backend. File mentions, sending attachments, and other context features
+  arrive in Phase 4.
 
 ## Structure
 
@@ -112,8 +112,8 @@ environment variable. Provider status and model lists update in every open tab.
 **Settings → General** saves the default model and thinking level. The composer
 lists authenticated models and each model's supported thinking levels. If your
 default is unavailable, it uses the first available model and tells you. With
-no connected provider, connect one before composing. Sending still produces
-mock replies in this phase.
+no connected provider, connect one before composing. Model and thinking changes
+inside a conversation apply from the next model request.
 
 ## Local projects
 
@@ -143,7 +143,40 @@ directory names and metadata only, not file contents.
 
 Scratch helpers create private 0700 folders under `<ALEX_HOME>/scratch/<uuid>`
 and sweep unreferenced crash leftovers older than an hour at startup, after
-loading durable cwd references. The conversation UI will use them in Phase 3.
+loading durable cwd references. Conversations without a project use these folders.
+
+## Conversations and coding tools
+
+The first message creates a durable conversation in the selected project, or a
+private scratch folder. Alex runs real read/write/edit/bash tools, streams
+Markdown and tool output, and keeps history across browser and backend restarts.
+Closing the browser does not stop the agent; restarting the backend resumes
+unfinished runs.
+
+Enter sends when idle and steers while working. Alt+Enter queues a follow-up;
+Shift+Enter inserts a newline. Queued messages can be withdrawn. Esc in the
+composer or Stop aborts the run. Failed runs explain why they stopped and offer
+Continue when appropriate.
+
+Click the title to rename it. The first completed run generates a short title
+unless you have renamed it yourself. Settle/reopen idle conversations; Delete
+requires confirmation, stops the run, and removes its scratch folder. Project
+folders are never deleted. Deleted history remains hidden in durable storage.
+
+The sidebar, palette, and shortcuts use real conversations. Routes are
+`/c/<conversationId>`; old `/t/<id>` addresses redirect. History starts with the
+newest page; scroll up to load earlier messages. Unsent drafts are kept per
+conversation in browser session storage. The footer shows context, tokens, and
+cost. Thinking starts collapsed (toggle with ⌘⇧H, saved in settings); tool output
+collapses after completion (toggle all with ⌘O). See the
+[web README](apps/web/README.md) for the complete shortcuts.
+
+The conversation API includes create/list/metadata, message admission and
+withdrawal, abort, continue, configuration/rename/settle, deletion, and entry
+paging under `/api/conversations`. Creation and message retries reuse a request
+ID; persisted IDs also deduplicate after restart. The `conversations` and
+`conversation` socket topics publish the list and windowed live transcript.
+Tests use a faux provider and include a SIGKILL/restart recovery check.
 
 ## Production and your phone
 
@@ -178,17 +211,16 @@ curl -H 'Origin: http://localhost:3000' -X POST http://127.0.0.1:3000/api/exampl
 ```
 
 The API exposes health, provider connections and login commands, available models,
-user settings, project CRUD/git/branches, `/api/fs/directories`, and `/api/socket`
-subscriptions. Conversation command routes are
-not exposed yet. API errors use
+user settings, project CRUD/git/branches, `/api/fs/directories`, conversation
+commands and entry pages, and `/api/socket` subscriptions. API errors use
 `{ "error": { "code": "...", "message": "..." } }`.
 The example POST therefore returns a JSON 404, rather than an Origin rejection.
 
 **Manual verification pending:** confirm the forwarded Host and phone Origin
 in browser/network diagnostics, open a WebSocket through Serve, and install the
 PWA. See [Phase 0 notes](docs/plans/phase-0-foundations.md#notes).
-The workspace still uses mock conversations. Provider subscriptions now activate
-the shared socket and reconnect banner when the app opens.
+Provider, project, and conversation subscriptions share one socket and reconnect
+banner. Real-account and physical-phone verification remain manual checks.
 
 ## shadcn/ui
 
@@ -196,7 +228,7 @@ The web app uses Base UI with the Lyra preset, Mist colors, semantic CSS variabl
 Inter font, the `@/` source alias, and the shadcn sidebar, chat, composer, and overlay components.
 
 The main app is the agent workspace. See [the web README](apps/web/README.md)
-for shortcuts, PWA installation, and the mock data boundary.
+for shortcuts, conversation behavior, and PWA installation.
 
 Add more components from the web workspace:
 

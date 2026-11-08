@@ -38,6 +38,7 @@ describe("model selection", () => {
       settingsValidator.check({
         defaultModel: null,
         defaultThinking: "medium",
+        showThinking: false,
       }),
     ).toBe(true);
     expect(

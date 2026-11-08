@@ -30,7 +30,7 @@ export const THINKING_LEVELS = [
   "max",
 ] as const;
 true satisfies Equals<(typeof THINKING_LEVELS)[number], ThinkingLevel>;
-const thinkingSchema = oneOf(THINKING_LEVELS);
+export const thinkingSchema = oneOf(THINKING_LEVELS);
 const provider = obj({
   id: str(),
   name: str(),
@@ -65,6 +65,7 @@ const model = obj({
   ),
 });
 const settings = obj({
+  showThinking: bool(),
   defaultModel: nullable(obj({ provider: str(), modelId: str() })),
   defaultThinking: thinkingSchema,
 });
