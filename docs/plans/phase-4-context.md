@@ -2,8 +2,7 @@
 
 Goal: the composer and agent get the context features of pi: `@` file
 references, pasted and dropped images, `AGENTS.md`/`CLAUDE.md` context files,
-skills, prompt templates, slash commands, and project trust before
-project-supplied instructions load.
+skills, prompt templates, and slash commands.
 
 Depends on: Phase 3.
 
@@ -16,7 +15,6 @@ In:
 - Context files section.
 - Skills: discovery, prompt section, `/skill:name`, UI listing.
 - Prompt templates and the `/` command menu with built-in commands.
-- Project trust.
 - A "Resources" panel showing what was loaded and why something wasn't.
 
 Out: MCP, extensions/packages, compaction UI (Phase 5).
@@ -24,7 +22,7 @@ Out: MCP, extensions/packages, compaction UI (Phase 5).
 ## References
 
 - coding-agent docs: `usage.md` (Enter a prompt), `skills.md`,
-  `prompt-templates.md`, `slash-commands.md`, `security.md` (project trust).
+  `prompt-templates.md`, `slash-commands.md`.
 - coding-agent source:
   - `src/core/resource-loader.ts`: context file discovery (candidates
     `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`;
@@ -57,7 +55,7 @@ mimeType }`), after the backend resizes them with Photon to the model's
 - **Resource locations** (Alex never reads `~/.pi`; extra folders are an
   opt-in setting):
 
-  | Resource         | Global                                     | Project (needs trust)                                                       |
+  | Resource         | Global                                     | Project                                                                     |
   | ---------------- | ------------------------------------------ | --------------------------------------------------------------------------- |
   | Context files    | `<ALEX_HOME>/AGENTS.md`                    | cwd and its ancestors, up to the git root (or the home dir when not a repo) |
   | Skills           | `<ALEX_HOME>/skills/`, `~/.agents/skills/` | `.agents/skills/` in cwd and ancestors, up to the git root                  |
@@ -66,10 +64,7 @@ mimeType }`), after the backend resizes them with Photon to the model's
   Setting `extraSkillDirs: string[]` (default `[]`) adds folders, for
   example `~/.pi/agent/skills`.
 
-- **Project trust** gates project-level skills, templates, and context
-  files. It doesn't limit tools (state this in the UI, as pi's docs do).
-  Scratch conversations have no project resources. Trust is per project,
-  stored in `projects.trusted` (Phase 2 column).
+- Scratch conversations have no project resources.
 - **Resources are resolved when a run starts,** not cached forever: a
   per-cwd cache keyed by file mtimes, checked at most every 2 s. Edits apply
   from the next request. Sections must render identical text when nothing
@@ -87,11 +82,9 @@ mimeType }`), after the backend resizes them with Photon to the model's
 | POST   | `/api/images`                                     | multipart file → `{ data, mimeType, width, height, note? }` (resized)                      |
 | GET    | `/api/resources?projectId=` or `?conversationId=` | `Resources` (below)                                                                        |
 | POST   | `/api/commands/expand`                            | `{ cwd source (projectId \| conversationId), text }` → `{ text }` or 404 `unknown_command` |
-| PATCH  | `/api/projects/:id`                               | add `{ trusted: boolean }`                                                                 |
 
 ```ts
 export type Resources = {
-  trust: "trusted" | "untrusted" | "unasked" | "not_applicable";
   contextFiles: {
     path: string;
     displayPath: string;
@@ -111,13 +104,11 @@ export type Resources = {
     argumentHint?: string;
     scope: "global" | "project";
   }[];
-  blocked: { kind: "context" | "skill" | "template"; path: string }[]; // project resources found but not trusted
   diagnostics: { path: string; message: string }[]; // malformed SKILL.md, name collisions, …
 };
 ```
 
-Error codes: `unknown_command`, `untrusted_project`, `image_too_large`,
-`unsupported_image`.
+Error codes: `unknown_command`, `image_too_large`, `unsupported_image`.
 
 ## Tasks
 
@@ -160,11 +151,9 @@ Tests: the matcher (backend), the `@` token parser and quoting (web).
 Port discovery from `resource-loader.ts` into `resources/context-files.ts`
 (global file, then ancestors from the outermost to cwd, deduplicated by
 realpath, override precedence as in pi). Add a `project_context` section to
-`alex.core`, rendered like pi's `renderProjectContext`. Project files load
-only when trusted; the global file always loads.
+`alex.core`, rendered like pi's `renderProjectContext`.
 
-Tests: ordering, `AGENTS.override.md` precedence, dedupe through symlinks,
-untrusted project skips project files.
+Tests: ordering, `AGENTS.override.md` precedence, dedupe through symlinks.
 
 ### 4.4 Skills
 
@@ -211,22 +200,11 @@ Phase 5 adds `/compact`, `/fork`, `/reset`, `/export`. Unknown commands are
 sent as plain text (as pi does). Show each entry's description and argument
 hint. Templates and skills come from `GET /api/resources`.
 
-### 4.6 Project trust
-
-- When a project conversation starts (or the new-conversation page opens a
-  project) and `trusted` is null, and project resources exist, show a prompt
-  above the composer: "This project includes instructions for the agent:
-  AGENTS.md, 2 skills. Load them?" with Trust / Don't trust and a link to
-  the list. Not choosing counts as untrusted for that message.
-- Projects without project resources never ask.
-- Settings → Projects lists trust per project with a toggle.
-
-### 4.7 Resources panel
+### 4.6 Resources panel
 
 A popover from the conversation header ("3 skills · AGENTS.md") listing
-`Resources`: loaded context files and skills, templates, blocked items with
-a "Trust project" action, and diagnostics. This replaces pi's startup
-header.
+`Resources`: loaded context files and skills, templates, and diagnostics.
+This replaces pi's startup header.
 
 ## Definition of done
 
@@ -235,12 +213,11 @@ header.
   model then reads.
 - A pasted screenshot reaches a vision model resized; a non-vision model
   warns.
-- `AGENTS.md` in a trusted project shows up in the prompt; in an untrusted
-  one it doesn't, and the panel says why.
+- `AGENTS.md` in a project shows up in the prompt.
 - A skill in `<ALEX_HOME>/skills` is listed in the prompt; `/skill:name`
   forces it; a template expands with arguments.
 - Ported functions have tests mirroring pi's behavior.
-- READMEs document resource locations and trust.
+- READMEs document resource locations.
 
 ## Notes
 
