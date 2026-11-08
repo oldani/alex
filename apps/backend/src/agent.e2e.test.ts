@@ -10,7 +10,7 @@ import {
   listConversations,
   submitInput,
   watchConversation,
-} from "./agent/index.js";
+} from "./agent/testing.js";
 
 async function until(check: () => boolean) {
   const deadline = Date.now() + 8000;

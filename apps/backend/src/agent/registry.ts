@@ -13,6 +13,8 @@ import {
   type createSettingsStore,
 } from "../settings/settings.js";
 
+import { AlexTitles } from "./titles.js";
+
 const snippets: Record<string, string> = {
   read: "Read file contents",
   write: "Create or overwrite files",
@@ -78,6 +80,7 @@ export async function createAlexRegistry() {
     createCodingTools({ images: await createNodePhotonImages() }),
   );
   registry.install(AlexCore);
+  registry.install(AlexTitles);
   return registry;
 }
 

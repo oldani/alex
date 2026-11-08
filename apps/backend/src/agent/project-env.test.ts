@@ -14,7 +14,7 @@ import { CodingTools } from "@earendil-works/pi-durable/tools";
 import { LocalExecutionEnv } from "@earendil-works/pi-env";
 import { createEnvironments } from "../env/environments.js";
 import { testMeta } from "../testing/test-app.js";
-import { openAgent, createConversation, submitInput } from "./index.js";
+import { openAgent, createConversation, submitInput } from "./testing.js";
 
 test("a faux bash tool call gets a LocalExecutionEnv in the project's real cwd", async (t) => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "alex-tool-cwd-")));

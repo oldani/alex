@@ -347,4 +347,15 @@ unrelated words (review each hit).
 
 ## Notes
 
-(Fill in while working.)
+- Durable 1.5.0 IDs are numeric brands, not strings. As in Phase 0,
+  command replies and routes stringify IDs; durable views and entry pages keep
+  their native numeric IDs. The adapter validates and decodes route IDs.
+- Automatic titles use a durable `alex.title` run-end task, with a persisted
+  attempt flag, a 15-second timeout, and rename/deletion checks before writing.
+  Title failures keep the first-line fallback.
+- Configuration and settle checks update the typed `pi.agent` and Alex
+  documents in one conversation commit, so settling cannot race admission.
+- Creation deduplication reserves concurrent requests for ten minutes and also
+  looks up persisted request IDs in the rebuilt conversation index.
+- Storage/socket fixtures can create empty conversations only through
+  `agent/testing.ts`; production creation always submits the first message.

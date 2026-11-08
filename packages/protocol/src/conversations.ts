@@ -1,3 +1,4 @@
+import type { ModelSelection, ThinkingLevel } from "./providers.js";
 export type ConversationStatus = "working" | "waiting" | "settled";
 export type ConversationSummary = {
   id: string;
@@ -7,11 +8,42 @@ export type ConversationSummary = {
   createdAt: number;
   updatedAt: number;
 };
-export type ConversationMeta = {
-  title: string;
+export type UserContent =
+  | string
+  | (
+      | { type: "text"; text: string }
+      | { type: "image"; data: string; mimeType: string }
+    )[];
+export type CreateConversationBody = {
+  requestId: string;
   projectId: string | null;
-  scratch: boolean;
-  settled: boolean;
-  deletedAt: number | null;
-  createdAt: number;
+  model: ModelSelection;
+  thinking: ThinkingLevel;
+  content: UserContent;
+};
+export type SubmitBody = {
+  requestId: string;
+  content: UserContent;
+  mode: "steer" | "followUp";
+};
+export type ConfigureBody = {
+  model?: ModelSelection;
+  thinking?: ThinkingLevel;
+};
+export type UpdateConversationBody = {
+  model?: ModelSelection;
+  thinking?: ThinkingLevel;
+  title?: string;
+  settled?: boolean;
+};
+export type ConversationMeta = ConversationSummary & {
+  cwd: string;
+  projectMissing: boolean;
+  model?: ModelSelection;
+  thinking: ThinkingLevel;
+};
+export type EntriesQuery = {
+  before?: string;
+  after?: string;
+  limit?: number;
 };

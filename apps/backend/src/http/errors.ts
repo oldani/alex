@@ -14,7 +14,12 @@ export class HttpError extends Error {
 
 const agentErrors = {
   invalid_id: { status: 400, code: "bad_request" },
-  not_found: { status: 404, code: "not_found" },
+  not_found: { status: 404, code: "conversation_not_found" },
+  busy: { status: 409, code: "conversation_busy" },
+  idle: { status: 409, code: "conversation_busy" },
+  deleted: { status: 410, code: "conversation_deleted" },
+  model_unavailable: { status: 409, code: "model_unavailable" },
+  project_missing: { status: 409, code: "project_missing" },
   unavailable: { status: 503, code: "internal" },
 } as const satisfies Record<
   AgentError["kind"],

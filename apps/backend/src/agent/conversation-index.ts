@@ -135,6 +135,11 @@ export async function buildConversationIndex(harness: Harness) {
       }
       return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
     },
+    byRequestId(requestId: string): string | undefined {
+      for (const [id, row] of rows)
+        if (row.meta.requestId === requestId) return String(id);
+      return undefined;
+    },
     /** Live conversations that run in a scratch folder. */
     scratchIds(): ConversationId[] {
       return [...rows]

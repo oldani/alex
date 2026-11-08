@@ -23,6 +23,11 @@ import { originGuard } from "./http/origin-guard.js";
 import { toApiError } from "./http/errors.js";
 import { serveWeb } from "./http/static.js";
 import { healthRoutes } from "./routes/health.js";
+import { conversationRoutes } from "./routes/conversations.js";
+import {
+  createConversationService,
+  type ConversationService,
+} from "./agent/index.js";
 import { socketHub, terminateSockets } from "./socket/hub.js";
 import { createLogins, type Logins } from "./providers/logins.js";
 import { loginRoutes } from "./routes/logins.js";
@@ -104,6 +109,15 @@ export async function createApp(
     app.decorate("agent", agent);
     const scratch = createScratchStore(options.home);
     app.decorate("scratch", scratch);
+    app.decorate(
+      "conversations",
+      createConversationService({
+        agent,
+        models: providers.models,
+        projects,
+        scratch,
+      }),
+    );
     // Crash cleanup only; a failure must not keep Alex from starting.
     await scratchPaths(agent)
       .then((paths) => scratch.sweepScratch(paths))
@@ -123,6 +137,7 @@ export async function createApp(
       preClose: async () => terminateSockets(app),
     });
     healthRoutes(app);
+    conversationRoutes(app);
     directoryRoutes(app);
     projectRoutes(app);
     providerRoutes(app);
@@ -139,6 +154,7 @@ export async function createApp(
 
 declare module "fastify" {
   interface FastifyInstance {
+    conversations: ConversationService;
     scratch: ScratchStore;
     projects: Projects;
     providers: ProviderService;

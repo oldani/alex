@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createScratchStore } from "./projects/scratch.js";
 import { testApp, testMeta } from "./testing/test-app.js";
-import { createConversation } from "./agent/index.js";
+import { createConversation } from "./agent/testing.js";
 
 test("boot sweep waits for durable cwd references before removing crash leftovers", async (t) => {
   const fixture = await testApp();

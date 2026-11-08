@@ -9,7 +9,11 @@ import { createRegistry, defineExtension } from "@earendil-works/pi-durable";
 import { testMeta } from "../testing/test-app.js";
 import { NodeExecutionEnv } from "./execution-env.js";
 import { openAgent } from "./harness.js";
-import { createConversation, listConversations, submitInput } from "./index.js";
+import {
+  createConversation,
+  listConversations,
+  submitInput,
+} from "./testing.js";
 
 async function until(check: () => boolean) {
   const deadline = Date.now() + 4000;

@@ -3,7 +3,7 @@ import test from "node:test";
 import { once } from "node:events";
 import type { ServerMessage } from "@alex/protocol";
 import { testApp, testMeta } from "./testing/test-app.js";
-import { createConversation } from "./agent/index.js";
+import { createConversation } from "./agent/testing.js";
 const headers = { host: "localhost", origin: "http://localhost" };
 test("socket errors, duplicate IDs, unsubscribe, and backpressure keep the protocol ordered", {
   timeout: 5000,
@@ -27,7 +27,8 @@ test("socket errors, duplicate IDs, unsubscribe, and backpressure keep the proto
     topic: { kind: "conversation", conversationId: "999999" },
   });
   assert.equal(missing.t, "error");
-  if (missing.t === "error") assert.equal(missing.error.code, "not_found");
+  if (missing.t === "error")
+    assert.equal(missing.error.code, "conversation_not_found");
   assert.equal(
     (await exchange({ t: "sub", id: "list", topic: { kind: "conversations" } }))
       .t,

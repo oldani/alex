@@ -5,15 +5,15 @@ import {
   fauxAssistantMessage,
   fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
-import type { ConversationMeta } from "@alex/protocol";
+import type { AlexConversation } from "../agent/index.js";
 import { createApp } from "../app.js";
 
 export async function testApp(
-  options: { home?: string; webDist?: string } = {},
+  options: { home?: string; webDist?: string; tokensPerSecond?: number } = {},
 ) {
   const home = options.home ?? (await mkdtemp(join(tmpdir(), "alex-test-")));
   const faux = fauxProvider({
-    tokensPerSecond: 5,
+    tokensPerSecond: options.tokensPerSecond ?? 5,
     tokenSize: { min: 1, max: 1 },
   });
   faux.setResponses([fauxAssistantMessage("world")]);
@@ -39,9 +39,10 @@ export async function testApp(
 }
 
 /** Alex metadata for a new test conversation. */
-export function testMeta(title: string): ConversationMeta {
+export function testMeta(title: string): AlexConversation {
   return {
     title,
+    titleSource: "auto",
     projectId: null,
     scratch: false,
     settled: false,
