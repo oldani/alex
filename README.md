@@ -179,6 +179,43 @@ ID; persisted IDs also deduplicate after restart. The `conversations` and
 `conversation` socket topics publish the list and windowed live transcript.
 Tests use a faux provider and include a SIGKILL/restart recovery check.
 
+## Context: files, skills, templates, and commands
+
+Type `@` in the composer to reference a file or folder. Suggestions come from
+the backend (gitignore-aware, `node_modules` and `.git` skipped, up to 50,000
+entries, cached for 10 s). As in pi, a query with a folder searches below it:
+`@src/`, `@../other-repo/`, `@~/notes/`, or `@/abs/path/`. Choosing a folder
+keeps completing inside it; paths with spaces are quoted (`@"my file.ts"`).
+References stay text in the message, and the model reads them with its tools.
+
+Alex loads these resources when each request starts (checked again at most
+every 2 s, so edits apply to the next request). It never reads `~/.pi`.
+
+| Resource         | Global                                     | Project                                                     |
+| ---------------- | ------------------------------------------ | ----------------------------------------------------------- |
+| Context files    | `<ALEX_HOME>/AGENTS.md`                    | `AGENTS.md`/`CLAUDE.md` in the cwd and every ancestor       |
+| Skills           | `<ALEX_HOME>/skills/`, `~/.agents/skills/` | `.agents/skills/` in the cwd and ancestors, to the git root |
+| Prompt templates | `<ALEX_HOME>/prompts/`                     | `.agents/prompts/` in the cwd                               |
+
+Context files follow pi: in each folder the first of `AGENTS.override.md`,
+`AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` wins, the outermost folder
+comes first, and a file reached twice (through a symlink) loads once. Skills
+follow the [Agent Skills](https://agentskills.io/specification) format; on a
+name collision the project skill wins. Scratch conversations get global
+resources only. The header's resources button lists what loaded and why
+something didn't.
+
+Type `/` at the start of a message for commands: `/model [name]`,
+`/thinking [level]`, `/new`, `/settings`, `/settle`, `/rename <title>`,
+`/skill:<name> [args]`, and `/<template> [args]`. Templates and skills expand on
+the backend before sending; unknown commands are sent as plain text.
+
+API: `GET /api/conversations/:id/files?q=&limit=` and
+`GET /api/projects/:id/files?q=&limit=` search files;
+`GET /api/resources?projectId=|conversationId=` lists resources;
+`POST /api/commands/expand` expands a template or skill (404
+`unknown_command` otherwise).
+
 ## Production and your phone
 
 ```sh

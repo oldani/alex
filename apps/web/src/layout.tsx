@@ -61,6 +61,10 @@ export function Layout() {
     setSettingsSection("providers");
     open("settings");
   }
+  function openSettings() {
+    setSettingsSection("general");
+    open("settings");
+  }
   useEffect(() => {
     if (!sidebar.isMobile) sidebar.setOpenMobile(false);
   }, [sidebar.isMobile, sidebar.setOpenMobile]);
@@ -170,6 +174,7 @@ export function Layout() {
             toggleThinking={toggleThinking}
             expandedTools={expandedTools}
             toggleTools={toggleTools}
+            resources={ws.resources}
           />
         </header>
         {(ws.error || settingError) && (
@@ -185,6 +190,7 @@ export function Layout() {
               picker={bind("project")}
               onAddProject={() => open("folder")}
               onConnect={connectProvider}
+              onOpenSettings={openSettings}
             />
           </Route>
           <Route path="/c/:conversationId">
@@ -194,6 +200,7 @@ export function Layout() {
               ws={ws}
               composerRef={composer}
               onConnect={connectProvider}
+              onOpenSettings={openSettings}
             />
           </Route>
           <Route>

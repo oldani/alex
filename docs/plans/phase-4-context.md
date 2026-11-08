@@ -221,4 +221,33 @@ This replaces pi's startup header.
 
 ## Notes
 
-(Fill in while working.)
+- **Scope changes (agreed before starting):** no image uploads (4.2 dropped;
+  `@` references cover files), no project trust, and no `extraSkillDirs`
+  setting. The `image_too_large`/`unsupported_image` errors and
+  `POST /api/images` were not added.
+- **Context files follow pi:** every ancestor up to the filesystem root, not
+  only to the git root or home (pi's `loadProjectContextFiles`). Files are
+  deduplicated by realpath, so the global `<ALEX_HOME>/AGENTS.md` also loads
+  once for scratch conversations, whose folders live inside `ALEX_HOME`.
+  Linked-worktree shadowing is ported as in pi.
+- **`@` scoping follows pi's editor:** a query with a `/` searches below the
+  folder it names, relative to the cwd (`../`), home (`~/`), or `/`. Folders
+  outside the cwd get their own cached listing.
+- **Skill layouts:** `<ALEX_HOME>/skills` uses pi's layout (loose top-level
+  `.md` files with a description count as skills); `~/.agents/skills` and
+  `.agents/skills` use the Agent Skills layout (only below the root). Project
+  skills come first, so they win name collisions; collisions and malformed
+  files appear in `diagnostics`.
+- **Templates:** project templates win over global ones of the same name;
+  built-in commands win over templates (`/new`).
+- **Resources wire type:** skills have `scope: "global" | "project"` (no
+  `extra`, since `extraSkillDirs` was dropped). `POST /api/commands/expand`
+  takes `{ projectId?, conversationId?, text }`; neither means global only.
+- **Caching:** the loader records every file and folder it looked at (stat
+  fingerprints) and reloads a cwd only when one changed, checked at most every
+  2 s, so unchanged resources render identical prompt text.
+- **Fixtures:** pi's skill fixtures live in
+  `apps/backend/src/resources/fixtures` and are excluded from Biome, which
+  would rewrite their frontmatter.
+- **Chips:** references are highlighted by a layer behind a transparent
+  textarea, which keeps native editing, IME, and undo.

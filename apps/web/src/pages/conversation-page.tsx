@@ -8,12 +8,14 @@ export function ConversationPage({
   ws,
   composerRef,
   onConnect,
+  onOpenSettings,
   expandedTools,
   showThinking,
 }: {
   ws: Workspace;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
+  onOpenSettings: () => void;
   expandedTools: boolean;
   showThinking: boolean;
 }) {
@@ -48,6 +50,10 @@ export function ConversationPage({
           send={ws.send}
           inputRef={composerRef}
           onConnect={onConnect}
+          source={ws.source}
+          resources={ws.resources}
+          onNewChat={ws.newChat}
+          onOpenSettings={onOpenSettings}
         />
       </div>
     </>

@@ -21,6 +21,8 @@ export function ModelPicker({
   label = "Agent model",
   disabled = false,
   allowAutomatic = false,
+  open,
+  onOpenChange,
 }: {
   models: ModelInfo[];
   value: ModelSelection | null;
@@ -28,6 +30,8 @@ export function ModelPicker({
   label?: string;
   disabled?: boolean;
   allowAutomatic?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const byKey = new Map(models.map((m) => [modelKey(selection(m)), m]));
   const groups = new Map<string, ModelInfo[]>();
@@ -45,6 +49,8 @@ export function ModelPicker({
       items={items}
       value={value ? modelKey(value) : AUTOMATIC}
       disabled={disabled}
+      {...(open !== undefined ? { open } : {})}
+      {...(onOpenChange ? { onOpenChange } : {})}
       onValueChange={(key) => {
         if (key === AUTOMATIC) return onChange(null);
         const model = key === null ? undefined : byKey.get(key);
@@ -83,15 +89,21 @@ export function ThinkingPicker({
   onChange,
   label = "Thinking level",
   disabled = false,
+  open,
+  onOpenChange,
 }: {
   levels: readonly ThinkingLevel[];
   value: ThinkingLevel;
   onChange: (value: ThinkingLevel) => void;
   label?: string;
   disabled?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
     <Select
+      {...(open !== undefined ? { open } : {})}
+      {...(onOpenChange ? { onOpenChange } : {})}
       items={levels.map((value) => ({ value, label: capitalize(value) }))}
       value={value}
       disabled={disabled}

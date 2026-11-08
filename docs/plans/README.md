@@ -10,7 +10,7 @@ and work through it without extra context.
 | 1     | [Providers](phase-1-providers.md)                      | 0          | Implemented; real-account/phone verification pending |
 | 2     | [Projects](phase-2-projects.md)                        | 0          | Implemented; phone verification pending              |
 | 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | Implemented; real-account/phone verification pending |
-| 4     | [Context features](phase-4-context.md)                 | 3          | Not started                                          |
+| 4     | [Context features](phase-4-context.md)                 | 3          | Implemented; phone verification pending              |
 | 5     | [Parity and beyond](phase-5-parity.md)                 | 4          | Not started                                          |
 
 Phases 1 and 2 are independent and can run in parallel. Update the status

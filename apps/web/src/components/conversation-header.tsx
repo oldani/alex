@@ -20,6 +20,8 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { ShortcutKbd } from "@/features/shortcuts/shortcuts";
+import type { ResourcesState } from "@/features/composer/use-resources";
+import { ResourcesPanel } from "@/components/resources-panel";
 
 export function ConversationHeader({
   active,
@@ -28,6 +30,7 @@ export function ConversationHeader({
   toggleThinking,
   expandedTools,
   toggleTools,
+  resources,
 }: {
   active: ActiveConversation;
   onDeleted: () => void;
@@ -35,6 +38,7 @@ export function ConversationHeader({
   toggleThinking: () => void;
   expandedTools: boolean;
   toggleTools: () => void;
+  resources: ResourcesState;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
@@ -99,6 +103,7 @@ export function ConversationHeader({
           </span>
         )}
       </div>
+      <ResourcesPanel state={resources} />
       <Button
         size="sm"
         variant="outline"

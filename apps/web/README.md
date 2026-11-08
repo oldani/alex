@@ -47,8 +47,22 @@ stops following the stream; **Jump to latest** resumes it.
 
 Unsent text is stored per conversation in `sessionStorage`, not on the server.
 The footer shows model, thinking, context usage, tokens, and cost. Images already
-in history have previews; sending attachments, file mentions, and context
-features are reserved for Phase 4.
+in history have previews; Alex doesn't upload attachments: reference files with
+`@` instead.
+
+## Files and commands
+
+- Type `@` at the start of a word to search the conversation's (or the draft
+  project's) files. ↑↓ move, Enter or Tab inserts, Esc closes. Folders keep the
+  list open inside them; queries like `@../x/` or `@~/notes/` search other
+  folders, as in pi. References are highlighted in the box and sent as text.
+- Type `/` at the start of a message for commands with their descriptions and
+  argument hints: `/model`, `/thinking`, `/new`, `/settings`, `/settle`,
+  `/rename`, prompt templates, and `/skill:<name>`. Templates and skills are
+  expanded by the backend before sending; anything else is sent as typed.
+- The header's resources button ("1 skill · AGENTS.md") lists the context
+  files, skills, templates, and problems Alex found. See the root README for
+  where Alex looks.
 
 Routes are `/`, `/?project=<id|none>`, and `/c/<conversationId>`. Unknown and deleted conversations show a not-found
 page. The sidebar lists real conversations by working, waiting, and settled

@@ -8,6 +8,10 @@ import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
 import { useModelChoice } from "./use-model-choice";
 import * as commands from "./api";
+import {
+  resourceSource,
+  useResources,
+} from "@/features/composer/use-resources";
 
 /**
  * Composes the app's conversation state for the layout: the list, the routed conversation, the model
@@ -28,6 +32,8 @@ export function useWorkspace() {
       ? null
       : requested;
   const project = projects.projects.find((row) => row.id === projectId);
+  const source = resourceSource(active.id, projectId);
+  const resources = useResources(source);
 
   const goToDraft = (next: string | null) =>
     navigate(`/?project=${encodeURIComponent(next ?? "none")}`);
@@ -77,6 +83,9 @@ export function useWorkspace() {
     choice,
     project,
     projectId,
+    /** Where the composer's `@` files, commands, and the Resources panel come from. */
+    source,
+    resources,
     composerKey: active.id ?? `draft-${draftId}`,
     disabledReason,
     error: createError || active.error || list.error,

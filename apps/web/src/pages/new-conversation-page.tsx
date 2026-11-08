@@ -10,11 +10,13 @@ export function NewConversationPage({
   ws,
   composerRef,
   onConnect,
+  onOpenSettings,
   picker: pickerState,
   onAddProject,
 }: {
   ws: Workspace;
   onConnect: () => void;
+  onOpenSettings: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   picker: OverlayBinding;
   onAddProject: () => void;
@@ -70,6 +72,10 @@ export function NewConversationPage({
           send={ws.send}
           inputRef={composerRef}
           onConnect={onConnect}
+          source={ws.source}
+          resources={ws.resources}
+          onNewChat={ws.newChat}
+          onOpenSettings={onOpenSettings}
         />
       </div>
     </div>

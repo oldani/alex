@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import type { SubmitBody } from "@alex/protocol";
+import { ApiError, errorMessage } from "@/lib/api";
+import { ComposerInput } from "@/components/composer-input";
+import {
+  matchModel,
+  matchThinking,
+  resolveCommand,
+} from "@/features/composer/commands";
+import { expandCommand } from "@/features/composer/api";
+import type { ResourcesState } from "@/features/composer/use-resources";
+import { selection } from "@/features/providers/model-selection";
+import type { ResourceSource } from "@alex/protocol";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import type { ModelChoice } from "@/features/conversations/use-model-choice";
 import { useReplicaState } from "@/features/conversations/use-conversation";
@@ -13,11 +24,7 @@ import {
 } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
 import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
-import {
-  InputGroup,
-  InputGroupTextarea,
-  InputGroupAddon,
-} from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
@@ -54,6 +61,10 @@ export function Composer({
   send: submit,
   inputRef,
   onConnect,
+  source,
+  resources,
+  onNewChat,
+  onOpenSettings,
 }: {
   active: ActiveConversation;
   choice: ModelChoice;
@@ -62,10 +73,16 @@ export function Composer({
   send: (text: string, mode: SubmitBody["mode"]) => Promise<boolean>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
+  source: ResourceSource;
+  resources: ResourcesState;
+  onNewChat: () => void;
+  onOpenSettings: () => void;
 }) {
   const storageKey = `alex.draft:${active.id ?? `new:${projectId ?? "none"}`}`;
   const [draft, setDraft] = useState(() => readDraft(storageKey));
   const [pending, setPending] = useState(false);
+  const [commandError, setCommandError] = useState("");
+  const [picker, setPicker] = useState<"model" | "thinking" | null>(null);
   const sending = useRef(false);
   const git = useProjectGit(projectId);
   useEffect(() => {
@@ -85,19 +102,95 @@ export function Composer({
     () => contextUsage(transcriptEntries(transcript), choice.selectedModel),
     [transcript, choice.selectedModel],
   );
+  function clearDraft() {
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch {
+      /* Drafts remain usable without browser storage. */
+    }
+    setDraft("");
+  }
+  /** Runs a built-in command; resolves whether it consumed the draft. */
+  async function runBuiltin(
+    name: Extract<ReturnType<typeof resolveCommand>, { kind: "builtin" }>,
+  ) {
+    switch (name.name) {
+      case "model": {
+        if (!name.args) {
+          setPicker("model");
+          return true;
+        }
+        const model = matchModel(choice.models, name.args);
+        if (!model) {
+          setCommandError(`No single model matches “${name.args}”`);
+          setPicker("model");
+          return false;
+        }
+        choice.setModel(selection(model));
+        return true;
+      }
+      case "thinking": {
+        if (!name.args) {
+          setPicker("thinking");
+          return true;
+        }
+        const level = matchThinking(choice.thinkingLevels, name.args);
+        if (!level) {
+          setCommandError(
+            `Choose one of: ${choice.thinkingLevels.join(", ") || "none for this model"}`,
+          );
+          return false;
+        }
+        choice.setThinking(level);
+        return true;
+      }
+      case "new":
+        onNewChat();
+        return true;
+      case "settings":
+        onOpenSettings();
+        return true;
+      case "settle":
+        return active.settle();
+      case "rename":
+        if (!name.args) {
+          setCommandError("Add a title: /rename <title>");
+          return false;
+        }
+        return active.rename(name.args);
+    }
+  }
   async function send(mode: SubmitBody["mode"] = "steer") {
-    if (!draft.trim() || disabledReason || sending.current) return;
+    if (!draft.trim() || sending.current) return;
+    const command = resolveCommand(
+      draft.trim(),
+      resources.resources,
+      active.id !== undefined,
+    );
+    if (disabledReason && command.kind !== "builtin") return;
     sending.current = true;
     setPending(true);
+    setCommandError("");
     try {
-      if (await submit(draft, mode)) {
-        try {
-          sessionStorage.removeItem(storageKey);
-        } catch {
-          /* Drafts remain usable without browser storage. */
-        }
-        setDraft("");
+      if (command.kind === "builtin") {
+        if (await runBuiltin(command)) clearDraft();
+        return;
       }
+      let text = draft;
+      if (command.kind === "expand") {
+        try {
+          text = await expandCommand(source, draft.trim());
+        } catch (reason) {
+          // Not a template or skill after all: send it as typed, as pi does.
+          if (
+            !(reason instanceof ApiError && reason.code === "unknown_command")
+          ) {
+            setCommandError(errorMessage(reason));
+            return;
+          }
+        }
+      }
+      if (await submit(text, mode)) clearDraft();
     } finally {
       sending.current = false;
       setPending(false);
@@ -108,7 +201,10 @@ export function Composer({
       data-composer
       className="w-full min-w-0"
       onFocusCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) git.refresh();
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          git.refresh();
+          resources.refresh();
+        }
       }}
     >
       {queued.length > 0 && (
@@ -170,16 +266,18 @@ export function Composer({
       >
         <FieldGroup>
           <Field>
-            <InputGroup className="has-disabled:opacity-100">
-              <InputGroupTextarea
-                ref={inputRef}
-                aria-label="Message Alex"
-                aria-describedby="composer-help"
-                disabled={!!disabledReason || pending}
-                placeholder="Ask Alex to build, fix, or explore…"
-                className="max-h-48 min-h-24"
+            <InputGroup className="h-auto has-disabled:opacity-100">
+              <ComposerInput
+                inputRef={inputRef}
+                disabled={pending}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(value) => {
+                  setDraft(value);
+                  setCommandError("");
+                }}
+                source={source}
+                resources={resources.resources}
+                hasConversation={active.id !== undefined}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing) return;
                   if (event.key === "Escape" && running) {
@@ -196,11 +294,12 @@ export function Composer({
                     void send(event.altKey ? "followUp" : "steer");
                   }
                 }}
-                enterKeyHint="send"
               />
               <InputGroupAddon align="block-end" className="flex-wrap gap-2">
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
                   <ModelPicker
+                    open={picker === "model"}
+                    onOpenChange={(open) => setPicker(open ? "model" : null)}
                     models={choice.models}
                     value={choice.model}
                     onChange={(next) => {
@@ -209,6 +308,10 @@ export function Composer({
                   />
                   {choice.thinkingLevels.some((level) => level !== "off") && (
                     <ThinkingPicker
+                      open={picker === "thinking"}
+                      onOpenChange={(open) =>
+                        setPicker(open ? "thinking" : null)
+                      }
                       value={choice.thinking}
                       levels={choice.thinkingLevels}
                       onChange={choice.setThinking}
@@ -228,7 +331,7 @@ export function Composer({
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={!!disabledReason || !draft.trim() || pending}
+                    disabled={!draft.trim() || pending}
                     aria-busy={pending}
                   >
                     {pending ? (
@@ -272,10 +375,15 @@ export function Composer({
           </Field>
         </FieldGroup>
       </form>
+      {commandError && (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {commandError}
+        </p>
+      )}
       <p id="composer-help" className="mt-2 text-xs text-muted-foreground">
         {running
           ? "Enter to steer · Alt+Enter to queue · Esc to stop"
-          : "Enter to send · Shift+Enter for a new line"}
+          : "Enter to send · Shift+Enter for a new line · @ files · / commands"}
       </p>
       <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
