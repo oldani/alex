@@ -158,13 +158,14 @@ Shift+Enter inserts a newline. Queued messages can be withdrawn. Esc in the
 composer or Stop aborts the run. Failed runs explain why they stopped and offer
 Continue when appropriate.
 
-Click the title to rename it. The first completed run generates a short title
-unless you have renamed it yourself. Settle/reopen idle conversations; Delete
+Click the title to rename it. The first completed run generates a short title,
+with the cheapest model of the conversation's provider, unless you have renamed
+it yourself. Settle/reopen idle conversations; Delete
 requires confirmation, stops the run, and removes its scratch folder. Project
 folders are never deleted. Deleted history remains hidden in durable storage.
 
 The sidebar, palette, and shortcuts use real conversations. Routes are
-`/c/<conversationId>`; old `/t/<id>` addresses redirect. History starts with the
+`/c/<conversationId>`. History starts with the
 newest page; scroll up to load earlier messages. Unsent drafts are kept per
 conversation in browser session storage. The footer shows context, tokens, and
 cost. Thinking starts collapsed (toggle with ⌘⇧H, saved in settings); tool output

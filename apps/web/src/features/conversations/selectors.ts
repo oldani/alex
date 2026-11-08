@@ -12,7 +12,26 @@ import type {
 import type { ModelInfo } from "@alex/protocol";
 import type { View, Transcript } from "./schemas";
 
-type DocsView = Pick<View, "docs">;
+type Docs = View["docs"];
+type Live = Docs["pi.live"];
+// Selectors take one durable document: patches keep unchanged documents, so a component that reads
+// only the inbox or usage doesn't re-render while an answer streams into pi.live.
+export const isBusy = (live: Live) => live?.run !== undefined;
+export const streaming = (live: Live) => live?.generation?.message;
+export const runningTools = (live: Live) => live?.tools ?? [];
+export const failure = (live: Live) => live?.runFailure;
+export const retry = (live: Live) => live?.generation?.retry;
+export const queue = (inbox: Docs["pi.inbox"]) =>
+  (inbox?.items ?? []).filter((item) => item.mode !== "write");
+export function usageTotals(usage: Docs["pi.usage"]) {
+  return Object.values(usage?.models ?? {}).reduce(
+    (total, model) => ({
+      tokens: total.tokens + model.totalTokens,
+      cost: total.cost + model.cost.total,
+    }),
+    { tokens: 0, cost: 0 },
+  );
+}
 /** The text parts of user content, for previews. */
 export const textOf = (content: UserMessage["content"]) =>
   typeof content === "string"
@@ -25,26 +44,6 @@ export const transcriptEntries = (transcript?: Pick<Transcript, "items">) =>
   transcript?.items.flatMap((item) =>
     item.kind === "entry" ? [item.entry] : [],
   ) ?? [];
-export const isBusy = (view?: DocsView) =>
-  view?.docs["pi.live"]?.run !== undefined;
-export const streaming = (view?: DocsView) =>
-  view?.docs["pi.live"]?.generation?.message;
-export const runningTools = (view?: DocsView) =>
-  view?.docs["pi.live"]?.tools ?? [];
-export const queue = (view?: DocsView) =>
-  (view?.docs["pi.inbox"]?.items ?? []).filter((item) => item.mode !== "write");
-export const failure = (view?: DocsView) => view?.docs["pi.live"]?.runFailure;
-export const retry = (view?: DocsView) =>
-  view?.docs["pi.live"]?.generation?.retry;
-export function usageTotals(view?: DocsView) {
-  return Object.values(view?.docs["pi.usage"]?.models ?? {}).reduce(
-    (total, usage) => ({
-      tokens: total.tokens + usage.totalTokens,
-      cost: total.cost + usage.cost.total,
-    }),
-    { tokens: 0, cost: 0 },
-  );
-}
 export function contextUsage(
   entries: readonly EntryRecord[],
   model?: Pick<ModelInfo, "contextWindow">,

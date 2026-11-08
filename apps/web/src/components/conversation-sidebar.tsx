@@ -9,7 +9,9 @@ import {
   SquarePen,
   X,
 } from "lucide-react";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { ConversationList } from "@/features/conversations/use-conversation-list";
+import type { ProjectsData } from "@/features/projects/use-projects";
+import { removeProject } from "@/features/projects/api";
 import type { ConversationSummary } from "@alex/protocol";
 import type { Overlay } from "@/lib/overlay";
 import {
@@ -43,12 +45,20 @@ import {
 } from "@/components/ui/collapsible";
 
 export function ConversationSidebar({
-  ws,
+  list,
+  projects,
+  activeId,
+  onSelect,
+  onNewChat,
   searchRef,
   onNavigate,
   onOpen,
 }: {
-  ws: ConversationWorkspace;
+  list: ConversationList;
+  projects: ProjectsData;
+  activeId: string | undefined;
+  onSelect: (id: string) => void;
+  onNewChat: () => void;
   searchRef: RefObject<HTMLInputElement | null>;
   onNavigate: () => void;
   onOpen: (overlay: Overlay) => void;
@@ -58,19 +68,19 @@ export function ConversationSidebar({
   const [working, setWorking] = useState(false);
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
-  const list = useRef<HTMLElement>(null);
-  const waiting = ws.visible.filter((row) => row.status === "waiting");
+  const nav = useRef<HTMLElement>(null);
+  const waiting = list.visible.filter((row) => row.status === "waiting");
   const rows = [
     ...waiting,
-    ...(working ? ws.visible.filter((row) => row.status === "working") : []),
-    ...(settled ? ws.visible.filter((row) => row.status === "settled") : []),
+    ...(working ? list.visible.filter((row) => row.status === "working") : []),
+    ...(settled ? list.visible.filter((row) => row.status === "settled") : []),
   ];
   const tabId =
     rows.find((row) => row.id === focused)?.id ??
-    rows.find((row) => row.id === ws.conversation?.id)?.id ??
+    rows.find((row) => row.id === activeId)?.id ??
     rows[0]?.id;
   function toggleFilter(id: string) {
-    ws.setFilter((previous) =>
+    list.setFilter((previous) =>
       previous.includes(id)
         ? previous.filter((value) => value !== id)
         : [...previous, id],
@@ -82,14 +92,12 @@ export function ConversationSidebar({
         <SidebarMenuButton
           data-conversation={conversation.id}
           size="lg"
-          isActive={ws.conversation?.id === conversation.id}
-          aria-current={
-            ws.conversation?.id === conversation.id ? "page" : undefined
-          }
+          isActive={activeId === conversation.id}
+          aria-current={activeId === conversation.id ? "page" : undefined}
           tabIndex={tabId === conversation.id ? 0 : -1}
           onFocus={() => setFocused(conversation.id)}
           onClick={() => {
-            ws.select(conversation.id);
+            onSelect(conversation.id);
             onNavigate();
           }}
           className="h-auto min-h-16"
@@ -107,7 +115,7 @@ export function ConversationSidebar({
             )}
           />
           <span className="flex min-w-0 flex-col items-start gap-1">
-            <strong>{ws.projectName(conversation.projectId)}</strong>
+            <strong>{list.projectName(conversation.projectId)}</strong>
             <span className="max-w-full truncate">{conversation.title}</span>
           </span>
         </SidebarMenuButton>
@@ -145,8 +153,8 @@ export function ConversationSidebar({
             ref={searchRef}
             aria-label="Search conversations"
             placeholder="Search"
-            value={ws.query}
-            onChange={(event) => ws.setQuery(event.target.value)}
+            value={list.query}
+            onChange={(event) => list.setQuery(event.target.value)}
             className="min-w-0 flex-1"
           />
           <DropdownMenu>
@@ -164,24 +172,24 @@ export function ConversationSidebar({
             <DropdownMenuContent className="w-52">
               <DropdownMenuGroup>
                 <DropdownMenuCheckboxItem
-                  checked={!ws.filter.length}
+                  checked={!list.filter.length}
                   closeOnClick={false}
-                  onCheckedChange={() => ws.setFilter([])}
+                  onCheckedChange={() => list.setFilter([])}
                 >
                   All projects
                 </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
-                  checked={ws.filter.includes("none")}
+                  checked={list.filter.includes("none")}
                   closeOnClick={false}
                   onCheckedChange={() => toggleFilter("none")}
                 >
                   No project
                 </DropdownMenuCheckboxItem>
-                {ws.projects.map((project) => (
+                {projects.projects.map((project) => (
                   <DropdownMenuCheckboxItem
                     key={project.id}
                     disabled={project.missing}
-                    checked={ws.filter.includes(project.id)}
+                    checked={list.filter.includes(project.id)}
                     closeOnClick={false}
                     onCheckedChange={() => toggleFilter(project.id)}
                   >
@@ -189,17 +197,15 @@ export function ConversationSidebar({
                     {project.missing && " · Folder not found"}
                   </DropdownMenuCheckboxItem>
                 ))}
-                {ws.projects
+                {projects.projects
                   .filter((project) => project.missing)
                   .map((project) => (
                     <DropdownMenuItem
                       key={project.id}
                       onClick={() => {
-                        void ws
-                          .removeProject(project.id)
-                          .catch((reason) =>
-                            setProjectError(errorMessage(reason)),
-                          );
+                        void removeProject(project.id).catch((reason) =>
+                          setProjectError(errorMessage(reason)),
+                        );
                       }}
                     >
                       Remove {project.name}
@@ -221,42 +227,42 @@ export function ConversationSidebar({
             size="icon-sm"
             aria-label="New chat"
             onClick={() => {
-              ws.newChat();
+              onNewChat();
               onNavigate();
             }}
           >
             <SquarePen />
           </Button>
         </div>
-        {!!ws.filter.length && (
+        {!!list.filter.length && (
           <Badge variant="secondary" className="max-w-full self-start">
-            {ws.filter.length === 1
-              ? ws.projectName(ws.filter[0] ?? null)
-              : `${ws.filter.length} projects`}
+            {list.filter.length === 1
+              ? list.projectName(list.filter[0] ?? null)
+              : `${list.filter.length} projects`}
             <Button
               variant="ghost"
               size="icon-xs"
               aria-label="Clear project filter"
-              onClick={() => ws.setFilter([])}
+              onClick={() => list.setFilter([])}
             >
               <X />
             </Button>
           </Badge>
         )}
-        {ws.projectsLoading && (
+        {projects.projectsLoading && (
           <p role="status" className="text-xs text-muted-foreground">
             Loading projects…
           </p>
         )}
-        {(projectError || ws.projectsError) && (
+        {(projectError || projects.projectsError) && (
           <p role="alert" className="text-xs text-destructive">
-            {projectError || ws.projectsError}{" "}
+            {projectError || projects.projectsError}{" "}
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
                 setProjectError("");
-                ws.reloadProjects();
+                projects.reloadProjects();
               }}
             >
               Try again
@@ -266,13 +272,13 @@ export function ConversationSidebar({
       </SidebarHeader>
       <SidebarContent>
         <nav
-          ref={list}
+          ref={nav}
           aria-label="Conversations"
           className="flex min-h-full flex-col"
           onKeyDown={(event) => {
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
             const buttons = Array.from(
-              list.current?.querySelectorAll<HTMLButtonElement>(
+              nav.current?.querySelectorAll<HTMLButtonElement>(
                 "[data-conversation]",
               ) ?? [],
             );
@@ -294,7 +300,7 @@ export function ConversationSidebar({
                 {waiting.length}
               </Badge>
             </SidebarGroupLabel>
-            {!ws.loaded ? (
+            {!list.loaded ? (
               <div
                 role="status"
                 aria-label="Loading conversations"
@@ -307,20 +313,20 @@ export function ConversationSidebar({
             ) : (
               <SidebarMenu>{waiting.map(renderConversation)}</SidebarMenu>
             )}
-            {ws.loaded && !waiting.length && (
+            {list.loaded && !waiting.length && (
               <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground">
                 <p>
-                  {ws.query || ws.filter.length
+                  {list.query || list.filter.length
                     ? "No matching conversations waiting on you."
                     : "You’re all caught up."}
                 </p>
-                {(ws.query || !!ws.filter.length) && (
+                {(list.query || !!list.filter.length) && (
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      ws.setQuery("");
-                      ws.setFilter([]);
+                      list.setQuery("");
+                      list.setFilter([]);
                     }}
                   >
                     Clear filters
@@ -372,14 +378,15 @@ export function ConversationSidebar({
                     {group.name}
                     <Badge variant="secondary" className="ml-auto">
                       {
-                        ws.visible.filter((row) => row.status === group.status)
-                          .length
+                        list.visible.filter(
+                          (row) => row.status === group.status,
+                        ).length
                       }
                     </Badge>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <SidebarMenu>
-                      {ws.visible
+                      {list.visible
                         .filter((row) => row.status === group.status)
                         .map(renderConversation)}
                     </SidebarMenu>

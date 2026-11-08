@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
 import { ConversationView } from "@/components/conversation-view";
 import { NotFound } from "@/pages/not-found";
@@ -11,32 +11,29 @@ export function ConversationPage({
   expandedTools,
   showThinking,
 }: {
-  ws: ConversationWorkspace;
+  ws: Workspace;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
   expandedTools: boolean;
   showThinking: boolean;
 }) {
-  if (ws.notFound)
+  const { active } = ws;
+  if (active.notFound)
     return (
       <NotFound message="This conversation doesn't exist or was deleted." />
     );
-  if (!ws.conversation)
+  if (!active.conversation)
     return (
       <div role="status" className="flex flex-1 items-center justify-center">
-        {ws.conversationLoading ? (
-          <Spinner />
-        ) : (
-          "Unable to load this conversation."
-        )}
+        {active.loading ? <Spinner /> : "Unable to load this conversation."}
       </div>
     );
   return (
     <>
       <div className="min-h-0 flex-1">
         <ConversationView
-          key={ws.conversation.id}
-          ws={ws}
+          key={active.conversation.id}
+          active={active}
           expandedTools={expandedTools}
           showThinking={showThinking}
         />
@@ -44,7 +41,11 @@ export function ConversationPage({
       <div className="safe-bottom mx-auto flex max-h-[55dvh] w-full max-w-3xl shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 md:px-8">
         <Composer
           key={ws.composerKey}
-          ws={ws}
+          active={active}
+          choice={ws.choice}
+          projectId={ws.projectId}
+          disabledReason={ws.disabledReason}
+          send={ws.send}
           inputRef={composerRef}
           onConnect={onConnect}
         />

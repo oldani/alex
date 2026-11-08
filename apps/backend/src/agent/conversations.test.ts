@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   fauxAssistantMessage,
   fauxToolCall,
+  type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
 import {
   defineDoc,
@@ -224,6 +225,35 @@ test("steer precedes next model turn, follow-up follows answer, queued messages 
     entries.items.filter((entry) => entry.kind === "pi.user").length,
     3,
   );
+});
+
+test("automatic titles use the provider's cheapest priced model", async (t) => {
+  const rates = (rate: number) => ({
+    input: rate,
+    output: rate,
+    cacheRead: 0,
+    cacheWrite: 0,
+  });
+  const { app, faux, cleanup } = await testApp({
+    tokensPerSecond: 100000,
+    models: [
+      { id: "faux-1", cost: rates(10) },
+      { id: "faux-mini", cost: rates(1) },
+    ],
+  });
+  t.after(cleanup);
+  const used: string[] = [];
+  const reply =
+    (text: string) =>
+    (...args: Parameters<FauxResponseFactory>) => {
+      used.push(args[3].id);
+      return fauxAssistantMessage(text);
+    };
+  faux.setResponses([reply("Done"), reply("Cheap title")]);
+  const { conversationId: id } = await app.conversations.create(body());
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  assert.deepEqual(used, ["faux-1", "faux-mini"]);
+  assert.equal((await app.conversations.meta(id)).title, "Cheap title");
 });
 
 test("abort records stopped, model error can continue, and user rename wins over automatic title", async (t) => {

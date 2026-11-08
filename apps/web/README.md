@@ -50,8 +50,7 @@ The footer shows model, thinking, context usage, tokens, and cost. Images alread
 in history have previews; sending attachments, file mentions, and context
 features are reserved for Phase 4.
 
-Routes are `/`, `/?project=<id|none>`, and `/c/<conversationId>`. Old `/t/<id>`
-addresses redirect to `/c/<id>`. Unknown and deleted conversations show a not-found
+Routes are `/`, `/?project=<id|none>`, and `/c/<conversationId>`. Unknown and deleted conversations show a not-found
 page. The sidebar lists real conversations by working, waiting, and settled
 status, with project filters and search. Below 768px it becomes a modal drawer.
 Conversation rows have one Tab stop; arrow keys move focus and Enter opens a row.

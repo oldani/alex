@@ -16,7 +16,7 @@ import {
 import type { ConversationMeta } from "@alex/protocol";
 import { entryLoader } from "./transcript-loader";
 
-type Snapshot = {
+export type Snapshot = {
   view?: View;
   transcript?: Transcript;
   error?: string;
@@ -31,7 +31,7 @@ function createReplica(id: string) {
   function notify() {
     for (const listener of listeners) listener();
   }
-  async function load(gap?: Extract<TranscriptItem, { kind: "gap" }>) {
+  async function load(gap?: Gap) {
     try {
       const result = gap
         ? await transcript.fillGap(gap, BACKGROUND_CONTEXT)
@@ -84,21 +84,29 @@ function createReplica(id: string) {
       };
     },
     loadEarlier: () => load(),
-    fillGap: (gap: Extract<TranscriptItem, { kind: "gap" }>) => load(gap),
+    fillGap: (gap: Gap) => load(gap),
   };
 }
-export function useConversation(id: string | undefined) {
+export type Replica = ReturnType<typeof createReplica>;
+export type Gap = Extract<TranscriptItem, { kind: "gap" }>;
+/** The live replica of one conversation's view, connected while mounted. */
+export function useReplica(id: string | undefined): Replica | undefined {
   const replica = useMemo(() => (id ? createReplica(id) : undefined), [id]);
-  const state = useSyncExternalStore(
-    replica?.subscribe ?? (() => () => {}),
-    replica?.getSnapshot ?? (() => EMPTY),
-  );
   useEffect(() => replica?.connect(), [replica]);
-  return {
-    ...state,
-    loadEarlier: replica?.loadEarlier,
-    fillGap: replica?.fillGap,
-  };
+  return replica;
+}
+const noop = () => () => {};
+/**
+ * Reads one slice of a replica. A component re-renders only when its slice changes, so only the
+ * transcript and composer follow every streamed token. Slices must be stable (snapshot fields are).
+ */
+export function useReplicaState<T>(
+  replica: Replica | undefined,
+  select: (snapshot: Snapshot) => T,
+): T {
+  return useSyncExternalStore(replica?.subscribe ?? noop, () =>
+    select(replica?.getSnapshot() ?? EMPTY),
+  );
 }
 type MetaState = {
   meta?: ConversationMeta;

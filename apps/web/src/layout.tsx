@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
-import { Redirect, Route, Switch } from "wouter";
+import { Route, Switch } from "wouter";
 import { useProviders } from "@/features/providers/use-providers";
 import { ConversationHeader } from "@/components/conversation-header";
-import { useConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import { useWorkspace } from "@/features/conversations/use-workspace";
 import { useTheme } from "@/features/settings/use-theme";
 
 import {
@@ -34,7 +34,8 @@ import type { Overlay, OverlayBinding } from "@/lib/overlay";
  * from several places) and the global keyboard shortcuts.
  */
 export function Layout() {
-  const ws = useConversationWorkspace();
+  const ws = useWorkspace();
+  const { list, active, choice } = ws;
   const { settings, patchSettings } = useProviders();
   const [expandedTools, setExpandedTools] = useState(false);
   const [settingError, setSettingError] = useState("");
@@ -78,14 +79,14 @@ export function Layout() {
     };
   }
   function navigateConversation(delta: 1 | -1) {
-    const count = ws.visible.length;
-    const index = ws.visible.findIndex((row) => row.id === ws.conversation?.id);
+    const count = list.visible.length;
+    const index = list.visible.findIndex((row) => row.id === active.id);
     // With no conversation selected, ↓ starts at the top and ↑ at the bottom.
     const next = index < 0 ? (delta > 0 ? 0 : count - 1) : index + delta;
-    const row = ws.visible[(next + count) % count];
+    const row = list.visible[(next + count) % count];
     if (row) ws.select(row.id);
   }
-  const waiting = ws.visible.filter((row) => row.status === "waiting");
+  const waiting = list.visible.filter((row) => row.status === "waiting");
   const shortcuts = createShortcuts(
     {
       new: () => {
@@ -104,15 +105,17 @@ export function Layout() {
       previous: () => navigateConversation(-1),
       next: () => navigateConversation(1),
       project: () => {
-        if (!ws.conversation) open("project");
+        if (!active.conversation) open("project");
       },
-      model: ws.cycleModel,
-      thinking: ws.cycleThinking,
+      model: choice.cycleModel,
+      thinking: choice.cycleThinking,
       showThinking: toggleThinking,
       tools: toggleTools,
-      stop: ws.stop,
+      stop: () => {
+        void active.stop();
+      },
       settle: () => {
-        void ws.settle();
+        void active.settle();
       },
       add: () => open("folder"),
       theme: theme.toggle,
@@ -122,8 +125,8 @@ export function Layout() {
       },
     },
     {
-      running: !!ws.running,
-      hasConversation: Boolean(ws.conversation),
+      running: active.running,
+      hasConversation: Boolean(active.conversation),
       waitingCount: waiting.length,
     },
   );
@@ -131,7 +134,11 @@ export function Layout() {
   return (
     <ShortcutsContext.Provider value={shortcuts}>
       <ConversationSidebar
-        ws={ws}
+        list={list}
+        projects={ws.projects}
+        activeId={active.id}
+        onSelect={ws.select}
+        onNewChat={ws.newChat}
         searchRef={searchInput}
         onNavigate={closeSidebar}
         onOpen={open}
@@ -156,8 +163,9 @@ export function Layout() {
             </TooltipContent>
           </Tooltip>
           <ConversationHeader
-            key={ws.conversationId ?? "new"}
-            ws={ws}
+            key={active.id ?? "new"}
+            active={active}
+            onDeleted={ws.newChat}
             showThinking={showThinking}
             toggleThinking={toggleThinking}
             expandedTools={expandedTools}
@@ -178,11 +186,6 @@ export function Layout() {
               onAddProject={() => open("folder")}
               onConnect={connectProvider}
             />
-          </Route>
-          <Route path="/t/:id">
-            {(params) => (
-              <Redirect to={`/c/${encodeURIComponent(params.id)}`} replace />
-            )}
           </Route>
           <Route path="/c/:conversationId">
             <ConversationPage
@@ -210,9 +213,9 @@ export function Layout() {
       />
       <CommandPalette
         {...bind("palette")}
-        conversations={ws.conversations}
-        projects={ws.projects}
-        hasConversation={Boolean(ws.conversation)}
+        conversations={list.conversations}
+        projects={ws.projects.projects}
+        hasConversation={Boolean(active.conversation)}
         onSelectConversation={ws.select}
         onSelectProject={ws.setProject}
       />

@@ -40,9 +40,9 @@ const usage = {
 };
 describe("conversation selectors", () => {
   it("empty, run, partial, tools, queue, failures, retries and totals", () => {
-    expect(isBusy()).toBe(false);
-    expect(queue()).toEqual([]);
-    expect(usageTotals()).toEqual({ tokens: 0, cost: 0 });
+    expect(isBusy(undefined)).toBe(false);
+    expect(queue(undefined)).toEqual([]);
+    expect(usageTotals(undefined)).toEqual({ tokens: 0, cost: 0 });
     const partial = fauxAssistantMessage("Streaming");
     const value = view({
       conversation: { id: 1 },
@@ -69,16 +69,20 @@ describe("conversation selectors", () => {
         "pi.usage": { models: { one: usage, two: usage } },
       },
     });
-    expect(isBusy(value)).toBe(true);
-    expect(streaming(value)).toEqual(partial);
-    expect(runningTools(value)[0]?.output).toBe("tail");
-    expect(queue(value).map((item) => item.mode)).toEqual([
+    const live = value.docs["pi.live"];
+    expect(isBusy(live)).toBe(true);
+    expect(streaming(live)).toEqual(partial);
+    expect(runningTools(live)[0]?.output).toBe("tail");
+    expect(queue(value.docs["pi.inbox"]).map((item) => item.mode)).toEqual([
       "steer",
       "followUp",
     ]);
-    expect(failure(value)?.reason).toBe("model_error");
-    expect(retry(value)?.at).toBe(100);
-    expect(usageTotals(value)).toEqual({ tokens: 44, cost: 0.2 });
+    expect(failure(live)?.reason).toBe("model_error");
+    expect(retry(live)?.at).toBe(100);
+    expect(usageTotals(value.docs["pi.usage"])).toEqual({
+      tokens: 44,
+      cost: 0.2,
+    });
   });
   it("pairs tool calls with live slots/results and preserves partial position keys", () => {
     const transcript = new ConversationTranscript(async () => ({ items: [] }));

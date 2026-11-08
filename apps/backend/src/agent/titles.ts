@@ -4,23 +4,43 @@ import {
   GenerationTask,
   hook,
   runEndTask,
+  type ModelRef,
   type TaskRuntime,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { AlexConversationDoc, textOf } from "./conversation-doc.js";
 
 const PROMPT =
   "Give a 3–6 word title for this request. Reply with the title only.\n\n";
 const TIMEOUT_MS = 15_000;
 
-/** One cheap request (no tools, no reasoning) with the conversation's model; undefined when it fails or says nothing. */
+type Runtime = TaskRuntime<{ request: string }, { phase: "run" }, null, object>;
+const price = (model: Model<Api>) => model.cost.input + model.cost.output;
+
+/**
+ * The cheapest text model of the conversation's provider: it shares the conversation's credentials, and a title
+ * needs no reasoning. Falls back to the conversation's model when the catalog has no prices.
+ */
+export function titleModel(models: Runtime["models"], ref: ModelRef) {
+  const current = models.getModel(ref.provider, ref.modelId);
+  const cheaper = models
+    .getModels(ref.provider)
+    .filter((model) => model.input.includes("text") && price(model) > 0)
+    .sort((a, b) => price(a) - price(b))[0];
+  return current && cheaper && price(cheaper) < price(current)
+    ? cheaper
+    : (current ?? cheaper);
+}
+
+/** One cheap request (no tools, no reasoning); undefined when it fails or says nothing. */
 async function generateTitle(
-  runtime: TaskRuntime<{ request: string }, { phase: "run" }, null, object>,
+  runtime: Runtime,
   request: string,
   context: Context,
 ) {
   const { model: ref } = await runtime.agent(context);
-  const model = ref && runtime.models.getModel(ref.provider, ref.modelId);
+  const model = ref && titleModel(runtime.models, ref);
   if (!model) return undefined;
   const response = await runtime.models.completeSimple(
     model,

@@ -32,3 +32,4 @@ export function useProjects() {
     reloadProjects: () => setRevision((n) => n + 1),
   };
 }
+export type ProjectsData = ReturnType<typeof useProjects>;

@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { Sparkles } from "lucide-react";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { Workspace } from "@/features/conversations/use-workspace";
+import { removeProject, renameProject } from "@/features/projects/api";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
@@ -12,7 +13,7 @@ export function NewConversationPage({
   picker: pickerState,
   onAddProject,
 }: {
-  ws: ConversationWorkspace;
+  ws: Workspace;
   onConnect: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   picker: OverlayBinding;
@@ -21,12 +22,12 @@ export function NewConversationPage({
   const picker = (
     <ProjectPicker
       {...pickerState}
-      projects={ws.projects}
+      projects={ws.projects.projects}
       current={ws.project}
       onSelect={ws.setProject}
       onAdd={onAddProject}
-      onRename={ws.renameProject}
-      onRemove={ws.removeProject}
+      onRename={renameProject}
+      onRemove={removeProject}
     />
   );
   return (
@@ -62,7 +63,11 @@ export function NewConversationPage({
         </div>
         <Composer
           key={ws.composerKey}
-          ws={ws}
+          active={ws.active}
+          choice={ws.choice}
+          projectId={ws.projectId}
+          disabledReason={ws.disabledReason}
+          send={ws.send}
           inputRef={composerRef}
           onConnect={onConnect}
         />

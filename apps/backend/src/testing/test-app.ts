@@ -4,17 +4,24 @@ import { join } from "node:path";
 import {
   fauxAssistantMessage,
   fauxProvider,
+  type FauxModelDefinition,
 } from "@earendil-works/pi-ai/providers/faux";
 import type { AlexConversation } from "../agent/index.js";
 import { createApp } from "../app.js";
 
 export async function testApp(
-  options: { home?: string; webDist?: string; tokensPerSecond?: number } = {},
+  options: {
+    home?: string;
+    webDist?: string;
+    tokensPerSecond?: number;
+    models?: FauxModelDefinition[];
+  } = {},
 ) {
   const home = options.home ?? (await mkdtemp(join(tmpdir(), "alex-test-")));
   const faux = fauxProvider({
     tokensPerSecond: options.tokensPerSecond ?? 5,
     tokenSize: { min: 1, max: 1 },
+    ...(options.models ? { models: options.models } : {}),
   });
   faux.setResponses([fauxAssistantMessage("world")]);
   const app = await createApp({

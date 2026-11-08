@@ -8,7 +8,7 @@ marked experimental, so pin exact versions).
 
 - **Conversations, not threads.** The UI, API, routes, and code use the
   durable term: a conversation. Rename existing code as each piece is rebuilt
-  (`thread-view.tsx` → `conversation-view.tsx`, `/t/:id` → `/c/:id`, …).
+  (`thread-view.tsx` → `conversation-view.tsx`, …).
 - **Two SQLite databases.** `alex.sqlite` holds Alex's own data: projects,
   settings, and credentials. `durable.sqlite`
   holds every conversation, owned by one durable harness. Alex has no

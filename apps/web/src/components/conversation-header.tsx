@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, MoreHorizontal, RotateCcw } from "lucide-react";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -22,13 +22,15 @@ import {
 import { ShortcutKbd } from "@/features/shortcuts/shortcuts";
 
 export function ConversationHeader({
-  ws,
+  active,
+  onDeleted,
   showThinking,
   toggleThinking,
   expandedTools,
   toggleTools,
 }: {
-  ws: ConversationWorkspace;
+  active: ActiveConversation;
+  onDeleted: () => void;
   showThinking: boolean;
   toggleThinking: () => void;
   expandedTools: boolean;
@@ -45,7 +47,7 @@ export function ConversationHeader({
       input.current?.select();
     }
   }, [renaming]);
-  if (!ws.conversation) return <span className="flex-1" />;
+  if (!active.conversation) return <span className="flex-1" />;
   return (
     <>
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -55,7 +57,7 @@ export function ConversationHeader({
             onSubmit={(event) => {
               event.preventDefault();
               if (title.trim()) {
-                void ws.rename(title);
+                void active.rename(title);
                 setRenaming(false);
               }
             }}
@@ -81,17 +83,17 @@ export function ConversationHeader({
             size="sm"
             title="Rename conversation"
             onClick={() => {
-              setTitle(ws.conversation?.title ?? "");
+              setTitle(active.conversation?.title ?? "");
               setRenaming(true);
             }}
           >
-            <span className="truncate">{ws.conversation.title}</span>
+            <span className="truncate">{active.conversation.title}</span>
           </Button>
         )}
         <Badge variant="secondary" className="hidden sm:inline-flex">
-          {ws.conversation.status}
+          {active.conversation.status}
         </Badge>
-        {ws.conversation.projectMissing && (
+        {active.conversation.projectMissing && (
           <span className="hidden text-xs text-muted-foreground md:inline">
             Project removed
           </span>
@@ -100,23 +102,23 @@ export function ConversationHeader({
       <Button
         size="sm"
         variant="outline"
-        disabled={!!ws.running}
+        disabled={!!active.running}
         onClick={() => {
-          void ws.settle();
+          void active.settle();
         }}
       >
-        {ws.conversation.status === "settled" ? (
+        {active.conversation.status === "settled" ? (
           <RotateCcw data-icon="inline-start" />
         ) : (
           <Check data-icon="inline-start" />
         )}
         <span className="hidden sm:inline">
-          {ws.conversation.status === "settled"
+          {active.conversation.status === "settled"
             ? "Reopen conversation"
             : "Settle conversation"}
         </span>
         <span className="sr-only sm:hidden">
-          {ws.conversation.status === "settled"
+          {active.conversation.status === "settled"
             ? "Reopen conversation"
             : "Settle conversation"}
         </span>
@@ -137,7 +139,7 @@ export function ConversationHeader({
           <DropdownMenuGroup>
             <DropdownMenuItem
               onClick={() => {
-                setTitle(ws.conversation?.title ?? "");
+                setTitle(active.conversation?.title ?? "");
                 setRenaming(true);
               }}
             >
@@ -174,9 +176,9 @@ export function ConversationHeader({
               files are kept. You can’t undo this.
             </DialogDescription>
           </DialogHeader>
-          {ws.error && (
+          {active.error && (
             <p role="alert" className="text-sm text-destructive">
-              {ws.error}
+              {active.error}
             </p>
           )}
           <DialogFooter>
@@ -192,9 +194,11 @@ export function ConversationHeader({
               disabled={deleting}
               onClick={() => {
                 setDeleting(true);
-                void ws.deleteConversation().then((deleted) => {
+                void active.remove().then((deleted) => {
                   setDeleting(false);
-                  if (deleted) setConfirm(false);
+                  if (!deleted) return;
+                  setConfirm(false);
+                  onDeleted();
                 });
               }}
             >

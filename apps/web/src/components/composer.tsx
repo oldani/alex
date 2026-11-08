@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import type { SubmitBody } from "@alex/protocol";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
+import type { ModelChoice } from "@/features/conversations/use-model-choice";
+import { useReplicaState } from "@/features/conversations/use-conversation";
 import {
   contextUsage,
   queue,
@@ -40,20 +42,32 @@ function readDraft(key: string) {
     return "";
   }
 }
+/**
+ * The message box with its model/thinking pickers, queue, and footer. `send` returns whether the
+ * message was accepted; `disabledReason` blocks sending with a visible explanation.
+ */
 export function Composer({
-  ws,
+  active,
+  choice,
+  projectId,
+  disabledReason,
+  send: submit,
   inputRef,
   onConnect,
 }: {
-  ws: ConversationWorkspace;
+  active: ActiveConversation;
+  choice: ModelChoice;
+  projectId: string | null;
+  disabledReason: string;
+  send: (text: string, mode: SubmitBody["mode"]) => Promise<boolean>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
 }) {
-  const storageKey = `alex.draft:${ws.conversationId ?? `new:${ws.projectId ?? "none"}`}`;
+  const storageKey = `alex.draft:${active.id ?? `new:${projectId ?? "none"}`}`;
   const [draft, setDraft] = useState(() => readDraft(storageKey));
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
-  const git = useProjectGit(ws.projectId);
+  const git = useProjectGit(projectId);
   useEffect(() => {
     try {
       sessionStorage.setItem(storageKey, draft);
@@ -61,19 +75,22 @@ export function Composer({
       /* Private browsing/storage quota: keep the in-memory draft. */
     }
   }, [storageKey, draft]);
-  const queued = queue(ws.current.view);
-  const totals = usageTotals(ws.current.view);
-  const { transcript } = ws.current;
+  const { replica, running } = active;
+  const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
+  const usage = useReplicaState(replica, (s) => s.view?.docs["pi.usage"]);
+  const transcript = useReplicaState(replica, (s) => s.transcript);
+  const queued = queue(inbox);
+  const totals = usageTotals(usage);
   const context = useMemo(
-    () => contextUsage(transcriptEntries(transcript), ws.selectedModel),
-    [transcript, ws.selectedModel],
+    () => contextUsage(transcriptEntries(transcript), choice.selectedModel),
+    [transcript, choice.selectedModel],
   );
   async function send(mode: SubmitBody["mode"] = "steer") {
-    if (!draft.trim() || ws.disabledReason || sending.current) return;
+    if (!draft.trim() || disabledReason || sending.current) return;
     sending.current = true;
     setPending(true);
     try {
-      if (await ws.send({ text: draft, mode })) {
+      if (await submit(draft, mode)) {
         try {
           sessionStorage.removeItem(storageKey);
         } catch {
@@ -112,7 +129,7 @@ export function Composer({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Withdraw queued message"
-                onClick={() => ws.withdraw(String(item.id))}
+                onClick={() => void active.withdraw(String(item.id))}
               >
                 <X />
               </Button>
@@ -120,29 +137,29 @@ export function Composer({
           ))}
         </ul>
       )}
-      {ws.modelsError && (
+      {choice.modelsError && (
         <p role="alert" className="mb-3 text-sm">
-          {ws.modelsError}{" "}
-          <Button variant="outline" onClick={ws.reloadModels}>
+          {choice.modelsError}{" "}
+          <Button variant="outline" onClick={choice.reloadModels}>
             Try again
           </Button>
         </p>
       )}
-      {ws.disabledReason && (
+      {disabledReason && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <p role="status" className="text-sm text-muted-foreground">
-            {ws.disabledReason}
+            {disabledReason}
           </p>
-          {!ws.modelsLoading && !ws.selectedModel && (
+          {!choice.modelsLoading && !choice.selectedModel && (
             <Button variant="outline" onClick={onConnect}>
               Connect provider
             </Button>
           )}
         </div>
       )}
-      {ws.modelFallback && (
+      {choice.fallback && (
         <p role="status" className="mb-3 text-sm text-muted-foreground">
-          Your default model is unavailable. Using {ws.selectedModel?.name}.
+          Your default model is unavailable. Using {choice.selectedModel?.name}.
         </p>
       )}
       <form
@@ -158,16 +175,16 @@ export function Composer({
                 ref={inputRef}
                 aria-label="Message Alex"
                 aria-describedby="composer-help"
-                disabled={!!ws.disabledReason || pending}
+                disabled={!!disabledReason || pending}
                 placeholder="Ask Alex to build, fix, or explore…"
                 className="max-h-48 min-h-24"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.nativeEvent.isComposing) return;
-                  if (event.key === "Escape" && ws.running) {
+                  if (event.key === "Escape" && running) {
                     event.preventDefault();
-                    ws.stop();
+                    void active.stop();
                   }
                   if (
                     event.key === "Enter" &&
@@ -184,26 +201,26 @@ export function Composer({
               <InputGroupAddon align="block-end" className="flex-wrap gap-2">
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
                   <ModelPicker
-                    models={ws.models}
-                    value={ws.model}
+                    models={choice.models}
+                    value={choice.model}
                     onChange={(next) => {
-                      if (next) ws.setModel(next);
+                      if (next) choice.setModel(next);
                     }}
                   />
-                  {ws.thinkingLevels.some((level) => level !== "off") && (
+                  {choice.thinkingLevels.some((level) => level !== "off") && (
                     <ThinkingPicker
-                      value={ws.thinking}
-                      levels={ws.thinkingLevels}
-                      onChange={ws.setThinking}
+                      value={choice.thinking}
+                      levels={choice.thinkingLevels}
+                      onChange={choice.setThinking}
                     />
                   )}
-                  {ws.running && (
+                  {running && (
                     <Button
                       type="button"
                       variant="outline"
                       size="icon-sm"
                       aria-label="Stop run"
-                      onClick={ws.stop}
+                      onClick={() => void active.stop()}
                     >
                       <Square />
                     </Button>
@@ -211,7 +228,7 @@ export function Composer({
                   <Button
                     type="submit"
                     size="sm"
-                    disabled={!!ws.disabledReason || !draft.trim() || pending}
+                    disabled={!!disabledReason || !draft.trim() || pending}
                     aria-busy={pending}
                   >
                     {pending ? (
@@ -219,7 +236,7 @@ export function Composer({
                     ) : (
                       <ArrowUp data-icon="inline-start" />
                     )}
-                    {ws.running ? "Steer" : "Send"}
+                    {running ? "Steer" : "Send"}
                   </Button>
                   <DropdownMenu>
                     <DropdownMenuTrigger
@@ -230,7 +247,7 @@ export function Composer({
                           size="icon-sm"
                           aria-label="More send options"
                           disabled={
-                            !!ws.disabledReason || !draft.trim() || pending
+                            !!disabledReason || !draft.trim() || pending
                           }
                         />
                       }
@@ -256,16 +273,16 @@ export function Composer({
         </FieldGroup>
       </form>
       <p id="composer-help" className="mt-2 text-xs text-muted-foreground">
-        {ws.running
+        {running
           ? "Enter to steer · Alt+Enter to queue · Esc to stop"
           : "Enter to send · Shift+Enter for a new line"}
       </p>
       <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
-          {ws.selectedModel?.name ?? ws.model?.modelId ?? "No model"} ·{" "}
-          {ws.thinking}
+          {choice.selectedModel?.name ?? choice.model?.modelId ?? "No model"} ·{" "}
+          {choice.thinking}
         </span>
-        {ws.conversationId && (
+        {active.id && (
           <>
             <span>{totals.tokens.toLocaleString()} tokens</span>
             <span>${totals.cost.toFixed(3)}</span>

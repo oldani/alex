@@ -48,12 +48,13 @@ kind: "ownerless" } })`). The durable root conversation isn't used.
   (if `submit` throws after creation, delete it as in 3.3).
 - **Ids:** the API uses durable's `ConversationId` and `EntryId` strings
   as-is. Routes: `/` (new), `/?project=<id|none>`, `/c/:conversationId`.
-  Old `/t/:id` URLs redirect to `/c/:id`.
 - **Enter while busy steers; Alt+Enter queues a follow-up** (pi's keys).
   When idle, both start a run. Esc in the composer stops the run.
 - **Title:** the first line of the first message, trimmed to 80
-  characters. After the first run, an `afterRun` hook asks the
-  conversation's model for a 3–6 word title (one cheap request, no tools),
+  characters. After the first run, an `afterRun` hook asks the cheapest
+  priced text model of the conversation's provider (same credentials; the
+  conversation's model when the catalog has no prices) for a 3–6 word title
+  (one request, no tools, no reasoning),
   but only while the title is still the automatic one. A user rename stops
   automatic titles (`titleSource: "user"`).
 - **Thinking blocks** are shown collapsed by default, with a toggle (pi's
@@ -206,8 +207,8 @@ the run resumes (`harness.resume()`).
 
 An `afterRun` hook in `alex.core` (or a separate `alex.titles` extension):
 when `titleSource === "auto"` and this is the first completed run, create a
-`runEndTask` that calls `models.completeSimple` with the conversation's
-model, a 1-message prompt ("Give a 3–6 word title for this request. Reply
+`runEndTask` that calls `models.completeSimple` with the provider's cheapest
+model (see Decisions), a 1-message prompt ("Give a 3–6 word title for this request. Reply
 with the title only."), `maxTokens: 30`, and writes the cleaned result to
 the Alex doc. Failures are ignored (keep the first-line title). Check
 durable's `runEndTask` and `defineTask` API before writing it; if a task is
@@ -314,7 +315,7 @@ Rebuild `components/composer.tsx` on real data:
   cost (`$0.042`), from the selectors.
 - Command palette and shortcuts use real conversations. Waiting
   conversations 1–9, previous/next, stop, settle, cycle model and thinking.
-- Routes: `/c/:id`; `/t/:id` redirects. Unknown or deleted id → not found
+- Routes: `/c/:id`. Unknown or deleted id → not found
   page.
 
 ### 3.8 Delete the mocks and finish the rename
@@ -383,7 +384,7 @@ unrelated words (review each hit).
   and an actual SIGKILL/restart during streaming. Web tests cover selectors and
   multi-page earlier/gap loading. Chromium against the built app with a faux
   provider exercised read/write/edit/bash, queue/withdraw, stop, failures,
-  rename, settle/reopen, deletion, persisted drafts/thinking, legacy redirects,
+  rename, settle/reopen, deletion, persisted drafts/thinking,
   late join, offline/reconnect, and long-history paging. Layouts at 320px,
   390px, and desktop had no horizontal overflow.
 - Real provider accounts and physical-phone/PWA behavior were not verified;

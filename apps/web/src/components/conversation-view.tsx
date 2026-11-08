@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
+import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
+import { useReplicaState } from "@/features/conversations/use-conversation";
 import {
   failure,
   retry,
@@ -211,20 +212,22 @@ const failureLabels = {
   nothing_to_answer: "Nothing to answer",
 };
 export function ConversationView({
-  ws,
+  active,
   expandedTools,
   showThinking,
 }: {
-  ws: ConversationWorkspace;
+  active: ActiveConversation;
   expandedTools: boolean;
   showThinking: boolean;
 }) {
-  const { transcript } = ws.current;
-  // Unrelated workspace renders (sidebar, settings) keep the same transcript object.
+  const { replica, running } = active;
+  const transcript = useReplicaState(replica, (s) => s.transcript);
+  const live = useReplicaState(replica, (s) => s.view?.docs["pi.live"]);
+  // Re-renders that don't change the transcript (toggles) keep its items.
   const items = useMemo(() => toItems(transcript), [transcript]);
-  const failed = failure(ws.current.view);
-  const backoff = retry(ws.current.view);
-  const partial = streaming(ws.current.view);
+  const failed = failure(live);
+  const backoff = retry(live);
+  const partial = streaming(live);
   const oldest = transcript?.items.find((item) => item.kind === "entry")?.entry
     .id;
   return (
@@ -238,14 +241,14 @@ export function ConversationView({
                 messageId={item.key}
                 scrollAnchor={item.kind === "user"}
               >
-                {item.kind === "loadEarlier" && ws.current.loadEarlier ? (
-                  <Earlier load={ws.current.loadEarlier} oldest={oldest} />
+                {item.kind === "loadEarlier" && replica ? (
+                  <Earlier load={replica.loadEarlier} oldest={oldest} />
                 ) : item.kind === "gap" ? (
                   <Button
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      void ws.current.fillGap?.(item.gap);
+                      void replica?.fillGap(item.gap);
                     }}
                   >
                     Load missing messages
@@ -262,7 +265,7 @@ export function ConversationView({
             {backoff ? (
               <Retry {...backoff} />
             ) : (
-              ws.running &&
+              running &&
               !partial && (
                 <div
                   role="status"
@@ -288,8 +291,8 @@ export function ConversationView({
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={!!ws.running}
-                          onClick={ws.continueRun}
+                          disabled={!!running}
+                          onClick={() => void active.continueRun()}
                         >
                           Continue
                         </Button>
