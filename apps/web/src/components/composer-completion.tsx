@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { Popover } from "@base-ui/react/popover";
 import {
   File,
   Folder,
@@ -44,6 +45,7 @@ export function ComposerCompletion({
   loading,
   empty,
   footer,
+  anchor,
 }: {
   id: string;
   label: string;
@@ -54,6 +56,7 @@ export function ComposerCompletion({
   loading: boolean;
   empty: string;
   footer?: string | undefined;
+  anchor: RefObject<HTMLTextAreaElement | null>;
 }) {
   const list = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the selection or the items change.
@@ -64,61 +67,80 @@ export function ComposerCompletion({
   }, [selected, items]);
   const current = items[selected];
   return (
-    <div
-      id={id}
-      className="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden border bg-popover shadow-md"
-    >
-      <Command
-        shouldFilter={false}
-        value={current?.id ?? ""}
-        onValueChange={(value) => {
-          const index = items.findIndex((item) => item.id === value);
-          if (index >= 0) onHover(index);
-        }}
-        label={label}
-      >
-        <CommandList ref={list} className="max-h-64">
-          {items.length === 0 && (
-            <CommandEmpty className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
-              {loading ? <Spinner /> : empty}
-            </CommandEmpty>
-          )}
-          {items.length > 0 && (
-            <CommandGroup>
-              {items.map((item, index) => {
-                const Icon = icons[item.icon];
-                return (
-                  <CommandItem
-                    key={item.id}
-                    value={item.id}
-                    // Keep focus in the textarea.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onSelect={() => onSelect(index)}
-                  >
-                    <Icon className="text-muted-foreground" />
-                    <span className="shrink-0 font-medium">{item.label}</span>
-                    {item.hint && (
-                      <span className="shrink-0 text-muted-foreground">
-                        {item.hint}
-                      </span>
-                    )}
-                    {item.detail && (
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {item.detail}
-                      </span>
-                    )}
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-          )}
-        </CommandList>
-      </Command>
-      {footer && (
-        <p className="border-t px-2 py-1.5 text-xs text-muted-foreground">
-          {footer}
-        </p>
-      )}
-    </div>
+    <Popover.Root open>
+      <Popover.Portal>
+        <Popover.Positioner
+          anchor={anchor}
+          side="top"
+          align="start"
+          sideOffset={8}
+          positionMethod="fixed"
+          className="z-50 w-(--anchor-width)"
+        >
+          <Popover.Popup
+            id={id}
+            aria-label={label}
+            initialFocus={false}
+            finalFocus={false}
+            className="flex max-h-(--available-height) flex-col overflow-hidden border bg-popover shadow-md"
+          >
+            <Command
+              className="min-h-0"
+              shouldFilter={false}
+              value={current?.id ?? ""}
+              onValueChange={(value) => {
+                const index = items.findIndex((item) => item.id === value);
+                if (index >= 0) onHover(index);
+              }}
+              label={label}
+            >
+              <CommandList ref={list} className="max-h-64">
+                {items.length === 0 && (
+                  <CommandEmpty className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                    {loading ? <Spinner /> : empty}
+                  </CommandEmpty>
+                )}
+                {items.length > 0 && (
+                  <CommandGroup>
+                    {items.map((item, index) => {
+                      const Icon = icons[item.icon];
+                      return (
+                        <CommandItem
+                          key={item.id}
+                          value={item.id}
+                          // Keep focus in the textarea.
+                          onMouseDown={(event) => event.preventDefault()}
+                          onSelect={() => onSelect(index)}
+                        >
+                          <Icon className="text-muted-foreground" />
+                          <span className="shrink-0 font-medium">
+                            {item.label}
+                          </span>
+                          {item.hint && (
+                            <span className="shrink-0 text-muted-foreground">
+                              {item.hint}
+                            </span>
+                          )}
+                          {item.detail && (
+                            <span className="min-w-0 truncate text-muted-foreground">
+                              {item.detail}
+                            </span>
+                          )}
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                )}
+              </CommandList>
+            </Command>
+            {footer && (
+              <p className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground">
+                {footer}
+              </p>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

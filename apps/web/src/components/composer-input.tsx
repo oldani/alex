@@ -166,6 +166,7 @@ export function ComposerInput({
       {open && (at ? true : items.length > 0) && (
         <ComposerCompletion
           id={LIST_ID}
+          anchor={inputRef}
           label={at ? "Files" : "Commands"}
           items={items}
           selected={Math.min(selected, Math.max(0, items.length - 1))}

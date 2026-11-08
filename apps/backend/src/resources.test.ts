@@ -150,6 +150,73 @@ test("resources, files, and command expansion follow the conversation's cwd", as
   ]);
 });
 
+test("command retries reuse the admission without rereading resources or reopening the conversation", async (t) => {
+  const fixture = await testApp({ tokensPerSecond: 100000 });
+  t.after(() => fixture.cleanup());
+  const { app, home, faux } = fixture;
+  const dir = join(home, "skills", "deploy");
+  const path = join(dir, "SKILL.md");
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    path,
+    "---\nname: deploy\ndescription: Deploy the app.\n---\nRun the deploy.",
+  );
+  faux.setResponses([
+    fauxAssistantMessage("Done"),
+    fauxAssistantMessage('"Deploy"'),
+    fauxAssistantMessage("Done again"),
+  ]);
+  const expansion = t.mock.method(app.resources, "expand");
+  const creation = {
+    requestId: randomUUID(),
+    projectId: null,
+    model: { provider: "faux", modelId: "faux-1" },
+    thinking: "medium" as const,
+    content: "/skill:deploy initial",
+  };
+  const created = await app.conversations.create(creation);
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  const payload = {
+    requestId: randomUUID(),
+    content: "/skill:deploy staging",
+    mode: "steer",
+  };
+  const send = () =>
+    app.inject({
+      method: "POST",
+      url: `/api/conversations/${created.conversationId}/messages`,
+      headers,
+      payload,
+    });
+  const [admitted, duplicate] = await Promise.all([send(), send()]);
+  assert.ok(admitted && duplicate);
+  assert.equal(admitted.statusCode, 200);
+  assert.equal(duplicate.statusCode, 200);
+  assert.deepEqual(duplicate.json(), admitted.json());
+  assert.equal(expansion.mock.callCount(), 2);
+  await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  await app.conversations.update(created.conversationId, { settled: true });
+  const calls = expansion.mock.callCount();
+  await rm(path);
+
+  const retries = await Promise.all([send(), send()]);
+  for (const retry of retries) {
+    assert.equal(retry.statusCode, 200);
+    assert.deepEqual(retry.json(), admitted.json());
+  }
+  assert.deepEqual(await app.conversations.create(creation), created);
+  assert.equal(expansion.mock.callCount(), calls);
+  assert.equal(
+    (await app.conversations.meta(created.conversationId)).status,
+    "settled",
+  );
+  const entries = await app.conversations.entries(created.conversationId, {});
+  assert.equal(
+    entries.items.filter((entry) => entry.kind === "pi.user").length,
+    2,
+  );
+});
+
 test("scratch conversations get global resources only", async (t) => {
   const fixture = await testApp({ tokensPerSecond: 100000 });
   t.after(() => fixture.cleanup());

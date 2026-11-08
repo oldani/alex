@@ -1,5 +1,6 @@
 import {
   configure,
+  AgentDoc,
   LiveDoc,
   type Conversation,
   type ConversationId,
@@ -112,8 +113,22 @@ export function createConversationService(options: {
       const doc = await tx.doc(AlexConversationDoc, conversation.id);
       if (doc.deletedAt !== null)
         throw new AgentError("deleted", "Conversation was deleted");
-      const submissionId = await conversation.submit(tx, draft);
-      doc.settled = false;
+      const existing =
+        draft.requestId === undefined
+          ? undefined
+          : await tx.submissionByRequest(conversation.id, draft.requestId);
+      let prepared = draft;
+      // Deduplicate on the admission line before consulting mutable resource files.
+      if (!existing && draft.type === "input") {
+        const { cwd } = await tx.doc(AgentDoc, conversation.id);
+        prepared = {
+          ...draft,
+          content: expand(draft.content, cwd, doc.scratch),
+        };
+      }
+      // Let Durable enforce request-ID/type compatibility, including on retries.
+      const submissionId = await conversation.submit(tx, prepared);
+      if (!existing) doc.settled = false;
       return { submissionId, projectId: doc.projectId };
     }, BACKGROUND_CONTEXT);
   }
@@ -162,23 +177,9 @@ export function createConversationService(options: {
     const { requestId, content } = body;
     const previous = agent.get().index.byRequestId(requestId);
     if (previous !== undefined) {
-      const { conversation, doc } = await getConversation(
-        agent,
-        String(previous),
-      );
-      // Recover a crash between creation and its first admission.
-      const submission = await conversation.commit(
-        (tx) => tx.submissionByRequest(conversation.id, requestId),
-        BACKGROUND_CONTEXT,
-      );
-      if (!submission) {
-        const { cwd } = await conversation.agent(BACKGROUND_CONTEXT);
-        await admit(conversation, {
-          type: "input",
-          content: expand(content, cwd, doc.scratch),
-          requestId,
-        });
-      }
+      const { conversation } = await getConversation(agent, String(previous));
+      // Recover a crash between creation and its first admission, or reuse that admission.
+      await admit(conversation, { type: "input", content, requestId });
       return { conversationId: String(previous) };
     }
     await requireModel(body.model);
@@ -186,7 +187,6 @@ export function createConversationService(options: {
       body.projectId === null
         ? (await scratch.createScratch()).path
         : await projectPath(body.projectId);
-    const expanded = expand(content, cwd, body.projectId === null);
     let conversation: Conversation;
     try {
       conversation = await agent.get().harness.createConversation(
@@ -215,7 +215,7 @@ export function createConversationService(options: {
     try {
       await admit(conversation, {
         type: "input",
-        content: expanded,
+        content,
         requestId,
       });
     } catch (error) {
@@ -246,11 +246,10 @@ export function createConversationService(options: {
       return result;
     },
     async submit(id: string, body: SubmitBody) {
-      const { conversation, doc } = await getConversation(agent, id);
-      const { cwd } = await conversation.agent(BACKGROUND_CONTEXT);
+      const { conversation } = await getConversation(agent, id);
       const { submissionId, projectId } = await admit(conversation, {
         type: "input",
-        content: expand(body.content, cwd, doc.scratch),
+        content: body.content,
         requestId: body.requestId,
         whenBusy: body.mode,
       });
