@@ -8,6 +8,22 @@ export type ConversationSummary = {
   createdAt: number;
   updatedAt: number;
 };
+/**
+ * Alex's per-conversation document, mounted in the `conversation` topic's view at
+ * `docs["alex.conversation"]` next to durable's own documents.
+ */
+export type AlexConversationDoc = {
+  title: string;
+  titleSource: "auto" | "user";
+  projectId: string | null;
+  scratch: boolean;
+  settled: boolean;
+  deletedAt: number | null;
+  createdAt: number;
+  /** The creating request, for retries after a restart. */
+  requestId?: string;
+  titleAttempted?: boolean;
+};
 export type UserContent =
   | string
   | (

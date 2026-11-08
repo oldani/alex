@@ -126,7 +126,9 @@ export type ConversationMeta = ConversationSummary & {
 | GET    | `/api/conversations/:id/entries?min=&max=&order=&limit=` | `{ items: EntryRecord[], next?: string }`, for transcript paging |
 
 Socket topics: `conversations` (Phase 0) and `conversation` (Phase 0;
-the value is durable's `ConversationView`).
+the value is durable's `ConversationView` with the Alex document mounted at
+`docs["alex.conversation"]`, so the conversation page needs no metadata
+request; `GET /api/conversations/:id` stays for HTTP clients).
 
 Error codes: `conversation_not_found`, `conversation_busy`,
 `conversation_deleted`, `model_unavailable`, `project_missing`.
@@ -219,13 +221,18 @@ that here.
 
 Replace `features/workspace/` with `features/conversations/`:
 
-- `useConversations()`: the `conversations` topic → `ConversationSummary[]`.
-- `useConversation(id)`: the `conversation` topic → a `ConversationView`
-  replica (Phase 0 view store), merged into a `ConversationTranscript`
-  (durable's or the port, per Phase 0 task 0.9). The transcript loader calls
+- `useConversationList()`: the `conversations` topic → `ConversationSummary[]`,
+  with the sidebar's project filter and search.
+- `useReplica(id)` / `useReplicaState(replica, select)`: the `conversation`
+  topic → a view replica (Phase 0 view store), merged into a
+  `ConversationTranscript` (durable's, per Phase 0 task 0.9). Components
+  subscribe to the slice they read, so only the transcript and composer
+  re-render while an answer streams. The transcript loader calls
   `GET /entries`. On reconnect, resubscribe with `from = transcript.resume`.
-- `useConversationMeta(id)`: `GET /api/conversations/:id`, refetched when
-  the view's `pi.agent` doc changes.
+- `useActiveConversation()`: the routed conversation, from the view's
+  `alex.conversation` and `pi.agent` documents, plus its commands.
+- `useModelChoice()`: model and thinking, local for a new conversation and
+  `PATCH` for an existing one.
 - Mutations: plain functions over `lib/api.ts` with a fresh
   `crypto.randomUUID()` request id per user action, reused on retry.
 - Derived selectors (pure functions, unit-tested with Vitest):
@@ -376,6 +383,10 @@ unrelated words (review each hit).
 - Durable shell `structuredOutput` is normally program-only. An `afterTool`
   hook preserves it in result `details` for exit-code and truncation rendering,
   including on late join.
+- The `conversation` topic mounts the Alex document with `harness.watchDoc`
+  beside durable's view watch (`agent/index.ts`): its changes arrive as an
+  `["s", ["docs", "alex.conversation"], doc]` patch, and a folded view frame's
+  root replacement is resent with the document merged in.
 - `showThinking` is an Alex user setting, default false. Tool expansion is a
   view-local toggle. The wire thinking value uses the shared `ThinkingLevel`
   union rather than an unconstrained string.

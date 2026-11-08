@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { once } from "node:events";
+import { applyImmutable } from "@earendil-works/chord/delta";
 import type { ServerMessage } from "@alex/protocol";
 import { testApp, testMeta } from "./testing/test-app.js";
 import { createConversation } from "./agent/testing.js";
@@ -97,4 +98,39 @@ test("silent sockets are closed after 60 seconds", {
   const closing = once(ws, "close");
   t.mock.timers.tick(60_000);
   await closing;
+});
+
+test("the conversation topic mounts the Alex document and patches its changes", {
+  timeout: 5000,
+}, async (t) => {
+  const fixture = await testApp();
+  t.after(fixture.cleanup);
+  const conversation = await createConversation(fixture.app.agent, {
+    cwd: fixture.home,
+    meta: testMeta("Before"),
+  });
+  const ws = await fixture.app.injectWS("/api/socket", { headers });
+  const messages: ServerMessage[] = [];
+  ws.on("message", (data) => messages.push(JSON.parse(data.toString())));
+  const next = async () => {
+    while (!messages.length) await once(ws, "message");
+    return messages.shift();
+  };
+  ws.send(
+    JSON.stringify({
+      t: "sub",
+      id: "chat",
+      topic: { kind: "conversation", conversationId: conversation.id },
+    }),
+  );
+  const first = await next();
+  assert.ok(first?.t === "value");
+  let view = first.value as { docs: Record<string, { title?: string }> };
+  assert.equal(view.docs["alex.conversation"]?.title, "Before");
+  await fixture.app.conversations.update(conversation.id, { title: "After" });
+  const patch = await next();
+  assert.ok(patch?.t === "ops");
+  view = applyImmutable(view, patch.ops);
+  assert.equal(view.docs["alex.conversation"]?.title, "After");
+  ws.terminate();
 });

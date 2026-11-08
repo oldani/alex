@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   ConversationTranscript,
@@ -6,14 +6,8 @@ import {
 } from "@/lib/conversation-transcript";
 import { createViewStore } from "@/lib/view-store";
 import { socketClient } from "@/lib/socket";
-import { api, ApiError, errorMessage } from "@/lib/api";
-import {
-  metaValidator,
-  viewValidator,
-  type View,
-  type Transcript,
-} from "./schemas";
-import type { ConversationMeta } from "@alex/protocol";
+import { errorMessage } from "@/lib/api";
+import { viewValidator, type View, type Transcript } from "./schemas";
 import { entryLoader } from "./transcript-loader";
 
 export type Snapshot = {
@@ -66,9 +60,11 @@ function createReplica(id: string) {
               snapshot = {
                 ...snapshot,
                 error: message.error.message,
+                // A malformed route ID can't name a conversation either.
                 notFound: [
                   "conversation_not_found",
                   "conversation_deleted",
+                  "bad_request",
                 ].includes(message.error.code),
               };
               notify();
@@ -107,49 +103,4 @@ export function useReplicaState<T>(
   return useSyncExternalStore(replica?.subscribe ?? noop, () =>
     select(replica?.getSnapshot() ?? EMPTY),
   );
-}
-type MetaState = {
-  meta?: ConversationMeta;
-  error?: string;
-  notFound?: boolean;
-};
-const NO_META: MetaState = {};
-/** `ConversationMeta` over HTTP, refetched when the view's `pi.agent` document changes. */
-export function useConversationMeta(
-  id: string | undefined,
-  agentRevision: unknown,
-): MetaState {
-  const [state, setState] = useState<MetaState & { id: string }>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a committed pi.agent change refreshes metadata.
-  useEffect(() => {
-    if (!id) return;
-    const abort = new AbortController();
-    api<unknown>(
-      "GET",
-      `/api/conversations/${encodeURIComponent(id)}`,
-      undefined,
-      abort.signal,
-    )
-      .then((value) => {
-        if (!metaValidator.check(value))
-          throw new Error("Invalid conversation metadata");
-        if (!abort.signal.aborted) setState({ id, meta: value });
-      })
-      .catch((error) => {
-        if (!abort.signal.aborted)
-          setState({
-            id,
-            error: errorMessage(error),
-            notFound:
-              error instanceof ApiError &&
-              [
-                "conversation_not_found",
-                "conversation_deleted",
-                "bad_request",
-              ].includes(error.code),
-          });
-      });
-    return () => abort.abort();
-  }, [id, agentRevision]);
-  return state && state.id === id ? state : NO_META;
 }

@@ -4,16 +4,13 @@ import type { UpdateConversationBody } from "@alex/protocol";
 import { errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import type { ConversationList } from "./use-conversation-list";
-import {
-  useConversationMeta,
-  useReplica,
-  useReplicaState,
-} from "./use-conversation";
+import { useReplica, useReplicaState } from "./use-conversation";
 import * as commands from "./api";
 import { isBusy } from "./selectors";
 
 /**
- * The conversation named by the route: its live replica, metadata, and commands. Reads only stable
+ * The conversation named by the route: its live replica and commands. Everything shown comes from the
+ * socket view (durable's documents plus Alex's) and the conversation list; it reads only stable
  * slices of the replica, so its consumers don't re-render on every streamed token.
  */
 export function useActiveConversation(
@@ -23,32 +20,39 @@ export function useActiveConversation(
   const [, params] = useRoute("/c/:conversationId");
   const id = params?.conversationId;
   const replica = useReplica(id);
+  // Immutable patches keep unchanged documents, so each slice changes only with its document.
+  const doc = useReplicaState(
+    replica,
+    (s) => s.view?.docs["alex.conversation"],
+  );
+  const agent = useReplicaState(replica, (s) => s.view?.docs["pi.agent"]);
   const busy = useReplicaState(replica, (s) =>
     s.view ? isBusy(s.view.docs["pi.live"]) : undefined,
   );
-  // Immutable patches keep unchanged documents, so this changes only with pi.agent.
-  const agent = useReplicaState(replica, (s) => s.view?.docs["pi.agent"]);
   const liveError = useReplicaState(replica, (s) => s.error);
-  const liveNotFound = useReplicaState(replica, (s) => !!s.notFound);
-  const metadata = useConversationMeta(id, agent);
+  const notFound = useReplicaState(replica, (s) => !!s.notFound);
   const [error, setError] = useState("");
-  const summary = list.conversations.find((row) => row.id === id);
-  const running = busy ?? summary?.status === "working";
-  // REST metadata is fetched once (and on pi.agent changes); live fields come from the index and view.
-  const conversation = metadata.meta && {
-    ...metadata.meta,
-    ...summary,
-    status: running
-      ? ("working" as const)
-      : (summary?.status ?? metadata.meta.status) === "settled"
-        ? ("settled" as const)
-        : ("waiting" as const),
-    projectMissing:
-      metadata.meta.projectMissing ||
-      (!!summary?.projectId &&
-        !projects.projectsLoading &&
-        !projects.projects.some((project) => project.id === summary.projectId)),
-  };
+  const running = !!busy;
+  const updatedAt = list.conversations.find((row) => row.id === id)?.updatedAt;
+  const conversation =
+    id && doc
+      ? {
+          id,
+          title: doc.title,
+          projectId: doc.projectId,
+          status: running
+            ? ("working" as const)
+            : doc.settled
+              ? ("settled" as const)
+              : ("waiting" as const),
+          createdAt: doc.createdAt,
+          updatedAt: updatedAt ?? doc.createdAt,
+          projectMissing:
+            doc.projectId !== null &&
+            !projects.projectsLoading &&
+            !projects.projects.some((project) => project.id === doc.projectId),
+        }
+      : undefined;
   /** Runs a command for this conversation, reporting its failure; resolves whether it succeeded. */
   async function run(action: (id: string) => Promise<unknown>) {
     if (!id) return false;
@@ -66,13 +70,12 @@ export function useActiveConversation(
     replica,
     conversation,
     running,
-    model: agent?.model ?? metadata.meta?.model,
-    thinking: agent?.thinkingLevel ?? metadata.meta?.thinking,
-    loading: !!id && !metadata.meta && !metadata.error && !liveError,
-    notFound: !!metadata.notFound || liveNotFound,
-    error: error || metadata.error || liveError || "",
+    model: agent?.model,
+    thinking: agent?.thinkingLevel,
+    loading: !!id && !doc && !liveError,
+    notFound,
+    error: error || liveError || "",
     clearError: () => setError(""),
-    reportError: (reason: unknown) => setError(errorMessage(reason)),
     update: (change: UpdateConversationBody) =>
       run((id) => commands.updateConversation(id, change)),
     settle: () =>

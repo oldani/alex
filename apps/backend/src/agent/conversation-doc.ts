@@ -1,4 +1,8 @@
 import { defineDoc } from "@earendil-works/pi-durable";
+import type {
+  AlexConversationDoc as AlexConversationWire,
+  Equals,
+} from "@alex/protocol";
 import {
   bool,
   compile,
@@ -22,12 +26,12 @@ const v1 = {
 const v2 = obj({
   ...v1,
   titleSource: oneOf(["auto", "user"]),
-  /** The creating request, for retries after a restart. */
   requestId: opt(str()),
   titleAttempted: opt(bool()),
 });
 const legacy = compile(obj(v1));
 export type AlexConversation = Static<typeof v2>;
+true satisfies Equals<AlexConversation, AlexConversationWire>;
 export const AlexConversationDoc = defineDoc<AlexConversation>({
   kind: "alex.conversation",
   version: 2,

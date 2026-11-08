@@ -5,7 +5,6 @@ import type {
 } from "@alex/protocol";
 import { compile, obj, str } from "@earendil-works/pi-schema";
 import { api } from "@/lib/api";
-import { metaValidator } from "./schemas";
 
 const idSchema = str({ pattern: "^[1-9]\\d*$" });
 const created = compile(obj({ conversationId: idSchema }));
@@ -47,7 +46,8 @@ export const abort = (id: string) => command("POST", `${path(id)}/abort`);
 export const withdraw = (id: string, submissionId: string) =>
   command("DELETE", `${path(id)}/inbox/${encodeURIComponent(submissionId)}`);
 export const deleteConversation = (id: string) => command("DELETE", path(id));
+/** The change arrives over the conversation's socket view. */
 export const updateConversation = (
   id: string,
   change: UpdateConversationBody,
-) => command("PATCH", path(id), change, metaValidator);
+) => command("PATCH", path(id), change);
