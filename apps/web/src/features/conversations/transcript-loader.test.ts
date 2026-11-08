@@ -19,10 +19,10 @@ it("loads multiple earlier pages and fills reconnect gaps without losing the nex
       const query = new URL(path, "http://localhost").searchParams;
       const candidates = entries.filter(
         (entry) =>
-          entry.id < Number(query.get("before") ?? Infinity) &&
-          entry.id > Number(query.get("after") ?? 0),
+          entry.id <= Number(query.get("max") ?? Infinity) &&
+          entry.id >= Number(query.get("min") ?? 0),
       );
-      if (!query.has("after")) candidates.reverse();
+      if (query.get("order") !== "ascending") candidates.reverse();
       const limit = Number(query.get("limit"));
       const items = candidates.slice(0, limit);
       return Response.json({
@@ -58,5 +58,5 @@ it("loads multiple earlier pages and fills reconnect gaps without losing the nex
     gap = view.items.find((item) => item.kind === "gap");
   }
   expect(view.items.filter((item) => item.kind === "entry")).toHaveLength(160);
-  expect(urls.some((url) => url.includes("after="))).toBe(true);
+  expect(urls.some((url) => url.includes("order=ascending"))).toBe(true);
 });

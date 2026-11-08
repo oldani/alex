@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,12 @@ function Code({
   text: string;
   language?: string | undefined;
 }) {
-  const [copied, setCopied] = useState(false);
-  const [error, setError] = useState(false);
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (status === "idle") return;
+    const timer = setTimeout(() => setStatus("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [status]);
   return (
     <div className="my-3 overflow-hidden rounded-md border bg-muted">
       <div className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-muted-foreground">
@@ -19,20 +23,18 @@ function Code({
           size="xs"
           variant="ghost"
           onClick={() => {
-            if (!navigator.clipboard) {
-              setError(true);
-              return;
-            }
+            if (!navigator.clipboard) return setStatus("failed");
             void navigator.clipboard.writeText(text).then(
-              () => {
-                setCopied(true);
-                setError(false);
-              },
-              () => setError(true),
+              () => setStatus("copied"),
+              () => setStatus("failed"),
             );
           }}
         >
-          {error ? "Copy failed" : copied ? "Copied" : "Copy"}
+          {status === "failed"
+            ? "Copy failed"
+            : status === "copied"
+              ? "Copied"
+              : "Copy"}
         </Button>
       </div>
       <pre className="overflow-x-auto p-3">

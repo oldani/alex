@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
 import type {
   ModelSelection,
@@ -35,26 +35,26 @@ export function useConversationWorkspace() {
   const id = params?.conversationId;
   const summary = list.conversations.find((row) => row.id === id);
   const current = useConversation(id);
-  const metadata = useConversationMeta(
-    id,
-    current.view?.docs["pi.agent"],
-    summary
-      ? `${summary.title}:${summary.status}:${summary.projectId}:${projects.some((project) => project.id === summary.projectId)}`
-      : undefined,
-  );
-  const conversation = metadata.meta
-    ? {
-        ...metadata.meta,
-        ...(summary ?? {}),
-        status: current.view
-          ? isBusy(current.view)
-            ? ("working" as const)
-            : summary?.status === "settled"
-              ? ("settled" as const)
-              : ("waiting" as const)
-          : metadata.meta.status,
-      }
-    : undefined;
+  const agentDoc = current.view?.docs["pi.agent"];
+  const metadata = useConversationMeta(id, agentDoc);
+  const running = current.view
+    ? isBusy(current.view)
+    : summary?.status === "working";
+  // REST metadata is fetched once (and on pi.agent changes); live fields come from the index and view.
+  const conversation = metadata.meta && {
+    ...metadata.meta,
+    ...summary,
+    status: running
+      ? ("working" as const)
+      : (summary?.status ?? metadata.meta.status) === "settled"
+        ? ("settled" as const)
+        : ("waiting" as const),
+    projectMissing:
+      metadata.meta.projectMissing ||
+      (!!summary?.projectId &&
+        !projectData.projectsLoading &&
+        !projects.some((project) => project.id === summary.projectId)),
+  };
   const search = useSearch();
   const requested = new URLSearchParams(search).get("project");
   const projectId = conversation
@@ -72,7 +72,7 @@ export function useConversationWorkspace() {
   const [chosen, setChosen] = useState<ModelSelection>();
   const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
   const requestedModel = id
-    ? metadata.meta?.model
+    ? (agentDoc?.model ?? metadata.meta?.model)
     : (chosen ?? settings?.defaultModel);
   const selectedModel =
     findModel(models, requestedModel) ?? (!id ? models?.[0] : undefined);
@@ -83,7 +83,7 @@ export function useConversationWorkspace() {
   const thinking = clampThinking(
     thinkingLevels,
     id
-      ? (metadata.meta?.thinking ?? "medium")
+      ? (agentDoc?.thinkingLevel ?? metadata.meta?.thinking ?? "medium")
       : (chosenThinking ?? settings?.defaultThinking ?? "medium"),
   );
   const modelFallback =
@@ -101,7 +101,6 @@ export function useConversationWorkspace() {
     setError("");
     try {
       await commands.updateConversation(id, change);
-      metadata.refresh();
     } catch (reason) {
       reportError(reason);
     }
@@ -176,12 +175,18 @@ export function useConversationWorkspace() {
       ? "No project"
       : (projects.find((row) => row.id === next)?.name ??
         (projectData.projectsLoading ? "" : "Project removed"));
-  const visible = list.conversations.filter(
-    (row) =>
-      (!filter.length || filter.includes(row.projectId ?? "none")) &&
-      `${row.title} ${projectName(row.projectId)}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  // Streaming re-renders the workspace on every token; filter the list only when its inputs change.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: projectName reads only projects and projectsLoading.
+  const visible = useMemo(
+    () =>
+      list.conversations.filter(
+        (row) =>
+          (!filter.length || filter.includes(row.projectId ?? "none")) &&
+          `${row.title} ${projectName(row.projectId)}`
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      ),
+    [list.conversations, filter, query, projects, projectData.projectsLoading],
   );
   const disabledReason = !selectedModel
     ? models === undefined
@@ -235,9 +240,7 @@ export function useConversationWorkspace() {
     settle: () =>
       conversation && update({ settled: conversation.status !== "settled" }),
     rename: (title: string) => update({ title }),
-    running: current.view
-      ? isBusy(current.view)
-      : conversation?.status === "working",
+    running,
     stop: () => {
       if (id) void commands.abort(id).catch(reportError);
     },

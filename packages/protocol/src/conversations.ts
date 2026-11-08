@@ -30,23 +30,22 @@ export type ConfigureBody = {
   model?: ModelSelection;
   thinking?: ThinkingLevel;
 };
-export type UpdateConversationBody = {
-  model?: ModelSelection;
-  thinking?: ThinkingLevel;
-  title?: string;
-  settled?: boolean;
-};
+type Flat<T> = { [K in keyof T]: T[K] };
+export type UpdateConversationBody = Flat<
+  ConfigureBody & { title?: string; settled?: boolean }
+>;
 type ConversationDetails = ConversationSummary & {
   cwd: string;
   projectMissing: boolean;
   model?: ModelSelection;
   thinking: ThinkingLevel;
 };
-export type ConversationMeta = {
-  [K in keyof ConversationDetails]: ConversationDetails[K];
-};
+export type ConversationMeta = Flat<ConversationDetails>;
+/** A page of entries between inclusive ID bounds, as durable's `EntryQuery`. */
 export type EntriesQuery = {
-  before?: string;
-  after?: string;
+  min?: string;
+  max?: string;
+  /** Default descending (newest first). */
+  order?: "ascending" | "descending";
   limit?: number;
 };

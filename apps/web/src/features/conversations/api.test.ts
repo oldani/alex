@@ -29,6 +29,6 @@ it("rejects malformed mutation replies", async () => {
     vi.fn(async () => Response.json({ submissionId: "not-a-durable-id" })),
   );
   await expect(submit("1", { content: "Hi", mode: "steer" })).rejects.toThrow(
-    "Invalid submission",
+    "Unexpected reply",
   );
 });

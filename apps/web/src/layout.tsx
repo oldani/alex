@@ -40,6 +40,7 @@ export function Layout() {
   const [settingError, setSettingError] = useState("");
   const showThinking = settings?.showThinking ?? false;
   function toggleThinking() {
+    setSettingError("");
     void patchSettings({ showThinking: !showThinking }).catch(() =>
       setSettingError("Unable to save thinking visibility. Try again."),
     );

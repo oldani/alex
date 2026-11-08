@@ -16,15 +16,17 @@ import {
 import type { ConversationMeta } from "@alex/protocol";
 import { entryLoader } from "./transcript-loader";
 
+type Snapshot = {
+  view?: View;
+  transcript?: Transcript;
+  error?: string;
+  notFound?: boolean;
+};
+const EMPTY: Snapshot = {};
 function createReplica(id: string) {
   const replica = createViewStore<View>();
   const transcript = new ConversationTranscript(entryLoader(id));
-  let snapshot: {
-    view?: View;
-    transcript?: Transcript;
-    error?: string;
-    notFound?: boolean;
-  } = {};
+  let snapshot: Snapshot = {};
   const listeners = new Set<() => void>();
   function notify() {
     for (const listener of listeners) listener();
@@ -87,12 +89,9 @@ function createReplica(id: string) {
 }
 export function useConversation(id: string | undefined) {
   const replica = useMemo(() => (id ? createReplica(id) : undefined), [id]);
-  const empty = useMemo<
-    ReturnType<ReturnType<typeof createReplica>["getSnapshot"]>
-  >(() => ({}), []);
   const state = useSyncExternalStore(
     replica?.subscribe ?? (() => () => {}),
-    replica?.getSnapshot ?? (() => empty),
+    replica?.getSnapshot ?? (() => EMPTY),
   );
   useEffect(() => replica?.connect(), [replica]);
   return {
@@ -101,19 +100,19 @@ export function useConversation(id: string | undefined) {
     fillGap: replica?.fillGap,
   };
 }
+type MetaState = {
+  meta?: ConversationMeta;
+  error?: string;
+  notFound?: boolean;
+};
+const NO_META: MetaState = {};
+/** `ConversationMeta` over HTTP, refetched when the view's `pi.agent` document changes. */
 export function useConversationMeta(
   id: string | undefined,
   agentRevision: unknown,
-  titleRevision?: string,
-) {
-  const [state, setState] = useState<{
-    id: string;
-    meta?: ConversationMeta;
-    error?: string;
-    notFound?: boolean;
-  }>();
-  const [revision, setRevision] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: committed agent/title changes and explicit retry refresh metadata.
+): MetaState {
+  const [state, setState] = useState<MetaState & { id: string }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a committed pi.agent change refreshes metadata.
   useEffect(() => {
     if (!id) return;
     const abort = new AbortController();
@@ -143,9 +142,6 @@ export function useConversationMeta(
           });
       });
     return () => abort.abort();
-  }, [id, agentRevision, titleRevision, revision]);
-  return {
-    ...(state?.id === id ? state : {}),
-    refresh: () => setRevision((n) => n + 1),
-  };
+  }, [id, agentRevision]);
+  return state && state.id === id ? state : NO_META;
 }

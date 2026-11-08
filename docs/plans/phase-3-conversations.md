@@ -112,17 +112,17 @@ export type ConversationMeta = ConversationSummary & {
 };
 ```
 
-| Method | Path                                                   | Body / response                                                  |
-| ------ | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| POST   | `/api/conversations`                                   | `CreateConversationBody` → `{ conversationId }`                  |
-| GET    | `/api/conversations/:id`                               | `ConversationMeta`                                               |
-| POST   | `/api/conversations/:id/messages`                      | `SubmitBody` → `{ submissionId }`                                |
-| DELETE | `/api/conversations/:id/inbox/:submissionId`           | 204. Withdraw a queued message                                   |
-| POST   | `/api/conversations/:id/abort`                         | 204, after the conversation is idle                              |
-| POST   | `/api/conversations/:id/continue`                      | `{ requestId }` → `{ submissionId }`. 409 `conversation_busy`    |
-| PATCH  | `/api/conversations/:id`                               | `{ title?, settled? } & ConfigureBody` → `ConversationMeta`      |
-| DELETE | `/api/conversations/:id`                               | 204                                                              |
-| GET    | `/api/conversations/:id/entries?before=&after=&limit=` | `{ items: EntryRecord[], next?: string }`, for transcript paging |
+| Method | Path                                                     | Body / response                                                  |
+| ------ | -------------------------------------------------------- | ---------------------------------------------------------------- |
+| POST   | `/api/conversations`                                     | `CreateConversationBody` → `{ conversationId }`                  |
+| GET    | `/api/conversations/:id`                                 | `ConversationMeta`                                               |
+| POST   | `/api/conversations/:id/messages`                        | `SubmitBody` → `{ submissionId }`                                |
+| DELETE | `/api/conversations/:id/inbox/:submissionId`             | 204. Withdraw a queued message                                   |
+| POST   | `/api/conversations/:id/abort`                           | 204, after the conversation is idle                              |
+| POST   | `/api/conversations/:id/continue`                        | `{ requestId }` → `{ submissionId }`. 409 `conversation_busy`    |
+| PATCH  | `/api/conversations/:id`                                 | `{ title?, settled? } & ConfigureBody` → `ConversationMeta`      |
+| DELETE | `/api/conversations/:id`                                 | 204                                                              |
+| GET    | `/api/conversations/:id/entries?min=&max=&order=&limit=` | `{ items: EntryRecord[], next?: string }`, for transcript paging |
 
 Socket topics: `conversations` (Phase 0) and `conversation` (Phase 0;
 the value is durable's `ConversationView`).
@@ -355,12 +355,23 @@ unrelated words (review each hit).
   Title failures keep the first-line fallback.
 - Configuration and settle checks update the typed `pi.agent` and Alex
   documents in one conversation commit, so settling cannot race admission.
-- Creation deduplication reserves concurrent requests for ten minutes and also
-  looks up persisted request IDs in the rebuilt conversation index.
-- Durable entry pages return an object cursor, not a string. HTTP `next`
-  exposes the last entry ID as an exclusive paging bound. The transcript
-  loader retains cursor presence (needed to keep "Load earlier" available)
-  without exposing durable storage cursors.
+- Creation deduplication shares one in-flight promise per request ID between
+  concurrent retries; once it settles, the persisted `requestId` in the
+  conversation index answers later retries, including after a restart. No
+  time-based cache is needed. A creation whose first admission fails is
+  deleted and forgets its `requestId`, so the client's retry starts fresh.
+- Durable entry pages return an object cursor, not a string. The HTTP bounds
+  are durable's inclusive `minEntryId`/`maxEntryId` with an `order`, so the
+  transcript loader passes its query through unchanged. `next` is the
+  inclusive bound for the following page in the same order. The loader keeps
+  cursor presence (needed to keep "Load earlier" available) without exposing
+  durable storage cursors.
+- Durable errors (`ConversationBusy`, `SessionFailed`) are translated once in
+  `agent/errors.ts` and mapped to the wire in `http/errors.ts`. Alex never
+  submits with `whenIdle: "reject"`, so `ConversationIdle` has no mapping.
+- The conversation service lives in `agent/conversations.ts`; `agent/index.ts`
+  is the public surface. Test fixtures (`agent/testing.ts`,
+  `agent/testing/`) are excluded from the production build.
 - Durable shell `structuredOutput` is normally program-only. An `afterTool`
   hook preserves it in result `details` for exit-code and truncation rendering,
   including on late join.

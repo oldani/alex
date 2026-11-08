@@ -2,7 +2,7 @@ import { testApp } from "../../testing/test-app.js";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { LiveDoc, type ConversationId } from "@earendil-works/pi-durable";
-import { decodeId } from "../index.js";
+import { decodeId } from "../ids.js";
 const home = process.argv[2];
 if (!home) throw new Error("Missing test home");
 const { app, faux } = await testApp({ home, tokensPerSecond: 5 });

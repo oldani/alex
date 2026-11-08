@@ -5,63 +5,49 @@ import type {
 } from "@alex/protocol";
 import { compile, obj, str } from "@earendil-works/pi-schema";
 import { api } from "@/lib/api";
+import { metaValidator } from "./schemas";
+
 const idSchema = str({ pattern: "^[1-9]\\d*$" });
 const created = compile(obj({ conversationId: idSchema }));
 const admitted = compile(obj({ submissionId: idSchema }));
-import { metaValidator } from "./schemas";
+type Validator<T> = { check: (value: unknown) => value is T };
 const path = (id: string) => `/api/conversations/${encodeURIComponent(id)}`;
-/** Retry transport failures once, reusing the body/request ID of the user action. */
-async function command<T>(
+
+/**
+ * Sends one user action, retrying once when the request never reached Alex (`api` sets `cause` only
+ * then). Every command is idempotent: the body, and so its request ID, is the same on the retry.
+ */
+async function command<T = void>(
   method: string,
   url: string,
   body?: unknown,
+  reply?: Validator<T>,
 ): Promise<T> {
-  try {
-    return await api<T>(method, url, body);
-  } catch (error) {
-    if (error instanceof Error && error.cause) return api<T>(method, url, body);
+  const send = () => api<unknown>(method, url, body);
+  const result = await send().catch((error: unknown) => {
+    if (error instanceof Error && error.cause) return send();
     throw error;
-  }
+  });
+  if (reply && !reply.check(result)) throw new Error("Unexpected reply");
+  return result as T;
 }
-export async function createConversation(
+const withRequestId = <T>(body: T) => ({
+  ...body,
+  requestId: crypto.randomUUID(),
+});
+
+export const createConversation = (
   body: Omit<CreateConversationBody, "requestId">,
-) {
-  const result = await command<unknown>("POST", "/api/conversations", {
-    ...body,
-    requestId: crypto.randomUUID(),
-  });
-  if (!created.check(result)) throw new Error("Invalid conversation reply");
-  return result;
-}
-export async function submit(id: string, body: Omit<SubmitBody, "requestId">) {
-  const result = await command<unknown>("POST", `${path(id)}/messages`, {
-    ...body,
-    requestId: crypto.randomUUID(),
-  });
-  if (!admitted.check(result)) throw new Error("Invalid submission reply");
-  return result;
-}
-export const abort = (id: string) => command<void>("POST", `${path(id)}/abort`);
-export async function continueRun(id: string) {
-  const result = await command<unknown>("POST", `${path(id)}/continue`, {
-    requestId: crypto.randomUUID(),
-  });
-  if (!admitted.check(result)) throw new Error("Invalid submission reply");
-  return result;
-}
+) => command("POST", "/api/conversations", withRequestId(body), created);
+export const submit = (id: string, body: Omit<SubmitBody, "requestId">) =>
+  command("POST", `${path(id)}/messages`, withRequestId(body), admitted);
+export const continueRun = (id: string) =>
+  command("POST", `${path(id)}/continue`, withRequestId({}), admitted);
+export const abort = (id: string) => command("POST", `${path(id)}/abort`);
 export const withdraw = (id: string, submissionId: string) =>
-  command<void>(
-    "DELETE",
-    `${path(id)}/inbox/${encodeURIComponent(submissionId)}`,
-  );
-export const deleteConversation = (id: string) =>
-  command<void>("DELETE", path(id));
-export async function updateConversation(
+  command("DELETE", `${path(id)}/inbox/${encodeURIComponent(submissionId)}`);
+export const deleteConversation = (id: string) => command("DELETE", path(id));
+export const updateConversation = (
   id: string,
   change: UpdateConversationBody,
-) {
-  const result = await command<unknown>("PATCH", path(id), change);
-  if (!metaValidator.check(result))
-    throw new Error("Invalid conversation metadata");
-  return result;
-}
+) => command("PATCH", path(id), change, metaValidator);

@@ -19,7 +19,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { testApp } from "../testing/test-app.js";
 import { AlexConversationDoc } from "./conversation-doc.js";
-import { decodeId, watchConversation } from "./index.js";
+import { watchConversation } from "./index.js";
+import { decodeId } from "./ids.js";
 import { retrySetting } from "../settings/settings.js";
 
 async function until(check: () => Promise<boolean>) {
@@ -77,7 +78,7 @@ test("HTTP create, concurrent retries, paging, configure, rename, settle, delete
   });
   assert.equal(latest.json().items.length, 1);
   const before = await app.inject({
-    url: `/api/conversations/${id}/entries?before=${latest.json().items[0].id}&limit=200`,
+    url: `/api/conversations/${id}/entries?max=${latest.json().items[0].id - 1}&limit=200`,
   });
   assert.equal(before.json().items.length, entries.items.length - 1);
   assert.equal(
@@ -374,7 +375,7 @@ test("deletion while working aborts and removes scratch; cached create retries r
   await assert.rejects(app.conversations.create(input), /deleted/);
 });
 
-test("entry pages expose string bounds, traverse every page, and retain shell diagnostics", async (t) => {
+test("entry pages use inclusive string bounds, traverse every page, and retain shell diagnostics", async (t) => {
   const { app, faux, cleanup } = await testApp({ tokensPerSecond: 100000 });
   t.after(cleanup);
   faux.setResponses([
@@ -397,11 +398,11 @@ test("entry pages expose string bounds, traverse every page, and retain shell di
         tx.appendEntry(conversation.id, { kind: "app.note", data: String(n) }),
       BACKGROUND_CONTEXT,
     );
-  let before: string | undefined;
+  let max: string | undefined;
   const seen = new Set<number>();
   do {
     const response = await app.inject({
-      url: `/api/conversations/${id}/entries?limit=30${before ? `&before=${before}` : ""}`,
+      url: `/api/conversations/${id}/entries?limit=30${max ? `&max=${max}` : ""}`,
     });
     assert.equal(response.statusCode, 200);
     const page =
@@ -423,20 +424,29 @@ test("entry pages expose string bounds, traverse every page, and retain shell di
           assert.match(JSON.stringify(entry.data), /exit_code/);
         }
     }
-    before = page.next;
-  } while (before);
+    max = page.next;
+  } while (max);
   assert.equal(
     seen.size,
     (await app.conversations.entries(id, { limit: 200 })).items.length,
   );
+  const ordered = [...seen].sort((a, b) => a - b);
+  const [first, second, third] = ordered;
+  const ascending = await app.conversations.entries(id, {
+    min: String(first),
+    max: String(third),
+    order: "ascending",
+    limit: 2,
+  });
   assert.deepEqual(
-    (await app.conversations.entries(id, { before: "1" })).items,
-    [],
+    ascending.items.map((entry) => entry.id),
+    [first, second],
   );
+  assert.ok(Number(ascending.next) > (second ?? 0));
   assert.equal(
     (
       await app.inject({
-        url: `/api/conversations/${id}/entries?before=9007199254740993`,
+        url: `/api/conversations/${id}/entries?max=9007199254740993`,
       })
     ).statusCode,
     400,

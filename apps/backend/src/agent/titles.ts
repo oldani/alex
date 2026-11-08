@@ -4,8 +4,46 @@ import {
   GenerationTask,
   hook,
   runEndTask,
+  type TaskRuntime,
 } from "@earendil-works/pi-durable";
-import { AlexConversationDoc } from "./conversation-doc.js";
+import type { Context } from "@earendil-works/chord/context";
+import { AlexConversationDoc, textOf } from "./conversation-doc.js";
+
+const PROMPT =
+  "Give a 3–6 word title for this request. Reply with the title only.\n\n";
+const TIMEOUT_MS = 15_000;
+
+/** One cheap request (no tools, no reasoning) with the conversation's model; undefined when it fails or says nothing. */
+async function generateTitle(
+  runtime: TaskRuntime<{ request: string }, { phase: "run" }, null, object>,
+  request: string,
+  context: Context,
+) {
+  const { model: ref } = await runtime.agent(context);
+  const model = ref && runtime.models.getModel(ref.provider, ref.modelId);
+  if (!model) return undefined;
+  const response = await runtime.models.completeSimple(
+    model,
+    { messages: [{ role: "user", content: PROMPT + request, timestamp: 0 }] },
+    {
+      maxTokens: 30,
+      maxRetries: 0,
+      signal: AbortSignal.any([
+        runtime.signal,
+        AbortSignal.timeout(TIMEOUT_MS),
+      ]),
+    },
+  );
+  if (response.stopReason === "error" || response.stopReason === "aborted")
+    return undefined;
+  return (
+    textOf(response.content)
+      .trim()
+      .split("\n")[0]
+      ?.replace(/^["'`#\s]+|["'`\s]+$/g, "")
+      .slice(0, 80) || undefined
+  );
+}
 
 const GenerateTitle = defineTask<{ request: string }, { phase: "run" }, null>({
   name: "alex.title",
@@ -13,83 +51,27 @@ const GenerateTitle = defineTask<{ request: string }, { phase: "run" }, null>({
   initial: () => ({ phase: "run" }),
   phases: {
     run: async (task, runtime, context) => {
-      const doc = await runtime.snapshot(
-        AlexConversationDoc,
-        runtime.conversationId,
-        context,
-      );
+      const id = runtime.conversationId;
+      // Mark the attempt first: a restart or failure never asks twice.
       await runtime.commit(async (tx) => {
-        (
-          await tx.doc(AlexConversationDoc, runtime.conversationId)
-        ).titleAttempted = true;
+        (await tx.doc(AlexConversationDoc, id)).titleAttempted = true;
       }, context);
-      if (doc && doc.titleSource === "auto" && doc.deletedAt === null) {
-        try {
-          const agent = await runtime.agent(context);
-          const model =
-            agent.model &&
-            runtime.models.getModel(agent.model.provider, agent.model.modelId);
-          if (model) {
-            const response = await runtime.models.completeSimple(
-              model,
-              {
-                messages: [
-                  {
-                    role: "user",
-                    content:
-                      "Give a 3–6 word title for this request. Reply with the title only.\n\n" +
-                      task.input.request,
-                    timestamp: 0,
-                  },
-                ],
-              },
-              {
-                maxTokens: 30,
-                maxRetries: 0,
-                signal: AbortSignal.any([
-                  runtime.signal,
-                  AbortSignal.timeout(15_000),
-                ]),
-              },
-            );
-            const title = response.content
-              .filter((part) => part.type === "text")
-              .map((part) => part.text)
-              .join("")
-              .trim()
-              .split("\n")[0]
-              ?.replace(/^["'`#\s]+|["'`\s]+$/g, "")
-              .slice(0, 80);
-            if (
-              title &&
-              response.stopReason !== "error" &&
-              response.stopReason !== "aborted"
-            ) {
-              await runtime.commit(async (tx) => {
-                const current = await tx.doc(
-                  AlexConversationDoc,
-                  runtime.conversationId,
-                );
-                // A rename or deletion while the request was running always wins.
-                if (
-                  current.titleSource === "auto" &&
-                  current.deletedAt === null
-                )
-                  current.title = title;
-              }, context);
-            }
-          }
-        } catch {
-          // Titles are best-effort. Keep the first-line fallback, including on auth errors.
-        }
-      }
-      await runtime.commit(
-        () => ({
+      // Titles are best-effort; any failure keeps the first-line fallback.
+      const title = await generateTitle(
+        runtime,
+        task.input.request,
+        context,
+      ).catch(() => undefined);
+      await runtime.commit(async (tx) => {
+        const doc = await tx.doc(AlexConversationDoc, id);
+        // A rename or deletion while the request was running always wins.
+        if (title && doc.titleSource === "auto" && doc.deletedAt === null)
+          doc.title = title;
+        return {
           status: "terminal",
           outcome: { status: "completed", result: null },
-        }),
-        context,
-      );
+        };
+      }, context);
     },
   },
   abort: async (_task, runtime, context) => {
@@ -127,14 +109,11 @@ export const AlexTitles = defineExtension({
           (message) => message.role === "user",
         );
         if (message?.role !== "user") return;
-        const request =
-          typeof message.content === "string"
-            ? message.content
-            : message.content
-                .filter((part) => part.type === "text")
-                .map((part) => part.text)
-                .join("\n");
-        return { tasks: [runEndTask(GenerateTitle, { request })] };
+        return {
+          tasks: [
+            runEndTask(GenerateTitle, { request: textOf(message.content) }),
+          ],
+        };
       },
     }),
   ],

@@ -1,33 +1,33 @@
 import { defineDoc } from "@earendil-works/pi-durable";
 import {
-  compile,
-  obj,
-  str,
-  nullable,
   bool,
+  compile,
+  nullable,
   num,
+  obj,
+  oneOf,
+  opt,
+  str,
+  type Static,
 } from "@earendil-works/pi-schema";
-const legacy = compile(
-  obj({
-    title: str(),
-    projectId: nullable(str()),
-    scratch: bool(),
-    settled: bool(),
-    deletedAt: nullable(num()),
-    createdAt: num(),
-  }),
-);
-export type AlexConversation = {
-  title: string;
-  titleSource: "auto" | "user";
-  projectId: string | null;
-  scratch: boolean;
-  settled: boolean;
-  deletedAt: number | null;
-  createdAt: number;
-  requestId?: string;
-  titleAttempted?: boolean;
+
+const v1 = {
+  title: str(),
+  projectId: nullable(str()),
+  scratch: bool(),
+  settled: bool(),
+  deletedAt: nullable(num()),
+  createdAt: num(),
 };
+const v2 = obj({
+  ...v1,
+  titleSource: oneOf(["auto", "user"]),
+  /** The creating request, for retries after a restart. */
+  requestId: opt(str()),
+  titleAttempted: opt(bool()),
+});
+const legacy = compile(obj(v1));
+export type AlexConversation = Static<typeof v2>;
 export const AlexConversationDoc = defineDoc<AlexConversation>({
   kind: "alex.conversation",
   version: 2,
@@ -50,3 +50,18 @@ export const AlexConversationDoc = defineDoc<AlexConversation>({
   },
   checkpointWhen: () => true,
 });
+
+/** The text parts of user content, for titles and previews. */
+export function textOf(
+  content:
+    | string
+    | readonly ({ type: "text"; text: string } | { type: string })[],
+): string {
+  return typeof content === "string"
+    ? content
+    : content
+        .flatMap((part) =>
+          part.type === "text" && "text" in part ? [part.text] : [],
+        )
+        .join("\n");
+}

@@ -13,6 +13,18 @@ import type { ModelInfo } from "@alex/protocol";
 import type { View, Transcript } from "./schemas";
 
 type DocsView = Pick<View, "docs">;
+/** The text parts of user content, for previews. */
+export const textOf = (content: UserMessage["content"]) =>
+  typeof content === "string"
+    ? content
+    : content
+        .flatMap((part) => (part.type === "text" ? [part.text] : []))
+        .join(" ");
+/** Committed entries of a transcript, without paging markers. */
+export const transcriptEntries = (transcript?: Pick<Transcript, "items">) =>
+  transcript?.items.flatMap((item) =>
+    item.kind === "entry" ? [item.entry] : [],
+  ) ?? [];
 export const isBusy = (view?: DocsView) =>
   view?.docs["pi.live"]?.run !== undefined;
 export const streaming = (view?: DocsView) =>
@@ -75,9 +87,7 @@ export type RenderItem =
 /** Assistant keys use the preceding entry + part position, so a committed entry replaces its partial in place. */
 export function toItems(transcript?: Transcript): RenderItem[] {
   if (!transcript) return [];
-  const entries = transcript.items.flatMap((item) =>
-    item.kind === "entry" ? [item.entry] : [],
-  );
+  const entries = transcriptEntries(transcript);
   const results = new Map<
     string,
     { message: ToolResultMessage; data: EntryRecord["data"] }

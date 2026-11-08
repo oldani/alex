@@ -119,25 +119,32 @@ export async function buildConversationIndex(harness: Harness) {
     end() {},
   });
 
+  function summary(id: ConversationId, row: Row): ConversationSummary {
+    return {
+      id: String(id),
+      title: row.meta.title,
+      projectId: row.meta.projectId,
+      status: status(working.has(id), row.meta.settled),
+      createdAt: row.meta.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
   return {
     list(): ConversationSummary[] {
       const summaries: ConversationSummary[] = [];
-      for (const [id, row] of rows) {
-        if (row.meta.deletedAt !== null) continue;
-        summaries.push({
-          id: String(id),
-          title: row.meta.title,
-          projectId: row.meta.projectId,
-          status: status(working.has(id), row.meta.settled),
-          createdAt: row.meta.createdAt,
-          updatedAt: row.updatedAt,
-        });
-      }
+      for (const [id, row] of rows)
+        if (row.meta.deletedAt === null) summaries.push(summary(id, row));
       return summaries.sort((a, b) => b.updatedAt - a.updatedAt);
     },
-    byRequestId(requestId: string): string | undefined {
+    /** A live conversation's summary. */
+    get(id: ConversationId): ConversationSummary | undefined {
+      const row = rows.get(id);
+      return row && row.meta.deletedAt === null ? summary(id, row) : undefined;
+    },
+    /** The conversation a creation request made, including after a restart. */
+    byRequestId(requestId: string): ConversationId | undefined {
       for (const [id, row] of rows)
-        if (row.meta.requestId === requestId) return String(id);
+        if (row.meta.requestId === requestId) return id;
       return undefined;
     },
     /** Live conversations that run in a scratch folder. */

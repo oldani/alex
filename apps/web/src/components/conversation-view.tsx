@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
 import {
   failure,
@@ -46,14 +46,10 @@ function Thinking({
   item: Extract<RenderItem, { kind: "thinking" }>;
   expanded: boolean;
 }) {
-  const [choice, setChoice] = useState<{ expanded: boolean; open: boolean }>();
-  const open = choice?.expanded === expanded ? choice.open : expanded;
   return (
     <Trace>
-      <TraceCollapsible
-        open={open}
-        onOpenChange={(value) => setChoice({ expanded, open: value })}
-      >
+      {/* Re-keyed so toggling "show thinking" resets every block's local choice. */}
+      <TraceCollapsible key={String(expanded)} defaultOpen={expanded}>
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceTitle>Thinking</TraceTitle>
@@ -223,13 +219,14 @@ export function ConversationView({
   expandedTools: boolean;
   showThinking: boolean;
 }) {
-  const items = toItems(ws.current.transcript);
+  const { transcript } = ws.current;
+  // Unrelated workspace renders (sidebar, settings) keep the same transcript object.
+  const items = useMemo(() => toItems(transcript), [transcript]);
   const failed = failure(ws.current.view);
   const backoff = retry(ws.current.view);
   const partial = streaming(ws.current.view);
-  const oldest = ws.current.transcript?.items.find(
-    (item) => item.kind === "entry",
-  )?.entry.id;
+  const oldest = transcript?.items.find((item) => item.kind === "entry")?.entry
+    .id;
   return (
     <MessageScrollerProvider autoScroll>
       <MessageScroller>

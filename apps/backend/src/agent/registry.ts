@@ -32,27 +32,20 @@ const guidelines: Record<string, string[]> = {
   ],
 };
 
-/** Ported from pi's buildRules, without pi-specific environment or documentation instructions. */
+/**
+ * Ported from pi's buildRules for the tools Alex installs (no PowerShell, grep, find, or ls tools), without
+ * pi-specific environment or documentation instructions.
+ */
 function rules(names: string[]) {
-  const result: string[] = [];
-  if (
-    (names.includes("bash") || names.includes("powershell")) &&
-    !names.some((name) => ["grep", "find", "ls"].includes(name))
-  ) {
-    result.push(
-      names.includes("powershell")
-        ? names.includes("bash")
-          ? "Use bash or PowerShell for file operations like listing, searching, and finding files"
-          : "Use PowerShell for file operations like listing, searching, and finding files"
-        : "Use bash for file operations like ls, rg, find",
-    );
-  }
+  const result = names.includes("bash")
+    ? ["Use bash for file operations like ls, rg, find"]
+    : [];
   for (const name of names) result.push(...(guidelines[name] ?? []));
   result.push(
     "Be concise in your responses",
     "Show file paths clearly when working with files",
   );
-  return [...new Set(result)].map((rule) => `- ${rule}`).join("\n");
+  return result.map((rule) => `- ${rule}`).join("\n");
 }
 
 export const AlexCore = defineExtension({

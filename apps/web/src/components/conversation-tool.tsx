@@ -80,13 +80,9 @@ export function ConversationTool({
   item: ToolItem;
   expanded: boolean;
 }) {
-  const [choice, setChoice] = useState<{ scope: string; open: boolean }>();
   const [showAll, setShowAll] = useState(false);
   const running = !!item.slot && item.slot.status !== "done" && !item.result;
   const error = item.result?.isError ?? false;
-  const scope = `${expanded}:${running}:${error}`;
-  const open =
-    choice?.scope === scope ? choice.open : expanded || running || error;
   const info = parsedDetails(item.result?.details ?? item.slot?.details);
   const notes = diagnostics.check(item.data)
     ? item.data.diagnostics
@@ -111,9 +107,10 @@ export function ConversationTool({
       : `${item.call.name}${path ? ` · ${path}` : ""}`;
   return (
     <Trace>
+      {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}
       <TraceCollapsible
-        open={open}
-        onOpenChange={(open) => setChoice({ scope, open })}
+        key={`${expanded}:${running}:${error}`}
+        defaultOpen={expanded || running || error}
       >
         <TraceCollapsibleTrigger>
           <TraceLine

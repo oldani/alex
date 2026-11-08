@@ -9,7 +9,7 @@ import {
   type AlexConversation,
 } from "./conversation-doc.js";
 import type { Agent } from "./harness.js";
-import { decodeId } from "./index.js";
+import { decodeId } from "./ids.js";
 export { openAgent, listConversations, watchConversation } from "./index.js";
 
 export async function createConversation(

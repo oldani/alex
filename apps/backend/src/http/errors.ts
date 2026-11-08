@@ -1,5 +1,5 @@
 import type { ApiError, ApiErrorCode } from "@alex/protocol";
-import { AgentError } from "../agent/errors.js";
+import { asAgentError, type AgentError } from "../agent/errors.js";
 import { ProjectError } from "../projects/errors.js";
 
 export class HttpError extends Error {
@@ -16,7 +16,6 @@ const agentErrors = {
   invalid_id: { status: 400, code: "bad_request" },
   not_found: { status: 404, code: "conversation_not_found" },
   busy: { status: 409, code: "conversation_busy" },
-  idle: { status: 409, code: "conversation_busy" },
   deleted: { status: 410, code: "conversation_deleted" },
   model_unavailable: { status: 409, code: "model_unavailable" },
   project_missing: { status: 409, code: "project_missing" },
@@ -64,9 +63,10 @@ export function toApiError(error: unknown): {
       expected: true,
     };
   }
-  if (error instanceof AgentError) {
-    const { status, code } = agentErrors[error.kind];
-    return { status, error: { code, message: error.message }, expected: true };
+  const agent = asAgentError(error);
+  if (agent) {
+    const { status, code } = agentErrors[agent.kind];
+    return { status, error: { code, message: agent.message }, expected: true };
   }
   // Fastify's own client errors (validation, body size, content type).
   if (

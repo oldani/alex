@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import type { SubmitBody } from "@alex/protocol";
 import type { ConversationWorkspace } from "@/features/conversations/use-conversation-workspace";
 import {
   contextUsage,
   queue,
+  textOf,
+  transcriptEntries,
   usageTotals,
 } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
@@ -61,11 +63,11 @@ export function Composer({
   }, [storageKey, draft]);
   const queued = queue(ws.current.view);
   const totals = usageTotals(ws.current.view);
-  const entries =
-    ws.current.transcript?.items.flatMap((item) =>
-      item.kind === "entry" ? [item.entry] : [],
-    ) ?? [];
-  const context = contextUsage(entries, ws.selectedModel);
+  const { transcript } = ws.current;
+  const context = useMemo(
+    () => contextUsage(transcriptEntries(transcript), ws.selectedModel),
+    [transcript, ws.selectedModel],
+  );
   async function send(mode: SubmitBody["mode"] = "steer") {
     if (!draft.trim() || ws.disabledReason || sending.current) return;
     sending.current = true;
@@ -103,12 +105,7 @@ export function Composer({
                 {item.mode === "steer" ? "Steer" : "Follow-up"}
               </Badge>
               <span className="min-w-0 flex-1 truncate text-sm">
-                {typeof item.content === "string"
-                  ? item.content
-                  : item.content
-                      .filter((part) => part.type === "text")
-                      .map((part) => part.text)
-                      .join(" ")}
+                {textOf(item.content)}
               </span>
               <Button
                 type="button"

@@ -63,41 +63,53 @@ true satisfies Equals<Static<typeof updateSchema>, UpdateConversationBody>;
 const create = compile(createSchema),
   submit = compile(submitSchema),
   update = compile(updateSchema);
+const idPattern = "^[1-9]\\d*$";
 const params = compile(
   obj({
-    id: str({ pattern: "^[1-9]\\d*$" }),
-    submissionId: opt(str({ pattern: "^[1-9]\\d*$" })),
+    id: str({ pattern: idPattern }),
+    submissionId: opt(str({ pattern: idPattern })),
   }),
 );
 const resume = compile(obj({ requestId }));
 const query = compile(
   obj({
-    before: opt(str({ pattern: "^[1-9]\\d*$" })),
-    after: opt(str({ pattern: "^\\d+$" })),
-    limit: opt(str({ pattern: "^[1-9]\\d*$" })),
+    min: opt(str({ pattern: idPattern })),
+    max: opt(str({ pattern: idPattern })),
+    order: opt(oneOf(["ascending", "descending"])),
+    limit: opt(str({ pattern: "^[1-9]\\d{0,2}$" })),
   }),
 );
-function ids(input: unknown) {
-  if (!params.check(input))
-    throw new HttpError(400, "bad_request", "Invalid conversation ID");
-  return input;
+const MAX_PAGE = 200;
+function parse<T>(
+  validator: { check: (value: unknown) => value is T },
+  value: unknown,
+  message: string,
+): T {
+  if (!validator.check(value)) throw new HttpError(400, "bad_request", message);
+  return value;
 }
+const ids = (input: unknown) => parse(params, input, "Invalid conversation ID");
 export function conversationRoutes(app: FastifyInstance) {
   const service = app.conversations;
   app.get("/api/conversations", () => service.list());
-  app.post("/api/conversations", async (request, reply) => {
-    if (!create.check(request.body))
-      throw new HttpError(400, "bad_request", "Invalid conversation");
-    return reply.code(201).send(await service.create(request.body));
-  });
+  app.post("/api/conversations", async (request, reply) =>
+    reply
+      .code(201)
+      .send(
+        await service.create(
+          parse(create, request.body, "Invalid conversation"),
+        ),
+      ),
+  );
   app.get("/api/conversations/:id", (request) =>
     service.meta(ids(request.params).id),
   );
-  app.post("/api/conversations/:id/messages", (request) => {
-    if (!submit.check(request.body))
-      throw new HttpError(400, "bad_request", "Invalid message");
-    return service.submit(ids(request.params).id, request.body);
-  });
+  app.post("/api/conversations/:id/messages", (request) =>
+    service.submit(
+      ids(request.params).id,
+      parse(submit, request.body, "Invalid message"),
+    ),
+  );
   app.delete(
     "/api/conversations/:id/inbox/:submissionId",
     async (request, reply) => {
@@ -112,35 +124,40 @@ export function conversationRoutes(app: FastifyInstance) {
     await service.abort(ids(request.params).id);
     return reply.code(204).send();
   });
-  app.post("/api/conversations/:id/continue", (request) => {
-    if (!resume.check(request.body))
-      throw new HttpError(400, "bad_request", "Missing request ID");
-    return service.continueRun(ids(request.params).id, request.body.requestId);
-  });
-  app.patch("/api/conversations/:id", (request) => {
-    if (!update.check(request.body))
-      throw new HttpError(400, "bad_request", "Invalid conversation update");
-    return service.update(ids(request.params).id, request.body);
-  });
+  app.post("/api/conversations/:id/continue", (request) =>
+    service.continueRun(
+      ids(request.params).id,
+      parse(resume, request.body, "Missing request ID").requestId,
+    ),
+  );
+  app.patch("/api/conversations/:id", (request) =>
+    service.update(
+      ids(request.params).id,
+      parse(update, request.body, "Invalid conversation update"),
+    ),
+  );
   app.delete("/api/conversations/:id", async (request, reply) => {
     await service.delete(ids(request.params).id);
     return reply.code(204).send();
   });
   app.get("/api/conversations/:id/entries", (request) => {
-    if (!query.check(request.query))
-      throw new HttpError(400, "bad_request", "Invalid entry bounds");
-    const { before, after, limit } = request.query;
-    const count = limit === undefined ? 50 : Number(limit);
-    if (!Number.isSafeInteger(count) || count > 200)
+    const { min, max, order, limit } = parse(
+      query,
+      request.query,
+      "Invalid entry bounds",
+    );
+    const count = limit === undefined ? undefined : Number(limit);
+    if (count !== undefined && count > MAX_PAGE)
       throw new HttpError(
         400,
         "bad_request",
-        "Limit must be between 1 and 200",
+        `Limit must be between 1 and ${MAX_PAGE}`,
       );
     return service.entries(ids(request.params).id, {
-      ...(before ? { before } : {}),
-      ...(after ? { after } : {}),
-      limit: count,
+      ...(min ? { min } : {}),
+      ...(max ? { max } : {}),
+      ...(order ? { order } : {}),
+      ...(count ? { limit: count } : {}),
     });
   });
 }

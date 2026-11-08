@@ -172,15 +172,16 @@ export function createProjects(
     known.delete(existing.path);
     await publish();
   }
-  /** Phase 3 calls this when a conversation starts or gets a message. */
+  /** Marks a project used when a conversation starts or gets a message; a removed project is ignored. */
   async function touch(id: string) {
-    await row(id);
-    await db.run(
-      "UPDATE projects SET last_used_at = ? WHERE id = ?",
-      Date.now(),
-      id,
-    );
-    await publish();
+    if (
+      await db.runCounted(
+        "UPDATE projects SET last_used_at = ? WHERE id = ?",
+        Date.now(),
+        id,
+      )
+    )
+      await publish();
   }
   /** Starting a conversation checks the disk itself, never the display cache. */
   async function requireAvailable(id: string) {
@@ -213,6 +214,8 @@ export function createProjects(
     remove,
     touch,
     requireAvailable,
+    exists: async (id: string) =>
+      !!(await db.get("SELECT 1 AS found FROM projects WHERE id = ?", id)),
     status: async (id: string) => git.status(await gitPath(id)),
     branches: async (id: string) => git.branches(await gitPath(id)),
     /** Delivers the current list, then every change, in order. */
