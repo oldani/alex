@@ -12,7 +12,7 @@ import type { ConversationMeta } from "@alex/protocol";
 import { AlexConversationDoc } from "./conversation-doc.js";
 import { AgentError } from "./errors.js";
 import type { Agent } from "./harness.js";
-export { openAgent, type Agent } from "./harness.js";
+export { openAgent, agentSettings, type Agent } from "./harness.js";
 export type { AlexConversation } from "./conversation-doc.js";
 
 function decodeId<I extends ConversationId | EntryId>(value: string): I {

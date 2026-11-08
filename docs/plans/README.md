@@ -9,7 +9,7 @@ and work through it without extra context.
 | 0     | [Foundations](phase-0-foundations.md)                  | —          | Implemented; phone verification pending              |
 | 1     | [Providers](phase-1-providers.md)                      | 0          | Implemented; real-account/phone verification pending |
 | 2     | [Projects](phase-2-projects.md)                        | 0          | Implemented; phone verification pending              |
-| 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | Not started                                          |
+| 3     | [Composer and conversations](phase-3-conversations.md) | 1, 2       | In progress                                          |
 | 4     | [Context features](phase-4-context.md)                 | 3          | Not started                                          |
 | 5     | [Parity and beyond](phase-5-parity.md)                 | 4          | Not started                                          |
 

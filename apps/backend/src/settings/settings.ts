@@ -2,6 +2,9 @@ import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
 import { ModelThinkingLevelSchema as thinkingSchema } from "@earendil-works/pi-ai/providers/model-schema";
 import {
   compile,
+  int,
+  num,
+  oneOf,
   nullable,
   obj,
   str,
@@ -31,7 +34,40 @@ export const defaultThinkingSetting = defineSetting(
   thinkingSchema,
   "medium",
 );
-export const userSettings = [defaultModelSetting, defaultThinkingSetting];
+export const retrySetting = defineSetting(
+  "retry",
+  obj({
+    maxRetries: int({ minimum: 0 }),
+    baseDelayMs: num({ minimum: 0 }),
+    maxAgentDelayMs: num({ minimum: 0 }),
+  }),
+  { maxRetries: 3, baseDelayMs: 2000, maxAgentDelayMs: 60_000 },
+);
+export const toolExecutionSetting = defineSetting(
+  "toolExecution",
+  oneOf(["parallel", "sequential"]),
+  "parallel",
+);
+export const queueModeSetting = {
+  steering: defineSetting(
+    "steeringMode",
+    oneOf(["one-at-a-time", "all"]),
+    "one-at-a-time",
+  ),
+  followUp: defineSetting(
+    "followUpMode",
+    oneOf(["one-at-a-time", "all"]),
+    "one-at-a-time",
+  ),
+};
+export const userSettings = [
+  defaultModelSetting,
+  defaultThinkingSetting,
+  retrySetting,
+  toolExecutionSetting,
+  queueModeSetting.steering,
+  queueModeSetting.followUp,
+];
 
 export function defineSetting<S extends Schema>(
   key: string,

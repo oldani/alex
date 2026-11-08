@@ -12,7 +12,12 @@ import { openAlexDb } from "./db/alex-db.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { userSettings, createSettingsStore } from "./settings/settings.js";
 import { createMetaStore } from "./settings/meta.js";
-import { openAgent, scratchPaths, type Agent } from "./agent/index.js";
+import {
+  openAgent,
+  agentSettings,
+  scratchPaths,
+  type Agent,
+} from "./agent/index.js";
 import { createScratchStore, type ScratchStore } from "./projects/scratch.js";
 import { originGuard } from "./http/origin-guard.js";
 import { toApiError } from "./http/errors.js";
@@ -91,7 +96,7 @@ export async function createApp(
       createEnv: environments.createEnv,
       home: options.home,
       models: providers.models,
-      settings: {},
+      settings: agentSettings(settings),
       onReport: (report) =>
         app.log.error({ err: report.error, kind: report.kind }, "Agent report"),
     });

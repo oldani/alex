@@ -1,11 +1,7 @@
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import {
-  Harness,
-  createRegistry,
-  type HarnessOptions,
-} from "@earendil-works/pi-durable";
+import { Harness, type HarnessOptions } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Models } from "@earendil-works/pi-ai";
 import {
@@ -13,6 +9,8 @@ import {
   type ConversationIndex,
 } from "./conversation-index.js";
 import { AgentError } from "./errors.js";
+import { createAlexRegistry } from "./registry.js";
+export { agentSettings } from "./registry.js";
 import type { ExecutionEnv } from "./execution-env.js";
 
 type Options = {
@@ -57,7 +55,7 @@ export async function openAgent(options: Options) {
         storage,
         {
           models: options.models,
-          registry: options.registry ?? createRegistry(),
+          registry: options.registry ?? (await createAlexRegistry()),
           settings: options.settings ?? {},
           identity: { attribution: null }, // No public repository URL yet; do not attribute Alex to pi.
           env: ({ cwd }) => options.createEnv(cwd ?? options.home),
