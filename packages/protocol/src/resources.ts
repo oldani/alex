@@ -34,9 +34,3 @@ export type ResourceSource =
   | { conversationId: string }
   | { projectId: string }
   | Record<string, never>;
-export type ExpandCommandBody = {
-  projectId?: string;
-  conversationId?: string;
-  text: string;
-};
-export type ExpandCommandResult = { text: string };

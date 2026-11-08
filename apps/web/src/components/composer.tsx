@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import type { SubmitBody } from "@alex/protocol";
-import { ApiError, errorMessage } from "@/lib/api";
 import { ComposerInput } from "@/components/composer-input";
 import {
   matchModel,
   matchThinking,
-  resolveCommand,
+  resolveBuiltin,
+  type Builtin,
 } from "@/features/composer/commands";
-import { expandCommand } from "@/features/composer/api";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import { selection } from "@/features/providers/model-selection";
 import type { ResourceSource } from "@alex/protocol";
@@ -63,8 +62,6 @@ export function Composer({
   onConnect,
   source,
   resources,
-  onNewChat,
-  onOpenSettings,
 }: {
   active: ActiveConversation;
   choice: ModelChoice;
@@ -75,8 +72,6 @@ export function Composer({
   onConnect: () => void;
   source: ResourceSource;
   resources: ResourcesState;
-  onNewChat: () => void;
-  onOpenSettings: () => void;
 }) {
   const storageKey = `alex.draft:${active.id ?? `new:${projectId ?? "none"}`}`;
   const [draft, setDraft] = useState(() => readDraft(storageKey));
@@ -111,9 +106,7 @@ export function Composer({
     setDraft("");
   }
   /** Runs a built-in command; resolves whether it consumed the draft. */
-  async function runBuiltin(
-    name: Extract<ReturnType<typeof resolveCommand>, { kind: "builtin" }>,
-  ) {
+  async function runBuiltin(name: Builtin) {
     switch (name.name) {
       case "model": {
         if (!name.args) {
@@ -144,12 +137,6 @@ export function Composer({
         choice.setThinking(level);
         return true;
       }
-      case "new":
-        onNewChat();
-        return true;
-      case "settings":
-        onOpenSettings();
-        return true;
       case "settle":
         return active.settle();
       case "rename":
@@ -162,35 +149,15 @@ export function Composer({
   }
   async function send(mode: SubmitBody["mode"] = "steer") {
     if (!draft.trim() || sending.current) return;
-    const command = resolveCommand(
-      draft.trim(),
-      resources.resources,
-      active.id !== undefined,
-    );
-    if (disabledReason && command.kind !== "builtin") return;
+    const builtin = resolveBuiltin(draft.trim(), active.id !== undefined);
+    if (disabledReason && !builtin) return;
     sending.current = true;
     setPending(true);
     setCommandError("");
     try {
-      if (command.kind === "builtin") {
-        if (await runBuiltin(command)) clearDraft();
-        return;
-      }
-      let text = draft;
-      if (command.kind === "expand") {
-        try {
-          text = await expandCommand(source, draft.trim());
-        } catch (reason) {
-          // Not a template or skill after all: send it as typed, as pi does.
-          if (
-            !(reason instanceof ApiError && reason.code === "unknown_command")
-          ) {
-            setCommandError(errorMessage(reason));
-            return;
-          }
-        }
-      }
-      if (await submit(text, mode)) clearDraft();
+      // Templates and skills expand on the backend; the transcript shows the expanded message.
+      if (builtin ? await runBuiltin(builtin) : await submit(draft, mode))
+        clearDraft();
     } finally {
       sending.current = false;
       setPending(false);

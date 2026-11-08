@@ -210,7 +210,7 @@ export function createResourceLoader(options: {
         diagnostics: value.diagnostics,
       };
     },
-    /** `/skill:name args` or `/template args`, expanded; `undefined` for anything else. */
+    /** `/skill:name args` or `/template args`, expanded; `undefined` for anything else (sent as typed). */
     expand(cwd: string | null, text: string): string | undefined {
       const value = load(cwd);
       return text.startsWith("/skill:")

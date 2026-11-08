@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelInfo, Resources } from "@alex/protocol";
-import { matchModel, menuItems, resolveCommand } from "./commands";
+import { matchModel, menuItems, resolveBuiltin } from "./commands";
 
 const resources: Resources = {
   contextFiles: [],
@@ -20,7 +20,11 @@ const resources: Resources = {
       argumentHint: "<issue>",
       scope: "project",
     },
-    { name: "new", description: "Shadowed by the built-in", scope: "global" },
+    {
+      name: "rename",
+      description: "Shadowed by the built-in",
+      scope: "global",
+    },
   ],
   diagnostics: [],
 };
@@ -30,8 +34,6 @@ describe("menuItems", () => {
     expect(menuItems("", resources, true).map((item) => item.name)).toEqual([
       "model",
       "thinking",
-      "new",
-      "settings",
       "settle",
       "rename",
       "fix",
@@ -43,37 +45,25 @@ describe("menuItems", () => {
     ]);
   });
   it("hides conversation commands in a draft", () => {
-    expect(menuItems("se", resources, false).map((item) => item.name)).toEqual([
-      "settings",
-    ]);
+    expect(menuItems("se", resources, false).map((item) => item.name)).toEqual(
+      [],
+    );
   });
 });
 
-describe("resolveCommand", () => {
+describe("resolveBuiltin", () => {
   it("resolves built-ins with their arguments", () => {
-    expect(resolveCommand("/rename A title", resources, true)).toEqual({
-      kind: "builtin",
+    expect(resolveBuiltin("/rename A title", true)).toEqual({
       name: "rename",
       args: "A title",
     });
   });
-  it("expands known templates and skills on the backend", () => {
-    expect(resolveCommand("/fix 12", resources, true)).toEqual({
-      kind: "expand",
-    });
-    expect(resolveCommand("/skill:review x", resources, true)).toEqual({
-      kind: "expand",
-    });
-    expect(resolveCommand("/fix", undefined, true)).toEqual({ kind: "expand" });
-  });
-  it("sends unknown commands and plain text as text", () => {
-    expect(resolveCommand("/usr/bin is odd", resources, true)).toEqual({
-      kind: "text",
-    });
-    expect(resolveCommand("/settle", resources, false)).toEqual({
-      kind: "text",
-    });
-    expect(resolveCommand("hello", resources, true)).toEqual({ kind: "text" });
+  it("leaves templates, skills, unknown commands, and text to the backend", () => {
+    expect(resolveBuiltin("/fix 12", true)).toBeUndefined();
+    expect(resolveBuiltin("/skill:review x", true)).toBeUndefined();
+    expect(resolveBuiltin("/new", true)).toBeUndefined();
+    expect(resolveBuiltin("/settle", false)).toBeUndefined();
+    expect(resolveBuiltin("hello", true)).toBeUndefined();
   });
 });
 

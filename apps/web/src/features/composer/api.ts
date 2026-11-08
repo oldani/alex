@@ -1,6 +1,5 @@
 import type {
   Equals,
-  ExpandCommandResult,
   FileSearchResult,
   ResourceSource,
   Resources,
@@ -46,13 +45,10 @@ const resourcesSchema = obj({
   ),
   diagnostics: arr(obj({ path: str(), message: str() })),
 });
-const expandedSchema = obj({ text: str() });
 true satisfies Equals<Static<typeof filesSchema>, FileSearchResult>;
 true satisfies Equals<Static<typeof resourcesSchema>, Resources>;
-true satisfies Equals<Static<typeof expandedSchema>, ExpandCommandResult>;
 const files = compile(filesSchema);
 const resources = compile(resourcesSchema);
-const expanded = compile(expandedSchema);
 
 async function checked<T>(
   validator: { check(value: unknown): value is T },
@@ -97,8 +93,3 @@ export const getResources = (source: ResourceSource, signal: AbortSignal) =>
     resources,
     api("GET", `/api/resources?${sourceQuery(source)}`, undefined, signal),
   );
-export const expandCommand = (source: ResourceSource, text: string) =>
-  checked(
-    expanded,
-    api("POST", "/api/commands/expand", { ...source, text }),
-  ).then((value) => value.text);

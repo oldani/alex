@@ -239,10 +239,21 @@ This replaces pi's startup header.
   skills come first, so they win name collisions; collisions and malformed
   files appear in `diagnostics`.
 - **Templates:** project templates win over global ones of the same name;
-  built-in commands win over templates (`/new`).
+  built-in commands win over templates (`/rename`).
+- **Expansion on admission, no expand endpoint:** the composer sends `/fix 42`
+  or `/skill:name args` as an ordinary message; the conversation service
+  expands the first text part when it admits the message (create, submit, and
+  the crash-recovery admission), so the transcript keeps the expanded text as
+  in pi. Unknown commands stay as typed. `POST /api/commands/expand` and
+  `unknown_command` were dropped.
+- **Built-ins:** `/model`, `/thinking`, `/settle`, `/rename`. `/new` and
+  `/settings` were dropped; their shortcuts cover them.
+- **Resources in the conversation:** instead of a header popover, the loaded
+  resources render at the top of the conversation (and on the new-conversation
+  page) like pi's startup header: `[Context]`, `[Skills]`, `[Prompts]`,
+  `[Warnings]`, each collapsed to a one-line summary.
 - **Resources wire type:** skills have `scope: "global" | "project"` (no
-  `extra`, since `extraSkillDirs` was dropped). `POST /api/commands/expand`
-  takes `{ projectId?, conversationId?, text }`; neither means global only.
+  `extra`, since `extraSkillDirs` was dropped).
 - **Caching:** the loader records every file and folder it looked at (stat
   fingerprints) and reloads a cwd only when one changed, checked at most every
   2 s, so unchanged resources render identical prompt text.

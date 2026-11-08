@@ -35,6 +35,8 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Markdown } from "@/components/markdown";
+import { ResourcesPanel } from "@/components/resources-panel";
+import type { ResourcesState } from "@/features/composer/use-resources";
 import {
   ConversationTool,
   ImageThumbnail,
@@ -215,8 +217,10 @@ export function ConversationView({
   active,
   expandedTools,
   showThinking,
+  resources,
 }: {
   active: ActiveConversation;
+  resources: ResourcesState;
   expandedTools: boolean;
   showThinking: boolean;
 }) {
@@ -235,6 +239,10 @@ export function ConversationView({
       <MessageScroller>
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-auto max-w-3xl p-4 md:p-8">
+            {/* Like pi's startup header: what this conversation loads, above its history. */}
+            {!items.some((item) => item.kind === "loadEarlier") && (
+              <ResourcesPanel state={resources} />
+            )}
             {items.map((item) => (
               <MessageScrollerItem
                 key={item.key}

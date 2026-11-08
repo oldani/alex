@@ -129,6 +129,7 @@ export async function createApp(
         models: providers.models,
         projects,
         scratch,
+        resources,
       }),
     );
     // Crash cleanup only; a failure must not keep Alex from starting.

@@ -5,18 +5,17 @@ import { removeProject, renameProject } from "@/features/projects/api";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
+import { ResourcesPanel } from "@/components/resources-panel";
 
 export function NewConversationPage({
   ws,
   composerRef,
   onConnect,
-  onOpenSettings,
   picker: pickerState,
   onAddProject,
 }: {
   ws: Workspace;
   onConnect: () => void;
-  onOpenSettings: () => void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   picker: OverlayBinding;
   onAddProject: () => void;
@@ -74,9 +73,8 @@ export function NewConversationPage({
           onConnect={onConnect}
           source={ws.source}
           resources={ws.resources}
-          onNewChat={ws.newChat}
-          onOpenSettings={onOpenSettings}
         />
+        <ResourcesPanel state={ws.resources} />
       </div>
     </div>
   );

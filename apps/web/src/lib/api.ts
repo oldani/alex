@@ -30,7 +30,6 @@ export const errorSchema = obj({
     "not_a_folder",
     "not_git",
     "permission_denied",
-    "unknown_command",
   ]),
   message: str(),
   projectId: opt(str()),

@@ -81,31 +81,20 @@ test("resources, files, and command expansion follow the conversation's cwd", as
     truncated: false,
   });
 
-  const expand = (payload: object) =>
-    app.inject({
-      method: "POST",
-      url: "/api/commands/expand",
-      payload,
-      headers,
-    });
-  assert.deepEqual((await expand({ projectId, text: "/fix 42" })).json(), {
-    text: "Fix issue 42 now.",
-  });
-  const skill = await expand({ text: "/skill:deploy staging" });
-  assert.match(skill.json().text, /^<skill name="deploy"[\s\S]*\n\nstaging$/);
-  const unknown = await expand({ projectId, text: "/nope" });
-  assert.equal(unknown.statusCode, 404);
-  assert.equal(unknown.json().error.code, "unknown_command");
-
   // The prompt of a project conversation carries its context file and the global skill.
   let system: unknown;
-  faux.setResponses([
-    async (context) => {
-      system = context.messages.find((message) => message.role === "system");
-      return fauxAssistantMessage("Done");
-    },
-    fauxAssistantMessage('"Title"'),
-  ]);
+  const users: unknown[] = [];
+  const answer = async (context: {
+    messages: readonly { role: string; content?: unknown }[];
+  }) => {
+    system ??= context.messages.find((message) => message.role === "system");
+    users.push(
+      context.messages.filter((message) => message.role === "user").at(-1)
+        ?.content,
+    );
+    return fauxAssistantMessage("Done");
+  };
+  faux.setResponses([answer, fauxAssistantMessage('"Title"'), answer, answer]);
   const created = await app.inject({
     method: "POST",
     url: "/api/conversations",
@@ -114,12 +103,30 @@ test("resources, files, and command expansion follow the conversation's cwd", as
       projectId,
       model: { provider: "faux", modelId: "faux-1" },
       thinking: "medium",
-      content: "hello",
+      content: "/fix 42",
     },
     headers,
   });
   const conversationId: string = created.json().conversationId;
   await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  // Templates and skills expand when admitted; the transcript keeps the expanded text.
+  const send = async (content: string) => {
+    await app.inject({
+      method: "POST",
+      url: `/api/conversations/${conversationId}/messages`,
+      payload: { requestId: randomUUID(), content, mode: "steer" },
+      headers,
+    });
+    await app.agent.get().harness.waitForIdle(BACKGROUND_CONTEXT);
+  };
+  await send("/skill:deploy staging");
+  await send("/nope plain");
+  assert.equal(users[0], "Fix issue 42 now.");
+  assert.match(
+    String(users[1]),
+    /^<skill name="deploy" location="[^"]+">\nReferences are relative to [^\n]+\.\n\nRun the deploy\.\n<\/skill>\n\nstaging$/,
+  );
+  assert.equal(users[2], "/nope plain");
   const sections = (system as { sections?: Record<string, string> }).sections;
   assert.equal(
     sections?.project_context,
@@ -141,12 +148,6 @@ test("resources, files, and command expansion follow the conversation's cwd", as
   assert.deepEqual(byConversation.json().items, [
     { path: "src/main.ts", kind: "file" },
   ]);
-  assert.equal(
-    (await expand({ conversationId, text: "/fix 7" })).json().text,
-    "Fix issue 7 now.",
-  );
-  const both = await expand({ conversationId, projectId, text: "/fix" });
-  assert.equal(both.statusCode, 400);
 });
 
 test("scratch conversations get global resources only", async (t) => {

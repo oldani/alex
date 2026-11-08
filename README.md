@@ -202,19 +202,19 @@ Context files follow pi: in each folder the first of `AGENTS.override.md`,
 comes first, and a file reached twice (through a symlink) loads once. Skills
 follow the [Agent Skills](https://agentskills.io/specification) format; on a
 name collision the project skill wins. Scratch conversations get global
-resources only. The header's resources button lists what loaded and why
-something didn't.
+resources only. Like pi's startup header, the top of each conversation (and
+the new-conversation page) lists what loaded and why something didn't.
 
 Type `/` at the start of a message for commands: `/model [name]`,
-`/thinking [level]`, `/new`, `/settings`, `/settle`, `/rename <title>`,
-`/skill:<name> [args]`, and `/<template> [args]`. Templates and skills expand on
-the backend before sending; unknown commands are sent as plain text.
+`/thinking [level]`, `/settle`, `/rename <title>`, `/skill:<name> [args]`, and
+`/<template> [args]`. The first four run in the browser. Everything else is
+sent as a message: the backend expands templates and skills when it admits the
+message (the transcript shows the expanded text, as in pi), and unknown
+commands are sent as typed.
 
 API: `GET /api/conversations/:id/files?q=&limit=` and
 `GET /api/projects/:id/files?q=&limit=` search files;
-`GET /api/resources?projectId=|conversationId=` lists resources;
-`POST /api/commands/expand` expands a template or skill (404
-`unknown_command` otherwise).
+and `GET /api/resources?projectId=|conversationId=` lists resources.
 
 ## Production and your phone
 

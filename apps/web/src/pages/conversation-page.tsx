@@ -8,14 +8,12 @@ export function ConversationPage({
   ws,
   composerRef,
   onConnect,
-  onOpenSettings,
   expandedTools,
   showThinking,
 }: {
   ws: Workspace;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
-  onOpenSettings: () => void;
   expandedTools: boolean;
   showThinking: boolean;
 }) {
@@ -38,6 +36,7 @@ export function ConversationPage({
           active={active}
           expandedTools={expandedTools}
           showThinking={showThinking}
+          resources={ws.resources}
         />
       </div>
       <div className="safe-bottom mx-auto flex max-h-[55dvh] w-full max-w-3xl shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 md:px-8">
@@ -52,8 +51,6 @@ export function ConversationPage({
           onConnect={onConnect}
           source={ws.source}
           resources={ws.resources}
-          onNewChat={ws.newChat}
-          onOpenSettings={onOpenSettings}
         />
       </div>
     </>

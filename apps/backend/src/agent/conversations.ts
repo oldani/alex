@@ -16,6 +16,7 @@ import type {
   ModelSelection,
   SubmitBody,
   UpdateConversationBody,
+  UserContent,
 } from "@alex/protocol";
 import type { Projects } from "../projects/store.js";
 import { ProjectError } from "../projects/errors.js";
@@ -24,6 +25,7 @@ import { AlexConversationDoc, textOf } from "./conversation-doc.js";
 import { AgentError } from "./errors.js";
 import type { Agent } from "./harness.js";
 import { decodeId } from "./ids.js";
+import type { ResourceLoader } from "../resources/loader.js";
 
 const TITLE_LENGTH = 80;
 /** The first line of the first message, until an automatic or user title replaces it. */
@@ -55,8 +57,27 @@ export function createConversationService(options: {
   models: Models;
   projects: Projects;
   scratch: ScratchStore;
+  resources: ResourceLoader;
 }) {
-  const { agent, models, projects, scratch } = options;
+  const { agent, models, projects, scratch, resources } = options;
+  /**
+   * `/template args` and `/skill:name args` as the text they expand to, as pi expands them before prompting; the
+   * transcript keeps the expanded message. Other text, including unknown commands, is unchanged. Scratch folders
+   * have global resources only.
+   */
+  function expand(
+    content: UserContent,
+    cwd: string | undefined,
+    scratch: boolean,
+  ): UserContent {
+    const expandText = (text: string) =>
+      resources.expand(scratch || !cwd ? null : cwd, text) ?? text;
+    if (typeof content === "string") return expandText(content);
+    const [first, ...rest] = content;
+    return first?.type === "text"
+      ? [{ type: "text", text: expandText(first.text) }, ...rest]
+      : content;
+  }
   // Serializes concurrent retries until the first finishes; the index answers later ones.
   const creating = new Map<string, Promise<{ conversationId: string }>>();
 
@@ -141,14 +162,23 @@ export function createConversationService(options: {
     const { requestId, content } = body;
     const previous = agent.get().index.byRequestId(requestId);
     if (previous !== undefined) {
-      const { conversation } = await getConversation(agent, String(previous));
+      const { conversation, doc } = await getConversation(
+        agent,
+        String(previous),
+      );
       // Recover a crash between creation and its first admission.
       const submission = await conversation.commit(
         (tx) => tx.submissionByRequest(conversation.id, requestId),
         BACKGROUND_CONTEXT,
       );
-      if (!submission)
-        await admit(conversation, { type: "input", content, requestId });
+      if (!submission) {
+        const { cwd } = await conversation.agent(BACKGROUND_CONTEXT);
+        await admit(conversation, {
+          type: "input",
+          content: expand(content, cwd, doc.scratch),
+          requestId,
+        });
+      }
       return { conversationId: String(previous) };
     }
     await requireModel(body.model);
@@ -156,6 +186,7 @@ export function createConversationService(options: {
       body.projectId === null
         ? (await scratch.createScratch()).path
         : await projectPath(body.projectId);
+    const expanded = expand(content, cwd, body.projectId === null);
     let conversation: Conversation;
     try {
       conversation = await agent.get().harness.createConversation(
@@ -182,7 +213,11 @@ export function createConversationService(options: {
       throw error;
     }
     try {
-      await admit(conversation, { type: "input", content, requestId });
+      await admit(conversation, {
+        type: "input",
+        content: expanded,
+        requestId,
+      });
     } catch (error) {
       await remove(conversation.id, true);
       throw error;
@@ -211,10 +246,11 @@ export function createConversationService(options: {
       return result;
     },
     async submit(id: string, body: SubmitBody) {
-      const { conversation } = await getConversation(agent, id);
+      const { conversation, doc } = await getConversation(agent, id);
+      const { cwd } = await conversation.agent(BACKGROUND_CONTEXT);
       const { submissionId, projectId } = await admit(conversation, {
         type: "input",
-        content: body.content,
+        content: expand(body.content, cwd, doc.scratch),
         requestId: body.requestId,
         whenBusy: body.mode,
       });

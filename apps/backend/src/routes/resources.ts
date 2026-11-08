@@ -1,6 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { compile, obj, opt, str, type Static } from "@earendil-works/pi-schema";
-import type { Equals, ExpandCommandBody } from "@alex/protocol";
+import { compile, obj, opt, str } from "@earendil-works/pi-schema";
 import { HttpError } from "../http/errors.js";
 
 const MAX_LIMIT = 100;
@@ -21,13 +20,6 @@ const sourceQuery = compile(
     conversationId: opt(str({ pattern: idPattern })),
   }),
 );
-const expandSchema = obj({
-  projectId: opt(str({ minLength: 1, maxLength: 200 })),
-  conversationId: opt(str({ pattern: idPattern })),
-  text: str({ minLength: 2, maxLength: 100_000, pattern: "^/" }),
-});
-true satisfies Equals<Static<typeof expandSchema>, ExpandCommandBody>;
-const expandBody = compile(expandSchema);
 
 function parse<T>(
   validator: { check: (value: unknown) => value is T },
@@ -96,11 +88,4 @@ export function resourceRoutes(app: FastifyInstance) {
       ),
     ),
   );
-  app.post("/api/commands/expand", async (request) => {
-    const body = parse(expandBody, request.body, "Invalid command");
-    const text = app.resources.expand(await resourceCwd(body), body.text);
-    if (text === undefined)
-      throw new HttpError(404, "unknown_command", "Unknown command");
-    return { text };
-  });
 }

@@ -1,21 +1,15 @@
 import type { ModelInfo, Resources, ThinkingLevel } from "@alex/protocol";
 import { parseSlash } from "./tokens";
 
-export type BuiltinName =
-  | "model"
-  | "thinking"
-  | "new"
-  | "settings"
-  | "settle"
-  | "rename";
-type Builtin = {
+export type BuiltinName = "model" | "thinking" | "settle" | "rename";
+type BuiltinCommand = {
   name: BuiltinName;
   description: string;
   argumentHint?: string;
   /** Needs an existing conversation. */
   conversation?: boolean;
 };
-export const BUILTINS: readonly Builtin[] = [
+export const BUILTINS: readonly BuiltinCommand[] = [
   {
     name: "model",
     description: "Switch models, or open the model picker",
@@ -26,8 +20,6 @@ export const BUILTINS: readonly Builtin[] = [
     description: "Set the thinking level, or open its picker",
     argumentHint: "[level]",
   },
-  { name: "new", description: "Start a new conversation in this project" },
-  { name: "settings", description: "Open Settings" },
   {
     name: "settle",
     description: "Settle this conversation",
@@ -90,30 +82,22 @@ export function menuItems(
   return [...prefix, ...rest];
 }
 
-export type Resolved =
-  | { kind: "builtin"; name: BuiltinName; args: string }
-  /** A template or skill; the backend expands it (and answers `unknown_command` when it isn't one). */
-  | { kind: "expand" }
-  | { kind: "text" };
+export type Builtin = { name: BuiltinName; args: string };
 
-/** What sending `text` does. Unknown commands are sent as text, as pi does. */
-export function resolveCommand(
+/**
+ * The built-in command `text` runs, if any. Everything else is sent: the backend expands templates and skills,
+ * and unknown commands go as typed, as in pi.
+ */
+export function resolveBuiltin(
   text: string,
-  resources: Resources | undefined,
   hasConversation: boolean,
-): Resolved {
+): Builtin | undefined {
   const command = parseSlash(text);
-  if (!command) return { kind: "text" };
+  if (!command) return undefined;
   const builtin = BUILTINS.find((item) => item.name === command.name);
-  if (builtin && (hasConversation || !builtin.conversation))
-    return { kind: "builtin", name: builtin.name, args: command.args };
-  if (builtin) return { kind: "text" };
-  // Before resources load, let the backend decide.
-  if (!resources) return { kind: "expand" };
-  const known = command.name.startsWith("skill:")
-    ? resources.skills.some((skill) => `skill:${skill.name}` === command.name)
-    : resources.templates.some((template) => template.name === command.name);
-  return known ? { kind: "expand" } : { kind: "text" };
+  return builtin && (hasConversation || !builtin.conversation)
+    ? { name: builtin.name, args: command.args }
+    : undefined;
 }
 
 /** The model `query` names: an exact id or name, else the only one containing it. */
