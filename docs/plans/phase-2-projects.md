@@ -299,3 +299,22 @@ Implemented tasks 2.1–2.7.
   state, rename, reload persistence, duplicate selection, and plain-folder
   add/remove, without browser runtime errors. Physical-phone verification
   remains manual; no checkout or worktree behavior was added.
+
+Review follow-up:
+
+- The projects store serializes snapshots (no older list after a newer one,
+  including a new subscriber's first value) and rechecks `missing` every 10 s
+  while anyone subscribes, so folders deleted outside Alex appear live. A
+  `stat` timeout keeps the last known answer instead of reporting missing.
+- Project and folder failures are `ProjectError`s mapped to HTTP in
+  `http/errors.ts`, so Phase 3's conversation service can reuse the store.
+- One canonical (realpath) home is used for `~` and every `displayPath`.
+- Directory listings sort before the 2,000 cap, so truncation keeps the first
+  names, and stat calls run in bounded batches.
+- `openAgent` requires `createEnv`; the app owns the environments' lifetime.
+- The boot sweep reads cwds of live scratch conversations from the index only
+  and logs instead of failing startup. Scratch removal accepts only
+  `<root>/<uuid>` real directories.
+- Kept for later phases: `trusted` (Phase 4), `git_root` (Phase 4 context
+  file and skill discovery), `/branches` (Phase 5.10), `touch` and
+  `requireAvailable` (Phase 3.2), `openLocalDaemon` (Phase 5.6/5.11).

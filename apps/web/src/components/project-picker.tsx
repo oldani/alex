@@ -43,13 +43,20 @@ export function ProjectPicker({
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  function edit(project: Project | undefined) {
+    setEditing(project);
+    setName(project?.name ?? "");
+    setConfirming(false);
+    setError("");
+  }
   async function rename() {
     if (!editing || pending || !name.trim()) return;
     setPending(true);
     setError("");
     try {
       await onRename(editing.id, name.trim());
-      setEditing(undefined);
+      edit(undefined);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -62,6 +69,7 @@ export function ProjectPicker({
     setError("");
     try {
       await onRemove(project.id);
+      edit(undefined);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -73,8 +81,7 @@ export function ProjectPicker({
       open={open}
       onOpenChange={(value) => {
         setOpen(value);
-        setEditing(undefined);
-        setError("");
+        edit(undefined);
       }}
     >
       <PopoverTrigger
@@ -118,11 +125,27 @@ export function ProjectPicker({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setEditing(undefined)}
+                  onClick={() => edit(undefined)}
                 >
                   Cancel
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={confirming ? "destructive" : "ghost"}
+                  className="ms-auto"
+                  disabled={pending}
+                  onClick={() =>
+                    confirming ? void remove(editing) : setConfirming(true)
+                  }
+                >
+                  {confirming ? "Confirm remove" : "Remove"}
+                </Button>
               </Field>
+              <p className="text-xs text-muted-foreground">
+                Removing only takes the project out of Alex. Files on disk stay
+                as they are.
+              </p>
             </FieldGroup>
           </form>
         ) : (
@@ -176,31 +199,28 @@ export function ProjectPicker({
                   Add project…
                 </CommandItem>
               </CommandGroup>
-              {projects.length > 0 && (
-                <CommandGroup heading="Manage projects">
-                  {projects.map((project) => (
+              {(current || projects.some((project) => project.missing)) && (
+                <CommandGroup heading="Manage">
+                  {current && (
                     <CommandItem
-                      key={project.id}
-                      value={`Rename ${project.name}`}
-                      onSelect={() => {
-                        setEditing(project);
-                        setName(project.name);
-                        setError("");
-                      }}
+                      value={`Rename or remove ${current.name}`}
+                      onSelect={() => edit(current)}
                     >
-                      Rename {project.name}…
+                      Rename or remove {current.name}…
                     </CommandItem>
-                  ))}
-                  {projects.map((project) => (
-                    <CommandItem
-                      key={project.id}
-                      value={`Remove ${project.name}`}
-                      disabled={pending}
-                      onSelect={() => void remove(project)}
-                    >
-                      Remove {project.name}
-                    </CommandItem>
-                  ))}
+                  )}
+                  {projects
+                    .filter((project) => project.missing)
+                    .map((project) => (
+                      <CommandItem
+                        key={project.id}
+                        value={`Remove ${project.name} ${project.id}`}
+                        disabled={pending}
+                        onSelect={() => void remove(project)}
+                      >
+                        Remove {project.name} (folder not found)
+                      </CommandItem>
+                    ))}
                 </CommandGroup>
               )}
             </CommandList>

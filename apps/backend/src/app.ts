@@ -12,7 +12,7 @@ import { openAlexDb } from "./db/alex-db.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { userSettings, createSettingsStore } from "./settings/settings.js";
 import { createMetaStore } from "./settings/meta.js";
-import { openAgent, conversationPaths, type Agent } from "./agent/index.js";
+import { openAgent, scratchPaths, type Agent } from "./agent/index.js";
 import { createScratchStore, type ScratchStore } from "./projects/scratch.js";
 import { originGuard } from "./http/origin-guard.js";
 import { toApiError } from "./http/errors.js";
@@ -80,10 +80,13 @@ export async function createApp(
     app.addHook("onClose", async () => logins.close());
     const environments = createEnvironments((message) => app.log.warn(message));
     app.addHook("onClose", async () => environments.close());
-    app.decorate(
-      "projects",
-      createProjects(db, createGit(environments.hostEnv)),
+    const projects = createProjects(
+      db,
+      createGit(environments.hostEnv),
+      (err) => app.log.warn({ err }, "Unable to publish projects"),
     );
+    app.decorate("projects", projects);
+    app.addHook("onClose", async () => projects.close());
     const agent = await openAgent({
       createEnv: environments.createEnv,
       home: options.home,
@@ -96,7 +99,12 @@ export async function createApp(
     app.decorate("agent", agent);
     const scratch = createScratchStore(options.home);
     app.decorate("scratch", scratch);
-    await scratch.sweepScratch(await conversationPaths(agent));
+    // Crash cleanup only; a failure must not keep Alex from starting.
+    await scratchPaths(agent)
+      .then((paths) => scratch.sweepScratch(paths))
+      .catch((err: unknown) =>
+        app.log.warn({ err }, "Unable to sweep scratch folders"),
+      );
     app.decorate("settings", settings);
     app.decorate("meta", meta);
     originGuard(app, options.allowedHosts);

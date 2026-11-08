@@ -11,15 +11,13 @@ import {
   selection,
   nextItem,
 } from "@/features/providers/model-selection";
-
+import { errorMessage } from "@/lib/api";
 import { useProjects } from "@/features/projects/use-projects";
 import {
   addProject as addRealProject,
   renameProject,
   removeProject,
 } from "@/features/projects/api";
-const errorMessage = (reason: unknown) =>
-  reason instanceof Error ? reason.message : String(reason);
 
 export function useWorkspace(data: WorkspaceData = workspaceData) {
   const snapshot = useSyncExternalStore(data.subscribe, data.getSnapshot);
@@ -140,7 +138,9 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   const projectName = (id: string | null) =>
     id === null
       ? "No project"
-      : (projects.find((p) => p.id === id)?.name ?? "Project removed");
+      : (projects.find((p) => p.id === id)?.name ??
+        // Unknown until the first projects snapshot arrives.
+        (projectData.projectsLoading ? "" : "Project removed"));
   const visible = snapshot.threads.filter(
     (row) =>
       (!filter.length || filter.includes(row.projectId ?? "none")) &&
@@ -191,4 +191,3 @@ export function useWorkspace(data: WorkspaceData = workspaceData) {
   };
 }
 export type Workspace = ReturnType<typeof useWorkspace>;
-export { errorMessage };

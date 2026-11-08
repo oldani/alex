@@ -201,7 +201,7 @@ export function FolderBrowser({
         </CommandList>
         {listing?.truncated && (
           <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
-            Showing the first 2,000 folders.
+            Showing the first {listing.entries.length.toLocaleString()} folders.
           </p>
         )}
         {error && (

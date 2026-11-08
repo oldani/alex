@@ -2,7 +2,10 @@ import { realpath } from "node:fs/promises";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { GitStatus, ProjectBranches } from "@alex/protocol";
 import type { ExecutionEnv } from "../agent/execution-env.js";
-import { HttpError } from "../http/errors.js";
+import { ProjectError } from "./errors.js";
+
+const HEADS = "refs/heads/";
+const REMOTES = "refs/remotes/";
 
 export function createGit(hostEnv: ExecutionEnv) {
   async function run(cwd: string, args: string[]) {
@@ -21,7 +24,10 @@ export function createGit(hostEnv: ExecutionEnv) {
     );
     if (!result.ok) {
       if (result.error.code === "spawn_error") return null;
-      throw new HttpError(503, "internal", "Unable to read git information");
+      throw new ProjectError(
+        "git_unavailable",
+        "Unable to read git information",
+      );
     }
     return result.value.exitCode === 0 ? stdout : null;
   }
@@ -36,19 +42,17 @@ export function createGit(hostEnv: ExecutionEnv) {
       "--branch",
       "-z",
     ]);
-    if (output === null)
-      throw new HttpError(404, "not_git", "Not a git project");
+    if (output === null) throw new ProjectError("not_git", "Not a git project");
     return parseStatus(output);
   }
   async function branches(cwd: string): Promise<ProjectBranches> {
     const output = await run(cwd, [
       "for-each-ref",
       "--format=%(refname)",
-      "refs/heads",
-      "refs/remotes",
+      HEADS,
+      REMOTES,
     ]);
-    if (output === null)
-      throw new HttpError(404, "not_git", "Not a git project");
+    if (output === null) throw new ProjectError("not_git", "Not a git project");
     const refs = output.split("\n").filter(Boolean);
     const current = await run(cwd, [
       "symbolic-ref",
@@ -59,13 +63,11 @@ export function createGit(hostEnv: ExecutionEnv) {
     return {
       current: current?.trimEnd() ?? null,
       local: refs
-        .filter((ref) => ref.startsWith("refs/heads/"))
-        .map((ref) => ref.slice(11)),
+        .filter((ref) => ref.startsWith(HEADS))
+        .map((ref) => ref.slice(HEADS.length)),
       remote: refs
-        .filter(
-          (ref) => ref.startsWith("refs/remotes/") && !ref.endsWith("/HEAD"),
-        )
-        .map((ref) => ref.slice(13)),
+        .filter((ref) => ref.startsWith(REMOTES) && !ref.endsWith("/HEAD"))
+        .map((ref) => ref.slice(REMOTES.length)),
     };
   }
   return { detect, status, branches };

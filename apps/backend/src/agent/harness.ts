@@ -6,7 +6,6 @@ import {
   createRegistry,
   type HarnessOptions,
 } from "@earendil-works/pi-durable";
-import { createEnvironments } from "../env/environments.js";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Models } from "@earendil-works/pi-ai";
 import {
@@ -14,11 +13,13 @@ import {
   type ConversationIndex,
 } from "./conversation-index.js";
 import { AgentError } from "./errors.js";
+import type { ExecutionEnv } from "./execution-env.js";
 
 type Options = {
   home: string;
   models: Models;
-  createEnv?: ReturnType<typeof createEnvironments>["createEnv"];
+  /** Builds the environment for each tool call; the caller owns its lifetime. */
+  createEnv: (cwd: string) => ExecutionEnv;
   registry?: HarnessOptions["registry"];
   settings?: HarnessOptions["settings"];
   onReport: NonNullable<HarnessOptions["onReport"]>;
@@ -40,15 +41,6 @@ type State =
 const REOPEN = { delayMs: 1000, windowMs: 60_000 };
 
 export async function openAgent(options: Options) {
-  const environments = options.createEnv
-    ? undefined
-    : createEnvironments((message) => process.emitWarning(message));
-  const createEnv =
-    options.createEnv ??
-    ((cwd: string) => {
-      if (!environments) throw new Error("Missing execution environments");
-      return environments.createEnv(cwd);
-    });
   let state: State = { kind: "closed" };
   let lastFailureAt = -Infinity;
   let reopening: Promise<void> | undefined;
@@ -68,7 +60,7 @@ export async function openAgent(options: Options) {
           registry: options.registry ?? createRegistry(),
           settings: options.settings ?? {},
           identity: { attribution: null }, // No public repository URL yet; do not attribute Alex to pi.
-          env: ({ cwd }) => createEnv(cwd ?? options.home),
+          env: ({ cwd }) => options.createEnv(cwd ?? options.home),
           onReport: options.onReport,
         },
         BACKGROUND_CONTEXT,
@@ -116,12 +108,7 @@ export async function openAgent(options: Options) {
     );
   }
 
-  try {
-    state = await open();
-  } catch (error) {
-    environments?.close();
-    throw error;
-  }
+  state = await open();
   return {
     get(): Open {
       if (state.kind === "open") return state;
@@ -144,7 +131,6 @@ export async function openAgent(options: Options) {
       const last = state;
       state = { kind: "closed" };
       failedListeners.clear();
-      environments?.close();
       if (last.kind === "open") {
         await last.harness.close(BACKGROUND_CONTEXT);
         await last.harness.closed;

@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, realpath, readdir, rm } from "node:fs/promises";
-import { dirname, isAbsolute, join, normalize, resolve, sep } from "node:path";
+import { basename, join } from "node:path";
+import { errno } from "../fs/directories.js";
+
+const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ORPHAN_AGE_MS = 3_600_000;
 
 /** Host-only lifecycle operations; never expose these paths as arbitrary delete commands. */
 export function createScratchStore(home: string) {
@@ -17,44 +21,38 @@ export function createScratchStore(home: string) {
     await mkdir(path, { mode: 0o700 });
     return { path };
   }
+  /**
+   * Removes a folder this store created: exactly `<canonical root>/<uuid>`, and a real directory.
+   * Any other spelling (`..`, `.`, trailing slash, nested path, alias) fails the shape check.
+   */
   async function removeScratch(path: string) {
-    const canonicalRoot = await scratchRoot();
-    // Reject traversal syntax and aliases, even when they resolve back inside.
-    if (
-      !isAbsolute(path) ||
-      path.split(sep).includes("..") ||
-      normalize(path) !== path
-    )
+    const name = basename(path);
+    if (!NAME.test(name) || path !== join(await scratchRoot(), name))
       throw new Error("Unsafe scratch path");
-    if (dirname(path) !== canonicalRoot) throw new Error("Unsafe scratch path");
-    let canonical: string;
     try {
-      if ((await lstat(path)).isSymbolicLink())
-        throw new Error("Unsafe scratch symlink");
-      canonical = await realpath(path);
+      if (!(await lstat(path)).isDirectory())
+        throw new Error("Unsafe scratch path");
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return;
+      if (errno(error) === "ENOENT") return;
       throw error;
     }
-    if (canonical !== path || dirname(canonical) !== canonicalRoot)
-      throw new Error("Unsafe scratch path");
-    await rm(canonical, { recursive: true, force: true });
+    await rm(path, { recursive: true, force: true });
   }
+  /** Removes folders older than an hour that no conversation references (a crash between folder and conversation). */
   async function sweepScratch(knownPaths: Iterable<string>) {
     const canonicalRoot = await scratchRoot();
+    // Canonical, like the folders below, so another spelling of a referenced path still keeps it.
     const known = new Set(
       await Promise.all(
-        Array.from(knownPaths, (path) =>
-          realpath(path).catch(() => resolve(path)),
-        ),
+        Array.from(knownPaths, (path) => realpath(path).catch(() => path)),
       ),
     );
     for (const entry of await readdir(canonicalRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue; // Never follow symlinks during a sweep.
+      // Never follow symlinks or touch names this store didn't create.
+      if (!entry.isDirectory() || !NAME.test(entry.name)) continue;
       const path = join(canonicalRoot, entry.name);
-      const info = await lstat(path);
-      if (!known.has(path) && info.mtimeMs < Date.now() - 3_600_000)
+      if (known.has(path)) continue;
+      if ((await lstat(path)).mtimeMs < Date.now() - ORPHAN_AGE_MS)
         await removeScratch(path);
     }
   }

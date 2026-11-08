@@ -7,6 +7,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, defineExtension } from "@earendil-works/pi-durable";
 import { testMeta } from "../testing/test-app.js";
+import { NodeExecutionEnv } from "./execution-env.js";
 import { openAgent } from "./harness.js";
 import { createConversation, listConversations, submitInput } from "./index.js";
 
@@ -26,6 +27,7 @@ async function failingAgent(t: test.TestContext, windowMs: number) {
   const agent = await openAgent({
     home,
     models: createModels(),
+    createEnv: (cwd) => new NodeExecutionEnv({ cwd }),
     onReport: (r) => reports.push(r),
     reopen: { delayMs: 20, windowMs },
     registry: {

@@ -1,12 +1,12 @@
 import type { ApiError, ApiErrorCode } from "@alex/protocol";
 import { AgentError } from "../agent/errors.js";
+import { ProjectError } from "../projects/errors.js";
 
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: ApiErrorCode,
     message: string,
-    readonly projectId?: string,
   ) {
     super(message);
   }
@@ -20,6 +20,20 @@ const agentErrors = {
   AgentError["kind"],
   { status: number; code: ApiErrorCode }
 >;
+const projectErrors = {
+  bad_path: { status: 400, code: "bad_request" },
+  folder_not_found: { status: 404, code: "not_found" },
+  permission_denied: { status: 403, code: "permission_denied" },
+  not_a_folder: { status: 422, code: "not_a_folder" },
+  exists: { status: 409, code: "project_exists" },
+  not_found: { status: 404, code: "project_not_found" },
+  missing: { status: 409, code: "project_missing" },
+  not_git: { status: 404, code: "not_git" },
+  git_unavailable: { status: 503, code: "internal" },
+} as const satisfies Record<
+  ProjectError["kind"],
+  { status: number; code: ApiErrorCode }
+>;
 
 /** The one mapping from thrown errors to the wire error shape. Unknown errors are `expected: false`. */
 export function toApiError(error: unknown): {
@@ -30,13 +44,21 @@ export function toApiError(error: unknown): {
   if (error instanceof HttpError)
     return {
       status: error.status,
+      error: { code: error.code, message: error.message },
+      expected: true,
+    };
+  if (error instanceof ProjectError) {
+    const { status, code } = projectErrors[error.kind];
+    return {
+      status,
       error: {
-        code: error.code,
+        code,
         message: error.message,
         ...(error.projectId ? { projectId: error.projectId } : {}),
       },
       expected: true,
     };
+  }
   if (error instanceof AgentError) {
     const { status, code } = agentErrors[error.kind];
     return { status, error: { code, message: error.message }, expected: true };

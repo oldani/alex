@@ -1,44 +1,36 @@
 import { api } from "@/lib/api";
 import { projectValidator, listingValidator, gitValidator } from "./schemas";
-export async function addProject(path: string) {
-  const value = await api<unknown>("POST", "/api/projects", { path });
-  if (!projectValidator.check(value))
-    throw new Error("Invalid project response");
+
+type Validator<T> = { check(value: unknown): value is T };
+async function checked<T>(
+  validator: Validator<T>,
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+) {
+  const value = await api<unknown>(method, path, body, signal);
+  if (!validator.check(value)) throw new Error("Unexpected server response");
   return value;
 }
-export async function renameProject(id: string, name: string) {
-  const value = await api<unknown>(
-    "PATCH",
-    `/api/projects/${encodeURIComponent(id)}`,
-    { name },
-  );
-  if (!projectValidator.check(value))
-    throw new Error("Invalid project response");
-  return value;
-}
+const projectPath = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
+
+export const addProject = (path: string) =>
+  checked(projectValidator, "POST", "/api/projects", { path });
+export const renameProject = (id: string, name: string) =>
+  checked(projectValidator, "PATCH", projectPath(id), { name });
 export const removeProject = (id: string) =>
-  api<void>("DELETE", `/api/projects/${encodeURIComponent(id)}`);
-export async function listDirectories(
+  api<void>("DELETE", projectPath(id));
+export const listDirectories = (
   path: string | undefined,
   signal: AbortSignal,
-) {
-  const value = await api<unknown>(
+) =>
+  checked(
+    listingValidator,
     "GET",
     `/api/fs/directories${path ? `?path=${encodeURIComponent(path)}` : ""}`,
     undefined,
     signal,
   );
-  if (!listingValidator.check(value))
-    throw new Error("Invalid directory listing");
-  return value;
-}
-export async function gitStatus(id: string, signal: AbortSignal) {
-  const value = await api<unknown>(
-    "GET",
-    `/api/projects/${encodeURIComponent(id)}/git`,
-    undefined,
-    signal,
-  );
-  if (!gitValidator.check(value)) throw new Error("Invalid git status");
-  return value;
-}
+export const gitStatus = (id: string, signal: AbortSignal) =>
+  checked(gitValidator, "GET", `${projectPath(id)}/git`, undefined, signal);

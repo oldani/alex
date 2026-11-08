@@ -128,14 +128,10 @@ export function socketHub(app: FastifyInstance, agent: Agent) {
           return;
         }
         if (message.topic.kind === "projects") {
+          // The store sends the current list first, then each change in order.
           sub.stop = app.projects.subscribe((value) =>
             deliver(subId, sub, { t: "value", id: subId, value }),
           );
-          deliver(subId, sub, {
-            t: "value",
-            id: subId,
-            value: await app.projects.list(),
-          });
           return;
         }
         if (message.topic.kind === "providers") {

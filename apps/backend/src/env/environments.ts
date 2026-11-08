@@ -22,6 +22,7 @@ export function createEnvironments(warn: (message: string) => void) {
     connection?.close();
   }
   function openLocalDaemon() {
+    // localDaemon() throws on platforms pi-env ships no daemon for.
     connection ??= new Connection({ command: [localDaemon()] });
     return connection;
   }
@@ -31,6 +32,7 @@ export function createEnvironments(warn: (message: string) => void) {
     ) {
       try {
         if (unavailable) throw new Error("Daemon unavailable");
+        // Cached by Connection after the first start, so this is no extra round trip.
         await openLocalDaemon().info();
       } catch (error) {
         fallback(error);
@@ -56,8 +58,8 @@ export function createEnvironments(warn: (message: string) => void) {
   return {
     createEnv,
     hostEnv,
+    /** The shared daemon connection, for pi-env APIs that need one (terminals, MCP processes). */
     openLocalDaemon,
     close: () => connection?.close(),
   };
 }
-export type Environments = ReturnType<typeof createEnvironments>;

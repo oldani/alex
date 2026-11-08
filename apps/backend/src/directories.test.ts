@@ -54,6 +54,9 @@ test("directory API defaults to home, follows directory links, and maps filesyst
   const capped = (await get(many)).json<DirectoryListing>();
   assert.equal(capped.entries.length, 2000);
   assert.equal(capped.truncated, true);
+  // Sorted before the cap: the dropped name is the last one alphabetically.
+  assert.equal(capped.entries.at(-1)?.name, "998");
+  assert.ok(!capped.entries.some((entry) => entry.name === "999"));
   if (process.getuid?.() !== 0)
     assert.equal((await get(join(home, "locked"))).statusCode, 403);
 });

@@ -48,6 +48,9 @@ test("scratch lifecycle is private, path-safe and sweeps only old unreferenced d
   const old = new Date(Date.now() - 3_600_001);
   for (const path of [referenced.path, orphan.path])
     await utimes(path, old, old);
+  const foreign = join(home, "scratch", "not-a-scratch-folder");
+  await mkdir(foreign);
+  await utimes(foreign, old, old);
   const outside = join(home, "outside");
   await mkdir(outside);
   const link = join(home, "scratch", "link");
@@ -61,6 +64,8 @@ test("scratch lifecycle is private, path-safe and sweeps only old unreferenced d
     insideLink,
     `${join(home, "scratch")}/../outside`,
     `${referenced.path}/child`,
+    `${referenced.path}/`,
+    foreign,
   ]) {
     await assert.rejects(store.removeScratch(unsafe), /Unsafe/);
   }
@@ -69,6 +74,7 @@ test("scratch lifecycle is private, path-safe and sweeps only old unreferenced d
   assert.ok((await stat(referenced.path)).isDirectory());
   assert.ok((await stat(fresh.path)).isDirectory());
   assert.ok((await stat(outside)).isDirectory());
+  assert.ok((await stat(foreign)).isDirectory());
   await store.removeScratch(fresh.path);
   await assert.rejects(stat(fresh.path), { code: "ENOENT" });
 });

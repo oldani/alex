@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, rename, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type {
@@ -9,8 +9,11 @@ import type {
   ProjectBranches,
   ServerMessage,
 } from "@alex/protocol";
+import { ExecutionError, type ExecutionEnv } from "./agent/execution-env.js";
 import { createEnvironments } from "./env/environments.js";
 import { createGit, parseStatus } from "./projects/git.js";
+import { createProjects } from "./projects/store.js";
+import { openAlexDb } from "./db/alex-db.js";
 import { testApp } from "./testing/test-app.js";
 
 test("git status parsing handles tracking counts and rename filenames safely", () => {
@@ -34,23 +37,13 @@ test("git status parsing handles tracking counts and rename filenames safely", (
 });
 
 test("missing git is treated as a folder", async () => {
-  const environments = createEnvironments(() => {});
   const git = createGit({
-    ...environments.hostEnv,
     exec: async () => ({
       ok: false,
-      error: {
-        name: "ExecutionError",
-        message: "not installed",
-        code: "spawn_error",
-      },
+      error: new ExecutionError("spawn_error", "not installed"),
     }),
-  });
-  try {
-    assert.equal(await git.detect("/"), null);
-  } finally {
-    environments.close();
-  }
+  } as unknown as ExecutionEnv);
+  assert.equal(await git.detect("/"), null);
 });
 
 test("projects persist, reject canonical duplicates, publish writes, and never delete folders", async (t) => {
@@ -129,7 +122,7 @@ test("projects persist, reject canonical duplicates, publish writes, and never d
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 10_001 });
   assert.equal((await app.projects.list())[0]?.missing, true);
   await assert.rejects(app.projects.requireAvailable(project.id), {
-    code: "project_missing",
+    kind: "missing",
   });
   await app.projects.remove(project.id);
   assert.equal((await stat(`${path}-moved`)).isDirectory(), true);
@@ -137,11 +130,41 @@ test("projects persist, reject canonical duplicates, publish writes, and never d
     (await app.inject(`/api/projects/${project.id}/git`)).json().error.code,
     "project_not_found",
   );
-  const deadline = Date.now() + 1000;
-  while (snapshots.at(-1)?.length !== 0 || snapshots.length < 4) {
-    if (Date.now() > deadline) assert.fail("Missing project topic updates");
+  // Date is mocked above, so wait by attempts, not by a deadline.
+  for (let i = 0; snapshots.at(-1)?.length !== 0 || snapshots.length < 4; i++) {
+    if (i > 100) assert.fail("Missing project topic updates");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+});
+
+test("a folder deleted outside Alex is published as missing without a write", async (t) => {
+  const fixture = await testApp();
+  await mkdir(join(fixture.home, "second"));
+  const db = await openAlexDb(join(fixture.home, "second"));
+  const projects = createProjects(
+    db,
+    createGit({
+      exec: async () => ({ ok: true, value: { exitCode: 1 } }),
+    } as unknown as ExecutionEnv),
+    (error) => assert.fail(String(error)),
+    { missingTtlMs: 20, statTimeoutMs: 1000 },
+  );
+  t.after(async () => {
+    projects.close();
+    await db.close();
+    await fixture.cleanup();
+  });
+  const path = join(fixture.home, "doomed");
+  await mkdir(path);
+  await projects.add(path);
+  const seen: boolean[] = [];
+  projects.subscribe((list) => seen.push(list[0]?.missing ?? false));
+  await rm(path, { recursive: true });
+  for (let i = 0; seen.at(-1) !== true; i++) {
+    if (i > 200) assert.fail("Missing folder was never published");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(seen, [false, true]);
 });
 
 test("git detection includes nested projects, clean/dirty/detached states and branch lists", async (t) => {
@@ -174,11 +197,9 @@ test("git detection includes nested projects, clean/dirty/detached states and br
   );
   const get = async () =>
     (await app.inject(`/api/projects/${project.id}/git`)).json<GitStatus>();
-  assert.deepEqual(await get(), {
-    branch: "main",
-    head: (await get()).head,
-    dirty: false,
-  });
+  const clean = await get();
+  assert.match(clean.head, /^[0-9a-f]{7}$/);
+  assert.deepEqual(clean, { branch: "main", head: clean.head, dirty: false });
   assert.equal((await app.projects.list())[0]?.kind, "git");
   await mkdir(join(path, "package"));
   const nested = await app.projects.add(join(path, "package"));
