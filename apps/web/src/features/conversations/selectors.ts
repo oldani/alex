@@ -10,7 +10,11 @@ import type {
   TranscriptItem,
 } from "@earendil-works/pi-durable";
 import type { ModelInfo } from "@alex/protocol";
-import type { View, Transcript } from "./schemas";
+import {
+  codemodeDetailsValidator,
+  type View,
+  type Transcript,
+} from "./schemas";
 
 type Docs = View["docs"];
 type Live = Docs["pi.live"];
@@ -66,6 +70,66 @@ export function contextUsage(
   return { tokens: 0, percent: 0 };
 }
 
+/** One tool call a codemode script made: live from `pi.live.nestedTools`, then from the result's details. */
+export type NestedCall = {
+  key: string;
+  name: string;
+  /** Compact JSON of the arguments. */
+  args: string;
+  status: "running" | "ok" | "error" | "cancelled";
+  durationMs?: number;
+  error?: string;
+  /** Running output, while live. */
+  output?: string;
+};
+const ARGS_PREVIEW_CHARS = 200;
+const preview = (value: unknown) => {
+  const text = JSON.stringify(value);
+  return text.length > ARGS_PREVIEW_CHARS
+    ? `${text.slice(0, ARGS_PREVIEW_CHARS - 1)}…`
+    : text;
+};
+
+/** The nested calls of a tool call: its result's list once it has one, otherwise its live nested slots. */
+function nestedCalls(
+  callId: string,
+  live: Live,
+  result: ToolResultMessage | undefined,
+): NestedCall[] | undefined {
+  if (result)
+    return codemodeDetailsValidator.check(result.details)
+      ? result.details.calls.map((call) => ({
+          key: String(call.id),
+          name: call.name,
+          args: call.args,
+          status: call.status,
+          ...(call.durationMs === undefined
+            ? {}
+            : { durationMs: call.durationMs }),
+          ...(call.error === undefined ? {} : { error: call.error }),
+        }))
+      : undefined;
+  const slots = (live?.nestedTools ?? []).filter(
+    (slot) => slot.parentCallId === callId,
+  );
+  if (slots.length === 0) return undefined;
+  return slots.map((slot) => {
+    const summary = slot.summary;
+    return {
+      key: slot.callId,
+      name: slot.name,
+      args: preview(slot.arguments),
+      status:
+        slot.status !== "done" ? "running" : summary?.isError ? "error" : "ok",
+      ...(summary?.durationMs === undefined
+        ? {}
+        : { durationMs: summary.durationMs }),
+      ...(summary?.error === undefined ? {} : { error: summary.error }),
+      ...(slot.output ? { output: slot.output } : {}),
+    };
+  });
+}
+
 type Base = { key: string };
 export type RenderItem =
   | (Base & { kind: "user"; content: UserMessage["content"] })
@@ -77,6 +141,7 @@ export type RenderItem =
       slot?: ToolSlot;
       result?: ToolResultMessage;
       data?: EntryRecord["data"];
+      nested?: NestedCall[];
     })
   | (Base & { kind: "system" | "reset" | "compaction" })
   | (Base & { kind: "error"; text: string })
@@ -118,12 +183,14 @@ export function toItems(transcript?: Transcript): RenderItem[] {
         case "toolCall": {
           const result = results.get(part.id);
           const slot = slots.get(part.id);
+          const nested = nestedCalls(part.id, live, result?.message);
           items.push({
             kind: "toolCall",
             key,
             call: part,
             ...(slot ? { slot } : {}),
             ...(result ? { result: result.message, data: result.data } : {}),
+            ...(nested ? { nested } : {}),
           });
           break;
         }

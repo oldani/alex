@@ -4,6 +4,7 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Harness, type HarnessOptions } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { Models } from "@earendil-works/pi-ai";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
   buildConversationIndex,
   type ConversationIndex,
@@ -50,6 +51,9 @@ export async function openAgent(options: Options) {
   let reopening: Promise<void> | undefined;
   const failedListeners = new Set<(message: string) => void>();
   const { delayMs, windowMs } = options.reopen ?? REOPEN;
+  // Scripts share one sandbox (each runs in its own worker). Closing it first on shutdown leaves running scripts
+  // undecided, so the next start replays them instead of recording an abort.
+  const sandbox = new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 });
 
   async function open(): Promise<Open> {
     const path = join(options.home, "durable.sqlite");
@@ -66,6 +70,7 @@ export async function openAgent(options: Options) {
             (await createAlexRegistry(
               options.resources ??
                 createResourceLoader({ alexHome: options.home }),
+              sandbox,
             )),
           settings: options.settings ?? {},
           identity: { attribution: null }, // No public repository URL yet; do not attribute Alex to pi.
@@ -117,7 +122,12 @@ export async function openAgent(options: Options) {
     );
   }
 
-  state = await open();
+  try {
+    state = await open();
+  } catch (error) {
+    await sandbox.close();
+    throw error;
+  }
   return {
     get(): Open {
       if (state.kind === "open") return state;
@@ -140,6 +150,7 @@ export async function openAgent(options: Options) {
       const last = state;
       state = { kind: "closed" };
       failedListeners.clear();
+      await sandbox.close();
       if (last.kind === "open") {
         await last.harness.close(BACKGROUND_CONTEXT);
         await last.harness.closed;

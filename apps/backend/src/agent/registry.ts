@@ -8,6 +8,8 @@ import {
 } from "@earendil-works/pi-durable";
 import { createCodingTools } from "@earendil-works/pi-durable/tools";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+import type { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import {
   queueModeSetting,
   retrySetting,
@@ -26,6 +28,7 @@ const snippets: Record<string, string> = {
   write: "Create or overwrite files",
   edit: "Make precise file edits with exact text replacement, including multiple disjoint edits in one call",
   bash: "Execute bash commands (ls, grep, find, etc.)",
+  codemode: "Run JavaScript that calls other tools",
 };
 const guidelines: Record<string, string[]> = {
   read: ["Use read to examine files instead of cat or sed."],
@@ -33,6 +36,9 @@ const guidelines: Record<string, string[]> = {
   edit: [
     "Use edit for targeted changes. Batch changes to one file in a single call.",
     "Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.",
+  ],
+  codemode: [
+    "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.",
   ],
 };
 
@@ -135,12 +141,18 @@ async function resourceCwd(
   return doc?.scratch ? null : cwd;
 }
 
-export async function createAlexRegistry(resources: ResourceLoader) {
+/** `sandbox` runs codemode scripts; the caller closes it before closing the Harness. */
+export async function createAlexRegistry(
+  resources: ResourceLoader,
+  sandbox: CodemodeSandbox,
+) {
   const registry = createRegistry();
   registry.install(
     createCodingTools({ images: await createNodePhotonImages() }),
   );
   registry.install(createAlexCore(resources));
+  // After alex.core: sections render in install order, and the preamble comes first.
+  registry.install(createCodemodeExtension({ sandbox }));
   registry.install(AlexTitles);
   return registry;
 }

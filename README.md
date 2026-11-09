@@ -63,6 +63,9 @@ use a given home at a time. Alex never reads `~/.pi`.
   without a project run in a private scratch folder.
 - **Conversations:** real read/write/edit/bash tools, streaming, and history that
   survives restarts. Closing the browser doesn't stop the agent.
+  - The agent can also run `codemode` scripts (sandboxed JavaScript that calls
+    those tools). A script resumes after a restart without rerunning finished
+    calls.
   - Enter sends (and steers while the agent works). Alt+Enter queues a
     follow-up. Esc stops.
   - Titles are generated automatically.

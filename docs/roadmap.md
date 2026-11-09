@@ -16,17 +16,15 @@ extensions in `apps/backend/src/agent/extensions/` (installed in `registry.ts`).
    ("Fork of …"). Remove a scratch folder only when no live conversation uses
    it. Add a branches panel from `ConversationRecord.parent` and
    `/reset [handoff]`. Ref: `02-forks.ts`.
-4. **Codemode**: `createCodemodeExtension`. Render nested calls from
-   `pi.live.nestedTools`.
-5. **Subagents**: foreground (example 21) with the child transcript nested,
+4. **Subagents**: foreground (example 21) with the child transcript nested,
    then background (22).
-6. **Plan mode, tests after edits, turn limits**: examples 26, 32, 33.
-7. **Git checkout and worktrees**: switch branch before the first message
+5. **Plan mode, tests after edits, turn limits**: examples 26, 32, 33.
+6. **Git checkout and worktrees**: switch branch before the first message
    (refuse when dirty). Optional `<ALEX_HOME>/worktrees/<uuid>`. Never
    silently delete unmerged work.
-8. **Integrated terminal**: `openTerminal` + xterm.js, and `!command` in the
+7. **Integrated terminal**: `openTerminal` + xterm.js, and `!command` in the
    composer.
-9. **Remote SSH workspaces**: a `hosts` table, host-key accept flow, and
+8. **Remote SSH workspaces**: a `hosts` table, host-key accept flow, and
    `RemoteExecutionEnv` per project.
 
 Risks: `durable.sqlite` only grows (fallback: one database per conversation

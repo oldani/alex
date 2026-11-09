@@ -9,12 +9,16 @@ import {
   arr,
   type Static,
 } from "@earendil-works/pi-schema";
-import type { RenderItem } from "@/features/conversations/selectors";
+import type {
+  NestedCall,
+  RenderItem,
+} from "@/features/conversations/selectors";
 import {
   Trace,
   TraceCollapsible,
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
+  TraceDescription,
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
@@ -73,6 +77,47 @@ export function ImageThumbnail({
     />
   );
 }
+const nestedStatus = {
+  running: "running",
+  error: "error",
+  cancelled: "pending",
+} as const;
+function duration(ms: number) {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+/** The tool calls a codemode script made, in call order. */
+function NestedCalls({ calls }: { calls: NestedCall[] }) {
+  return (
+    <ol aria-label="Script tool calls" className="mb-2 flex flex-col gap-1">
+      {calls.map((call) => (
+        <li key={call.key} className="min-w-0">
+          <TraceLine
+            {...(call.status === "ok"
+              ? {}
+              : { status: nestedStatus[call.status] })}
+          >
+            <TraceTitle>
+              {call.name} {call.args}
+            </TraceTitle>
+            <TraceDescription>
+              {call.status === "cancelled"
+                ? "cancelled"
+                : call.durationMs !== undefined
+                  ? duration(call.durationMs)
+                  : null}
+            </TraceDescription>
+          </TraceLine>
+          {call.error && (
+            <p className="mt-1 text-xs text-destructive">{call.error}</p>
+          )}
+          {call.status === "running" && call.output && (
+            <pre className="tool-output mt-1">{call.output}</pre>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
 export function ConversationTool({
   item,
   expanded,
@@ -101,10 +146,14 @@ export function ConversationTool({
   const path = typeof args.path === "string" ? args.path : "";
   const command = typeof args.command === "string" ? args.command : "";
   const content = typeof args.content === "string" ? args.content : "";
+  const code = typeof args.code === "string" ? args.code : "";
+  const calls = item.nested?.length ?? 0;
   const title =
     item.call.name === "bash"
       ? `$ ${command}`
-      : `${item.call.name}${path ? ` · ${path}` : ""}`;
+      : item.call.name === "codemode"
+        ? `codemode${calls ? ` · ${calls} tool ${calls === 1 ? "call" : "calls"}` : ""}`
+        : `${item.call.name}${path ? ` · ${path}` : ""}`;
   return (
     <Trace>
       {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}
@@ -173,12 +222,15 @@ export function ConversationTool({
                 </Button>
               )}
             </>
+          ) : item.call.name === "codemode" ? (
+            <pre className="tool-output mb-2">{code}</pre>
           ) : (
             item.call.name !== "bash" &&
             item.call.name !== "read" && (
               <pre className="tool-output">{JSON.stringify(args, null, 2)}</pre>
             )
           )}
+          {item.nested && <NestedCalls calls={item.nested} />}
           {output && <pre className="tool-output">{output}</pre>}
           {info.structuredOutput && (
             <div className="mt-2 flex flex-wrap gap-2">

@@ -21,7 +21,8 @@ in a private scratch folder on the backend computer.
 
 Alex can read, write, edit, and run shell commands. Assistant Markdown, thinking,
 and tool output stream over the shared socket. Code blocks have Copy buttons;
-edit calls show diffs. Tool output collapses when a call finishes, except errors.
+edit calls show diffs. Codemode calls show the script and each tool call it makes,
+live. Tool output collapses when a call finishes, except errors.
 Thinking starts collapsed; its default visibility is saved in settings.
 
 - Enter sends when idle and steers while working. Shift+Enter inserts a newline.

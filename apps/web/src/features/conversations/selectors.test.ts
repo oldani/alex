@@ -206,4 +206,96 @@ describe("conversation selectors", () => {
       }),
     ).toBe(false);
   });
+  it("lists a codemode call's nested calls live, then from its result", () => {
+    const transcript = new ConversationTranscript(async () => ({ items: [] }));
+    const message = fauxAssistantMessage(
+      fauxToolCall("codemode", { code: "await tools.read({})" }, { id: "cm" }),
+      { stopReason: "toolUse" },
+    );
+    const entries = [
+      { id: 1, conversationId: 1, kind: "pi.assistant", model: [message] },
+    ];
+    const nested = (slot: object) => ({
+      parentTaskId: 2,
+      taskId: 3,
+      name: "read",
+      arguments: { path: "a.txt" },
+      ...slot,
+    });
+    const running = view({
+      conversation: { id: 1 },
+      entries,
+      docs: {
+        "pi.live": {
+          tools: [{ callId: "cm", name: "codemode", status: "running" }],
+          nestedTools: [
+            nested({
+              callId: "cm/c1",
+              parentCallId: "cm",
+              status: "done",
+              summary: { isError: true, durationMs: 4, error: "Missing" },
+            }),
+            nested({
+              callId: "cm/c2",
+              parentCallId: "cm",
+              status: "running",
+              output: "partial",
+            }),
+            nested({
+              callId: "other/c1",
+              parentCallId: "other",
+              status: "running",
+            }),
+          ],
+        },
+      },
+    });
+    expect(
+      toItems({ ...transcript.merge(running), docs: running.docs }).find(
+        (item) => item.kind === "toolCall",
+      ),
+    ).toMatchObject({
+      nested: [
+        {
+          key: "cm/c1",
+          args: '{"path":"a.txt"}',
+          status: "error",
+          durationMs: 4,
+          error: "Missing",
+        },
+        { key: "cm/c2", status: "running", output: "partial" },
+      ],
+    });
+    const done = view({
+      conversation: { id: 1 },
+      entries: [
+        ...entries,
+        {
+          id: 2,
+          conversationId: 1,
+          kind: "pi.tool-result",
+          model: [
+            {
+              role: "toolResult",
+              toolCallId: "cm",
+              toolName: "codemode",
+              content: [{ type: "text", text: "ok" }],
+              details: {
+                calls: [
+                  { id: 1, name: "read", args: "{}", status: "cancelled" },
+                ],
+              },
+              isError: false,
+              timestamp: 0,
+            },
+          ],
+        },
+      ],
+      docs: {},
+    });
+    const [item] = toItems({ ...transcript.merge(done), docs: done.docs });
+    expect(item).toMatchObject({
+      nested: [{ key: "1", name: "read", status: "cancelled" }],
+    });
+  });
 });

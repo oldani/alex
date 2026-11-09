@@ -133,14 +133,43 @@ const diagnostic = obj({
   severity: oneOf(["info", "warn", "error"]),
   message: str(),
 });
-const slot = obj({
+const slotFields = {
   callId: str(),
   name: str(),
   status: oneOf(["pending", "running", "done"]),
   output: opt(str()),
   details: opt(json),
   diagnostics: opt(arr(diagnostic)),
+};
+const slot = obj(slotFields);
+const nestedSlot = obj({
+  ...slotFields,
+  parentCallId: str(),
+  arguments: map(json),
+  summary: opt(
+    obj({
+      isError: bool(),
+      durationMs: opt(num()),
+      error: opt(str()),
+    }),
+  ),
 });
+/** `details` of a codemode result: the script's tool calls (durable's `CodemodeToolDetails`). */
+export const codemodeDetailsValidator = compile(
+  obj({
+    calls: arr(
+      obj({
+        id: num(),
+        name: str(),
+        args: str(),
+        status: oneOf(["running", "ok", "error", "cancelled"]),
+        durationMs: opt(num()),
+        error: opt(str()),
+      }),
+    ),
+    fullOutputPath: opt(str()),
+  }),
+);
 const live = obj({
   run: opt(obj({ taskId: id, turns: num() })),
   generation: opt(
@@ -150,6 +179,7 @@ const live = obj({
     }),
   ),
   tools: opt(arr(slot)),
+  nestedTools: opt(arr(nestedSlot)),
   runFailure: opt(
     obj({
       reason: oneOf([

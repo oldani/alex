@@ -140,6 +140,7 @@ test("resources, files, and command expansion follow the conversation's cwd", as
     "project_context",
     "skills",
     "cwd",
+    "codemode",
   ]);
 
   const byConversation = await app.inject({

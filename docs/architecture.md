@@ -91,6 +91,9 @@ Single user, no login: Tailscale decides who reaches the PC.
 - Shell `structuredOutput` is program-only. An `afterTool` hook copies it into
   `details`.
 - `ConversationTranscript` is browser-safe (+1.4 kB gzip).
+- Codemode: one `CodemodeSandbox` (256 MiB per VM) per agent, closed before the
+  Harness so running scripts replay on the next start. Nested calls render from
+  `pi.live.nestedTools` while running, then from the result's `details.calls`.
 - pi-ai attribution is disabled because there's no public repo URL.
 - pi-env `listFiles` uses a lazy local daemon. On failure it warns once and falls
   back.
