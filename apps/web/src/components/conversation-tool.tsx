@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CheckIcon, CircleSlashIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
   bool,
   compile,
@@ -19,18 +20,27 @@ import {
   TraceCollapsibleTrigger,
   TraceCollapsibleContent,
   TraceDescription,
+  TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+} from "@/components/ui/code-block";
+import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
 
 type ToolItem = Extract<RenderItem, { kind: "toolCall" }>;
+type ToolProps = { item: ToolItem; expanded: boolean };
 const detailsSchema = obj(
   {
     diff: opt(str()),
     firstChangedLine: opt(num()),
+    fullOutputPath: opt(str()),
     structuredOutput: opt(
       obj({
         output: str(),
@@ -85,46 +95,242 @@ const nestedStatus = {
 function duration(ms: number) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
+const nestedIcons = {
+  running: EllipsisIcon,
+  ok: CheckIcon,
+  error: XIcon,
+  cancelled: CircleSlashIcon,
+};
+const CODE_PREVIEW_LINES = 10;
+const CALL_PREVIEW_COUNT = 8;
+const OUTPUT_PREVIEW_LINES = 5;
+const SCRIPT_HEADER =
+  /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
+
 /** The tool calls a codemode script made, in call order. */
-function NestedCalls({ calls }: { calls: NestedCall[] }) {
+function NestedCalls({
+  calls,
+  expanded,
+}: {
+  calls: NestedCall[];
+  expanded: boolean;
+}) {
+  const shown = expanded ? calls : calls.slice(-CALL_PREVIEW_COUNT);
+  const hidden = calls.length - shown.length;
   return (
-    <ol aria-label="Script tool calls" className="mb-2 flex flex-col gap-1">
-      {calls.map((call) => (
-        <li key={call.key} className="min-w-0">
-          <TraceLine
-            {...(call.status === "ok"
-              ? {}
-              : { status: nestedStatus[call.status] })}
-          >
-            <TraceTitle>
-              {call.name} {call.args}
-            </TraceTitle>
-            <TraceDescription>
-              {call.status === "cancelled"
-                ? "cancelled"
-                : call.durationMs !== undefined
-                  ? duration(call.durationMs)
-                  : null}
-            </TraceDescription>
-          </TraceLine>
-          {call.error && (
-            <p className="mt-1 text-xs text-destructive">{call.error}</p>
-          )}
-          {call.status === "running" && call.output && (
-            <pre className="tool-output mt-1">{call.output}</pre>
-          )}
+    <ol aria-label="Script tool calls" className="flex flex-col gap-1">
+      {hidden > 0 && (
+        <li className="text-xs text-muted-foreground">
+          {hidden} earlier calls · expand to show
         </li>
-      ))}
+      )}
+      {shown.map((call) => {
+        const Icon = nestedIcons[call.status];
+        return (
+          <li key={call.key} className="min-w-0">
+            <TraceLine
+              {...(call.status === "ok"
+                ? {}
+                : { status: nestedStatus[call.status] })}
+            >
+              <TraceIcon>
+                <Icon />
+              </TraceIcon>
+              <TraceTitle title={`${call.name} ${call.args}`}>
+                <span className="sr-only">{call.status}: </span>
+                {call.name}{" "}
+                {expanded || call.args.length <= 80
+                  ? call.args
+                  : `${call.args.slice(0, 77)}…`}
+              </TraceTitle>
+              <TraceDescription>
+                {call.status === "cancelled"
+                  ? "cancelled"
+                  : call.durationMs !== undefined
+                    ? duration(call.durationMs)
+                    : null}
+              </TraceDescription>
+            </TraceLine>
+            {expanded && call.error && (
+              <CodeBlock size="sm" variant="destructive" className="mt-1">
+                <CodeBlockContent wrap className="max-h-64">
+                  {call.error}
+                </CodeBlockContent>
+              </CodeBlock>
+            )}
+            {expanded && call.status === "running" && call.output && (
+              <CodeBlock size="sm" className="mt-1">
+                <CodeBlockContent wrap className="max-h-64">
+                  {call.output}
+                </CodeBlockContent>
+              </CodeBlock>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
-export function ConversationTool({
-  item,
-  expanded,
-}: {
-  item: ToolItem;
-  expanded: boolean;
-}) {
+function Script({ code, expanded }: { code: string; expanded: boolean }) {
+  const preview = expanded
+    ? code
+    : code.split("\n").slice(0, CODE_PREVIEW_LINES).join("\n");
+  const lines = useHighlightedCode(preview);
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent
+        wrap
+        className={cn(
+          "max-h-96",
+          !expanded && "max-h-[calc(10lh+1rem)] overflow-hidden",
+        )}
+      >
+        {lines.map((line, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: source lines retain their position while streaming.
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+function CodemodeTool({ item, expanded }: ToolProps) {
+  const error = item.result?.isError ?? false;
+  const [open, setOpen] = useState(expanded || error);
+  const running = !!item.slot && item.slot.status !== "done" && !item.result;
+  const calls = item.nested ?? [];
+  const failed = calls.filter((call) => call.status === "error").length;
+  const code =
+    typeof item.call.arguments.code === "string"
+      ? item.call.arguments.code
+      : "";
+  const content = item.result?.content ?? [];
+  const output = content
+    .flatMap((part, index) =>
+      part.type === "text" &&
+      !part.text.startsWith("<harness>") &&
+      !(index === 0 && SCRIPT_HEADER.test(part.text))
+        ? [part.text]
+        : [],
+    )
+    .join("\n");
+  const info = parsedDetails(item.result?.details);
+  const notes = diagnostics.check(item.data)
+    ? item.data.diagnostics
+    : (item.slot?.diagnostics ?? []);
+  const title = `codemode${calls.length ? ` · ${calls.length} tool ${calls.length === 1 ? "call" : "calls"}` : ""}`;
+  function body(expanded: boolean) {
+    return (
+      <div className="flex min-w-0 flex-col gap-2">
+        {code && <Script code={code} expanded={expanded} />}
+        {calls.length > 0 && <NestedCalls calls={calls} expanded={expanded} />}
+        {output && (
+          <CodeBlock size="sm" variant={error ? "destructive" : "default"}>
+            <CodeBlockContent
+              wrap
+              className={cn(
+                "max-h-96",
+                !expanded && "max-h-[calc(5lh+1rem)] overflow-hidden",
+              )}
+            >
+              {expanded
+                ? output
+                : output.split("\n").slice(0, OUTPUT_PREVIEW_LINES).join("\n")}
+            </CodeBlockContent>
+          </CodeBlock>
+        )}
+        {info.fullOutputPath && (
+          <p className="break-all text-xs">
+            Full output: {info.fullOutputPath}
+          </p>
+        )}
+        {content
+          .filter((part) => part.type === "image")
+          .map((part) => (
+            <ImageThumbnail
+              key={part.data}
+              data={part.data}
+              mimeType={part.mimeType}
+            />
+          ))}
+        {notes.length > 0 && (
+          <ul className="flex flex-col gap-1 text-xs">
+            {notes.map((note) => (
+              <li
+                key={`${note.code}:${note.message}`}
+                className={cn(note.severity === "error" && "text-destructive")}
+              >
+                {note.message}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!item.result && !running && (
+          <p className="text-xs">
+            {item.slot?.status === "done"
+              ? "Tool ended without a result"
+              : "Waiting for tool result…"}
+          </p>
+        )}
+        {!expanded && (
+          <p className="text-xs text-muted-foreground">
+            Expand for full details
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <Trace>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
+        <TraceCollapsibleTrigger
+          aria-label={`${open ? "Collapse" : "Expand"} ${title} details`}
+        >
+          <TraceLine
+            {...(error || failed
+              ? { status: "error" }
+              : running
+                ? { status: "running" }
+                : {})}
+          >
+            <TraceTitle>{title}</TraceTitle>
+            {failed > 0 && (
+              <TraceDescription>
+                <Badge variant="destructive">{failed} failed</Badge>
+              </TraceDescription>
+            )}
+            {running ? (
+              <TraceDescription>Running…</TraceDescription>
+            ) : (
+              item.result?.durationMs !== undefined && (
+                <TraceDescription>
+                  Took {duration(item.result.durationMs)}
+                </TraceDescription>
+              )
+            )}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        {!open && (
+          <div className="mt-2 min-w-0 border-l pl-3.75">{body(false)}</div>
+        )}
+        <TraceCollapsibleContent>{open && body(true)}</TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  );
+}
+
+export function ConversationTool(props: ToolProps) {
+  return props.item.call.name === "codemode" ? (
+    <CodemodeTool
+      key={`${props.expanded}:${props.item.result?.isError ?? false}`}
+      {...props}
+    />
+  ) : (
+    <StandardTool {...props} />
+  );
+}
+
+function StandardTool({ item, expanded }: ToolProps) {
   const [showAll, setShowAll] = useState(false);
   const running = !!item.slot && item.slot.status !== "done" && !item.result;
   const error = item.result?.isError ?? false;
@@ -146,14 +352,10 @@ export function ConversationTool({
   const path = typeof args.path === "string" ? args.path : "";
   const command = typeof args.command === "string" ? args.command : "";
   const content = typeof args.content === "string" ? args.content : "";
-  const code = typeof args.code === "string" ? args.code : "";
-  const calls = item.nested?.length ?? 0;
   const title =
     item.call.name === "bash"
       ? `$ ${command}`
-      : item.call.name === "codemode"
-        ? `codemode${calls ? ` · ${calls} tool ${calls === 1 ? "call" : "calls"}` : ""}`
-        : `${item.call.name}${path ? ` · ${path}` : ""}`;
+      : `${item.call.name}${path ? ` · ${path}` : ""}`;
   return (
     <Trace>
       {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}
@@ -222,15 +424,13 @@ export function ConversationTool({
                 </Button>
               )}
             </>
-          ) : item.call.name === "codemode" ? (
-            <pre className="tool-output mb-2">{code}</pre>
           ) : (
             item.call.name !== "bash" &&
             item.call.name !== "read" && (
               <pre className="tool-output">{JSON.stringify(args, null, 2)}</pre>
             )
           )}
-          {item.nested && <NestedCalls calls={item.nested} />}
+          {item.nested && <NestedCalls calls={item.nested} expanded />}
           {output && <pre className="tool-output">{output}</pre>}
           {info.structuredOutput && (
             <div className="mt-2 flex flex-wrap gap-2">

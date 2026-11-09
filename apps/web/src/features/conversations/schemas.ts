@@ -114,6 +114,7 @@ const toolResult = obj({
   details: opt(json),
   isError: bool(),
   timestamp: num(),
+  durationMs: opt(num()),
 });
 const message = union([
   obj({ role: lit("user"), content: userContent, timestamp: num() }),
@@ -145,7 +146,8 @@ const slot = obj(slotFields);
 const nestedSlot = obj({
   ...slotFields,
   parentCallId: str(),
-  arguments: map(json),
+  // Durable publishes raw arguments before tool validation, including non-objects.
+  arguments: json,
   summary: opt(
     obj({
       isError: bool(),

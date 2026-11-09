@@ -65,7 +65,8 @@ use a given home at a time. Alex never reads `~/.pi`.
   survives restarts. Closing the browser doesn't stop the agent.
   - The agent can also run `codemode` scripts (sandboxed JavaScript that calls
     those tools). A script resumes after a restart without rerunning finished
-    calls.
+    calls. Compact previews keep recent calls and failure counts visible; expand
+    a script for full details.
   - Enter sends (and steers while the agent works). Alt+Enter queues a
     follow-up. Esc stops.
   - Titles are generated automatically.

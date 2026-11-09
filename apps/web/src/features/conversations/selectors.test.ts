@@ -206,6 +206,95 @@ describe("conversation selectors", () => {
       }),
     ).toBe(false);
   });
+  it("validates the tool duration consumed by the compact summary", () => {
+    const result = {
+      role: "toolResult",
+      toolCallId: "cm",
+      toolName: "codemode",
+      content: [],
+      isError: false,
+      timestamp: 0,
+      durationMs: 1200,
+    };
+    const page = (model: object) => ({
+      items: [
+        { id: 1, conversationId: 1, kind: "pi.tool-result", model: [model] },
+      ],
+    });
+    expect(entriesValidator.check(page(result))).toBe(true);
+    expect(
+      entriesValidator.check(page({ ...result, durationMs: "slow" })),
+    ).toBe(false);
+  });
+  it.each([123, "not an object", [], null])(
+    "keeps live codemode views with raw invalid arguments: %j",
+    (argumentsValue) => {
+      const value = view({
+        conversation: { id: 1 },
+        entries: [
+          {
+            id: 1,
+            conversationId: 1,
+            kind: "pi.assistant",
+            model: [
+              fauxAssistantMessage(
+                fauxToolCall(
+                  "codemode",
+                  { code: "await tools.read(123)" },
+                  { id: "cm" },
+                ),
+                { stopReason: "toolUse" },
+              ),
+            ],
+          },
+        ],
+        docs: {
+          "pi.live": {
+            tools: [{ callId: "cm", name: "codemode", status: "running" }],
+            nestedTools: [
+              {
+                callId: "cm/c1",
+                parentCallId: "cm",
+                parentTaskId: 2,
+                taskId: 3,
+                name: "read",
+                arguments: argumentsValue,
+                status: "done",
+                summary: { isError: true, error: "Invalid arguments" },
+              },
+              {
+                callId: "cm/c2",
+                parentCallId: "cm",
+                parentTaskId: 2,
+                taskId: 4,
+                name: "bash",
+                arguments: { command: "sleep 10" },
+                status: "running",
+              },
+            ],
+          },
+        },
+      });
+      const transcript = new ConversationTranscript(async () => ({
+        items: [],
+      }));
+      expect(
+        toItems({ ...transcript.merge(value), docs: value.docs }),
+      ).toMatchObject([
+        {
+          kind: "toolCall",
+          nested: [
+            {
+              args: JSON.stringify(argumentsValue),
+              status: "error",
+              error: "Invalid arguments",
+            },
+            { name: "bash", status: "running" },
+          ],
+        },
+      ]);
+    },
+  );
   it("lists a codemode call's nested calls live, then from its result", () => {
     const transcript = new ConversationTranscript(async () => ({ items: [] }));
     const message = fauxAssistantMessage(

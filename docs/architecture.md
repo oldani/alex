@@ -94,6 +94,9 @@ Single user, no login: Tailscale decides who reaches the PC.
 - Codemode: one `CodemodeSandbox` (256 MiB per VM) per agent, closed before the
   Harness so running scripts replay on the next start. Nested calls render from
   `pi.live.nestedTools` while running, then from the result's `details.calls`.
+  Nested slot arguments are raw JSON before validation, not necessarily objects.
+  The compact web preview keeps recent calls and the total failed-call count
+  visible; expansion reveals the full script, calls, errors, and output.
 - pi-ai attribution is disabled because there's no public repo URL.
 - pi-env `listFiles` uses a lazy local daemon. On failure it warns once and falls
   back.

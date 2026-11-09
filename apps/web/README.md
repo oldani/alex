@@ -21,8 +21,12 @@ in a private scratch folder on the backend computer.
 
 Alex can read, write, edit, and run shell commands. Assistant Markdown, thinking,
 and tool output stream over the shared socket. Code blocks have Copy buttons;
-edit calls show diffs. Codemode calls show the script and each tool call it makes,
-live. Tool output collapses when a call finishes, except errors.
+edit calls show diffs. Codemode keeps a compact preview of the highlighted script
+(up to 10 lines), its latest eight tool calls, and five lines of output. Call status
+icons and a failed-call count remain visible even when the script succeeds; expand
+for all calls, error details, and output. Long wrapped lines are height-limited in
+the preview, and full-output file paths stay visible. Script failures open in full.
+Other tool output collapses when a call finishes, except errors.
 Thinking starts collapsed; its default visibility is saved in settings.
 
 - Enter sends when idle and steers while working. Shift+Enter inserts a newline.

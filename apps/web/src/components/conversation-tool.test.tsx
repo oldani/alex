@@ -1,0 +1,147 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { RenderItem } from "@/features/conversations/selectors";
+import { ConversationTool } from "./conversation-tool";
+
+type ToolItem = Extract<RenderItem, { kind: "toolCall" }>;
+function item(): ToolItem {
+  return {
+    kind: "toolCall",
+    key: "cm",
+    call: {
+      type: "toolCall",
+      id: "cm",
+      name: "codemode",
+      arguments: {
+        code: Array.from(
+          { length: 12 },
+          (_, i) => `const line${i} = ${i};`,
+        ).join("\n"),
+      },
+    },
+    nested: Array.from({ length: 10 }, (_, i) => ({
+      key: String(i),
+      name: `tool${i}`,
+      args: "{}",
+      durationMs: 4,
+      status: i === 0 || i === 9 ? "error" : i === 8 ? "cancelled" : "ok",
+      ...(i === 0 || i === 9 ? { error: `Failure detail ${i}` } : {}),
+    })),
+    result: {
+      role: "toolResult",
+      toolCallId: "cm",
+      toolName: "codemode",
+      content: [
+        {
+          type: "text",
+          text: "Script completed\nWall time 1.2 seconds\nOutput:\n",
+        },
+        {
+          type: "text",
+          text: Array.from({ length: 8 }, (_, i) => `Output line ${i}`).join(
+            "\n",
+          ),
+        },
+      ],
+      details: { fullOutputPath: "/tmp/full-output.txt" },
+      isError: false,
+      timestamp: 0,
+      durationMs: 1200,
+    },
+  };
+}
+
+describe("codemode presentation", () => {
+  it("keeps recent calls and every failure count visible in a successful compact result", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTool item={item()} expanded={false} />,
+    );
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("2 failed");
+    expect(html).toContain("2 earlier calls");
+    expect(html).toContain("tool9");
+    expect(html).toContain("error: ");
+    expect(html).toContain("cancelled: ");
+    expect(html).toContain("Took 1.2 s");
+    expect(html).toContain("const line9");
+    expect(html).not.toContain("const line10");
+    expect(html).toContain("Output line 4");
+    expect(html).not.toContain("Output line 5");
+    expect(html).not.toContain("Failure detail");
+    expect(html).not.toContain("Script completed");
+    expect(html).toContain("/tmp/full-output.txt");
+  });
+
+  it("expands the full script, call list, error details, and output", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTool item={item()} expanded />,
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("const line11");
+    expect(html).toContain("tool0");
+    expect(html).toContain("Failure detail 0");
+    expect(html).toContain("Failure detail 9");
+    expect(html).toContain("Output line 7");
+    expect(html).not.toContain("earlier calls");
+  });
+
+  it("shows running nested progress without requiring expansion", () => {
+    const value = item();
+    delete value.result;
+    value.slot = { callId: "cm", name: "codemode", status: "running" };
+    value.nested = [
+      {
+        key: "cm/c1",
+        name: "bash",
+        args: "{}",
+        status: "running",
+        output: "partial",
+      },
+    ];
+    const compact = renderToStaticMarkup(
+      <ConversationTool item={value} expanded={false} />,
+    );
+    expect(compact).toContain('aria-expanded="false"');
+    expect(compact).toContain('data-status="running"');
+    expect(compact).toContain("bash");
+    const expanded = renderToStaticMarkup(
+      <ConversationTool item={value} expanded />,
+    );
+    expect(expanded).toContain("partial");
+  });
+
+  it("keeps harness diagnostics visible even without script output", () => {
+    const value = item();
+    if (!value.result) throw new Error("Missing fixture result");
+    value.result.isError = true;
+    value.result.content = [
+      { type: "text", text: "<harness>validation failure</harness>" },
+    ];
+    value.data = {
+      diagnostics: [
+        {
+          code: "invalid_arguments",
+          severity: "error",
+          message: "code must be a string",
+        },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <ConversationTool item={value} expanded={false} />,
+    );
+    expect(html).toContain("code must be a string");
+    expect(html).not.toContain("&lt;harness&gt;");
+  });
+
+  it("opens script failures by default and preserves unformatted error results", () => {
+    const value = item();
+    if (!value.result) throw new Error("Missing fixture result");
+    value.result.isError = true;
+    value.result.content = [{ type: "text", text: "Invalid options line" }];
+    const html = renderToStaticMarkup(
+      <ConversationTool item={value} expanded={false} />,
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("Invalid options line");
+  });
+});
