@@ -21,7 +21,13 @@ import {
 } from "@earendil-works/chord/http";
 import { processLock } from "@earendil-works/chord/workers";
 import { createHost, defineFacet, Server, serveKeyed } from "./app/v1/index.ts";
-import { ServerInfo, OwnerAccesses } from "./app/v1/server.ts";
+import { Catalog } from "../plugins/conversations/contract.ts";
+import { conversationWorkers } from "./hosts/conversation-workers.ts";
+import {
+  ServerInfo,
+  OwnerAccesses,
+  ConversationWorkers,
+} from "./app/v1/server.ts";
 import { openPlugins, SERVER_PACKAGES } from "./hosts/plugins.ts";
 import { OwnerAccess, privateWrite } from "./auth/owner-access.ts";
 import { authRoutes } from "./auth/routes.ts";
@@ -103,6 +109,19 @@ export async function createServer(
       }),
       (host) => host.close(ctx),
     );
+    const workers = resources.add(
+      conversationWorkers(host, plugins, config.home, async (id, context) => {
+        const catalog = await host.get(Catalog, {}, context);
+        const row = await catalog.row({ id }, context);
+        return {
+          cwd: row.cwd,
+          scratch: row.scratch,
+          model: row.model,
+          thinking: row.thinking,
+        };
+      }),
+      (workers) => workers.close(ctx),
+    );
     // Closed first: HTTP drains before the host is sealed.
     const http = resources.add(
       createHttp(
@@ -120,6 +139,8 @@ export async function createServer(
     );
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);
+      serveKeyed(facets, ConversationWorkers);
+      self.contribute(ConversationWorkers, { default: workers });
       facets.serve(ServerInfo, () => ({
         home: constant(config.home),
         port: constant(config.port),
@@ -170,7 +191,16 @@ export async function createServer(
       ctx,
     );
     if (options.listen !== false) await http.listening(ctx);
-    return { host, http, store, plugins, access, close: resources.close };
+    void workers.workers.build();
+    return {
+      host,
+      http,
+      store,
+      plugins,
+      workers,
+      access,
+      close: resources.close,
+    };
   } catch (error) {
     await resources.close();
     throw error;

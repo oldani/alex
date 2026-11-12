@@ -1,6 +1,10 @@
 export { join, basename } from "node:path";
 export { randomUUID } from "node:crypto";
-export { realpath, stat } from "node:fs/promises";
+export { uuidv7 } from "@earendil-works/pi-ai";
+export { privateDirectory } from "@earendil-works/chord/app/files";
+export { conversationDirectory } from "../../hosts/store.ts";
+export { withoutAbortSignal } from "@earendil-works/chord/context";
+export { readdir, rm, mkdir, realpath, stat } from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
 export { createGit } from "../../projects/git.ts";

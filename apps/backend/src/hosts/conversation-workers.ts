@@ -14,6 +14,7 @@ import {
 } from "@earendil-works/chord/context";
 import { Conversation, type AlexPrincipal } from "../app/v1/index.ts";
 import type { WorkerInit } from "../app/v1/worker.ts";
+export type ConversationWorkers = ReturnType<typeof conversationWorkers>;
 export function conversationWorkers(
   host: Host<AlexPrincipal>,
   plugins: Plugins,

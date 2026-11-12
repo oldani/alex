@@ -20,7 +20,7 @@ export type WorkerInit = {
   cwd: string;
   scratch: boolean;
   model: { provider: string; modelId: string };
-  thinking: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+  thinking: import("@earendil-works/pi-ai/providers/model-schema").ModelThinkingLevel;
 };
 export const Extensions = keyedRegistry<Extension>("alex.extensions");
 export const HarnessConfig = keyedRegistry<{
