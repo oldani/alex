@@ -3,13 +3,13 @@
 A web UI for a coding agent, built on pi and Chord v2. It runs on your computer;
 you can reach it from your phone through an HTTPS proxy such as Tailscale Serve.
 
-**Migration in progress:** phase 3 is implemented. Conversations run in separate
-worker processes and use Chord contracts, alongside owner sign-in, devices,
-projects, settings, providers, and resources. There is no old-data migration.
+Conversations run in separate worker processes and use Chord contracts, alongside
+owner sign-in, devices, projects, settings, providers, and resources. The outbox,
+synced drafts, unread marks, and full-text search are implemented. There is no
+old-data migration.
 
 - [Architecture](docs/architecture.md): design, security, conventions, and tests.
-- [Migration](docs/chord-v2/README.md): phase specifications.
-- [Roadmap](docs/roadmap.md): later product work.
+- [Roadmap](docs/roadmap.md): hot reload and upcoming product work.
 - [Web README](apps/web/README.md): web client, devices, and PWA details.
 
 ## Getting started

@@ -4,11 +4,11 @@ Alex is a local-first web UI for a coding agent, built on Chord v2 and pi packag
 pinned at **1.5.2**. The server runs from TypeScript source on Node >=22.19.0; Vite
 builds the React/Tailwind/shadcn web app.
 
-**Migration status: phases 3, 4 and 5 are implemented.** Settings, projects, provider sign-in,
-resources, devices, and conversations use Chord plugins. Each conversation runs in
-its own worker process and store. The legacy conversation service, socket,
-in-memory index, and protocol package are gone. The reload UI remains a later
-phase.
+Settings, projects, provider sign-in, resources, devices, and conversations use
+Chord plugins. Each conversation runs in its own worker process and store. The
+outbox, synced drafts, unread marks, and full-text search are implemented. The
+legacy conversation service, socket, in-memory index, and protocol package are
+gone. Hot reload and upcoming product work are in [roadmap](roadmap.md).
 
 ## Hosts and transport
 
@@ -50,8 +50,8 @@ browser (client Chord host, no address)
 
 ### Device identity and Chord 1.5.2
 
-Owner remote views use `owner:<device>` principal keys, **not** the migration
-proposal's shared `owner` key. In 1.5.2, `host.revoke` ends a shared object using
+Owner remote views use `owner:<device>` principal keys, **not** a shared `owner`
+key. In 1.5.2, `host.revoke` ends a shared object using
 its creating principal, ending every holder of that object. Device-specific keys
 are necessary to sign out one device without breaking another. Host-lifetime
 local objects still share all persistent data. Other keys are `server` and
@@ -336,9 +336,9 @@ browser still working. Mobile-sized layouts were inspected in Chromium.
 
 Still unverified: physical-phone keyboard/safe-area/touch/installed behavior,
 real Anthropic/OpenAI accounts (including OAuth pasted redirects), and an actual
-HTTPS reverse proxy such as Tailscale Serve. Phase 5 verified, in headless Chrome, a message
-search with every worker stopped, opening an old hit (loaded around, scrolled to,
-highlighted), the rebuild's progress, and a narrow sidebar. Phase 3 also verified a worker-backed
-transcript in headless Chromium, reload/late join, no browser errors, and a narrow
-viewport without horizontal overflow. Comprehensive browser end-to-end tests arrive
-in phase 7.
+HTTPS reverse proxy such as Tailscale Serve. Headless Chrome also verified a
+message search with every worker stopped, opening an old hit (loaded around,
+scrolled to, highlighted), the rebuild's progress, and a narrow sidebar. A
+worker-backed transcript, reload/late join, no browser errors, and a narrow
+viewport without horizontal overflow were verified in headless Chromium. A
+Playwright end-to-end suite is not planned.

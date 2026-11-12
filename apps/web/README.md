@@ -14,7 +14,7 @@ loopback backend. Its fixed development relay headers preserve the browser's
 localhost origin and cookie behavior. Production uses `npm run build && npm start`:
 the Chord server serves the built app and data contracts on one origin.
 
-**Phase 3:** every conversation runs in a separate worker. Chat, sidebar status,
+Every conversation runs in a separate worker. Chat, sidebar status,
 projects, provider sign-in, defaults, resources, and devices all use Chord over the
 same connection. There are no conversation REST endpoints or legacy sockets.
 
@@ -164,5 +164,5 @@ npm run build
 ```
 
 Vitest covers pure selection/composer logic, the link countdown, and reconnect
-backoff, wake, timeout, and cancellation cases. Worker-based Playwright coverage is
-phase 7, not part of this phase.
+backoff, wake, timeout, and cancellation cases. A Playwright end-to-end suite is
+not planned.
