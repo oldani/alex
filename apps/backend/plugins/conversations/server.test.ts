@@ -81,3 +81,28 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
   assert.equal(users.length, 1);
   await early.stop({}, ctx);
 });
+test("an answer marks a conversation unread until markRead reaches it", {
+  timeout: 30000,
+}, async (t) => {
+  const { workerFixture } = await import("../../src/testing/workers.ts");
+  const f = await workerFixture();
+  t.after(() => f.close());
+  const { conversationId: id, chat } = await f.create();
+  const row = await until(
+    f.list.list,
+    (rows) => (rows.find((r) => r.id === id)?.lastAnswer ?? 0) > 0,
+    ctx,
+  );
+  const answered = row.find((r) => r.id === id);
+  assert.ok(answered && answered.lastAnswer > answered.readThrough);
+  await f.list.markRead({ id, through: answered.lastAnswer }, ctx);
+  const read = f.list.list.value.find((r) => r.id === id);
+  assert.equal(read?.readThrough, answered.lastAnswer);
+  // Never moves back.
+  await f.list.markRead({ id, through: 1 }, ctx);
+  assert.equal(
+    f.list.list.value.find((r) => r.id === id)?.readThrough,
+    answered.lastAnswer,
+  );
+  await chat.stop({}, ctx);
+});

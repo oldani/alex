@@ -13,6 +13,8 @@ import type { ProjectsData } from "@/features/projects/use-projects";
 /** A sidebar row: its catalog row with the status dot. */
 export type ConversationSummary = CatalogRow & {
   status: "working" | "waiting" | "settled";
+  /** An answer arrived after what this owner last read. */
+  unread: boolean;
 };
 export function useConversationList(projects: ProjectsData) {
   const catalog = useContract(Conversations, {}),
@@ -34,6 +36,7 @@ export function useConversationList(projects: ProjectsData) {
     () =>
       shownRows?.map((row) => ({
         ...row,
+        unread: row.lastAnswer > row.readThrough,
         status: statuses?.[row.id]?.working
           ? "working"
           : row.settled

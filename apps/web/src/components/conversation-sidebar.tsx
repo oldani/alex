@@ -84,6 +84,7 @@ export function ConversationSidebar({
     );
   }
   function renderConversation(conversation: ConversationSummary) {
+    const unread = conversation.unread && activeId !== conversation.id;
     return (
       <SidebarMenuItem key={conversation.id}>
         <SidebarMenuButton
@@ -111,10 +112,24 @@ export function ConversationSidebar({
                   : "bg-muted-foreground/40",
             )}
           />
-          <span className="flex min-w-0 flex-col items-start gap-1">
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <strong>{list.projectName(conversation.projectId)}</strong>
-            <span className="max-w-full truncate">{conversation.title}</span>
+            <span
+              className={cn(
+                "max-w-full truncate",
+                unread && "font-semibold text-foreground",
+              )}
+            >
+              {conversation.title}
+            </span>
           </span>
+          {unread && (
+            <span
+              role="img"
+              aria-label="Unread answer"
+              className="size-2 shrink-0 rounded-full bg-primary"
+            />
+          )}
         </SidebarMenuButton>
       </SidebarMenuItem>
     );

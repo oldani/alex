@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useReplicaState } from "@/features/conversations/use-conversation";
+import { useMarkRead } from "@/features/conversations/use-mark-read";
 import {
   failure,
   retry,
@@ -210,6 +211,15 @@ function Row({
     }
   }
 }
+/** Marks the conversation read while its newest entry is in view. */
+function ReadMarker(props: {
+  id: string | undefined;
+  newest: number | undefined;
+  readThrough: number | undefined;
+}) {
+  useMarkRead(props.id, props.newest, props.readThrough);
+  return null;
+}
 const failureLabels = {
   model_error: "The model returned an error",
   no_model: "No model is set",
@@ -244,10 +254,16 @@ export function ConversationView({
   const failed = failure(live);
   const backoff = retry(live);
   const partial = streaming(live);
+  const newest = useReplicaState(replica, (s) => s.view?.entries.at(-1)?.id);
   const oldest = transcript?.items.find((item) => item.kind === "entry")?.entry
     .id;
   return (
     <MessageScrollerProvider autoScroll>
+      <ReadMarker
+        id={active.id}
+        newest={newest}
+        readThrough={active.readThrough}
+      />
       <MessageScroller>
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-auto max-w-3xl p-4 md:p-8">

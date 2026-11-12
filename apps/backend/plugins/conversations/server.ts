@@ -224,6 +224,19 @@ export default defineFacet((host) => {
         await (await chat(id, ctx)).configure({ settled }, ctx);
         return null;
       },
+      markRead: async ({ id, through }, ctx) => {
+        await self.tx(async (tx) => {
+          const existing = await tx.get(rows, { id });
+          if (!existing)
+            throw domainError(
+              "conversation_not_found",
+              "Conversation not found",
+            );
+          if (through > existing.readThrough)
+            await tx.update(rows, { id }, { readThrough: through });
+        }, ctx);
+        return null;
+      },
       delete: async ({ id }, ctx) => {
         await remove(id, ctx);
         return null;
@@ -294,6 +307,7 @@ export default defineFacet((host) => {
           "rename",
           "settle",
           "delete",
+          "markRead",
           "retryWorker",
           "get",
           "page",

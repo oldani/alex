@@ -31,6 +31,8 @@ export const withdraw = (id: string, submissionId: string) =>
   chat(id, (ref) => ref.withdraw({ submissionId }, ctx));
 export const updateConversation = (id: string, change: ConfigureChange) =>
   chat(id, (ref) => ref.configure(change, ctx));
+export const markRead = (id: string, through: number) =>
+  catalog((ref) => ref.markRead({ id, through }, ctx));
 export const deleteConversation = (id: string) =>
   catalog((ref) => ref.delete({ id }, ctx));
 export const retryWorker = (id: string) =>

@@ -115,6 +115,8 @@ export function useActiveConversation(
     replica,
     conversation,
     running,
+    /** The newest entry this owner has read, from the catalog's row. */
+    readThrough: row?.readThrough,
     model: meta?.model ?? start?.model,
     thinking: meta?.thinking ?? start?.thinking,
     loading: !!id && !meta && !liveError,

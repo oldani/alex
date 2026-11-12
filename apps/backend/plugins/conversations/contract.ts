@@ -60,6 +60,8 @@ const methods = {
   ),
   settle: method(obj({ id: idSchema, settled: bool() })),
   delete: method(obj({ id: idSchema })),
+  /** Marks the conversation read through entry `through` (the newest the page showed); never moves back. */
+  markRead: method(obj({ id: idSchema, through: int({ min: 0 }) })),
   retryWorker: method(obj({ id: idSchema })),
   /** Any row, also one older than the live list's; a missing row is `conversation_not_found`. */
   get: method(obj({ id: idSchema }), catalogSchema),
