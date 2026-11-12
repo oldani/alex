@@ -1,5 +1,5 @@
 import { uuidv7 } from "@earendil-works/pi-ai";
-import { cp, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openPlugins, PLUGINS_DIRECTORY } from "../../src/hosts/plugins.ts";
 import { createServer } from "../../src/server.ts";
@@ -14,14 +14,33 @@ export async function workerFixture(
     port?: number;
     idleMs?: number;
     tokensPerSecond?: number;
+    realProviderWorker?: boolean;
   } = {},
 ) {
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
   await cp(PLUGINS_DIRECTORY, root, { recursive: true });
-  await writeFile(
-    join(root, "providers/worker.ts"),
-    `
+  if (options.realProviderWorker) {
+    const workerPath = join(root, "providers/worker.ts");
+    await writeFile(
+      workerPath,
+      `import { PROVIDERS } from "./worker-registry.ts";\n` +
+        (await readFile(workerPath, "utf8")).replace(
+          "createProviderService({",
+          "createProviderService({ providers: PROVIDERS,",
+        ),
+    );
+    await writeFile(
+      join(root, "providers/worker-registry.ts"),
+      `import {fauxProvider,fauxAssistantMessage} from "@earendil-works/pi-ai/providers/faux";
+const faux=fauxProvider({tokensPerSecond:100000});
+faux.setResponses([fauxAssistantMessage("Hello from the provider worker"),fauxAssistantMessage("A title")]);
+export const PROVIDERS=[faux.provider];`,
+    );
+  } else
+    await writeFile(
+      join(root, "providers/worker.ts"),
+      `
 import {defineFacet,local} from "@alex/app/v1";
 import {HarnessConfig} from "@alex/app/v1/worker";
 import {createModels} from "@earendil-works/pi-ai";
@@ -35,7 +54,7 @@ export default defineFacet(host=>host.serve(Config,(_,self)=>{
  return {};
 }));
 `,
-  );
+    );
   const server = await createServer(
     readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
     {

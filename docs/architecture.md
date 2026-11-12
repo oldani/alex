@@ -62,8 +62,12 @@ folder. Alex never deletes project folders.
 
 Each worker has its own Chord store and one Durable conversation, opened with
 `StoreStorage.open(store, "alex.durable", ctx)` beside Chord's records. The
-worker opens Durable paused and calls `resume()` only after all plugin facets
-load. Replay would otherwise start before the tools and providers it needs exist.
+worker waits for the provider configuration registry before opening Durable,
+then opens it paused and calls `resume()` only after all plugin facets load.
+Plugin load can finish its first-outcome barrier while the provider's remote
+settings and credential native are still opening. Waiting for its configuration
+also keeps the first send from incorrectly reporting a disconnected provider.
+Replay would otherwise start before the tools and providers it needs exist.
 
 Workers read settings, models, and extensions through registries at each use
 (`HarnessConfig`, `Extensions`), so a settings change applies on the next turn

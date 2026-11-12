@@ -3,7 +3,7 @@ import type { Store } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Harness } from "@earendil-works/pi-durable";
 import { StoreStorage } from "@earendil-works/pi-durable/storage/store";
-import { defineFacet, serveKeyed } from "../app/v1/index.ts";
+import { defineFacet, serveKeyed, until } from "../app/v1/index.ts";
 import {
   Extensions,
   HarnessConfig,
@@ -42,6 +42,9 @@ export function workerCore(
       );
       const durable = self.open(
         async (ctx) => {
+          // Provider natives and their remote settings can still be opening after
+          // plugin load's first-outcome barrier. Do not expose a harness yet.
+          await until(config, (value) => value.has("default"), ctx);
           const configured = () => {
             const entry = config.value.get("default");
             if (!entry) throw new Error("No model configuration installed");
