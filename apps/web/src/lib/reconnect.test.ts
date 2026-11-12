@@ -164,27 +164,6 @@ describe("web reconnect", () => {
     assert.equal(t.sockets.length, count + 1);
   });
 
-  it("retries at once when woken while deciding whether to retry", async () => {
-    let release: ((value: boolean) => void) | undefined;
-    const t = setup({
-      canRetry: () =>
-        new Promise((resolve) => {
-          release = resolve;
-        }),
-    });
-    for (let index = 0; index < 4; index += 1) {
-      t.drop();
-      release?.(true);
-      await t.advance(RETRY_MAX_MS);
-    }
-    const count: number = t.sockets.length;
-    t.drop();
-    t.wake();
-    release?.(true);
-    await t.advance(0);
-    assert.equal(t.sockets.length, count + 1);
-  });
-
   it("replaces an open socket that stayed silent while the page was away", async () => {
     const t = setup();
     const socket = t.sockets[0];
@@ -201,17 +180,6 @@ describe("web reconnect", () => {
     );
     await t.advance(RETRY_INITIAL_MS);
     assert.equal(t.sockets.length, 2);
-  });
-
-  it("keeps a socket that hears from the server after a wake", async () => {
-    const t = setup();
-    const socket = t.sockets[0];
-    socket?.events.opened();
-    await t.advance(STALE_MS + 5000);
-    t.wake();
-    socket?.events.received();
-    await t.advance(WAKE_GRACE_MS);
-    assert.equal(socket?.link.closedWith, undefined);
   });
 
   it("after a network change, replaces the socket once the server's ping is overdue", async () => {

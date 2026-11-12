@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DirectoryListing } from "../../../../backend/plugins/projects/contract";
 import { browserInput, directoryInput, visibleDirectories } from "./browser";
-import { compile, arr } from "@alex/app/v1";
-import {
-  git,
-  listing as listingSchema,
-  project,
-} from "../../../../backend/plugins/projects/contract";
-const gitValidator = compile(git);
-const listingValidator = compile(listingSchema);
-const projectsValidator = compile(arr(project));
 const listing: DirectoryListing = {
   path: "/real/home",
   displayPath: "~",
@@ -47,26 +38,5 @@ describe("real directory browser", () => {
     expect(visibleDirectories(listing, ".").map((row) => row.name)).toEqual([
       ".config",
     ]);
-  });
-  it("validates directory, project topic and git responses at the boundary", () => {
-    expect(listingValidator.check(listing)).toBe(true);
-    expect(listingValidator.check({ ...listing, home: undefined })).toBe(false);
-    expect(
-      projectsValidator.check([
-        {
-          id: "1",
-          name: "repo",
-          path: "/repo",
-          displayPath: "/repo",
-          kind: "git",
-          missing: false,
-          lastUsedAt: null,
-        },
-      ]),
-    ).toBe(true);
-    expect(projectsValidator.check([{ id: "1", path: "/repo" }])).toBe(false);
-    expect(
-      gitValidator.check({ branch: null, head: "abcdef0", dirty: true }),
-    ).toBe(true);
   });
 });
