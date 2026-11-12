@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useWatch } from "@earendil-works/chord/react";
+import { usePageState, useWatch } from "@earendil-works/chord/react";
 import {
   Conversations,
   type CatalogRow,
@@ -45,8 +45,17 @@ export function useConversationList(projects: ProjectsData) {
       })) ?? [],
     [shownRows, statuses],
   );
-  const [filter, setFilter] = useState<string[]>([]),
-    [query, setQuery] = useState("");
+  // Kept for the page's life: a reconnect or route change remounts nothing that loses them.
+  const [filter, storeFilter] = usePageState<string[]>(
+      "alex.sidebar.filter",
+      [],
+    ),
+    [query, setQuery] = usePageState("alex.sidebar.query", "");
+  const setFilter = useCallback(
+    (next: string[] | ((previous: string[]) => string[])) =>
+      storeFilter(typeof next === "function" ? next(filter) : next),
+    [filter, storeFilter],
+  );
   const { projects: all, projectsLoading } = projects;
   const projectName = useCallback(
     (id: string | null) =>

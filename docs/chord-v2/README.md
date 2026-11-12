@@ -52,14 +52,17 @@ web integration, and legacy cleanup. The four checks pass. Real-fork faux-provid
 tests cover worker lifecycle, crash recovery/limits, chat/tools, and explicit titles
 rollout; headless Chromium verified a worker transcript, reload/late join, and a
 narrow viewport. See architecture for the 1.5.2 `retryWorker` and optional-hold
-constraints.
+constraints. Phase 4 is implemented in five commits: outbox, client-chosen IDs,
+optimistic updates, server drafts, and unread marks (with page state). The four
+checks pass; the browser acceptance checks (backend stopped, cross-device drafts)
+remain for phase 7's end-to-end tests.
 
 | #   | Phase                                                 | Depends on               | Outcome                                                                                                        |
 | --- | ----------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | 1   | [Upgrade to 1.5.2](phase-1-upgrade.md) — done         | none                     | Every pi package pinned at 1.5.2; behavior unchanged                                                           |
 | 2   | [Chord server and sign-in](phase-2-server.md) — done  | 1                        | Chord host, store, HTTP, plugins, owner sign-in; Fastify and old routes removed (conversations broken until 3) |
 | 3   | [Conversations in workers](phase-3-workers.md) — done | 2                        | One worker per conversation; chat over contracts; old socket and databases gone                                |
-| 4   | [UX patterns from p2](phase-4-ux.md)                  | 3                        | Outbox, client-chosen IDs, optimistic updates, server drafts, unread marks                                     |
+| 4   | [UX patterns from p2](phase-4-ux.md) — done           | 3                        | Outbox, client-chosen IDs, optimistic updates, server drafts, unread marks                                     |
 | 5   | [Full-text search](phase-5-search.md)                 | 3                        | FTS5 index on the server fed by workers; sidebar search                                                        |
 | 6   | [Hot reload](phase-6-reload.md)                       | 3                        | "Apply changes" and `npm run reload`                                                                           |
 | 7   | [Browser end-to-end tests](phase-7-e2e.md)            | 4 (5, 6 for their tests) | Playwright, seven paths                                                                                        |

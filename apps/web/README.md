@@ -38,8 +38,19 @@ starts a worker. A conversation holds `Chat`, follows its `view`, `meta`, and
 `stats`, and pages history through `Chat.entries` with `ConversationTranscript`.
 Entry IDs are numbers scoped to the worker; conversation URLs use UUIDv7 IDs.
 A failed worker shows its error and **Retry** (`retryWorker`; Chord reserves
-`retry`). Deletion shows a deleted/not-found page. Drafts remain local to the tab;
-outbox, optimistic sends, server drafts, and unread marks arrive in phase 4.
+`retry`). Deletion shows a deleted/not-found page.
+
+Sending never waits for the connection: messages go into the conversation's
+outbox, show at once ("Sending…", "Queued"), and are sent in order when connected.
+A refused message returns to the composer. Stop returns unsent and queued
+messages to the composer. New conversations use page-chosen IDs and open
+immediately. Renames, settle, model, project, settings, and device changes show at
+once and roll back with an error on failure. The composer's text is saved to the
+conversation's worker (`Chat.draft`), so a draft follows you between devices.
+Before a conversation exists, the new-chat text is kept for the page's life.
+Unread answers are bold with a dot in the sidebar until the conversation shows
+its newest entry. The sidebar filter and search, the settings tab, and each
+transcript's scroll anchor survive remounts in Chord page state.
 
 Chord 1.5.2 has no disabled `useHold`: the optional conversation hook uses the
 same hold/release lifecycle directly, so the new-chat draft never opens a worker.

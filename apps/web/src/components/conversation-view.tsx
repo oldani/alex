@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { useMarkRead } from "@/features/conversations/use-mark-read";
+import { useScrollAnchor } from "@/features/conversations/use-scroll-anchor";
 import {
   failure,
   retry,
@@ -211,13 +212,14 @@ function Row({
     }
   }
 }
-/** Marks the conversation read while its newest entry is in view. */
+/** Marks the conversation read while its newest entry is in view, and keeps its scroll anchor. */
 function ReadMarker(props: {
   id: string | undefined;
   newest: number | undefined;
   readThrough: number | undefined;
 }) {
   useMarkRead(props.id, props.newest, props.readThrough);
+  useScrollAnchor(props.id, props.newest !== undefined);
   return null;
 }
 const failureLabels = {

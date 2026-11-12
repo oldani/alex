@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import { Route, Switch } from "wouter";
+import { usePageState } from "@earendil-works/chord/react";
 import { useProviders } from "@/features/providers/use-providers";
 import { ConversationHeader } from "@/components/conversation-header";
 import { useWorkspace } from "@/features/conversations/use-workspace";
@@ -50,9 +51,9 @@ export function Layout() {
   const theme = useTheme();
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
-  const [settingsSection, setSettingsSection] = useState<
+  const [settingsSection, setSettingsSection] = usePageState<
     "general" | "providers" | "devices"
-  >("general");
+  >("alex.settings.tab", "general");
   function connectProvider() {
     setSettingsSection("providers");
     open("settings");

@@ -4,11 +4,11 @@ Alex is a local-first web UI for a coding agent, built on Chord v2 and pi packag
 pinned at **1.5.2**. The server runs from TypeScript source on Node >=22.19.0; Vite
 builds the React/Tailwind/shadcn web app.
 
-**Migration status: phase 3 is implemented.** Settings, projects, provider sign-in,
+**Migration status: phases 3 and 4 are implemented.** Settings, projects, provider sign-in,
 resources, devices, and conversations use Chord plugins. Each conversation runs in
 its own worker process and store. The legacy conversation service, socket,
-in-memory index, and protocol package are gone. Outbox/optimism, server drafts,
-unread marks, full-text search, and the reload UI remain later phases.
+in-memory index, and protocol package are gone. Full-text search and the reload
+UI remain later phases.
 
 ## Hosts and transport
 
@@ -125,11 +125,16 @@ lock fails closed with the path to remove after confirming no server is running.
 
 - The server's `alex.catalog:conversations` table owns the sidebar: UUIDv7 IDs,
   titles, project/cwd/scratch placement, model/thinking mirrors, settled state,
-  activity times, and reserved unread counters. Its live query holds the newest
-  500 rows; `page` exposes older rows. Title/project filtering remains client-side.
-- Create commits a row, prepares its scratch folder if needed, then awaits
-  `Chat.send`. A failed first send removes that row, worker data, and scratch
-  folder. Project folders are never deleted. Reconciliation removes worker
+  activity times, unread marks (`lastAnswer` from the worker, `readThrough` from
+  `markRead`, which never moves back), and the create's `requestId` (table v2). Its
+  live query holds the newest 500 rows; `page` exposes older rows. Title/project
+  filtering remains client-side.
+- Create takes a page-chosen UUIDv7 `id`. It commits a row, prepares its scratch
+  folder if needed, then awaits `Chat.send`. The same `id` and `requestId` again
+  answers the existing row (the send is idempotent by request ID); another
+  `requestId` is `invalid`. A worker start waits up to 10 seconds for its row, so
+  the page holds `Chat` beside the create. A failed first send removes that row,
+  worker data, and scratch folder. Project folders are never deleted. Reconciliation removes worker
   directories without catalog rows; a row with no worker directory is normal.
 - The worker's Durable conversation is always `ROOT_CONVERSATION_ID` (1). Entry
   and submission IDs remain Durable numbers, scoped to that worker. Alex metadata
@@ -160,6 +165,10 @@ lock fails closed with the path to remove after confirming no server is running.
   reports the newest answer's entry ID to the catalog once per settled run.
   Workers report on themselves: conversation and generation come from the
   worker principal, never from the report body.
+- `Chat.draft` is the persisted, version-1 `alex.draft` worker document
+  (`{ text, updatedAt }`) on a host-lifetime local object; `saveDraft` writes it
+  and a send clears it. `Chat.stop` withdraws queued inputs one by one before
+  aborting and returns their texts for the composer.
 - Workers stop after five idle minutes only when holds, calls, and Durable tasks
   are all idle. A running worker that crashes restarts for its holders up to five
   times in 60 seconds; the sixth crash and failed starts wait for explicit Retry.
@@ -237,6 +246,18 @@ expose Alex to people you would not trust with a shell on the host computer.
 - Natives shared between objects or plugins go through keyed registries
   (`keyedRegistry`/`serveKeyed`), read at each use: `OwnerAccesses.owner`, the
   providers plugin's login flows.
+- Methods that feel instant await their effects, so the page can guess:
+  `useOptimisticCall` (`apps/web/src/lib/optimistic.ts`) shows a guess while the
+  call runs; the answer follows its state, and a failure rolls back with an error.
+  Guesses live where values render: conversation rows in the list hook (sidebar
+  and header), model/thinking in the choice hook, projects, settings, devices.
+  Work whose effect comes later shows a pending state, never a guessed outcome.
+- Messages go through a per-conversation outbox (`features/composer/outbox.ts`):
+  shown at once ("Sending…", "Queued"), sent in order with UUIDv7 request IDs while
+  `Chat` is live, retried 0.5–10 s, and returned to the composer when refused
+  (`invalid`, `forbidden`, `model_unavailable`, `conversation_deleted`) or after
+  six failures. Stop takes unsent messages back. A new conversation opens
+  `/c/<id>` at once; a refused create restores the text on the new-chat page.
 - Methods that feel instant await their effects. Long-running flows stay with
   their owner; native changes are followed, never copied into Chord by a listener.
   A root opened inside a method must use `withoutAbortSignal(ctx)`.
@@ -250,10 +271,11 @@ expose Alex to people you would not trust with a shell on the host computer.
   links. Cross-process credential tests use actual file locks and pi-ai's faux
   provider. Never call real model APIs in tests.
 - Web: Vitest for selectors, contract-backed transcript paging/gaps, composer logic,
-  QR countdown, and the reconnect loop's manual-clock backoff/wake/cancellation cases.
+  the outbox and conversation starts, `useOptimisticCall` (happy-dom), QR countdown, and the reconnect loop's manual-clock backoff/wake/cancellation cases.
   Backend tests use real forks and faux models for chat, tools, project cwd safety,
   crash/resume, crash limits/Retry, busy/idle behavior, failed-create rollback,
-  deletion, late join, and explicit titles rollout. No legacy skipped suite remains.
+  deletion, late join, explicit titles rollout, idempotent creates, send
+  deduplication and drafts across a worker restart, and unread marks. No legacy skipped suite remains.
 - Run `npm run format` after changes. Before every commit run `format:check`,
   `typecheck`, `test`, and `build` at the root.
 
