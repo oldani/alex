@@ -11,8 +11,7 @@
       "**",
       "!**/package-lock.json",
       "!apps/web/src/components/ui",
-      "!apps/web/index.html",
-      "!apps/backend/plugins/resources/fixtures"
+      "!apps/web/index.html"
     ]
   },
   "formatter": {

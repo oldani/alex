@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -16,7 +19,19 @@ import { createAlexCore } from "./prompt.ts";
 import { createResourceLoader } from "./loader.ts";
 import { NodeExecutionEnv } from "../../src/harness/execution-env.ts";
 
-test("Alex prompt is deterministic and follows the offered tools", async () => {
+test("Alex prompt is deterministic, lists model-invocable skills, and follows the offered tools", async (t) => {
+  const alexHome = mkdtempSync(join(tmpdir(), "alex-prompt-"));
+  t.after(() => rmSync(alexHome, { recursive: true, force: true }));
+  for (const [name, extra] of [
+    ["visible", ""],
+    ["hidden", "disable-model-invocation: true\n"],
+  ] as const) {
+    mkdirSync(join(alexHome, "skills", name), { recursive: true });
+    writeFileSync(
+      join(alexHome, "skills", name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: A <${name}> skill.\n${extra}---\nBody\n`,
+    );
+  }
   const faux = fauxProvider();
   const models = createModels();
   models.setProvider(faux.provider);
@@ -41,9 +56,7 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
     createCodingTools({ images: await createNodePhotonImages() }),
   );
   registry.install(
-    createAlexCore(
-      createResourceLoader({ alexHome: "/nonexistent/alex-home" }),
-    ),
+    createAlexCore(createResourceLoader({ alexHome, userHome: alexHome })),
   );
   registry.install(createCodemodeExtension({ sandbox }));
   const harness = await Harness.open(
@@ -88,7 +101,23 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
     const { codemode, ...sections } = system.sections ?? {};
     assert.match(codemode ?? "", /^<codemode>\n/);
     assert.match(codemode ?? "", /### `bash`/);
+    const skillFile = join(alexHome, "skills", "visible", "SKILL.md");
     assert.deepEqual(sections, {
+      skills: [
+        "<skills>",
+        "The following skills provide specialized instructions for specific tasks.",
+        "Use the read tool to load a skill's file when the task matches its description.",
+        "Resolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.",
+        "",
+        "<available_skills>",
+        "  <skill>",
+        "    <name>visible</name>",
+        "    <description>A &lt;visible&gt; skill.</description>",
+        `    <location>${skillFile}</location>`,
+        "  </skill>",
+        "</available_skills>",
+        "</skills>",
+      ].join("\n"),
       cwd: "<cwd>\n/work/repo\n</cwd>",
       preamble:
         "You are a coding assistant running inside Alex, a coding agent harness. Help users inspect files, run commands, and modify code.",
