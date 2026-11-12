@@ -23,8 +23,10 @@ export function useScrollAnchor(transcript: {
   oldest: number | undefined;
   hasEarlier: boolean;
   loadEarlier: (() => Promise<void>) | undefined;
+  /** Skip restoring the saved anchor (a search hit is shown instead). */
+  skipRestore?: boolean;
 }) {
-  const { id, keys, oldest, hasEarlier, loadEarlier } = transcript;
+  const { id, keys, oldest, hasEarlier, loadEarlier, skipRestore } = transcript;
   const [anchor, setAnchor] = usePageState<string | null>(
     `alex.transcript.anchor:${id ?? "none"}`,
     null,
@@ -33,7 +35,9 @@ export function useScrollAnchor(transcript: {
   const { end } = useMessageScrollerScrollable();
   const { scrollToMessage } = useMessageScroller();
   // The anchor to restore, kept until it is shown or can't be; `undefined` once restoration is over.
-  const target = useRef<string | null | undefined>(anchor);
+  const target = useRef<string | null | undefined>(
+    skipRestore ? undefined : anchor,
+  );
   const pages = useRef(0);
   const loading = useRef(false);
   useEffect(() => {

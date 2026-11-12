@@ -118,8 +118,25 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
   one.chat.release();
   await stopAll();
   // Rebuild: the index is cleared and the stopped conversation's worker scans again, then stops.
+  const seen: unknown[] = [];
+  const watch = await ref.rebuilding.watch(ctx);
+  watch.start(async (call) => {
+    if (call.kind === "value") seen.push(call.value);
+  });
   await ref.rebuild({}, ctx);
   await until(ref.rebuilding, (value) => value === null, ctx);
+  await watch.stop();
+  // Progress was shown: the total, then each conversation done.
+  assert.ok(
+    seen.some(
+      (value) =>
+        value !== null &&
+        typeof value === "object" &&
+        "total" in value &&
+        value.total === 1,
+    ),
+    JSON.stringify(seen),
+  );
   const rebuilt = await search("walrus");
   assert.equal(rebuilt.messages.length, 2);
   assert.equal(

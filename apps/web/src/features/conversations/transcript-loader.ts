@@ -1,4 +1,10 @@
-import type { EntryLoader } from "@earendil-works/pi-durable";
+import type {
+  ConversationTranscript,
+  ConversationView,
+  EntryId,
+  EntryLoader,
+} from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord/context";
 import type { Reference } from "@alex/app/v1";
 import type { Chat } from "@plugins/chat/contract";
 /** Inclusive entry bounds, scoped to this conversation's worker. */
@@ -24,4 +30,41 @@ export function entryLoader(
       ...(page.next ? { next: { bound: page.next } } : {}),
     };
   };
+}
+
+/** Entries loaded on each side of a search hit. */
+const AROUND = 25;
+
+/**
+ * Adds the entries around `entryId` to `transcript` (a search hit far back in history): what lies between them and
+ * what it held becomes a gap ("Load missing messages"). `view` is the newest view merged; it is merged again last,
+ * so the transcript keeps following it.
+ */
+export async function loadAround(
+  transcript: ConversationTranscript,
+  chat: Pick<Reference<typeof Chat>, "entries">,
+  view: ConversationView,
+  entryId: number,
+  ctx: Context,
+) {
+  const [earlier, later] = await Promise.all([
+    chat.entries(
+      { max: String(entryId), order: "descending", limit: AROUND },
+      ctx,
+    ),
+    chat.entries(
+      { min: String(entryId + 1), order: "ascending", limit: AROUND },
+      ctx,
+    ),
+  ]);
+  const entries = [...[...earlier.items].reverse(), ...later.items];
+  const oldest = entries[0];
+  if (!oldest) return transcript.merge(view);
+  transcript.merge({
+    ...view,
+    entries,
+    // Nothing earlier: this window starts the conversation.
+    ...(earlier.next ? { before: (oldest.id - 1) as EntryId } : {}),
+  } as ConversationView);
+  return transcript.merge(view);
 }

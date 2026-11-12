@@ -89,6 +89,9 @@ workers stop after five minutes; active tasks keep them alive. A crashed worker
 restarts up to five times per minute, then waits for Retry. Worker output is kept
 in private `logs/conversation-<id>.log` files, rotated at 1 MiB. Deleting a
 conversation removes its worker data and scratch folder, never the project.
+`server/search.sqlite` is a derived full-text index of user and assistant text,
+fed by workers; delete it or use Settings → General → Rebuild search index to
+recreate it.
 Old database files are left untouched and are not imported. Alex never reads pi's
 credentials or settings.
 

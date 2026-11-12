@@ -128,8 +128,8 @@ lock fails closed with the path to remove after confirming no server is running.
   titles, project/cwd/scratch placement, model/thinking mirrors, settled state,
   activity times, unread marks (`lastAnswer` from the worker, `readThrough` from
   `markRead`, which never moves back), and the create's `requestId` (table v2). Its
-  live query holds the newest 500 rows; `page` exposes older rows. Title/project
-  filtering remains client-side.
+  live query holds the newest 500 rows; `page` exposes older rows. The project
+  filter is client-side; the search box asks the server (see Full-text search).
 - Create takes a page-chosen UUIDv7 `id`. It commits a row, prepares its scratch
   folder if needed, then awaits `Chat.send`. The same `id` and `requestId` again
   answers the existing row (the send is idempotent by request ID); another
@@ -209,7 +209,13 @@ lock fails closed with the path to remove after confirming no server is running.
   plus `more`. Snippets mark matches with `\u0002`/`\u0003`, rendered as text.
 - Deleting a conversation forgets its rows. `Search.rebuild` is a persisted job
   (rerun after a restart) that clears the index and asks each conversation's
-  worker in turn to scan (`IndexScan.scan`), stopping a worker it started.
+  worker in turn to scan (`IndexScan.scan`), stopping a worker it started
+  (`stopIdle`: stop, then clear the suspension, so a page's hold restarts it).
+- The page searches 150 ms after typing (`useMessageSearch`). Opening a hit sets
+  page state (`alex.search.target`); the transcript loads 25 entries on each side
+  of it (`loadAround`, merged into `ConversationTranscript` as a window, leaving
+  gaps), re-applies the jump while the scroller settles, and highlights it for
+  two seconds. Rendered items carry their `entryId` for this.
 
 ## Owner sign-in and security
 
@@ -301,12 +307,14 @@ expose Alex to people you would not trust with a shell on the host computer.
   admission/revocation checks, `testPlugin` with stubs, and client hosts on memory
   links. Cross-process credential tests use actual file locks and pi-ai's faux
   provider. Never call real model APIs in tests.
-- Web: Vitest for selectors, contract-backed transcript paging/gaps, composer logic,
+- Web: Vitest for selectors, contract-backed transcript paging/gaps, loading around a search hit, snippet marks, composer logic,
   the outbox and conversation starts, `useOptimisticCall` (happy-dom), QR countdown, and the reconnect loop's manual-clock backoff/wake/cancellation cases.
   Backend tests use real forks and faux models for chat, tools, project cwd safety,
   crash/resume, crash limits/Retry, busy/idle behavior, failed-create rollback,
   deletion, late join, explicit titles rollout, idempotent creates, send
-  deduplication and drafts across a worker restart, and unread marks. No legacy skipped suite remains.
+  deduplication and drafts across a worker restart, unread marks, and search
+  feeding (one conversation's word, a killed catch-up, delete, stopped workers,
+  rebuild). No legacy skipped suite remains.
 - Run `npm run format` after changes. Before every commit run `format:check`,
   `typecheck`, `test`, and `build` at the root.
 
@@ -319,7 +327,9 @@ browser still working. Mobile-sized layouts were inspected in Chromium.
 
 Still unverified: physical-phone keyboard/safe-area/touch/installed behavior,
 real Anthropic/OpenAI accounts (including OAuth pasted redirects), and an actual
-HTTPS reverse proxy such as Tailscale Serve. Phase 3 also verified a worker-backed
+HTTPS reverse proxy such as Tailscale Serve. Phase 5 verified, in headless Chrome, a message
+search with every worker stopped, opening an old hit (loaded around, scrolled to,
+highlighted), the rebuild's progress, and a narrow sidebar. Phase 3 also verified a worker-backed
 transcript in headless Chromium, reload/late join, no browser errors, and a narrow
 viewport without horizontal overflow. Comprehensive browser end-to-end tests arrive
 in phase 7.

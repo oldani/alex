@@ -1,4 +1,7 @@
-import { useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
+import { useMessageSearch } from "@/features/search/use-message-search";
+import { useSearchTarget } from "@/features/search/use-search-target";
+import { SearchResults } from "@/components/search-results";
 import { cn } from "@/lib/utils";
 import {
   ChevronRight,
@@ -66,6 +69,19 @@ export function ConversationSidebar({
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
   const nav = useRef<HTMLElement>(null);
+  const search = useMessageSearch(list.query);
+  const [, setSearchTarget] = useSearchTarget();
+  const filtered = useMemo(
+    () => new Map(list.visible.map((row) => [row.id, row])),
+    [list.visible],
+  );
+  function openResult(id: string, entryId?: number) {
+    setSearchTarget(
+      entryId === undefined ? null : { conversation: id, entryId },
+    );
+    onSelect(id);
+    onNavigate();
+  }
   const waiting = list.visible.filter((row) => row.status === "waiting");
   const rows = [
     ...waiting,
@@ -163,10 +179,17 @@ export function ConversationSidebar({
         <div className="flex items-center gap-1">
           <Input
             ref={searchRef}
-            aria-label="Search conversations"
+            type="search"
+            aria-label="Search conversations and messages"
             placeholder="Search"
             value={list.query}
             onChange={(event) => list.setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && list.query) {
+                event.preventDefault();
+                list.setQuery("");
+              }
+            }}
             className="min-w-0 flex-1"
           />
           <DropdownMenu>
@@ -278,131 +301,145 @@ export function ConversationSidebar({
         )}
       </SidebarHeader>
       <SidebarContent>
-        <nav
-          ref={nav}
-          aria-label="Conversations"
-          className="flex min-h-full flex-col"
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-            const buttons = Array.from(
-              nav.current?.querySelectorAll<HTMLButtonElement>(
-                "[data-conversation]",
-              ) ?? [],
-            );
-            const index = buttons.findIndex(
-              (button) => button === document.activeElement,
-            );
-            if (index < 0 || !buttons.length) return;
-            event.preventDefault();
-            buttons[
-              (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) %
-                buttons.length
-            ]?.focus();
-          }}
-        >
-          <SidebarGroup>
-            <SidebarGroupLabel>
-              Waiting for you{" "}
-              <Badge variant="secondary" className="ml-auto">
-                {waiting.length}
-              </Badge>
-            </SidebarGroupLabel>
-            {!list.loaded ? (
-              <div
-                role="status"
-                aria-label="Loading conversations"
-                className="flex flex-col gap-3 p-2"
-              >
-                {[0, 1, 2].map((index) => (
-                  <Skeleton key={index} className="h-14 w-full" />
-                ))}
-              </div>
-            ) : (
-              <SidebarMenu>{waiting.map(renderConversation)}</SidebarMenu>
-            )}
-            {list.loaded && !waiting.length && (
-              <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground">
-                <p>
-                  {list.query || list.filter.length
-                    ? "No matching conversations waiting on you."
-                    : "You’re all caught up."}
-                </p>
-                {(list.query || !!list.filter.length) && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      list.setQuery("");
-                      list.setFilter([]);
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                )}
-              </div>
-            )}
-          </SidebarGroup>
-          <div className="mt-auto">
-            {(
-              [
-                {
-                  name: "Working",
-                  status: "working",
-                  open: working,
-                  setOpen: setWorking,
-                },
-                {
-                  name: "Settled",
-                  status: "settled",
-                  open: settled,
-                  setOpen: setSettled,
-                },
-              ] satisfies {
-                name: string;
-                status: ConversationSummary["status"];
-                open: boolean;
-                setOpen: (value: boolean) => void;
-              }[]
-            ).map((group) => (
-              <Collapsible
-                key={group.name}
-                open={group.open}
-                onOpenChange={group.setOpen}
-              >
-                <SidebarGroup>
-                  <CollapsibleTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        className="w-full justify-start"
-                      />
-                    }
-                  >
-                    <ChevronRight
-                      data-icon="inline-start"
-                      className={group.open ? "rotate-90" : ""}
-                    />
-                    {group.name}
-                    <Badge variant="secondary" className="ml-auto">
-                      {
-                        list.visible.filter(
-                          (row) => row.status === group.status,
-                        ).length
+        {search.active ? (
+          <nav aria-label="Search results" className="flex min-h-full flex-col">
+            <SearchResults
+              results={search.results}
+              loading={search.loading}
+              error={search.error}
+              rows={filtered}
+              activeId={activeId}
+              projectName={list.projectName}
+              onOpen={openResult}
+              onClear={() => list.setQuery("")}
+            />
+          </nav>
+        ) : (
+          <nav
+            ref={nav}
+            aria-label="Conversations"
+            className="flex min-h-full flex-col"
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              const buttons = Array.from(
+                nav.current?.querySelectorAll<HTMLButtonElement>(
+                  "[data-conversation]",
+                ) ?? [],
+              );
+              const index = buttons.findIndex(
+                (button) => button === document.activeElement,
+              );
+              if (index < 0 || !buttons.length) return;
+              event.preventDefault();
+              buttons[
+                (index +
+                  (event.key === "ArrowDown" ? 1 : -1) +
+                  buttons.length) %
+                  buttons.length
+              ]?.focus();
+            }}
+          >
+            <SidebarGroup>
+              <SidebarGroupLabel>
+                Waiting for you{" "}
+                <Badge variant="secondary" className="ml-auto">
+                  {waiting.length}
+                </Badge>
+              </SidebarGroupLabel>
+              {!list.loaded ? (
+                <div
+                  role="status"
+                  aria-label="Loading conversations"
+                  className="flex flex-col gap-3 p-2"
+                >
+                  {[0, 1, 2].map((index) => (
+                    <Skeleton key={index} className="h-14 w-full" />
+                  ))}
+                </div>
+              ) : (
+                <SidebarMenu>{waiting.map(renderConversation)}</SidebarMenu>
+              )}
+              {list.loaded && !waiting.length && (
+                <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground">
+                  <p>
+                    {list.filter.length
+                      ? "No matching conversations waiting on you."
+                      : "You’re all caught up."}
+                  </p>
+                  {!!list.filter.length && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => list.setFilter([])}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              )}
+            </SidebarGroup>
+            <div className="mt-auto">
+              {(
+                [
+                  {
+                    name: "Working",
+                    status: "working",
+                    open: working,
+                    setOpen: setWorking,
+                  },
+                  {
+                    name: "Settled",
+                    status: "settled",
+                    open: settled,
+                    setOpen: setSettled,
+                  },
+                ] satisfies {
+                  name: string;
+                  status: ConversationSummary["status"];
+                  open: boolean;
+                  setOpen: (value: boolean) => void;
+                }[]
+              ).map((group) => (
+                <Collapsible
+                  key={group.name}
+                  open={group.open}
+                  onOpenChange={group.setOpen}
+                >
+                  <SidebarGroup>
+                    <CollapsibleTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          className="w-full justify-start"
+                        />
                       }
-                    </Badge>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenu>
-                      {list.visible
-                        .filter((row) => row.status === group.status)
-                        .map(renderConversation)}
-                    </SidebarMenu>
-                  </CollapsibleContent>
-                </SidebarGroup>
-              </Collapsible>
-            ))}
-          </div>
-        </nav>
+                    >
+                      <ChevronRight
+                        data-icon="inline-start"
+                        className={group.open ? "rotate-90" : ""}
+                      />
+                      {group.name}
+                      <Badge variant="secondary" className="ml-auto">
+                        {
+                          list.visible.filter(
+                            (row) => row.status === group.status,
+                          ).length
+                        }
+                      </Badge>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <SidebarMenu>
+                        {list.visible
+                          .filter((row) => row.status === group.status)
+                          .map(renderConversation)}
+                      </SidebarMenu>
+                    </CollapsibleContent>
+                  </SidebarGroup>
+                </Collapsible>
+              ))}
+            </div>
+          </nav>
+        )}
       </SidebarContent>
       <SidebarFooter className="safe-bottom">
         <div className="flex items-center justify-between gap-2">

@@ -60,7 +60,12 @@ checks pass. Phase 7 still has to run the browser acceptance checks (sending wit
 the backend stopped, a draft typed on one device showing on another), and it
 inherits two deferred improvements: hook tests over real contracts and one
 delivery coordinator per conversation (see
-[phase 7](phase-7-e2e.md#deferred-from-phase-4)).
+[phase 7](phase-7-e2e.md#deferred-from-phase-4)). Phase 5 is implemented in two
+commits: the FTS index fed by workers, and sidebar search. Clearing the index
+changes its epoch, so a catch-up already running can't advance a fresh cursor. A
+rebuild stops each worker it started (`stopIdle`). Headless Chrome verified a
+search with every worker stopped, opening an old hit, the rebuild's progress, and
+a narrow sidebar; the four checks pass.
 
 | #   | Phase                                                 | Depends on               | Outcome                                                                                                        |
 | --- | ----------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
@@ -68,7 +73,7 @@ delivery coordinator per conversation (see
 | 2   | [Chord server and sign-in](phase-2-server.md) — done  | 1                        | Chord host, store, HTTP, plugins, owner sign-in; Fastify and old routes removed (conversations broken until 3) |
 | 3   | [Conversations in workers](phase-3-workers.md) — done | 2                        | One worker per conversation; chat over contracts; old socket and databases gone                                |
 | 4   | [UX patterns from p2](phase-4-ux.md) — done           | 3                        | Outbox, client-chosen IDs, optimistic updates, server drafts, unread marks                                     |
-| 5   | [Full-text search](phase-5-search.md)                 | 3                        | FTS5 index on the server fed by workers; sidebar search                                                        |
+| 5   | [Full-text search](phase-5-search.md) — done          | 3                        | FTS5 index on the server fed by workers; sidebar search                                                        |
 | 6   | [Hot reload](phase-6-reload.md)                       | 3                        | "Apply changes" and `npm run reload`                                                                           |
 | 7   | [Browser end-to-end tests](phase-7-e2e.md)            | 4 (5, 6 for their tests) | Playwright, seven paths                                                                                        |
 | 8   | [Roadmap on the new base](phase-8-roadmap.md)         | 3–6                      | Compaction, settings, fork, subagents, gates, git, terminals, SSH, uploads                                     |

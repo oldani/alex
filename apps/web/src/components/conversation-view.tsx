@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { useMarkRead } from "@/features/conversations/use-mark-read";
 import { useScrollAnchor } from "@/features/conversations/use-scroll-anchor";
+import { useScrollToHit } from "@/features/conversations/use-scroll-to-hit";
+import { useSearchTarget } from "@/features/search/use-search-target";
 import {
   failure,
   retry,
@@ -212,7 +215,10 @@ function Row({
     }
   }
 }
-/** Marks the conversation read while its newest entry is in view, and keeps its scroll anchor. */
+/**
+ * Marks the conversation read while its newest entry is in view, keeps its scroll anchor, and shows a search hit.
+ * Reports the highlighted entry (a search hit just shown).
+ */
 function TranscriptEffects(props: {
   id: string | undefined;
   newest: number | undefined;
@@ -220,8 +226,21 @@ function TranscriptEffects(props: {
   items: readonly RenderItem[];
   oldest: number | undefined;
   loadEarlier: (() => Promise<void>) | undefined;
+  loadAround: ((entryId: number) => Promise<void>) | undefined;
+  onHighlight: (entryId: number | undefined) => void;
 }) {
   useMarkRead(props.id, props.newest, props.readThrough);
+  const [target] = useSearchTarget();
+  // Decided once, at mount: a page opened for a search hit doesn't restore its old anchor.
+  const [forHit] = useState(() => target?.conversation === props.id);
+  const { highlight } = useScrollToHit({
+    id: props.id,
+    items: props.items,
+    ready: props.newest !== undefined || props.items.length > 0,
+    loadAround: props.loadAround,
+  });
+  const { onHighlight } = props;
+  useEffect(() => onHighlight(highlight), [highlight, onHighlight]);
   const keys = useMemo(
     () => props.items.map((item) => item.key),
     [props.items],
@@ -232,6 +251,7 @@ function TranscriptEffects(props: {
     oldest: props.oldest,
     hasEarlier: props.items.some((item) => item.kind === "loadEarlier"),
     loadEarlier: props.loadEarlier,
+    skipRestore: forHit,
   });
   return null;
 }
@@ -272,6 +292,7 @@ export function ConversationView({
   const newest = useReplicaState(replica, (s) => s.view?.entries.at(-1)?.id);
   const oldest = transcript?.items.find((item) => item.kind === "entry")?.entry
     .id;
+  const [highlight, setHighlight] = useState<number>();
   return (
     <MessageScrollerProvider autoScroll>
       <TranscriptEffects
@@ -281,6 +302,8 @@ export function ConversationView({
         items={items}
         oldest={oldest}
         loadEarlier={replica?.loadEarlier}
+        loadAround={replica?.loadAround}
+        onHighlight={setHighlight}
       />
       <MessageScroller>
         <MessageScrollerViewport>
@@ -294,6 +317,12 @@ export function ConversationView({
                 key={item.key}
                 messageId={item.key}
                 scrollAnchor={item.kind === "user"}
+                className={cn(
+                  "-mx-2 rounded-lg px-2 transition-colors duration-700",
+                  highlight !== undefined &&
+                    item.entryId === highlight &&
+                    "bg-accent",
+                )}
               >
                 {item.kind === "loadEarlier" && replica ? (
                   <Earlier load={replica.loadEarlier} oldest={oldest} />

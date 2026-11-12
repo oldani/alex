@@ -65,16 +65,13 @@ export function useConversationList(projects: ProjectsData) {
           (projectsLoading ? "" : "Project removed")),
     [all, projectsLoading],
   );
+  // The search query goes to the server (`useMessageSearch`); the project filter stays here.
   const visible = useMemo(
     () =>
       conversations.filter(
-        (row) =>
-          (!filter.length || filter.includes(row.projectId ?? "none")) &&
-          `${row.title} ${projectName(row.projectId)}`
-            .toLowerCase()
-            .includes(query.toLowerCase()),
+        (row) => !filter.length || filter.includes(row.projectId ?? "none"),
       ),
-    [conversations, filter, query, projectName],
+    [conversations, filter],
   );
   return {
     conversations,

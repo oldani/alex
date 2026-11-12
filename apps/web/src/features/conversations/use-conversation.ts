@@ -13,7 +13,7 @@ import { useOptionalHold } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import type { View, Transcript } from "./schemas";
 import { viewValidator } from "./schemas";
-import { entryLoader } from "./transcript-loader";
+import { entryLoader, loadAround } from "./transcript-loader";
 export type Snapshot = {
   view?: View;
   meta?: ChatMeta;
@@ -92,6 +92,17 @@ function createReplica(chat: Held<typeof Chat>) {
     },
     loadEarlier: () => load(),
     fillGap: (gap: Gap) => load(gap),
+    /** Loads the entries around `entryId` (a search hit), leaving gaps to what was held. */
+    async loadAround(entryId: number) {
+      const view = snapshot.view;
+      if (!view) return;
+      try {
+        const result = await loadAround(transcript, chat, view, entryId, ctx);
+        update({ transcript: { ...result, docs: snapshot.view?.docs ?? {} } });
+      } catch (error) {
+        update({ error: errorMessage(error) });
+      }
+    },
   };
 }
 export type Replica = ReturnType<typeof createReplica>;

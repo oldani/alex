@@ -130,7 +130,8 @@ function nestedCalls(
   });
 }
 
-type Base = { key: string };
+/** `entryId`: the committed entry an item shows (none for a streaming answer), to scroll to a search hit. */
+type Base = { key: string; entryId?: number };
 export type RenderItem =
   | (Base & {
       kind: "user";
@@ -170,17 +171,23 @@ export function toItems(transcript?: Transcript): RenderItem[] {
   const slots = new Map<string, ToolSlot>();
   for (const slot of live?.tools ?? []) slots.set(slot.callId, slot);
   const items: RenderItem[] = [];
-  function assistant(message: AssistantMessage, base: string) {
+  function assistant(
+    message: AssistantMessage,
+    base: string,
+    entryId?: number,
+  ) {
     message.content.forEach((part, index) => {
       const key = `${base}:${index}`;
+      const at = entryId === undefined ? {} : { entryId };
       switch (part.type) {
         case "text":
-          items.push({ kind: "assistantText", key, text: part.text });
+          items.push({ kind: "assistantText", key, ...at, text: part.text });
           break;
         case "thinking":
           items.push({
             kind: "thinking",
             key,
+            ...at,
             text: part.thinking,
             redacted: part.redacted ?? false,
           });
@@ -192,6 +199,7 @@ export function toItems(transcript?: Transcript): RenderItem[] {
           items.push({
             kind: "toolCall",
             key,
+            ...at,
             call: part,
             ...(slot ? { slot } : {}),
             ...(result ? { result: result.message, data: result.data } : {}),
@@ -233,9 +241,11 @@ export function toItems(transcript?: Transcript): RenderItem[] {
         items.push({
           kind: "user",
           key: String(entry.id),
+          entryId: entry.id,
           content: message.content,
         });
-      if (message.role === "assistant") assistant(message, `after:${previous}`);
+      if (message.role === "assistant")
+        assistant(message, `after:${previous}`, entry.id);
     }
     previous = String(entry.id);
   }
