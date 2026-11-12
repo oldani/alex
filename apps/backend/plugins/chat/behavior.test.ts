@@ -49,7 +49,12 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
     ctx,
   );
   assert.equal(first.submissionId, duplicate.submissionId);
-  await chat.abort({}, ctx);
+  await chat.send(
+    { content: "Back to me", requestId: "back", whenBusy: "followUp" },
+    ctx,
+  );
+  const { restored } = await chat.stop({}, ctx);
+  assert.ok(restored.includes("Back to me"), String(restored));
   await until(
     chat.view,
     (v) => !(v.docs["pi.live"] as LiveState | undefined)?.run,
@@ -62,7 +67,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );
-  await chat.abort({}, ctx);
+  await chat.stop({}, ctx);
 });
 test("project tools use the real cwd; deleting a conversation never removes the project", {
   timeout: 20000,
@@ -93,7 +98,7 @@ test("project tools use the real cwd; deleting a conversation never removes the 
     ctx,
   );
   assert.equal((await readFile(join(cwd, "tool-cwd.txt"), "utf8")).trim(), cwd);
-  await chat.abort({}, ctx);
+  await chat.stop({}, ctx);
   await f.list.delete({ id }, ctx);
   assert.ok((await stat(cwd)).isDirectory());
 });
@@ -152,5 +157,5 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
     /Queued message not found/,
   );
   await assert.rejects(chat.entries({ min: "0" }, ctx), /expected to match/);
-  await chat.abort({}, ctx);
+  await chat.stop({}, ctx);
 });

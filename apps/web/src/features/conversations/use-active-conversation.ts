@@ -8,6 +8,8 @@ import type { ConversationList } from "./use-conversation-list";
 import { useReplica, useReplicaState } from "./use-conversation";
 import * as commands from "./commands";
 import { isBusy } from "./selectors";
+import { useOutbox } from "@/features/composer/use-outbox";
+import { restoreComposerText } from "@/features/composer/composer-text";
 
 /**
  * The conversation named by the route: its live replica and commands. It reads only stable slices of the replica,
@@ -29,6 +31,7 @@ export function useActiveConversation(
   const ended = useReplicaState(replica, (s) => !!s.ended);
   const failed = state?.kind === "failed" ? state.cause.error : undefined;
   const [error, setError] = useState("");
+  const outbox = useOutbox(id, replica, setError);
   // The live list holds only the newest rows, so a row missing from it is confirmed with the catalog. A deleted
   // conversation's hold is suspended, not failed (Chord 1.5.2), so its row leaving the list is the signal too.
   const listed = !!id && list.conversations.some((row) => row.id === id);
@@ -106,13 +109,27 @@ export function useActiveConversation(
       ),
     rename: (title: string) =>
       run((id) => commands.updateConversation(id, { title })),
-    stop: () => run(commands.abort),
+    stop: () =>
+      run(async (id) => {
+        // What the outbox has not sent comes back to the composer, as the server's queued inputs do.
+        restoreComposerText(
+          id,
+          outbox.takeUnsent().map((message) => message.text),
+        );
+        const { restored } = await commands.stop(id);
+        restoreComposerText(id, restored);
+      }),
     continueRun: () => run(commands.continueRun),
     withdraw: (submissionId: string) =>
       run((id) => commands.withdraw(id, submissionId)),
     remove: () => run(commands.deleteConversation),
-    submit: (text: string, mode: commands.SendMode) =>
-      run((id) => commands.submit(id, text, mode)),
+    /** Queues `text` in the outbox: it shows at once and is sent whenever the conversation is connected. */
+    submit: (text: string, mode: commands.SendMode) => {
+      setError("");
+      outbox.add(text, mode);
+    },
+    pending: outbox.pending,
+    pendingSubmissions: outbox.pendingSubmissions,
   };
 }
 export type ActiveConversation = ReturnType<typeof useActiveConversation>;

@@ -9,6 +9,7 @@ import {
   bool,
   int,
   opt,
+  arr,
   oneOf,
   unknown,
   thinkingSchema,
@@ -52,7 +53,8 @@ const methods = {
   ),
   entries: method(entriesQuery, entriesPage),
   withdraw: method(obj({ submissionId: entryId })),
-  abort: method(obj({})),
+  /** Stops the run; queued inputs are withdrawn and their texts returned, for the composer. */
+  stop: method(obj({}), obj({ restored: arr(str()) })),
   continue: method(
     obj({ requestId: str({ min: 1, max: 200 }) }),
     obj({ submissionId: entryId }),

@@ -6,6 +6,7 @@ import {
   retry,
   streaming,
   toItems,
+  withOutgoing,
   type RenderItem,
 } from "@/features/conversations/selectors";
 import {
@@ -142,7 +143,15 @@ function Row({
       return (
         <Message align="end">
           <MessageContent>
-            <MessageHeader>You</MessageHeader>
+            <MessageHeader>
+              You
+              {item.outgoing && (
+                <span role="status" className="text-muted-foreground">
+                  {" · "}
+                  {item.outgoing === "sending" ? "Sending…" : "Queued"}
+                </span>
+              )}
+            </MessageHeader>
             <Bubble variant="secondary" align="end">
               <BubbleContent className="whitespace-pre-wrap">
                 {parts.map((part, position) =>
@@ -228,7 +237,10 @@ export function ConversationView({
   const transcript = useReplicaState(replica, (s) => s.transcript);
   const live = useReplicaState(replica, (s) => s.view?.docs["pi.live"]);
   // Re-renders that don't change the transcript (toggles) keep its items.
-  const items = useMemo(() => toItems(transcript), [transcript]);
+  const items = useMemo(
+    () => withOutgoing(toItems(transcript), active.pending),
+    [transcript, active.pending],
+  );
   const failed = failure(live);
   const backoff = retry(live);
   const partial = streaming(live);

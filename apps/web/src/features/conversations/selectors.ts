@@ -132,7 +132,12 @@ function nestedCalls(
 
 type Base = { key: string };
 export type RenderItem =
-  | (Base & { kind: "user"; content: UserMessage["content"] })
+  | (Base & {
+      kind: "user";
+      content: UserMessage["content"];
+      /** A message sent from this page that the server doesn't show yet. */
+      outgoing?: "sending" | "queued";
+    })
   | (Base & { kind: "assistantText"; text: string })
   | (Base & { kind: "thinking"; text: string; redacted: boolean })
   | (Base & {
@@ -237,4 +242,24 @@ export function toItems(transcript?: Transcript): RenderItem[] {
   const partial = live?.generation;
   if (partial?.message) assistant(partial.message, `after:${previous}`);
   return items;
+}
+
+/**
+ * The transcript's items with the messages sent from this page that the server doesn't show yet, after the window:
+ * "sending" until accepted, "queued" for an accepted follow-up waiting behind a run.
+ */
+export function withOutgoing(
+  items: RenderItem[],
+  pending: readonly {
+    item: Extract<RenderItem, { kind: "user" }>;
+    status: "sending" | "queued" | "sent";
+  }[],
+): RenderItem[] {
+  if (!pending.length) return items;
+  return [
+    ...items,
+    ...pending.map(({ item, status }) =>
+      status === "sent" ? item : { ...item, outgoing: status },
+    ),
+  ];
 }

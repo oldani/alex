@@ -68,6 +68,28 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
   );
   assert.ok(f.server.workers.generation(id) >= 2);
   assert.equal(chat.meta.value.title, "Kept through restart");
+  // A retried send after the restart is admitted once: its request ID is in Durable's submission.
+  const sent = await chat.send(
+    { content: "Once", requestId: "retried", whenBusy: "followUp" },
+    ctx,
+  );
+  const current = states.value[`conversation|${id}`];
+  assert.ok(current && current.status === "running");
+  process.kill(current.pid, "SIGKILL");
+  await until(
+    states,
+    (s) => {
+      const v = s[`conversation|${id}`];
+      return v?.status === "running" && v.pid !== current.pid;
+    },
+    ctx,
+  );
+  await until(chat.state, (s) => s.kind === "live", ctx);
+  const again = await chat.send(
+    { content: "Once", requestId: "retried", whenBusy: "followUp" },
+    ctx,
+  );
+  assert.equal(again.submissionId, sent.submissionId);
   assert.equal(
     await stat(join(f.home, "durable.sqlite")).catch(() => null),
     null,

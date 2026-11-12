@@ -24,13 +24,9 @@ export const createConversation = (input: {
   );
 export const getConversation = (id: string) =>
   catalog((ref) => ref.get({ id }, ctx));
-export const submit = (id: string, content: string, whenBusy: SendMode) =>
-  chat(id, (ref) =>
-    ref.send({ content, whenBusy, requestId: crypto.randomUUID() }, ctx),
-  );
 export const continueRun = (id: string) =>
   chat(id, (ref) => ref.continue({ requestId: crypto.randomUUID() }, ctx));
-export const abort = (id: string) => chat(id, (ref) => ref.abort({}, ctx));
+export const stop = (id: string) => chat(id, (ref) => ref.stop({}, ctx));
 export const withdraw = (id: string, submissionId: string) =>
   chat(id, (ref) => ref.withdraw({ submissionId }, ctx));
 export const updateConversation = (id: string, change: ConfigureChange) =>

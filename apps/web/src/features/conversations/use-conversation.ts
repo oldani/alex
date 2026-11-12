@@ -56,6 +56,7 @@ function createReplica(chat: Held<typeof Chat>) {
     }
   }
   return {
+    chat,
     connect: () => {
       const stops = [
         follow(chat.state, (state) => {

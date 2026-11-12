@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
@@ -28,13 +29,6 @@ import {
   TooltipContent,
 } from "@/components/ui/tooltip";
 
-function readDraft(key: string) {
-  try {
-    return sessionStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
 /**
  * The message box with its model/thinking pickers, queue, and footer. `send` returns whether the
  * message was accepted; `disabledReason` blocks sending with a visible explanation.
@@ -60,23 +54,18 @@ export function Composer({
   source: ResourceSource;
   resources: ResourcesState;
 }) {
-  const storageKey = `alex.draft:${active.id ?? `new:${projectId ?? "none"}`}`;
-  const [draft, setDraft] = useState(() => readDraft(storageKey));
+  const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
   const git = useProjectGit(projectId);
-  useEffect(() => {
-    try {
-      sessionStorage.setItem(storageKey, draft);
-    } catch {
-      /* Private browsing/storage quota: keep the in-memory draft. */
-    }
-  }, [storageKey, draft]);
   const { replica, running } = active;
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
   const usage = useReplicaState(replica, (s) => s.view?.docs["pi.usage"]);
   const stats = useReplicaState(replica, (s) => s.stats);
-  const queued = queue(inbox);
+  // A message sent from here shows as an outgoing message until the server shows it, not in the queue too.
+  const queued = queue(inbox).filter(
+    (item) => !active.pendingSubmissions.has(String(item.id)),
+  );
   const totals = usageTotals(usage);
   const context = {
     tokens: stats?.contextTokens ?? 0,
@@ -84,21 +73,13 @@ export function Composer({
       ? ((stats?.contextTokens ?? 0) / choice.selectedModel.contextWindow) * 100
       : 0,
   };
-  function clearDraft() {
-    try {
-      sessionStorage.removeItem(storageKey);
-    } catch {
-      /* Drafts remain usable without browser storage. */
-    }
-    setDraft("");
-  }
   async function send(mode: SendMode = "steer") {
     if (!draft.trim() || sending.current || disabledReason) return;
     sending.current = true;
     setPending(true);
     try {
       // Templates and skills expand on the backend; the transcript shows the expanded message.
-      if (await submit(draft, mode)) clearDraft();
+      if (await submit(draft, mode)) setDraft("");
     } finally {
       sending.current = false;
       setPending(false);

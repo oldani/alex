@@ -51,7 +51,10 @@ export function useWorkspace() {
   async function send(text: string, mode: commands.SendMode) {
     const { model } = choice;
     if (!model || !choice.selectedModel) return false;
-    if (active.id) return active.submit(text, mode);
+    if (active.id) {
+      active.submit(text, mode);
+      return true;
+    }
     setCreateError("");
     try {
       const { conversationId } = await commands.createConversation({

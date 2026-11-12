@@ -29,7 +29,7 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   const { Chat } = await import("./contract.ts");
   const late = await second.client.get(Chat, { conversation: id }, ctx);
   assert.equal(late.meta.value.title, "Renamed");
-  await chat.abort({}, ctx);
+  await chat.stop({}, ctx);
   await chat.configure({ settled: true }, ctx);
   assert.equal(f.list.list.value.find((r) => r.id === id)?.settled, true);
   await f.list.delete({ id }, ctx);

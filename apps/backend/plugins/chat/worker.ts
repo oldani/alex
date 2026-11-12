@@ -1,7 +1,9 @@
 import type { Factory } from "@earendil-works/chord";
+import type { UserMessage } from "@earendil-works/pi-ai";
 import {
   configure,
   LiveDoc,
+  InboxDoc,
   ROOT_CONVERSATION_ID,
   type EntryId,
   type SubmissionId,
@@ -13,6 +15,7 @@ import {
   ownerMethods,
   domainError,
   inVariant,
+  textOf,
   type AlexPrincipal,
   type ChatMeta,
   type Ctx,
@@ -191,10 +194,27 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       await report(ctx, true);
       return meta.value;
     },
-    abort: async (_, ctx) => {
+    stop: async (_, ctx) => {
+      // Conversation.abort() discards queued inputs: withdraw them first, so their texts go back to the composer.
+      const restored: string[] = [];
+      const inbox = await harness().durable.snapshot(
+        InboxDoc,
+        ROOT_CONVERSATION_ID,
+        ctx,
+      );
+      for (const item of inbox?.items ?? []) {
+        if (item.mode === "write") continue;
+        const result = await harness().durable.abortSubmission(
+          item.id,
+          ctx,
+          ROOT_CONVERSATION_ID,
+        );
+        const text = textOf(item.content as UserMessage["content"]);
+        if (result === "aborted" && text.trim()) restored.push(text);
+      }
       await root.value.abort(ctx);
       await status.push({}, ctx);
-      return null;
+      return { restored };
     },
     continue: ({ requestId }, ctx) =>
       started(ctx, async () => {
