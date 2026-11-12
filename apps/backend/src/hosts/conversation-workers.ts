@@ -179,6 +179,14 @@ export function conversationWorkers(
       crashes.delete(id);
       await workers.retry(Conversation({ id }), ctx);
     },
+    /**
+     * Stops a worker started for background work (a search rebuild); a holder that arrived meanwhile starts it again
+     * at once: the stop's suspension is cleared.
+     */
+    async stopIdle(id: string, ctx: Context) {
+      await workers.stop(Conversation({ id }), ctx);
+      await workers.retry(Conversation({ id }), ctx);
+    },
     /** Stops a deleted conversation's worker and drops what this component kept for it. */
     async forget(id: string, ctx: Context) {
       await workers.stop(Conversation({ id }), ctx);

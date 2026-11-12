@@ -33,6 +33,7 @@ import {
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
+import { SearchIndex } from "../search/contract.ts";
 import {
   Catalog,
   Conversations,
@@ -67,7 +68,9 @@ const Rows = evolveTable(RowsV1, (t) =>
 export default defineFacet((host) => {
   host.serve(Catalog, (_, self) => {
     const info = self.get(ServerInfo, {}),
-      projects = self.get(ProjectData, {});
+      projects = self.get(ProjectData, {}),
+      // Deleting forgets its hits. The index reaches this catalog only per use (its rebuild), never declared.
+      search = self.get(SearchIndex, {});
     const registry = self.registry(ConversationWorkers);
     const workers = () => {
       const w = registry.value.get("default");
@@ -94,6 +97,7 @@ export default defineFacet((host) => {
       const value = await row(id, ctx);
       await self.tx((tx) => tx.delete(rows, { id }), ctx);
       await workers().forget(id, ctx);
+      await search.forget({ conversation: id }, ctx);
       await rm(conversationDirectory(info.home.value, id), {
         recursive: true,
         force: true,

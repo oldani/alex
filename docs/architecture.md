@@ -4,11 +4,11 @@ Alex is a local-first web UI for a coding agent, built on Chord v2 and pi packag
 pinned at **1.5.2**. The server runs from TypeScript source on Node >=22.19.0; Vite
 builds the React/Tailwind/shadcn web app.
 
-**Migration status: phases 3 and 4 are implemented.** Settings, projects, provider sign-in,
+**Migration status: phases 3, 4 and 5 are implemented.** Settings, projects, provider sign-in,
 resources, devices, and conversations use Chord plugins. Each conversation runs in
 its own worker process and store. The legacy conversation service, socket,
-in-memory index, and protocol package are gone. Full-text search and the reload
-UI remain later phases.
+in-memory index, and protocol package are gone. The reload UI remains a later
+phase.
 
 ## Hosts and transport
 
@@ -79,6 +79,7 @@ lock fails closed with the path to remove after confirming no server is running.
   auth.json                 pi-ai provider credentials, under proper-lockfile
   server/
     store.sqlite            projects, settings, provider OAuth device ID
+    search.sqlite           FTS5 message index (derived; dropped on a schema change)
     files/                  Chord Files
   workers/conversation/<id>/
     store.sqlite            Durable records (owner alex.durable), worker documents
@@ -187,6 +188,28 @@ lock fails closed with the path to remove after confirming no server is running.
   `useOptionalHold` in `lib/chord.ts` holds only with params, so the new-chat
   screen never starts a worker. Cross-plugin contracts import shared
   schemas from the versioned app API, not through another plugin's contract.
+
+## Full-text search
+
+- The `search` plugin's server object opens `server/search.sqlite` (0600) as a
+  native, outside the Chord store: `messages` (unique by conversation and entry),
+  an external-content FTS5 table kept by triggers, `cursors`, and an `epoch`. A
+  schema version change drops and rebuilds it from the workers' catch-up.
+- Each conversation worker's indexer (host lifetime) catches up at start and after
+  every entry commit (Durable's `observeCommits`): it pages entries after the
+  server's cursor (200 at a time) through `SearchFeed.index`. The cursor sent stays
+  put until the last page of a range, so an interrupted catch-up repeats it;
+  inserts are idempotent. Clearing the index changes its epoch, and a batch from an
+  older epoch is refused, so a catch-up in flight never skips entries.
+- Indexed: the typed text of `alex.user`/`pi.user` entries and the text parts of
+  assistant entries. Not tool results, thinking, or compaction summaries.
+- `Search.search` (owner) never starts a worker: titles and project names match by
+  substring in sidebar order; messages match through `ftsQuery` (words quoted and
+  ANDed, the last one a prefix; never raw FTS syntax), ranked by bm25, at most 40
+  plus `more`. Snippets mark matches with `\u0002`/`\u0003`, rendered as text.
+- Deleting a conversation forgets its rows. `Search.rebuild` is a persisted job
+  (rerun after a restart) that clears the index and asks each conversation's
+  worker in turn to scan (`IndexScan.scan`), stopping a worker it started.
 
 ## Owner sign-in and security
 

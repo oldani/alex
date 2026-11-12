@@ -30,6 +30,7 @@ export {
   local,
   method,
   defineState,
+  defineJob,
   defineTable,
   evolveTable,
   query,
