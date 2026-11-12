@@ -256,8 +256,16 @@ expose Alex to people you would not trust with a shell on the host computer.
   shown at once ("Sending…", "Queued"), sent in order with UUIDv7 request IDs while
   `Chat` is live, retried 0.5–10 s, and returned to the composer when refused
   (`invalid`, `forbidden`, `model_unavailable`, `conversation_deleted`) or after
-  six failures. Stop takes unsent messages back. A new conversation opens
-  `/c/<id>` at once; a refused create restores the text on the new-chat page.
+  six failures. Stop takes unsent messages back. Sent messages are placed as
+  `alex.user` entries carrying `{ requestId }`, so the page drops an outgoing
+  message only when its own entry or queued submission shows (10 s fallback),
+  never because other entries arrived. A new conversation opens `/c/<id>` at
+  once; its create runs in a page-level queue (`conversation-start.ts`), so it
+  completes even if the page navigates away, and a refused create restores the
+  text on the new-chat page. Overlapping creates of one ID share one outcome.
+- Drafts sync by revision (`updatedAt`): a newer server revision fills the
+  composer unless it has unsaved edits. A send clears the server draft only when
+  newly admitted and only while the draft still holds the sent text.
 - Methods that feel instant await their effects. Long-running flows stay with
   their owner; native changes are followed, never copied into Chord by a listener.
   A root opened inside a method must use `withoutAbortSignal(ctx)`.
