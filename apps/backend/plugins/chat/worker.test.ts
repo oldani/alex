@@ -74,5 +74,22 @@ test("the draft persists across a worker restart and sending clears it", {
     ctx,
   );
   assert.equal(chat.draft.value.text, "");
+  // A retry of an accepted send (its answer was lost) never clears a newer draft.
+  await chat.saveDraft({ text: "Newer thought" }, ctx);
+  await chat.send(
+    {
+      content: "Half a thought",
+      requestId: "draft-send",
+      whenBusy: "followUp",
+    },
+    ctx,
+  );
+  assert.equal(chat.draft.value.text, "Newer thought");
+  // A new send of other text keeps an edited draft too.
+  await chat.send(
+    { content: "Something else", requestId: "other", whenBusy: "followUp" },
+    ctx,
+  );
+  assert.equal(chat.draft.value.text, "Newer thought");
   await chat.stop({}, ctx);
 });

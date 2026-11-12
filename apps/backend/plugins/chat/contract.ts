@@ -83,6 +83,8 @@ export const DraftData = local("alex.chat-draft", {
   members: {
     draft: draftSchema,
     save: method(obj({ text: str({ max: 1_000_000 }) })),
+    /** Clears the draft only if it still is `text` (the text just sent): newer edits survive. */
+    clearSent: method(obj({ text: str({ max: 1_000_000 }) })),
   },
 });
 /** The worker's root conversation, shared by every `Chat` holder. */

@@ -153,7 +153,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
         await requireModel(meta.value.model);
-        const submissionId = await root.value.commit(async (tx) => {
+        const { submissionId, fresh } = await root.value.commit(async (tx) => {
           const previous = await tx.submissionByRequest(
             ROOT_CONVERSATION_ID,
             input.requestId,
@@ -174,16 +174,19 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
                       : part,
                   );
           }
+          if (previous) return { submissionId: previous.id, fresh: false };
           (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled = false;
-          return root.value.submit(tx, {
+          const id = await root.value.submit(tx, {
             type: "input",
             content,
             requestId: input.requestId,
             ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
           });
+          return { submissionId: id, fresh: true };
         }, ctx);
-        // Sent: the composer's saved text is gone on every device.
-        if (drafts.draft.value.text) await drafts.save({ text: "" }, ctx);
+        // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
+        // draft edited since is kept.
+        if (fresh) await drafts.clearSent({ text: textOf(input.content) }, ctx);
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -280,6 +283,14 @@ export default defineFacet((host) => {
       save: async ({ text }, ctx) => {
         await draft.change((value) => {
           value.text = text;
+          value.updatedAt = Date.now();
+        }, ctx);
+        return null;
+      },
+      clearSent: async ({ text }, ctx) => {
+        await draft.change((value) => {
+          if (!value.text || value.text !== text) return;
+          value.text = "";
           value.updatedAt = Date.now();
         }, ctx);
         return null;
