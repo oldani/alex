@@ -213,13 +213,26 @@ function Row({
   }
 }
 /** Marks the conversation read while its newest entry is in view, and keeps its scroll anchor. */
-function ReadMarker(props: {
+function TranscriptEffects(props: {
   id: string | undefined;
   newest: number | undefined;
   readThrough: number | undefined;
+  items: readonly RenderItem[];
+  oldest: number | undefined;
+  loadEarlier: (() => Promise<void>) | undefined;
 }) {
   useMarkRead(props.id, props.newest, props.readThrough);
-  useScrollAnchor(props.id, props.newest !== undefined);
+  const keys = useMemo(
+    () => props.items.map((item) => item.key),
+    [props.items],
+  );
+  useScrollAnchor({
+    id: props.id,
+    keys,
+    oldest: props.oldest,
+    hasEarlier: props.items.some((item) => item.kind === "loadEarlier"),
+    loadEarlier: props.loadEarlier,
+  });
   return null;
 }
 const failureLabels = {
@@ -261,10 +274,13 @@ export function ConversationView({
     .id;
   return (
     <MessageScrollerProvider autoScroll>
-      <ReadMarker
+      <TranscriptEffects
         id={active.id}
         newest={newest}
         readThrough={active.readThrough}
+        items={items}
+        oldest={oldest}
+        loadEarlier={replica?.loadEarlier}
       />
       <MessageScroller>
         <MessageScrollerViewport>
