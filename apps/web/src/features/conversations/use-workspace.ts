@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
-import type { SubmitBody } from "@plugins/chat/contract";
 import { useProjects } from "@/features/projects/use-projects";
 import { addProject as addRealProject } from "@/features/projects/commands";
 import { errorMessage } from "@/lib/api";
@@ -49,7 +48,7 @@ export function useWorkspace() {
     const only = list.filter.length === 1 ? list.filter[0] : undefined;
     goToDraft(only === undefined ? projectId : only === "none" ? null : only);
   }
-  async function send(text: string, mode: SubmitBody["mode"]) {
+  async function send(text: string, mode: commands.SendMode) {
     const { model } = choice;
     if (!model || !choice.selectedModel) return false;
     if (active.id) return active.submit(text, mode);

@@ -13,7 +13,6 @@ test("six crashes stop automatic restarts; Retry restarts held workers", {
     key = `conversation|${id}`;
   for (let crash = 0; crash < 6; crash++) {
     await until(states, (s) => s[key]?.status === "running", ctx);
-    await new Promise((resolve) => setTimeout(resolve, 30));
     const state = states.value[key];
     assert.ok(state && state.status === "running");
     const generation = f.server.workers.generation(id);
@@ -29,7 +28,8 @@ test("six crashes stop automatic restarts; Retry restarts held workers", {
     else await until(states, (s) => s[key]?.status === "failed", ctx);
   }
   const generation = f.server.workers.generation(id);
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  // Failed until Retry: no automatic start bumps the generation.
+  assert.equal(states.value[key]?.status, "failed");
   assert.equal(f.server.workers.generation(id), generation);
   await f.list.retryWorker({ id }, ctx);
   await until(

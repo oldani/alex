@@ -77,7 +77,11 @@ export default defineFacet(host=>{
     async (id) => {
       if (id === "missing") throw new Error("missing row");
       return {
+        title: "Test",
+        titleSource: "auto",
+        settled: false,
         cwd: temp.home,
+        projectId: null,
         scratch: true,
         model: { provider: "test", modelId: "test" },
         thinking: "off",

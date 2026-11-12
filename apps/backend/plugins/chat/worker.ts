@@ -1,3 +1,4 @@
+import type { Factory } from "@earendil-works/chord";
 import {
   configure,
   LiveDoc,
@@ -12,8 +13,9 @@ import {
   ownerMethods,
   domainError,
   inVariant,
-  compile,
-  thinkingSchema,
+  type AlexPrincipal,
+  type ChatMeta,
+  type Ctx,
 } from "@alex/app/v1";
 import { withoutAbortSignal } from "@alex/app/v1/node";
 import {
@@ -23,122 +25,149 @@ import {
   InputGates,
   InputExpansions,
   ConversationDoc,
-  textOf,
   ContextTally,
 } from "@alex/app/v1/worker";
-import { Chat, Conversation, modelSchema, type ChatMeta } from "./contract.ts";
-import { Conversations } from "../conversations/contract.ts";
+import {
+  Chat,
+  ChatData,
+  CHAT_METHODS,
+  type ConfigureChange,
+} from "./contract.ts";
+import {
+  Conversations,
+  type CatalogReport,
+} from "../conversations/contract.ts";
 import { StatusReport } from "../status/contract.ts";
-const modelCheck = compile(modelSchema),
-  thinkingCheck = compile(thinkingSchema);
-function numericId<T extends number>(value: string): T {
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1)
-    throw domainError("conversation_not_found", "Invalid entry ID");
-  return parsed as T;
-}
-import type { Factory } from "@earendil-works/chord";
-import type { AlexPrincipal } from "@alex/app/v1";
-export default defineFacet((host) => {
-  const factory: Factory<typeof Conversation, AlexPrincipal> = (
-    { conversation: id },
-    self,
-  ) => {
-    const harness = harnessOf(self),
-      worker = workerOf(self);
-    const config = self.registry(HarnessConfig),
-      gates = self.registry(InputGates),
-      expansions = self.registry(InputExpansions);
-    const catalog = self.get(Conversations, {});
-    const status = self.get(StatusReport, {});
-    const root = self.open(
-      async (ctx) => {
-        const c = await harness().durable.conversation(
-          ROOT_CONVERSATION_ID,
-          ctx,
-        );
-        if (!c) throw new Error("Conversation missing");
-        return c;
-      },
-      () => {},
+const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
+  const harness = harnessOf(self),
+    worker = workerOf(self);
+  const config = self.registry(HarnessConfig),
+    gates = self.registry(InputGates),
+    expansions = self.registry(InputExpansions);
+  const catalog = self.get(Conversations, {});
+  const status = self.get(StatusReport, {});
+  const root = self.open(
+    async (ctx) => {
+      const c = await harness().durable.conversation(ROOT_CONVERSATION_ID, ctx);
+      if (!c) throw new Error("Conversation missing");
+      return c;
+    },
+    () => {},
+  );
+  const view = self.follow((observer, ctx) =>
+    harness().durable.observeConversation(ROOT_CONVERSATION_ID, observer, ctx),
+  );
+  const document = self.follow((observer, ctx) =>
+    harness().durable.observeDoc(
+      ConversationDoc,
+      ROOT_CONVERSATION_ID,
+      observer,
+      ctx,
+    ),
+  );
+  const meta = self.derive([document], ([value]): ChatMeta => {
+    if (!value) throw new Error("Metadata missing");
+    const { titleAttempted: _attempted, ...meta } = value;
+    return meta;
+  });
+  const stats = self.writable({ contextTokens: 0, cost: 0 });
+  const tally = new ContextTally();
+  let counted = false;
+  self.on(view, async ({ value }, ctx) => {
+    if (!counted || !tally.advance(value)) {
+      tally.reset(await root.value.context(ctx));
+      counted = true;
+      tally.advance(view.value);
+    }
+    const usage = value.docs["pi.usage"] as UsageState | undefined;
+    const cost = Object.values(usage?.models ?? {}).reduce(
+      (sum, model) => sum + model.cost.total,
+      0,
     );
-    const view = self.follow((observer, ctx) =>
-      harness().durable.observeConversation(
-        ROOT_CONVERSATION_ID,
-        observer,
-        ctx,
-      ),
-    );
-    const document = self.follow((observer, ctx) =>
-      harness().durable.observeDoc(
-        ConversationDoc,
-        ROOT_CONVERSATION_ID,
-        observer,
-        ctx,
-      ),
-    );
-    const meta = self.derive([document], ([value]) => {
-      if (!value) throw new Error("Metadata missing");
-      const { titleAttempted: _attempted, ...meta } = value;
-      return meta;
-    });
-    const stats = self.writable({ contextTokens: 0, cost: 0 });
-    const tally = new ContextTally();
-    let counted = false;
-    self.on(view, async ({ value }, ctx) => {
-      if (!counted || !tally.advance(value)) {
-        tally.reset(await root.value.context(ctx));
-        counted = true;
-        tally.advance(view.value);
-      }
-      const usage = value.docs["pi.usage"] as UsageState | undefined;
-      const cost = Object.values(usage?.models ?? {}).reduce(
-        (sum, model) => sum + model.cost.total,
-        0,
+    stats.set({ contextTokens: tally.stats.contextTokens, cost });
+  });
+  /** Mirrors the metadata into the catalog, awaited, so the sidebar shows a change before its call answers. */
+  async function report(ctx: Ctx, activity: boolean) {
+    const { title, titleSource, settled, model, thinking } = meta.value;
+    const change: CatalogReport = {
+      title,
+      titleSource,
+      settled,
+      model,
+      thinking,
+      ...(activity ? { updatedAt: Date.now() } : {}),
+    };
+    await worker().root(async (c) => {
+      const target = inVariant(catalog, "worker");
+      if (!target) throw new Error("Catalog unavailable");
+      await target.report(change, c);
+    }, withoutAbortSignal(ctx));
+  }
+  // A change the previous worker committed but could not report (it crashed in between).
+  self.onLive((ctx) => report(ctx, false));
+  async function requireModel(model: ChatMeta["model"]) {
+    const available = config.value.get("default")?.models();
+    if (
+      !available?.getModel(model.provider, model.modelId) ||
+      !(await available.checkAuth(model.provider).catch(() => undefined))
+    )
+      throw domainError(
+        "model_unavailable",
+        "Connect this model's provider in Settings",
       );
-      stats.set({ contextTokens: tally.stats.contextTokens, cost });
+  }
+  function entryId<T extends number>(value: string) {
+    return Number(value) as T;
+  }
+  /** Runs a work-starting method: the worker stays alive meanwhile, and status is pushed before it answers. */
+  async function started<T>(ctx: Ctx, fn: () => Promise<T>) {
+    return worker().liveness.call(async () => {
+      const result = await fn();
+      await report(ctx, true);
+      await status.push({}, ctx);
+      return result;
     });
-    const report = async (ctx: import("@alex/app/v1").Ctx, activity = true) => {
-      const value = meta.value,
-        init = worker().init;
-      await worker().root(async (c) => {
-        const target = inVariant(catalog, "worker");
-        if (!target) throw new Error("Catalog unavailable");
-        await target.report(
-          {
-            id,
-            generation: init.generation,
-            title: value.title,
-            titleSource: value.titleSource,
-            settled: value.settled,
-            model: value.model,
-            thinking: value.thinking,
-            ...(activity ? { updatedAt: Date.now() } : {}),
-          },
-          c,
-        );
-      }, withoutAbortSignal(ctx));
-      if (activity) await status.push({}, ctx);
-    };
-    self.on(meta, async (_, ctx) => report(ctx, false));
-    const models = () => config.value.get("default")?.models();
-    const requireModel = async (model: ChatMeta["model"]) => {
-      const available = models();
-      if (
-        !available?.getModel(model.provider, model.modelId) ||
-        !(await available.checkAuth(model.provider).catch(() => undefined))
-      )
-        throw domainError(
-          "model_unavailable",
-          "Connect this model's provider in Settings",
-        );
-    };
-    async function change(
-      change: import("@alex/app/v1").Static<
-        typeof import("./contract.ts").configureSchema
-      >,
-      ctx: import("@alex/app/v1").Ctx,
-    ) {
+  }
+  return {
+    view,
+    meta,
+    stats: self.derive([stats], ([value]) => value),
+    send: (input, ctx) =>
+      started(ctx, async () => {
+        for (const gate of gates.value.values()) await gate(ctx);
+        await requireModel(meta.value.model);
+        const submissionId = await root.value.commit(async (tx) => {
+          const previous = await tx.submissionByRequest(
+            ROOT_CONVERSATION_ID,
+            input.requestId,
+          );
+          let content = input.content;
+          if (!previous) {
+            const expand = (text: string) => {
+              for (const expansion of expansions.value.values())
+                text = expansion(text);
+              return text;
+            };
+            content =
+              typeof content === "string"
+                ? expand(content)
+                : content.map((part, index) =>
+                    index === 0 && part.type === "text"
+                      ? { ...part, text: expand(part.text) }
+                      : part,
+                  );
+          }
+          (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled = false;
+          return root.value.submit(tx, {
+            type: "input",
+            content,
+            requestId: input.requestId,
+            ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
+          });
+        }, ctx);
+        return { submissionId: String(submissionId) };
+      }),
+    configure: async (change: ConfigureChange, ctx) => {
       if (change.model) await requireModel(change.model);
       await root.value.commit(async (tx) => {
         const doc = await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID);
@@ -159,156 +188,71 @@ export default defineFacet((host) => {
           ...(change.thinking ? { thinkingLevel: change.thinking } : {}),
         });
       }, ctx);
-      await report(ctx);
+      await report(ctx, true);
       return meta.value;
-    }
-    return {
-      view,
-      meta,
-      stats: self.derive([stats], ([value]) => value),
-      send: async (input, ctx) =>
-        worker().liveness.call(async () => {
-          for (const gate of gates.value.values()) await gate(ctx);
-          await requireModel(meta.value.model);
-          const text = textOf(input.content).trim();
-          const command =
-            /^\/(model|thinking|settle|rename)(?:\s+([\s\S]*))?$/.exec(text);
-          if (command) {
-            const arg = command[2]?.trim() ?? "";
-            if (command[1] === "rename") await change({ title: arg }, ctx);
-            else if (command[1] === "settle")
-              await change({ settled: true }, ctx);
-            else if (command[1] === "thinking") {
-              if (!thinkingCheck.check(arg))
-                throw domainError(
-                  "model_unavailable",
-                  "Unknown thinking level",
-                );
-              await change({ thinking: arg }, ctx);
-            } else {
-              const [provider, ...parts] = arg.split("/");
-              const model = {
-                provider: provider ?? "",
-                modelId: parts.join("/"),
-              };
-              if (!modelCheck.check(model))
-                throw domainError("model_unavailable", "Choose provider/model");
-              await change({ model }, ctx);
-            }
-            return { submissionId: "0" };
-          }
-          const submissionId = await root.value.commit(async (tx) => {
-            const previous = await tx.submissionByRequest(
-              ROOT_CONVERSATION_ID,
-              input.requestId,
-            );
-            let content = input.content;
-            if (!previous) {
-              const expand = (text: string) => {
-                for (const expansion of expansions.value.values())
-                  text = expansion(text);
-                return text;
-              };
-              content =
-                typeof content === "string"
-                  ? expand(content)
-                  : content.map((part, index) =>
-                      index === 0 && part.type === "text"
-                        ? { ...part, text: expand(part.text) }
-                        : part,
-                    );
-            }
-            const doc = await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID);
-            doc.settled = false;
-            return root.value.submit(tx, {
-              type: "input",
-              content,
-              requestId: input.requestId,
-              ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
-            });
-          }, ctx);
-          await report(ctx);
-          return { submissionId: String(submissionId) };
-        }),
-      configure: change,
-      abort: async (_, ctx) => {
-        await root.value.abort(ctx);
-        await report(ctx);
-        return null;
-      },
-      continue: async ({ requestId }, ctx) =>
-        worker().liveness.call(async () => {
-          await requireModel(meta.value.model);
-          const submissionId = await root.value.commit(async (tx) => {
-            (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled =
-              false;
-            return root.value.submit(tx, { type: "continue", requestId });
-          }, ctx);
-          await report(ctx);
-          return { submissionId: String(submissionId) };
-        }),
-      withdraw: async ({ submissionId }, ctx) => {
-        const result = await harness().durable.abortSubmission(
-          numericId<SubmissionId>(submissionId),
-          ctx,
-          ROOT_CONVERSATION_ID,
-        );
-        if (result === "not_found")
-          throw domainError(
-            "conversation_not_found",
-            "Queued message not found",
-          );
-        return null;
-      },
-      entries: async (input, ctx) => {
-        const order = input.order ?? "descending";
-        const page = await root.value.entries(
-          {
-            order,
-            ...(input.min ? { minEntryId: numericId<EntryId>(input.min) } : {}),
-            ...(input.max ? { maxEntryId: numericId<EntryId>(input.max) } : {}),
-          },
-          input.limit ?? 50,
-          undefined,
-          ctx,
-        );
-        const last = page.items.at(-1),
-          next = last && last.id + (order === "descending" ? -1 : 1);
-        return {
-          items: page.items,
-          ...(page.next && next ? { next: String(next) } : {}),
-        };
-      },
-    };
+    },
+    abort: async (_, ctx) => {
+      await root.value.abort(ctx);
+      await status.push({}, ctx);
+      return null;
+    },
+    continue: ({ requestId }, ctx) =>
+      started(ctx, async () => {
+        await requireModel(meta.value.model);
+        const submissionId = await root.value.commit(async (tx) => {
+          (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled = false;
+          return root.value.submit(tx, { type: "continue", requestId });
+        }, ctx);
+        return { submissionId: String(submissionId) };
+      }),
+    withdraw: async ({ submissionId }, ctx) => {
+      const result = await harness().durable.abortSubmission(
+        entryId<SubmissionId>(submissionId),
+        ctx,
+        ROOT_CONVERSATION_ID,
+      );
+      if (result === "not_found")
+        throw domainError("submission_not_found", "Queued message not found");
+      return null;
+    },
+    entries: async (input, ctx) => {
+      const order = input.order ?? "descending";
+      const page = await root.value.entries(
+        {
+          order,
+          ...(input.min ? { minEntryId: entryId<EntryId>(input.min) } : {}),
+          ...(input.max ? { maxEntryId: entryId<EntryId>(input.max) } : {}),
+        },
+        input.limit ?? 50,
+        undefined,
+        ctx,
+      );
+      const last = page.items.at(-1),
+        next = last && last.id + (order === "descending" ? -1 : 1);
+      return {
+        items: page.items,
+        ...(page.next && next ? { next: String(next) } : {}),
+      };
+    },
   };
-  host.serve(Conversation, factory);
+};
+export default defineFacet((host) => {
+  host.serve(ChatData, serve);
   host.serve(Chat, ({ conversation }, principal, self) => {
-    if (principal.kind !== "owner" && principal.kind !== "server")
-      requireOwner(principal);
-    const data = self.get(Conversation, { conversation });
+    // The server relays an owner's create; owners reach the rest through their own link.
+    if (principal.kind !== "server") requireOwner(principal);
+    const data = self.get(ChatData, { conversation });
+    const methods =
+      principal.kind === "server"
+        ? Object.fromEntries(CHAT_METHODS.map((name) => [name, data[name]]))
+        : ownerMethods(data, CHAT_METHODS);
     return {
       variant: "owner",
       members: {
         view: data.view,
         meta: data.meta,
         stats: data.stats,
-        ...(principal.kind === "server"
-          ? {
-              send: data.send,
-              entries: data.entries,
-              withdraw: data.withdraw,
-              abort: data.abort,
-              continue: data.continue,
-              configure: data.configure,
-            }
-          : ownerMethods(data, [
-              "send",
-              "entries",
-              "withdraw",
-              "abort",
-              "continue",
-              "configure",
-            ])),
+        ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
       },
     };
   });

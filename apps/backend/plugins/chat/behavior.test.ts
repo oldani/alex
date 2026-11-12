@@ -97,14 +97,13 @@ test("project tools use the real cwd; deleting a conversation never removes the 
   await f.list.delete({ id }, ctx);
   assert.ok((await stat(cwd)).isDirectory());
 });
-test("scratch prompt templates expand at admission, built-ins win", {
+test("scratch prompt templates expand at admission; slash text is otherwise sent as typed", {
   timeout: 20000,
 }, async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   await mkdir(join(f.home, "prompts"));
   await writeFile(join(f.home, "prompts/hello.md"), "Expanded $1");
-  await writeFile(join(f.home, "prompts/rename.md"), "Wrong command");
   const { chat, conversationId: id } = await f.create("/hello world");
   const marker = join(f.home, "scratch", id, "keep.txt");
   await writeFile(marker, "Keep this folder");
@@ -134,9 +133,24 @@ test("scratch prompt templates expand at admission, built-ins win", {
     ctx,
   );
   await chat.send(
-    { content: "/rename Builtin title", requestId: "rename" },
+    { content: "/rename Not a command", requestId: "rename" },
     ctx,
   );
-  assert.equal(chat.meta.value.title, "Builtin title");
+  await until(
+    chat.view,
+    (v) =>
+      v.entries.some((e) =>
+        e.model?.some(
+          (m) => m.role === "user" && m.content === "/rename Not a command",
+        ),
+      ),
+    ctx,
+  );
+  assert.notEqual(chat.meta.value.title, "Not a command");
+  await assert.rejects(
+    chat.withdraw({ submissionId: "999999" }, ctx),
+    /Queued message not found/,
+  );
+  await assert.rejects(chat.entries({ min: "0" }, ctx), /expected to match/);
   await chat.abort({}, ctx);
 });

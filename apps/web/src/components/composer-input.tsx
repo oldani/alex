@@ -36,7 +36,6 @@ export function ComposerInput({
   inputRef,
   source,
   resources,
-  hasConversation,
   onKeyDown,
   disabled,
 }: {
@@ -45,7 +44,6 @@ export function ComposerInput({
   inputRef: RefObject<HTMLTextAreaElement | null>;
   source: ResourceSource;
   resources: Resources | undefined;
-  hasConversation: boolean;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   disabled: boolean;
 }) {
@@ -61,11 +59,8 @@ export function ComposerInput({
   const open = !disabled && tokenKey !== undefined && tokenKey !== dismissed;
   const files = useFileSearch(source, open && at ? at.query : undefined);
   const commands = useMemo(
-    () =>
-      open && slash !== undefined
-        ? menuItems(slash, resources, hasConversation)
-        : [],
-    [open, slash, resources, hasConversation],
+    () => (open && slash !== undefined ? menuItems(slash, resources) : []),
+    [open, slash, resources],
   );
   const items: CompletionItem[] = at
     ? files.items.map((item) => ({

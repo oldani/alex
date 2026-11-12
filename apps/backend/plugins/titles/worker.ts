@@ -26,12 +26,7 @@ export default defineFacet((host) =>
           const target = inVariant(reports, "worker");
           if (!target) throw new Error("Catalog unavailable");
           await target.report(
-            {
-              id: worker().init.conversation,
-              generation: worker().init.generation,
-              title: doc.title,
-              titleSource: doc.titleSource,
-            },
+            { title: doc.title, titleSource: doc.titleSource },
             ctx,
           );
         }, context);

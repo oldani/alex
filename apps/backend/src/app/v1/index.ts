@@ -17,7 +17,14 @@ import {
   type Revocation,
 } from "../../hosts/identities.ts";
 export * from "../../hosts/identities.ts";
-export { modelSchema, contentSchema } from "./input.ts";
+export {
+  modelSchema,
+  contentSchema,
+  metaFields,
+  metaSchema,
+  textOf,
+  type ChatMeta,
+} from "./input.ts";
 export {
   remote,
   local,
@@ -109,6 +116,7 @@ export type ErrorCode =
   | "conversation_busy"
   | "conversation_deleted"
   | "model_unavailable"
+  | "submission_not_found"
   | "invalid_key"
   | "provider_unreachable"
   | "provider_not_found"

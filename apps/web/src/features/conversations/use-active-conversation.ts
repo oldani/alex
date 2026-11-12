@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRoute } from "wouter";
-import type { UpdateConversationBody } from "@plugins/chat/contract";
+import { PluginError } from "@alex/app/v1";
+import type { ConfigureChange } from "@plugins/chat/contract";
 import { errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import type { ConversationList } from "./use-conversation-list";
@@ -9,9 +10,8 @@ import * as commands from "./commands";
 import { isBusy } from "./selectors";
 
 /**
- * The conversation named by the route: its live replica and commands. Everything shown comes from the
- * socket view (durable's documents plus Alex's) and the conversation list; it reads only stable
- * slices of the replica, so its consumers don't re-render on every streamed token.
+ * The conversation named by the route: its live replica and commands. It reads only stable slices of the replica,
+ * so its consumers don't re-render on every streamed token.
  */
 export function useActiveConversation(
   list: ConversationList,
@@ -20,38 +20,55 @@ export function useActiveConversation(
   const [, params] = useRoute("/c/:conversationId");
   const id = params?.conversationId;
   const replica = useReplica(id);
-  // Immutable patches keep unchanged documents, so each slice changes only with its document.
-  const doc = useReplicaState(replica, (s) => s.meta);
+  const meta = useReplicaState(replica, (s) => s.meta);
   const state = useReplicaState(replica, (s) => s.state);
   const busy = useReplicaState(replica, (s) =>
     s.view ? isBusy(s.view.docs["pi.live"]) : undefined,
   );
   const liveError = useReplicaState(replica, (s) => s.error);
-  const ended = useReplicaState(replica, (s) => !!s.notFound);
-  const notFound =
-    ended ||
-    (!!id && list.loaded && !list.conversations.some((row) => row.id === id));
+  const ended = useReplicaState(replica, (s) => !!s.ended);
+  const failed = state?.kind === "failed" ? state.cause.error : undefined;
   const [error, setError] = useState("");
+  // The live list holds only the newest rows, so a row missing from it is confirmed with the catalog. A deleted
+  // conversation's hold is suspended, not failed (Chord 1.5.2), so its row leaving the list is the signal too.
+  const listed = !!id && list.conversations.some((row) => row.id === id);
+  const check = !!id && (!!failed || (list.loaded && !listed));
+  const [missing, setMissing] = useState<string>();
+  useEffect(() => {
+    if (!id || !check) return;
+    let current = true;
+    commands.getConversation(id).then(
+      () => {},
+      (reason) => {
+        if (
+          current &&
+          reason instanceof PluginError &&
+          reason.code === "conversation_not_found"
+        )
+          setMissing(id);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, check]);
+  const notFound = ended || (!!id && missing === id);
   const running = !!busy;
-  const updatedAt = list.conversations.find((row) => row.id === id)?.updatedAt;
   const conversation =
-    id && doc
+    id && meta
       ? {
           id,
-          title: doc.title,
-          projectId: doc.projectId,
+          title: meta.title,
+          projectId: meta.projectId,
           status: running
             ? ("working" as const)
-            : doc.settled
+            : meta.settled
               ? ("settled" as const)
               : ("waiting" as const),
-          createdAt:
-            list.conversations.find((row) => row.id === id)?.createdAt ?? 0,
-          updatedAt: updatedAt ?? 0,
           projectMissing:
-            doc.projectId !== null &&
+            meta.projectId !== null &&
             !projects.projectsLoading &&
-            !projects.projects.some((project) => project.id === doc.projectId),
+            !projects.projects.some((project) => project.id === meta.projectId),
         }
       : undefined;
   /** Runs a command for this conversation, reporting its failure; resolves whether it succeeded. */
@@ -71,15 +88,15 @@ export function useActiveConversation(
     replica,
     conversation,
     running,
-    model: doc?.model,
-    thinking: doc?.thinking,
-    loading: !!id && !doc && !liveError,
-    workerFailed: state?.kind === "failed",
+    model: meta?.model,
+    thinking: meta?.thinking,
+    loading: !!id && !meta && !liveError,
+    workerFailed: !!failed && !notFound,
     retry: () => run(commands.retryWorker),
     notFound,
     error: error || liveError || "",
     clearError: () => setError(""),
-    update: (change: UpdateConversationBody) =>
+    update: (change: ConfigureChange) =>
       run((id) => commands.updateConversation(id, change)),
     settle: () =>
       run((id) =>
@@ -94,8 +111,8 @@ export function useActiveConversation(
     withdraw: (submissionId: string) =>
       run((id) => commands.withdraw(id, submissionId)),
     remove: () => run(commands.deleteConversation),
-    submit: (text: string, mode: "steer" | "followUp") =>
-      run((id) => commands.submit(id, { content: text, mode })),
+    submit: (text: string, mode: commands.SendMode) =>
+      run((id) => commands.submit(id, text, mode)),
   };
 }
 export type ActiveConversation = ReturnType<typeof useActiveConversation>;

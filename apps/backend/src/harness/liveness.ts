@@ -8,59 +8,67 @@ import {
   BACKGROUND_CONTEXT,
   type Context,
 } from "@earendil-works/chord/context";
-export class Liveness implements Watchable<Readonly<Record<string, number>>> {
-  #counts: Readonly<Record<string, number>> = {
-    activeCalls: 0,
-    viewers: 0,
-    durableTasks: 0,
-  };
-  #listeners = new Set<() => void>();
-  stopping = false;
+type Counts = Readonly<Record<string, number>>;
+/**
+ * What keeps the worker alive besides held references: calls under way, viewers, and Durable tasks. A JSON
+ * watchable of those counts (`workerMain`'s `busy`): the worker is idle when every count is zero.
+ */
+export class Liveness implements Watchable<Counts> {
+  #stopping = false;
+  #counts: Counts = { activeCalls: 0, viewers: 0, durableTasks: 0 };
+  readonly #listeners = new Set<() => void>();
   get value() {
     return this.#counts;
   }
-  stop() {
-    this.stopping = true;
+  /**
+   * Whether the worker process is shutting down (set before its host closes). Disposal code tells a stop, after
+   * which Durable resumes interrupted work in the next worker, from a plugin removal, whose work must end now.
+   */
+  get stopping() {
+    return this.#stopping;
   }
-  set(kind: string, count: number) {
-    if (this.#counts[kind] === count) return;
-    this.#counts = { ...this.#counts, [kind]: count };
-    for (const notify of this.#listeners) notify();
+  stop() {
+    this.#stopping = true;
+  }
+  set(kind: "viewers" | "durableTasks", count: number) {
+    if (this.#counts[kind] !== count) this.#set(kind, count);
   }
   async call<T>(fn: () => Promise<T>): Promise<T> {
-    this.set("activeCalls", (this.#counts.activeCalls ?? 0) + 1);
+    this.#set("activeCalls", (this.#counts.activeCalls ?? 0) + 1);
     try {
       return await fn();
     } finally {
-      this.set("activeCalls", (this.#counts.activeCalls ?? 0) - 1);
+      this.#set("activeCalls", (this.#counts.activeCalls ?? 0) - 1);
     }
   }
-  async watch(): Promise<WatchHandle<Readonly<Record<string, number>>>> {
+  #set(kind: string, count: number) {
+    this.#counts = { ...this.#counts, [kind]: count };
+    for (const notify of [...this.#listeners]) notify();
+  }
+  /** A watch of the counts (only `workerMain` watches): it gets the newest counts at each change. */
+  async watch(): Promise<WatchHandle<Counts>> {
     let listener:
-      | ((
-          call: WatchCall<Readonly<Record<string, number>>>,
-          ctx: Context,
-        ) => Promise<void>)
+      | ((call: WatchCall<Counts>, ctx: Context) => Promise<void>)
       | undefined;
-    const counts = this;
-    let resolveClosed: (end: { kind: "ended" }) => void = () => {};
-    const closed = new Promise<{ kind: "ended" }>((resolve) => {
-      resolveClosed = resolve;
-    });
     const notify = () => {
       void listener?.(
         {
           kind: "value",
-          value: this.value,
-          ops: [["r", this.value]],
+          value: this.#counts,
+          ops: [["r", this.#counts]],
           retired: false,
         },
         BACKGROUND_CONTEXT,
       );
     };
+    let resolveClosed: (end: { kind: "ended" }) => void = () => {};
+    const closed = new Promise<{ kind: "ended" }>((resolve) => {
+      resolveClosed = resolve;
+    });
+    const counts = this;
     return {
       get value() {
-        return counts.value;
+        return counts.#counts;
       },
       start: (fn) => {
         listener = fn;

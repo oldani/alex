@@ -1,10 +1,11 @@
 // Adapted from pi/apps/p2/src/hosts/session-workers.ts (MIT).
 import {
-  appendFileSync,
+  createWriteStream,
   mkdirSync,
+  realpathSync,
   renameSync,
   statSync,
-  realpathSync,
+  type WriteStream,
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,26 +19,70 @@ import {
   BACKGROUND_CONTEXT,
   type Context,
 } from "@earendil-works/chord/context";
-import { Conversation, type AlexPrincipal } from "../app/v1/index.ts";
+import {
+  Conversation,
+  type AlexPrincipal,
+  type ChatMeta,
+} from "../app/v1/index.ts";
 import type { WorkerInit } from "../app/v1/worker.ts";
+const PREFIX = "conversation|";
+const LOG_LIMIT = 1024 * 1024;
+const CRASH_RESTARTS = 5;
+const CRASH_WINDOW_MS = 60_000;
+/** One conversation's log: an append stream, rotated to `<path>.1` past `LOG_LIMIT` bytes. */
+function logWriter(path: string) {
+  let size = 0;
+  try {
+    size = statSync(path).size;
+  } catch {
+    /* A new log. */
+  }
+  let stream: WriteStream | undefined;
+  return {
+    write(chunk: Uint8Array) {
+      if (size >= LOG_LIMIT) {
+        stream?.end();
+        stream = undefined;
+        try {
+          renameSync(path, `${path}.1`);
+        } catch {
+          /* Nothing to rotate. */
+        }
+        size = 0;
+      }
+      stream ??= createWriteStream(path, { flags: "a", mode: 0o600 });
+      stream.write(chunk);
+      size += chunk.byteLength;
+    },
+    end: () => stream?.end(),
+  };
+}
 export type ConversationWorkers = ReturnType<typeof conversationWorkers>;
 export function conversationWorkers(
   host: Host<AlexPrincipal>,
   plugins: Plugins,
   home: string,
-  values: (
-    id: string,
-    ctx: Context,
-  ) => Promise<Omit<WorkerInit, "generation" | "home" | "conversation">>,
+  meta: (id: string, ctx: Context) => Promise<ChatMeta>,
   options: { idleMs?: number } = {},
 ) {
   const realHome = realpathSync(home);
+  const logs = join(home, "logs");
   const generations = new Map<string, number>();
   const crashes = new Map<string, number[]>();
   const reasons = new Map<string, string>();
+  const writers = new Map<string, ReturnType<typeof logWriter>>();
   const generation = (id: string) => generations.get(id) ?? 0;
   let closed = false;
   let running = new Set<string>();
+  const writer = (id: string) => {
+    let value = writers.get(id);
+    if (!value) {
+      mkdirSync(logs, { recursive: true, mode: 0o700 });
+      value = logWriter(join(logs, `conversation-${id}.log`));
+      writers.set(id, value);
+    }
+    return value;
+  };
   const failed = (error: WorkersError) => {
     if (error.kind === "worker_failed") {
       const reason =
@@ -46,16 +91,16 @@ export function conversationWorkers(
           : String(error.error);
       const tail = error.stderrTail?.trim().split("\n").slice(-6).join("\n");
       reasons.set(
-        error.address.slice("conversation|".length),
+        error.address.slice(PREFIX.length),
         `${reason}${tail ? `: ${tail}` : ""}`.replaceAll(home, "<ALEX_HOME>"),
       );
     }
     if (error.kind === "worker_exited" && running.has(error.address)) {
-      const id = error.address.slice("conversation|".length);
+      const id = error.address.slice(PREFIX.length);
       const recent = (crashes.get(id) ?? []).filter(
-        (at) => Date.now() - at < 60_000,
+        (at) => Date.now() - at < CRASH_WINDOW_MS,
       );
-      if (recent.length < 5) {
+      if (recent.length < CRASH_RESTARTS) {
         crashes.set(id, [...recent, Date.now()]);
         setImmediate(() => {
           if (!closed)
@@ -92,31 +137,21 @@ export function conversationWorkers(
       }),
       start: async (address, ctx) => {
         const id = address.params.id;
-        const init = await values(id, ctx);
+        const value = await meta(id, ctx);
         generations.set(id, generation(id) + 1);
-        return { ...init, home, conversation: id, generation: generation(id) };
+        const init: WorkerInit = {
+          home,
+          conversation: id,
+          generation: generation(id),
+          meta: value,
+        };
+        return init;
       },
       lock: (address) => `alex:${realHome}:worker:${address.params.id}`,
       idleMs: () => options.idleMs ?? 300_000,
       plugins,
-      onOutput: (address, _stream, chunk) => {
-        const dir = join(home, "logs");
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
-        const path = join(dir, `conversation-${address.params.id}.log`);
-        try {
-          if (statSync(path).size >= 1024 * 1024) renameSync(path, `${path}.1`);
-        } catch (error) {
-          if (
-            !(
-              error instanceof Error &&
-              "code" in error &&
-              error.code === "ENOENT"
-            )
-          )
-            throw error;
-        }
-        appendFileSync(path, chunk, { mode: 0o600 });
-      },
+      onOutput: (address, _stream, chunk) =>
+        writer(address.params.id).write(chunk),
       onError: failed,
     },
     BACKGROUND_CONTEXT,
@@ -128,6 +163,7 @@ export function conversationWorkers(
           .filter(([, state]) => state.status === "running")
           .map(([key]) => key),
       );
+      for (const key of running) reasons.delete(key.slice(PREFIX.length));
     };
     update(watch.value);
     watch.start(async (call) => {
@@ -143,10 +179,19 @@ export function conversationWorkers(
       crashes.delete(id);
       await workers.retry(Conversation({ id }), ctx);
     },
+    /** Stops a deleted conversation's worker and drops what this component kept for it. */
+    async forget(id: string, ctx: Context) {
+      await workers.stop(Conversation({ id }), ctx);
+      crashes.delete(id);
+      reasons.delete(id);
+      writers.get(id)?.end();
+      writers.delete(id);
+    },
     async close(ctx: Context) {
       closed = true;
       await (await stateWatch).stop();
       await workers.close(ctx);
+      for (const value of writers.values()) value.end();
     },
   };
 }

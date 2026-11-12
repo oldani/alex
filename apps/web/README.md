@@ -92,11 +92,12 @@ detached HEAD and dirty status, refreshed on focus. Branches are read-only; swit
 in your terminal. Project metadata is shared across signed-in browsers.
 
 Draft `@` completion searches the selected project's files; queries such as
-`@../x/` and `@~/notes/` can search other folders. `/` completion lists skills and
-prompt templates alongside built-ins. The resource panel shows context files,
+`@../x/` and `@~/notes/` can search other folders. `/` completion lists prompt
+templates and skills. The resource panel shows context files,
 skills, prompts, and diagnostics. Open conversations load resources and search
 files in their worker, including scratch folders. Prompt templates and `/skill:`
-commands expand at admission; built-in commands take precedence.
+commands expand at admission; any other slash text is sent as typed. Model,
+thinking, rename, and settle are controls in the UI, not composer commands.
 
 ## Layout and shortcuts
 

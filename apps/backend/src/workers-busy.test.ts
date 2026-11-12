@@ -14,6 +14,7 @@ test("a busy worker stays alive with no viewers past its idle timeout", {
   if (status.variant !== "owner") throw new Error("Expected owner");
   await until(status.statuses, (s) => !!s[id]?.working, ctx);
   await f.client.close(ctx);
+  // Several idle timeouts pass while the slow run continues.
   await new Promise((resolve) => setTimeout(resolve, 1300));
   assert.equal(
     f.server.workers.workers.state.value[`conversation|${id}`]?.status,

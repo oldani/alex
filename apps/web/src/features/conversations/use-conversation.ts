@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Held, RefState } from "@earendil-works/chord";
-import type { Watchable, NativeWatchable } from "@earendil-works/chord/watch";
-import {
-  BACKGROUND_CONTEXT as ctx,
-  withAbortSignal,
-} from "@earendil-works/chord/context";
-import { Chat, type ChatMeta } from "@plugins/chat/contract";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
+import { watchStore } from "@earendil-works/chord/react";
+import type { NativeWatchable, Watchable } from "@earendil-works/chord/watch";
+import type { ChatMeta } from "@alex/app/v1";
+import { Chat } from "@plugins/chat/contract";
 import {
   ConversationTranscript,
   type TranscriptItem,
 } from "@/lib/conversation-transcript";
-import { host, reloadForMismatch } from "@/lib/chord";
+import { useOptionalHold } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import type { View, Transcript } from "./schemas";
 import { viewValidator } from "./schemas";
@@ -21,24 +20,32 @@ export type Snapshot = {
   stats?: { contextTokens: number; cost: number };
   transcript?: Transcript;
   error?: string;
-  notFound?: boolean;
+  ended?: boolean;
   state?: RefState;
 };
 const EMPTY: Snapshot = {};
 export type Gap = Extract<TranscriptItem, { kind: "gap" }>;
-function createReplica(id: string) {
+/** Calls `take` with each value of `source` while subscribed; returns the unsubscribe. */
+function follow<T>(
+  source: Watchable<T> | NativeWatchable<T>,
+  take: (value: T) => void,
+) {
+  const store = watchStore(source);
+  return store.subscribe(() => {
+    const value = store.snapshot();
+    if (value !== undefined) take(value);
+  });
+}
+/** One held `Chat`'s state as a snapshot store, with its transcript merged from the view and paged by `entries`. */
+function createReplica(chat: Held<typeof Chat>) {
   let snapshot: Snapshot = {};
-  let transcript: ConversationTranscript | undefined;
+  const transcript = new ConversationTranscript(entryLoader(chat));
   const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of listeners) listener();
-  };
   const update = (patch: Partial<Snapshot>) => {
     snapshot = { ...snapshot, ...patch };
-    notify();
+    for (const listener of listeners) listener();
   };
   async function load(gap?: Gap) {
-    if (!transcript) return;
     try {
       const result = gap
         ? await transcript.fillGap(gap, ctx)
@@ -50,67 +57,27 @@ function createReplica(id: string) {
   }
   return {
     connect: () => {
-      const abort = new AbortController(),
-        context = withAbortSignal(abort.signal, ctx);
-      const chat: Held<typeof Chat> = host.hold(
-        Chat,
-        { conversation: id },
-        context,
-      );
-      const currentTranscript = new ConversationTranscript(entryLoader(chat));
-      transcript = currentTranscript;
-      const stops: Promise<() => Promise<unknown>>[] = [];
-      function watch<T>(
-        source: Watchable<T> | NativeWatchable<T>,
-        take: (value: T) => void,
-      ) {
-        stops.push(
-          source
-            .watch(context)
-            .then((watch) => {
-              if (abort.signal.aborted) {
-                void watch.stop();
-                return async () => {};
-              }
-              try {
-                take(watch.value);
-              } catch {
-                /* A held member has no value until live. */
-              }
-              watch.start(async (call) => {
-                if (call.kind === "value" && !abort.signal.aborted)
-                  take(call.value);
-              });
-              return () => watch.stop();
-            })
-            .catch(() => async () => {}),
-        );
-      }
-      watch(chat.state, (state) => {
-        if (state.kind === "failed") {
-          if (state.cause.error.code === "contract_mismatch")
-            reloadForMismatch();
-          update({ state, error: state.cause.error.message });
-        } else if (state.kind === "ended")
-          update({ state, notFound: true, error: "Conversation deleted" });
-        else update({ state, error: "" });
-      });
-      watch(chat.view, (value) => {
-        if (!viewValidator.check(value)) {
-          update({ error: "Invalid conversation view" });
-          return;
-        }
-        update({
-          view: value,
-          transcript: { ...currentTranscript.merge(value), docs: value.docs },
-        });
-      });
-      watch(chat.meta, (meta) => update({ meta }));
-      watch(chat.stats, (stats) => update({ stats }));
+      const stops = [
+        follow(chat.state, (state) => {
+          if (state.kind === "failed")
+            update({ state, error: state.cause.error.message });
+          else if (state.kind === "ended")
+            update({ state, ended: true, error: "Conversation deleted" });
+          else update({ state, error: "" });
+        }),
+        follow(chat.view, (value) => {
+          if (!viewValidator.check(value))
+            return update({ error: "Invalid conversation view" });
+          update({
+            view: value,
+            transcript: { ...transcript.merge(value), docs: value.docs },
+          });
+        }),
+        follow(chat.meta, (meta) => update({ meta })),
+        follow(chat.stats, (stats) => update({ stats })),
+      ];
       return () => {
-        abort.abort();
-        chat.release();
-        void Promise.allSettled(stops.map(async (stop) => (await stop)()));
+        for (const stop of stops) stop();
       };
     },
     getSnapshot: () => snapshot,
@@ -125,13 +92,21 @@ function createReplica(id: string) {
   };
 }
 export type Replica = ReturnType<typeof createReplica>;
-/** Chord 1.5.2's useHold has no disabled form: the draft must not hold or start a worker. */
+/** The routed conversation's replica; none (and no worker started) without an ID. */
 export function useReplica(id: string | undefined): Replica | undefined {
-  const replica = useMemo(() => (id ? createReplica(id) : undefined), [id]);
+  const chat = useOptionalHold(
+    Chat,
+    id === undefined ? undefined : { conversation: id },
+  );
+  const replica = useMemo(() => chat && createReplica(chat), [chat]);
   useEffect(() => replica?.connect(), [replica]);
   return replica;
 }
 const noop = () => () => {};
+/**
+ * Reads one slice of a replica. A component re-renders only when its slice changes, so only the transcript and
+ * composer follow every streamed token. Slices must be stable (snapshot fields are).
+ */
 export function useReplicaState<T>(
   replica: Replica | undefined,
   select: (snapshot: Snapshot) => T,

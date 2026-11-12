@@ -5,7 +5,6 @@ import {
   obj,
   str,
   int,
-  num,
   bool,
   opt,
   map,
@@ -20,15 +19,8 @@ export const statusSchema = obj({
   pid: opt(int()),
 });
 export type ConversationWorkerStatus = Static<typeof statusSchema>;
-const report = method(
-  obj({
-    conversation: str(),
-    generation: int(),
-    working: bool(),
-    step: opt(str()),
-    usage: opt(obj({ tokens: int(), cost: num() })),
-  }),
-);
+/** What a worker reports about itself; its conversation and generation come from its principal. */
+const work = { working: bool(), step: opt(str()) };
 export const StatusReport = local("alex.worker-status", {
   version: 1,
   params: {},
@@ -37,7 +29,10 @@ export const StatusReport = local("alex.worker-status", {
 export const StatusStore = local("alex.status-store", {
   version: 1,
   params: {},
-  members: { statuses: map(statusSchema), report },
+  members: {
+    statuses: map(statusSchema),
+    report: method(obj({ conversation: str(), generation: int(), ...work })),
+  },
 });
 export const ConversationStatus = remote("alex.conversation-status", {
   version: 1,
@@ -45,6 +40,6 @@ export const ConversationStatus = remote("alex.conversation-status", {
   hostAddress: serverHost,
   variants: {
     owner: { state: { statuses: map(statusSchema) } },
-    worker: { methods: { report } },
+    worker: { methods: { report: method(obj(work)) } },
   },
 });

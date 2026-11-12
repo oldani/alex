@@ -2,8 +2,8 @@ import { createHost, type Contract, type Reference } from "@alex/app/v1";
 import { webSocketLink, type RefState } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useHold, useRefState } from "@earendil-works/chord/react";
-import { useEffect } from "react";
-import type { ParamsOf } from "@earendil-works/chord";
+import { useEffect, useState } from "react";
+import type { Held, ParamsOf } from "@earendil-works/chord";
 import { keepConnected, browserEnvironment } from "./reconnect";
 export type ConnectionState =
   | { kind: "connecting" }
@@ -118,6 +118,27 @@ export function useContract<C extends Contract>(Type: C, params: ParamsOf<C>) {
           ? state.error.message
           : "",
   };
+}
+/**
+ * `useHold` with a disabled form (Chord 1.5.2's has none): no params, no hold. The new-conversation page must not
+ * hold `Chat`, which would start a worker.
+ */
+export function useOptionalHold<C extends Contract>(
+  Type: C,
+  params: ParamsOf<C> | undefined,
+): Held<C> | undefined {
+  const key = params === undefined ? undefined : JSON.stringify(params);
+  const [held, setHeld] = useState<{ key: string; ref: Held<C> }>();
+  useEffect(() => {
+    if (key === undefined) return;
+    const ref = host.hold(Type, JSON.parse(key), BACKGROUND_CONTEXT);
+    setHeld({ key, ref });
+    return () => ref.release();
+  }, [Type, key]);
+  const ref = held?.key === key ? held?.ref : undefined;
+  const state = useRefState(ref);
+  useEffect(() => checkState(state), [state]);
+  return ref;
 }
 export async function withContract<C extends Contract, T>(
   Type: C,

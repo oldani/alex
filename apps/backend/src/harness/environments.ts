@@ -9,6 +9,7 @@ import {
   type ExecutionEnv,
 } from "./execution-env.ts";
 
+export type Environments = ReturnType<typeof createEnvironments>;
 /** One lazy daemon connection per backend. Constructors do no filesystem/process I/O. */
 export function createEnvironments(warn: (message: string) => void) {
   let connection: Connection | undefined;

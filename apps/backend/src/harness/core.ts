@@ -54,28 +54,22 @@ export function workerCore(
               settings: () => configured().settings(),
               registry: durableRegistry(extensions, ctx),
               identity: { attribution: null },
-              env: ({ cwd }) => environments.value.createEnv(cwd ?? init.cwd),
+              env: ({ cwd }) =>
+                environments.value.createEnv(cwd ?? init.meta.cwd),
               onReport: (report) => console.error("durable", report),
             },
             ctx,
           );
+          const { meta } = init;
           try {
             await harness.root(ctx, {
               init: async (tx, id) => {
-                Object.assign(
-                  await tx.doc(ConversationDoc, id),
-                  init.meta ?? {
-                    cwd: init.cwd,
-                    model: init.model,
-                    thinking: init.thinking,
-                    scratch: init.scratch,
-                  },
-                );
+                Object.assign(await tx.doc(ConversationDoc, id), meta);
               },
               agent: {
-                cwd: init.cwd,
-                model: init.model,
-                thinkingLevel: init.thinking,
+                cwd: meta.cwd,
+                model: meta.model,
+                thinkingLevel: meta.thinking,
               },
             });
             return harness;
@@ -90,12 +84,15 @@ export function workerCore(
         get durable() {
           return durable.value;
         },
+        get environments() {
+          return environments.value;
+        },
       });
       const graph = self.follow((observer, ctx) =>
         durable.value.observeTaskGraph(observer, ctx),
       );
-      self.on(graph, (value) => {
-        liveness.set("durableTasks", Object.keys(value.value.tasks).length);
+      self.on(graph, ({ value }) => {
+        liveness.set("durableTasks", Object.keys(value.tasks).length);
       });
       return {};
     });

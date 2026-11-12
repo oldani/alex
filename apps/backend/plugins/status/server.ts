@@ -44,18 +44,13 @@ export default defineFacet((host) => {
         }
         return result;
       }),
-      report: async (input, ctx) => {
+      report: async ({ conversation, generation, working, step }, ctx) => {
         if (ctx.principal?.kind !== "server")
           throw forbidden("Server data object only");
-        if (workers().generation(input.conversation) !== input.generation)
-          return null;
+        if (workers().generation(conversation) !== generation) return null;
         reported.set({
           ...reported.value,
-          [input.conversation]: {
-            generation: input.generation,
-            working: input.working,
-            ...(input.step ? { step: input.step } : {}),
-          },
+          [conversation]: { generation, working, ...(step ? { step } : {}) },
         });
         return null;
       },
@@ -67,14 +62,17 @@ export default defineFacet((host) => {
       return {
         variant: "worker",
         members: {
-          report: async (input, ctx) => {
-            if (
-              ctx.principal?.kind !== "worker" ||
-              ctx.principal.conversation !== input.conversation ||
-              ctx.principal.generation !== input.generation
-            )
-              throw forbidden("Worker report required");
-            return data.report(input, ctx);
+          report: (work, ctx) => {
+            const caller = ctx.principal;
+            if (caller?.kind !== "worker") throw forbidden("Worker required");
+            return data.report(
+              {
+                conversation: caller.conversation,
+                generation: caller.generation,
+                ...work,
+              },
+              ctx,
+            );
           },
         },
       };

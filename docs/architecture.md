@@ -115,7 +115,8 @@ lock fails closed with the path to remove after confirming no server is running.
 - Resource loaders live in the resources plugin; draft file search lives in the
   projects plugin and conversation-scoped search runs in the worker. Global/project
   precedence and filesystem caching are unchanged. Scratch conversations use global
-  prompt resources only. Built-ins win over prompt templates and skill expansion.
+  prompt resources only. The composer has no built-in commands: slash text other
+  than templates and skills is sent as typed.
 - Settings are read per key: an invalid stored value falls back to its default.
   Project adds check the canonical path inside the transaction, so concurrent adds
   of one folder add it once.
@@ -139,30 +140,43 @@ lock fails closed with the path to remove after confirming no server is running.
   **Durable opens paused:** the worker connects to its parent before plugin load,
   waits for the harness to become live (a failed open fails startup), and calls
   `resume()` only after all facets load.
+- `WorkerInit` is `{ home, conversation, generation, meta }`; `meta` is the
+  catalog row's metadata (shared `metaFields` schema), written to the
+  conversation document only when the store is new.
 - `Extensions` supplies the live Durable registry; `HarnessConfig` supplies models
   and settings functions read at each use. Providers own file-locked credentials
   and Models in each worker, following read-only server settings. Resources own
   prompt sections, admission expansion, and first-load input gates. Coding tools
   include Photon images and preserve bash structured output in transcript details.
-  Codemode owns a 256 MiB sandbox and drains in-flight scripts on reload.
+  Codemode owns a 256 MiB sandbox and drains in-flight scripts on reload. Removing
+  the plugin cancels running scripts through Durable, except while the worker is
+  stopping (`Liveness.stopping`), when the next worker replays them. The harness
+  exposes its execution environments, so file search shares them.
 - `Chat` exposes Durable's default 50–100-entry moving window, metadata, context
   token estimates/cost, entries paging, send/steer/follow-up, withdraw, stop,
   continue, and configure. Configure/rename/settle commit the document and await
-  catalog reporting before returning. Status follows Durable's live document and
-  is pushed before work-starting methods answer.
+  catalog reporting before returning. Status follows Durable's task graph: the
+  worker pushes working/step only when they change, one push at a time, and
+  reports the newest answer's entry ID to the catalog once per settled run.
+  Workers report on themselves: conversation and generation come from the
+  worker principal, never from the report body.
 - Workers stop after five idle minutes only when holds, calls, and Durable tasks
   are all idle. A running worker that crashes restarts for its holders up to five
   times in 60 seconds; the sixth crash and failed starts wait for explicit Retry.
   Reports are fenced by conversation and in-memory worker generation.
-- Output is private, rotated at 1 MiB with one previous log; failed status includes
+- Output goes through one append stream per conversation (no synchronous I/O on
+  the server's event loop), private, rotated at 1 MiB with one previous log; failed status includes
   a short stderr tail with the home path redacted. Deletion removes the row before
   suspending/stopping its worker and deleting its store and scratch folder.
-  Chord 1.5.2 suspends held routes on stop, so the browser also uses catalog removal
-  to show deletion instead of offering Retry for a deleted conversation.
+  Chord 1.5.2 suspends held routes on stop, so the page confirms with the
+  catalog's `get` (any row, not just the live list's 500) when its hold fails or
+  its row leaves the list: a missing row is "deleted", otherwise a failure offers
+  Retry. A start for a missing row fails with `conversation_deleted`. Deletion
+  also drops the worker component's crash, failure, and log state.
 - Installed-API constraints: `retry` is reserved on references, so the catalog
-  action is `retryWorker`. React's `useHold` has no disabled form; the optional
-  conversation hook owns the equivalent hold/release lifecycle directly to avoid
-  starting a worker on the new-chat screen. Cross-plugin contracts import shared
+  action is `retryWorker`. React's `useHold` has no disabled form;
+  `useOptionalHold` in `lib/chord.ts` holds only with params, so the new-chat
+  screen never starts a worker. Cross-plugin contracts import shared
   schemas from the versioned app API, not through another plugin's contract.
 
 ## Owner sign-in and security

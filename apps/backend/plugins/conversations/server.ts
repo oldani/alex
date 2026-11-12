@@ -12,8 +12,11 @@ import {
   forbidden,
   inVariant,
   compile,
-  Conversation as ConversationHost,
+  modelSchema,
+  textOf,
+  type Ctx,
 } from "@alex/app/v1";
+import type { Context } from "@earendil-works/chord/context";
 import {
   uuidv7,
   join,
@@ -25,7 +28,7 @@ import {
   stat,
 } from "@alex/app/v1/node";
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
-import { Chat, modelSchema } from "../chat/contract.ts";
+import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
 import { Catalog, Conversations, catalogSchema } from "./contract.ts";
 const catalogCheck = compile(catalogSchema);
@@ -68,16 +71,16 @@ export default defineFacet((host) => {
         throw new Error("Invalid stored catalog row");
       return value;
     };
-    async function row(id: string, ctx: Parameters<typeof rows.get>[1]) {
+    async function row(id: string, ctx: Context) {
       const value = await rows.get({ id }, ctx);
       if (!value)
         throw domainError("conversation_not_found", "Conversation not found");
       return decode(value);
     }
-    async function remove(id: string, ctx: Parameters<typeof rows.get>[1]) {
+    async function remove(id: string, ctx: Context) {
       const value = await row(id, ctx);
       await self.tx((tx) => tx.delete(rows, { id }), ctx);
-      await workers().workers.stop(ConversationHost({ id }), ctx);
+      await workers().forget(id, ctx);
       await rm(conversationDirectory(info.home.value, id), {
         recursive: true,
         force: true,
@@ -88,6 +91,14 @@ export default defineFacet((host) => {
           force: true,
         });
     }
+    async function chat(id: string, ctx: Ctx) {
+      const chat = inVariant(
+        await ctx.get(Chat, { conversation: id }),
+        "owner",
+      );
+      if (!chat) throw new Error("Chat unavailable");
+      return chat;
+    }
     self.onLive(async (ctx) => {
       const dir = join(info.home.value, "workers/conversation");
       const entries = await readdir(dir).catch(() => []);
@@ -97,7 +108,21 @@ export default defineFacet((host) => {
     });
     return {
       list: self.derive([list], ([values]) => values.map(decode)),
-      row: ({ id }, ctx) => row(id, ctx),
+      meta: async ({ id }, ctx) => {
+        const value = await rows.get({ id }, ctx);
+        if (!value)
+          throw domainError("conversation_deleted", "Conversation deleted");
+        const {
+          id: _id,
+          createdAt: _created,
+          updatedAt: _updated,
+          lastAnswer: _answer,
+          readThrough: _read,
+          ...meta
+        } = decode(value);
+        return meta;
+      },
+      get: ({ id }, ctx) => row(id, ctx),
       create: async (input, ctx) => {
         const id = input.id ?? uuidv7(),
           home = info.home.value;
@@ -116,12 +141,7 @@ export default defineFacet((host) => {
             );
           cwd = project.path;
         }
-        const content =
-          typeof input.content === "string"
-            ? input.content
-            : input.content
-                .flatMap((p) => (p.type === "text" ? [p.text] : []))
-                .join("\n");
+        const content = textOf(input.content);
         await self.tx(async (tx) => {
           if (await tx.get(rows, { id }))
             throw domainError(
@@ -147,12 +167,7 @@ export default defineFacet((host) => {
         }, ctx);
         try {
           if (!input.projectId) await privateDirectory(cwd);
-          const chat = inVariant(
-            await ctx.get(Chat, { conversation: id }),
-            "owner",
-          );
-          if (!chat) throw new Error("Chat unavailable");
-          await chat.send(
+          await (await chat(id, ctx)).send(
             {
               content: input.content,
               requestId: input.requestId,
@@ -167,21 +182,11 @@ export default defineFacet((host) => {
         return { conversationId: id };
       },
       rename: async ({ id, title }, ctx) => {
-        const chat = inVariant(
-          await ctx.get(Chat, { conversation: id }),
-          "owner",
-        );
-        if (!chat) throw new Error("Chat unavailable");
-        await chat.configure({ title }, ctx);
+        await (await chat(id, ctx)).configure({ title }, ctx);
         return null;
       },
       settle: async ({ id, settled }, ctx) => {
-        const chat = inVariant(
-          await ctx.get(Chat, { conversation: id }),
-          "owner",
-        );
-        if (!chat) throw new Error("Chat unavailable");
-        await chat.configure({ settled }, ctx);
+        await (await chat(id, ctx)).configure({ settled }, ctx);
         return null;
       },
       delete: async ({ id }, ctx) => {
@@ -200,11 +205,10 @@ export default defineFacet((host) => {
           ...(page.next ? { next: page.next } : {}),
         };
       },
-      report: async (input, ctx) => {
+      report: async ({ id, generation, change }, ctx) => {
         if (ctx.principal?.kind !== "server")
           throw forbidden("Server data object only");
-        if (workers().generation(input.id) !== input.generation) return null;
-        const { id, generation: _generation, ...change } = input;
+        if (workers().generation(id) !== generation) return null;
         await self.tx(async (tx) => {
           const existing = await tx.get(rows, { id });
           if (!existing) return;
@@ -231,14 +235,17 @@ export default defineFacet((host) => {
       return {
         variant: "worker",
         members: {
-          report: async (input, ctx) => {
-            if (
-              ctx.principal?.kind !== "worker" ||
-              ctx.principal.conversation !== input.id ||
-              ctx.principal.generation !== input.generation
-            )
-              throw forbidden("Worker report required");
-            return data.report(input, ctx);
+          report: (change, ctx) => {
+            const caller = ctx.principal;
+            if (caller?.kind !== "worker") throw forbidden("Worker required");
+            return data.report(
+              {
+                id: caller.conversation,
+                generation: caller.generation,
+                change,
+              },
+              ctx,
+            );
           },
         },
       };
@@ -253,6 +260,7 @@ export default defineFacet((host) => {
           "settle",
           "delete",
           "retryWorker",
+          "get",
           "page",
         ]),
       },

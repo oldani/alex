@@ -9,26 +9,24 @@ import {
   defineRegistry,
   local,
   keyedRegistry,
+  type ChatMeta,
   type Self,
   type Ctx,
 } from "./index.ts";
 import type { Liveness } from "../../harness/liveness.ts";
+import type { Environments } from "../../harness/environments.ts";
 export { createFileSearch } from "../../../plugins/projects/files.ts";
-export { createEnvironments } from "../../harness/environments.ts";
 export { ContextTally } from "../../harness/conversation-stats.ts";
-export { ConversationDoc, textOf } from "../../harness/conversation-doc.ts";
+export { ConversationDoc } from "../../harness/conversation-doc.ts";
 export const InputExpansions = keyedRegistry<(text: string) => string>(
   "alex.input-expansions",
 );
+/** The server's start data: the catalog row's metadata, written to a new store's conversation document. */
 export type WorkerInit = {
-  meta?: import("../../../plugins/chat/contract.ts").ChatMeta;
   home: string;
   conversation: string;
   generation: number;
-  cwd: string;
-  scratch: boolean;
-  model: { provider: string; modelId: string };
-  thinking: import("@earendil-works/pi-ai/providers/model-schema").ModelThinkingLevel;
+  meta: ChatMeta;
 };
 export const Extensions = keyedRegistry<Extension>("alex.extensions");
 export const HarnessConfig = keyedRegistry<{
@@ -42,9 +40,14 @@ export const HarnessHost = local("alex.harness-host", {
   params: {},
   members: {},
 });
+/** The open harness and the execution environments it runs tools in. */
+export type HarnessParts = {
+  readonly durable: Harness;
+  readonly environments: Environments;
+};
 export const HarnessNative = defineRegistry<
-  { readonly durable: Harness },
-  { readonly durable: Harness } | undefined
+  HarnessParts,
+  HarnessParts | undefined
 >("alex.harness", { version: 1 });
 export type WorkerParts = {
   init: WorkerInit;

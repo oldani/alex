@@ -9,7 +9,8 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Api, Model } from "@earendil-works/pi-ai";
-import { ConversationDoc, textOf } from "@alex/app/v1/worker";
+import { textOf } from "@alex/app/v1";
+import { ConversationDoc } from "@alex/app/v1/worker";
 
 const PROMPT =
   "Give a 3–6 word title for this request. Reply with the title only.\n\n";

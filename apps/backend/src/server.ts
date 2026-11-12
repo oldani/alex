@@ -122,27 +122,11 @@ export async function createServer(
         host,
         plugins,
         config.home,
-        async (id, context) =>
-          host.root(async (c) => {
-            const catalog = await c.get(Catalog, {});
-            const row = await catalog.row({ id }, c);
-            return {
-              meta: {
-                title: row.title,
-                titleSource: row.titleSource,
-                settled: row.settled,
-                model: row.model,
-                thinking: row.thinking,
-                cwd: row.cwd,
-                projectId: row.projectId,
-                scratch: row.scratch,
-              },
-              cwd: row.cwd,
-              scratch: row.scratch,
-              model: row.model,
-              thinking: row.thinking,
-            };
-          }, context),
+        (id, context) =>
+          host.root(
+            async (c) => (await c.get(Catalog, {})).meta({ id }, c),
+            context,
+          ),
         options.idleMs === undefined ? {} : { idleMs: options.idleMs },
       ),
       (workers) => workers.close(ctx),

@@ -8,40 +8,31 @@ import {
   bool,
   arr,
   opt,
-  nullable,
   oneOf,
+  nullable,
   serverHost,
   thinkingSchema,
+  modelSchema,
+  contentSchema,
+  metaFields,
+  metaSchema,
   type Static,
 } from "@alex/app/v1";
-import { modelSchema, contentSchema } from "@alex/app/v1";
 export const idSchema = str({
   pattern:
     "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
 });
 export const catalogSchema = obj({
   id: idSchema,
-  title: str(),
-  titleSource: oneOf(["auto", "user"]),
-  projectId: nullable(str()),
-  cwd: str(),
-  scratch: bool(),
-  model: modelSchema,
-  thinking: thinkingSchema,
-  settled: bool(),
+  ...metaFields,
   createdAt: int(),
   updatedAt: int(),
   lastAnswer: int(),
   readThrough: int(),
 });
 export type CatalogRow = Static<typeof catalogSchema>;
-export type ConversationSummary = Pick<
-  CatalogRow,
-  "id" | "title" | "projectId" | "createdAt" | "updatedAt"
-> & { status: "working" | "waiting" | "settled" };
+/** A worker's report on its own conversation; the conversation and generation come from its principal. */
 export const reportSchema = obj({
-  id: idSchema,
-  generation: int(),
   title: opt(str()),
   titleSource: opt(oneOf(["auto", "user"])),
   model: opt(modelSchema),
@@ -50,6 +41,7 @@ export const reportSchema = obj({
   updatedAt: opt(int()),
   lastAnswer: opt(int()),
 });
+export type CatalogReport = Static<typeof reportSchema>;
 const methods = {
   create: method(
     obj({
@@ -68,6 +60,8 @@ const methods = {
   settle: method(obj({ id: idSchema, settled: bool() })),
   delete: method(obj({ id: idSchema })),
   retryWorker: method(obj({ id: idSchema })),
+  /** Any row, also one older than the live list's; a missing row is `conversation_not_found`. */
+  get: method(obj({ id: idSchema }), catalogSchema),
   page: method(
     obj({ after: opt(str()) }),
     obj({ items: arr(catalogSchema), next: opt(str()) }),
@@ -79,8 +73,9 @@ export const Catalog = local("alex.catalog", {
   members: {
     list: arr(catalogSchema),
     ...methods,
-    row: method(obj({ id: idSchema }), catalogSchema),
-    report: method(reportSchema),
+    /** A worker's start data; a missing row is `conversation_deleted`. */
+    meta: method(obj({ id: idSchema }), metaSchema),
+    report: method(obj({ id: str(), generation: int(), change: reportSchema })),
   },
 });
 export const Conversations = remote("alex.conversations", {

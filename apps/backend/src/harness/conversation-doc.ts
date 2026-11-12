@@ -1,6 +1,7 @@
 import { defineDoc } from "@earendil-works/pi-durable";
-import type { ChatMeta } from "../../plugins/chat/contract.ts";
+import type { ChatMeta } from "../app/v1/input.ts";
 export type ConversationMeta = ChatMeta & { titleAttempted?: boolean };
+/** Written from `WorkerInit.meta` when the root conversation is created; `initial` is never read before that. */
 export const ConversationDoc = defineDoc<ConversationMeta>({
   kind: "alex.conversation",
   version: 1,
@@ -19,14 +20,3 @@ export const ConversationDoc = defineDoc<ConversationMeta>({
   }),
   checkpointWhen: () => true,
 });
-export function textOf(
-  content:
-    | string
-    | readonly ({ type: "text"; text: string } | { type: string })[],
-): string {
-  return typeof content === "string"
-    ? content
-    : content
-        .flatMap((p) => (p.type === "text" && "text" in p ? [p.text] : []))
-        .join("\n");
-}

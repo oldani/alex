@@ -2,11 +2,15 @@ import { useCallback, useMemo, useState } from "react";
 import { useWatch } from "@earendil-works/chord/react";
 import {
   Conversations,
-  type ConversationSummary,
+  type CatalogRow,
 } from "@plugins/conversations/contract";
 import { ConversationStatus } from "@plugins/status/contract";
 import { useContract } from "@/lib/chord";
 import type { ProjectsData } from "@/features/projects/use-projects";
+/** A sidebar row: its catalog row with the status dot. */
+export type ConversationSummary = CatalogRow & {
+  status: "working" | "waiting" | "settled";
+};
 export function useConversationList(projects: ProjectsData) {
   const catalog = useContract(Conversations, {}),
     status = useContract(ConversationStatus, {});

@@ -9,38 +9,21 @@ import {
   bool,
   int,
   opt,
-  nullable,
   oneOf,
   unknown,
   thinkingSchema,
   conversationHost,
+  modelSchema,
+  contentSchema,
+  metaSchema,
   type Schema,
   type Static,
 } from "@alex/app/v1";
-import { modelSchema, contentSchema } from "@alex/app/v1";
-export { modelSchema, contentSchema };
-export type UpdateConversationBody = Static<typeof configureSchema>;
-export type SubmitBody = {
-  content: UserContent;
-  mode: "steer" | "followUp";
-  requestId: string;
-};
-export type UserContent = Static<typeof contentSchema>;
-export const metaSchema = obj({
-  title: str(),
-  titleSource: oneOf(["auto", "user"]),
-  settled: bool(),
-  model: modelSchema,
-  thinking: thinkingSchema,
-  cwd: str(),
-  projectId: nullable(str()),
-  scratch: bool(),
-});
-export type ChatMeta = Static<typeof metaSchema>;
+const entryId = str({ pattern: "^[1-9][0-9]*$" });
 export const viewSchema = unknown() as Schema<ConversationView>;
 export const entriesQuery = obj({
-  min: opt(str()),
-  max: opt(str()),
+  min: opt(entryId),
+  max: opt(entryId),
   order: opt(oneOf(["ascending", "descending"])),
   limit: opt(int({ min: 1, max: 500 })),
 });
@@ -55,6 +38,7 @@ export const configureSchema = obj({
   title: opt(str({ min: 1, max: 160, pattern: "\\S" })),
   settled: opt(bool()),
 });
+export type ConfigureChange = Static<typeof configureSchema>;
 export const statsSchema = obj({ contextTokens: num(), cost: num() });
 const state = { view: viewSchema, meta: metaSchema, stats: statsSchema };
 const methods = {
@@ -64,18 +48,21 @@ const methods = {
       requestId: str({ min: 1, max: 200 }),
       whenBusy: opt(oneOf(["steer", "followUp"])),
     }),
-    obj({ submissionId: str() }),
+    obj({ submissionId: entryId }),
   ),
   entries: method(entriesQuery, entriesPage),
-  withdraw: method(obj({ submissionId: str({ pattern: "^[1-9][0-9]*$" }) })),
+  withdraw: method(obj({ submissionId: entryId })),
   abort: method(obj({})),
   continue: method(
     obj({ requestId: str({ min: 1, max: 200 }) }),
-    obj({ submissionId: str() }),
+    obj({ submissionId: entryId }),
   ),
   configure: method(configureSchema, metaSchema),
 };
-export const Conversation = local("alex.chat-conversation", {
+/** Every `Chat` method, in one place for its variants. */
+export const CHAT_METHODS = Object.keys(methods) as (keyof typeof methods)[];
+/** The worker's root conversation, shared by every `Chat` holder. */
+export const ChatData = local("alex.chat-conversation", {
   version: 1,
   params: { conversation: str() },
   members: { ...state, ...methods },

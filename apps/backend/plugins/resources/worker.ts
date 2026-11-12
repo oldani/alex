@@ -3,57 +3,48 @@ import {
   Extensions,
   InputGates,
   InputExpansions,
+  harnessOf,
   workerOf,
   createFileSearch,
-  createEnvironments,
 } from "@alex/app/v1/worker";
 import { createResourceLoader } from "./loader.ts";
 import { createAlexCore } from "./prompt.ts";
 import { WorkerResources, ConversationResources } from "./contract.ts";
 export default defineFacet((host) => {
   host.serve(WorkerResources, (_, self) => {
-    const worker = workerOf(self);
+    const worker = workerOf(self),
+      harness = harnessOf(self);
+    /** The cwd whose project resources apply: `null` for a scratch conversation. */
+    const resourceCwd = () => {
+      const { meta } = worker().init;
+      return meta.scratch ? null : meta.cwd;
+    };
     const resources = self.open(
       async () => {
-        const init = worker().init;
-        const loader = createResourceLoader({ alexHome: init.home });
-        loader.load(init.scratch ? null : init.cwd);
+        const loader = createResourceLoader({ alexHome: worker().init.home });
+        loader.load(resourceCwd());
         return loader;
       },
       () => {},
     );
-    const environments = self.open(
-      async () => createEnvironments(console.error),
-      (env) => env.close(),
-    );
-    const search = self.open(
-      async () =>
-        createFileSearch({
-          createEnv: (cwd) => environments.value.createEnv(cwd),
-        }),
-      () => {},
-    );
+    // The harness's environments: file search runs where the conversation's tools run.
+    const search = createFileSearch({
+      createEnv: (cwd) => harness().environments.createEnv(cwd),
+    });
     self.contribute(InputGates, {
       resources: async () => {
-        resources.value.load(worker().init.scratch ? null : worker().init.cwd);
+        resources.value.load(resourceCwd());
       },
     });
     self.contribute(InputExpansions, {
-      resources: (text) =>
-        resources.value.expand(
-          worker().init.scratch ? null : worker().init.cwd,
-          text,
-        ) ?? text,
+      resources: (text) => resources.value.expand(resourceCwd(), text) ?? text,
     });
     self.contribute(Extensions, {
       "alex.core": createAlexCore({ load: (cwd) => resources.value.load(cwd) }),
     });
     return {
-      list: async () =>
-        resources.value.describe(
-          worker().init.scratch ? null : worker().init.cwd,
-        ),
-      files: async ({ query }) => search.value.search(worker().init.cwd, query),
+      list: async () => resources.value.describe(resourceCwd()),
+      files: async ({ query }) => search.search(worker().init.meta.cwd, query),
     };
   });
   host.serve(ConversationResources, (_, principal, self) => {
