@@ -53,9 +53,14 @@ tests cover worker lifecycle, crash recovery/limits, chat/tools, and explicit ti
 rollout; headless Chromium verified a worker transcript, reload/late join, and a
 narrow viewport. See architecture for the 1.5.2 `retryWorker` and optional-hold
 constraints. Phase 4 is implemented in five commits: outbox, client-chosen IDs,
-optimistic updates, server drafts, and unread marks (with page state). The four
-checks pass; the browser acceptance checks (backend stopped, cross-device drafts)
-remain for phase 7's end-to-end tests.
+optimistic updates, server drafts, and unread marks (with page state). Review
+fixes followed: idempotent concurrent creates, outbox reconciliation by request
+ID, revision-based draft sync, and scroll restoration in paged history. The four
+checks pass. Phase 7 still has to run the browser acceptance checks (sending with
+the backend stopped, a draft typed on one device showing on another), and it
+inherits two deferred improvements: hook tests over real contracts and one
+delivery coordinator per conversation (see
+[phase 7](phase-7-e2e.md#deferred-from-phase-4)).
 
 | #   | Phase                                                 | Depends on               | Outcome                                                                                                        |
 | --- | ----------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
