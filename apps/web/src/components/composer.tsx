@@ -1,7 +1,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
 import {
-  markAuthored,
+  sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
@@ -84,8 +84,10 @@ export function Composer({
     setPending(true);
     try {
       // Templates and skills expand on the backend; the transcript shows the expanded message.
-      if (active.id) markAuthored(active.id, draft);
-      if (await submit(draft, mode)) setDraft("");
+      if (await submit(draft, mode)) {
+        if (active.id) sentDraft(active.id);
+        setDraft("");
+      }
     } finally {
       sending.current = false;
       setPending(false);

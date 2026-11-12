@@ -1,30 +1,30 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   type Replica,
   useReplicaState,
 } from "@/features/conversations/use-conversation";
+import {
+  type DraftSync,
+  dirty,
+  initialSync,
+  receive,
+  saved,
+} from "./draft-sync";
 
 const SAVE_AFTER_MS = 500;
-/** Texts this page saved or sent, per conversation: the server echoing them back never refills the composer. */
-const authored = new Map<string, Set<string>>();
-const authoredIn = (id: string) => {
-  let texts = authored.get(id);
-  if (!texts) {
-    texts = new Set();
-    authored.set(id, texts);
-  }
-  return texts;
-};
-/** Marks `text` as this page's: sending it must not bring it back from the server's draft before it clears. */
-export function markAuthored(id: string, text: string) {
-  authoredIn(id).add(text);
-}
+/** Each conversation's sync state, kept with its composer text for the page's life. */
+const syncs = new Map<string, DraftSync>();
+const syncOf = (id: string) => syncs.get(id) ?? initialSync;
 
+/** After a send: the composer is empty and the worker clears the server's draft, so there is nothing to save. */
+export function sentDraft(id: string) {
+  syncs.set(id, saved(syncOf(id), ""));
+}
 /**
- * Keeps the composer's text and the conversation's server draft (`Chat.draft`) together: the composer starts from
- * the server's draft when its own text is empty (a draft typed on another device), and typing saves it, debounced.
- * Sending clears it on the server (the worker does, with the send).
+ * Keeps the composer's text and the conversation's server draft (`Chat.draft`) together by revision: a newer server
+ * revision (another device's typing) fills the composer unless it has unsaved edits, and typing saves, debounced.
+ * Sending clears the server's draft (the worker does, with the send).
  */
 export function useServerDraft(
   id: string | undefined,
@@ -34,34 +34,21 @@ export function useServerDraft(
 ) {
   const server = useReplicaState(replica, (s) => s.draft);
   const live = useReplicaState(replica, (s) => s.state?.kind === "live");
-  const saved = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!id || !server?.text || text) return;
-    const texts = authoredIn(id);
-    if (texts.has(server.text)) return;
-    texts.add(server.text);
-    saved.current = server.text;
-    setText(server.text);
+    if (!id || !server) return;
+    const { sync, adopt } = receive(syncOf(id), server, text);
+    syncs.set(id, sync);
+    if (adopt !== undefined) setText(adopt);
   }, [id, server, text, setText]);
   useEffect(() => {
-    if (!id || !replica || !live) return;
-    // Nothing typed since the last save (or adoption), or the server has it already.
-    if (text === saved.current || (saved.current === undefined && !text))
-      return;
-    if (text === (server?.text ?? "")) {
-      saved.current = text;
-      return;
-    }
+    if (!id || !replica || !live || !dirty(syncOf(id), text)) return;
     const timer = setTimeout(() => {
       const chat = replica.chat;
       if (chat.variant !== "owner") return;
-      saved.current = text;
-      authoredIn(id).add(text);
+      syncs.set(id, saved(syncOf(id), text));
       // A lost save is retried by the next keystroke; the local text stays either way.
-      void chat
-        .saveDraft({ text }, BACKGROUND_CONTEXT)
-        .catch(() => (saved.current = undefined));
+      void chat.saveDraft({ text }, BACKGROUND_CONTEXT).catch(() => {});
     }, SAVE_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [id, replica, live, text, server]);
+  }, [id, replica, live, text]);
 }
