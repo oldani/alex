@@ -127,3 +127,15 @@ session before it returns HTML. Data contracts and other routes deny by default.
 
 Responses use a nonce-based CSP, so the service worker never caches HTML: each
 navigation needs a fresh nonce and owner check.
+
+## Tests
+
+Backend tests live in `apps/backend/test/`, grouped by the behavior they cover
+(`server`, `workers`, `chat`, `conversations`, `search`, `projects`,
+`providers`, `resources`), with shared fixtures in `test/support/`. Most run the
+real server and worker processes with pi-ai's faux provider, so a test covers a
+path end to end and no other test repeats it. Plugin folders hold only plugin
+code, so a worker fixture copies them as they are.
+
+Web tests stay beside the module they test (`*.test.ts` under `apps/web/src/`),
+because most of them are unit tests of one module.

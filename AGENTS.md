@@ -36,8 +36,11 @@ Read `docs/architecture.md` before you change code. Planned work is in
 
 ## Tests
 
-- Backend: `node:test` with tsx and temporary homes. Web: Vitest, with happy-dom
-  for components.
+- Backend: `node:test` with tsx and temporary homes, in `apps/backend/test/<area>/`
+  with fixtures in `test/support/`. Never put tests in a plugin folder. Web:
+  Vitest beside the module, with happy-dom for components.
+- Prefer integration tests. Test each path once, test Alex rather than its
+  libraries, and skip cases that won't happen in practice.
 - Use pi-ai's faux provider. Never call real model APIs in tests.
 
 ## pi packages

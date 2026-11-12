@@ -8,6 +8,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "plugins", "scripts"],
+  "include": ["src", "plugins", "scripts", "test"],
   "exclude": []
 }
