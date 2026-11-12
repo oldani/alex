@@ -18,7 +18,7 @@ import {
 import { stripBom } from "./frontmatter.js";
 import type { Track } from "./types.js";
 
-export const CONTEXT_FILE_NAMES = [
+const CONTEXT_FILE_NAMES = [
   "AGENTS.override.md",
   "AGENTS.md",
   "AGENTS.MD",
@@ -39,7 +39,7 @@ export function canonicalizePath(path: string) {
   }
 }
 /** True when `child` is `parent` or inside it. */
-export function isPathWithin(parent: string, child: string) {
+function isPathWithin(parent: string, child: string) {
   const rel = relative(resolve(parent), resolve(child));
   return (
     rel === "" ||
@@ -50,7 +50,7 @@ const pathsEqual = (left: string, right: string) =>
   resolve(left) === resolve(right);
 
 /** The first context file candidate in `dir`, in precedence order. */
-export function loadContextFileFromDir(
+function loadContextFileFromDir(
   dir: string,
   track: Track = () => {},
 ): { path: string; content: string } | null {

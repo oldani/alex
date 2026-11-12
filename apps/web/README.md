@@ -67,8 +67,8 @@ links and QR codes are hidden. Treat the link as a password. With no public URL,
 the screen warns that a local link only works on the host computer. Set
 `ALEX_PUBLIC_URL` to your HTTPS proxy origin to add a phone.
 
-The device/session bootstrap is the authenticated `GET /owner/session`; all device
-operations go over the Chord contract. Signing out immediately closes that device's
+All device operations go over the Chord contract; the link uses this page's origin
+when no public URL is configured. Signing out immediately closes that device's
 live link, without ending another browser's views.
 
 ## Projects, files, and resources

@@ -73,7 +73,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     "/icon-192.png",
   ])
     assert.equal((await request(path)).status, 200, path);
-  const token = server.access.issueToken();
+  const { token } = server.access.issueToken();
   const claim = await request("/owner", {
     method: "POST",
     headers: {
@@ -94,7 +94,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     ).status,
     403,
   );
-  const expired = server.access.issueToken();
+  const { token: expired } = server.access.issueToken();
   now += 600000;
   assert.equal(
     (
@@ -137,6 +137,10 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   assert.equal(
     (await request("/missing.js", { headers: { Cookie: cookie } })).status,
     404,
+  );
+  assert.equal(
+    (await request("/c/%E0", { headers: { Cookie: cookie } })).status,
+    400,
   );
   assert.equal(
     (
@@ -232,11 +236,7 @@ test("device revocation closes live links of that device immediately, leaves oth
   t.after(() => b.client.close(ctx));
   const ra = await a.client.get(Settings, {}, ctx);
   const rb = await b.client.get(Settings, {}, ctx);
-  const devices = await b.client.get(
-    Devices,
-    { device: "device-b", origin: "http://localhost:3000" },
-    ctx,
-  );
+  const devices = await b.client.get(Devices, {}, ctx);
   await devices.signOut({ id: "device-a" }, ctx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(ra.state.value.kind !== "live");

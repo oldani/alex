@@ -3,8 +3,6 @@ import {
   ChordError,
   defineRegistry,
   keyedEntries,
-  type Contract,
-  type Reference,
   type Registry,
   type Watchable,
   type HostError,
@@ -17,9 +15,6 @@ type FacetHost = ChordFacetHost<AlexPrincipal>;
 type Variants<R> = R extends { readonly variant: infer V }
   ? Exclude<V, undefined>
   : never;
-/** The variants of a reference to `C` (remote types), or `never`. */
-export type VariantOf<C extends Contract> = Variants<Reference<C>>;
-
 /**
  * `ref` narrowed to `variant`, for code that knows which variant its principal gets (a worker's `Sessions` is `worker`):
  * throws `invalid/member` when the live reference is in another one.
@@ -80,11 +75,6 @@ export function hostErrorText(error: HostError): string {
         : undefined;
   return `${error.kind}: ${message(failure)}`;
 }
-
-/** A plain listener source outside Chord (a watcher's events): `subscribe` returns its stop. */
-export type Subscribable<T> = {
-  subscribe(listener: (value: T) => void): () => void;
-};
 
 /**
  * Resolves with the first value of `source` that `done` accepts (the current one included); aborting `context`

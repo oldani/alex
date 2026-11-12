@@ -18,7 +18,7 @@ const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const IGNORE_FILE_NAMES = [".gitignore", ".ignore", ".fdignore"];
 
-export type SkillScope = "global" | "project";
+type SkillScope = "global" | "project";
 export type Skill = {
   name: string;
   description: string;
@@ -28,7 +28,7 @@ export type Skill = {
   disableModelInvocation: boolean;
 };
 /** `pi`: loose `.md` files at the root are skills. `agents`: only `.md` files below the root. */
-export type SkillLayout = "pi" | "agents";
+type SkillLayout = "pi" | "agents";
 
 type IgnoreMatcher = ReturnType<typeof ignore>;
 const toPosixPath = (p: string) => p.split(sep).join("/");
@@ -101,7 +101,7 @@ function validateDescription(description: unknown): string[] {
   return [];
 }
 
-export function loadSkillFromFile(
+function loadSkillFromFile(
   filePath: string,
   scope: SkillScope,
 ): { skill: Skill | null; diagnostics: Diagnostic[] } {

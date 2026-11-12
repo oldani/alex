@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import ignore from "ignore";
 import { BACKGROUND_CONTEXT } from "@alex/app/v1/node";
-import type { FileSearchResult, FileSuggestion } from "@alex/protocol";
+import type { FileSearchResult, FileSuggestion } from "./contract.ts";
 import type { ExecutionEnv } from "@alex/app/v1/node";
 
 const MAX_ENTRIES = 50_000;
@@ -125,7 +125,6 @@ export function createFileSearch(options: {
     },
   };
 }
-export type FileSearch = ReturnType<typeof createFileSearch>;
 
 /**
  * Where a query searches: the folder to list, a sub-path of that listing (`within`), the text to match, and what to

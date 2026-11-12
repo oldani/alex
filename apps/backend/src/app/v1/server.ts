@@ -3,6 +3,7 @@ import type { OwnerAccess as Access } from "../../auth/owner-access.ts";
 import type { Revocation } from "../../hosts/identities.ts";
 import type { Context } from "@earendil-works/chord/context";
 export { Http, Authenticators } from "@earendil-works/chord/http";
+export { linkOrigin } from "../../config.ts";
 export const ServerInfo = local("alex.server-info", {
   version: 1,
   params: {},

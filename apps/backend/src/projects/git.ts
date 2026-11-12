@@ -1,8 +1,11 @@
 import { realpath } from "node:fs/promises";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { GitStatus, ProjectBranches } from "@alex/protocol";
+import type {
+  GitStatus,
+  ProjectBranches,
+} from "../../plugins/projects/contract.ts";
 import type { ExecutionEnv } from "../agent/execution-env.js";
-import { ProjectError } from "./errors.js";
+import { domainError } from "../app/v1/index.ts";
 
 const HEADS = "refs/heads/";
 const REMOTES = "refs/remotes/";
@@ -24,10 +27,7 @@ export function createGit(hostEnv: ExecutionEnv) {
     );
     if (!result.ok) {
       if (result.error.code === "spawn_error") return null;
-      throw new ProjectError(
-        "git_unavailable",
-        "Unable to read git information",
-      );
+      throw domainError("git_unavailable", "Unable to read git information");
     }
     return result.value.exitCode === 0 ? stdout : null;
   }
@@ -42,7 +42,7 @@ export function createGit(hostEnv: ExecutionEnv) {
       "--branch",
       "-z",
     ]);
-    if (output === null) throw new ProjectError("not_git", "Not a git project");
+    if (output === null) throw domainError("not_git", "Not a git project");
     return parseStatus(output);
   }
   async function branches(cwd: string): Promise<ProjectBranches> {
@@ -52,7 +52,7 @@ export function createGit(hostEnv: ExecutionEnv) {
       HEADS,
       REMOTES,
     ]);
-    if (output === null) throw new ProjectError("not_git", "Not a git project");
+    if (output === null) throw domainError("not_git", "Not a git project");
     const refs = output.split("\n").filter(Boolean);
     const current = await run(cwd, [
       "symbolic-ref",
@@ -74,7 +74,7 @@ export function createGit(hostEnv: ExecutionEnv) {
 }
 export type Git = ReturnType<typeof createGit>;
 
-export function parseStatus(output: string): GitStatus {
+function parseStatus(output: string): GitStatus {
   const status: GitStatus = { branch: null, head: "", dirty: false };
   // -z leaves branch headers NUL-delimited too. Rename records have an extra
   // path record; neither filenames nor newlines in them are parsed as headers.

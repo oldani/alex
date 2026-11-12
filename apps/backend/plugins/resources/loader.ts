@@ -28,7 +28,7 @@ const CHECK_INTERVAL_MS = 2000;
 /** Cached cwds at once; the least recently used is dropped first. */
 const MAX_CACHED = 64;
 
-export type LoadedResources = {
+type LoadedResources = {
   contextFiles: ContextFile[];
   skills: Skill[];
   templates: PromptTemplate[];

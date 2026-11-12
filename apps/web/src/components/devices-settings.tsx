@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { compile, obj, str } from "@earendil-works/pi-schema";
 import QRCode from "qrcode";
 import { Devices } from "../../../backend/plugins/devices/contract";
 import { useContract } from "@/lib/chord";
@@ -19,52 +18,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
-const sessionCheck = compile(obj({ device: str(), origin: str() }));
-type DeviceSession = { device: string; origin: string };
 export function DevicesSettings() {
-  const [session, setSession] = useState<DeviceSession>();
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: explicit retry of the HTTP authentication bootstrap.
-  useEffect(() => {
-    const abort = new AbortController();
-    setError("");
-    void fetch("/owner/session", { signal: abort.signal })
-      .then(async (response) => {
-        if (response.status === 401) {
-          location.replace("/signin");
-          return;
-        }
-        const value: unknown = await response.json();
-        if (!response.ok || !sessionCheck.check(value))
-          throw new Error("Unable to load this device");
-        if (!abort.signal.aborted) setSession(value);
-      })
-      .catch((error) => {
-        if (!abort.signal.aborted) setError(errorMessage(error));
-      });
-    return () => abort.abort();
-  }, [revision]);
-  if (session) return <DeviceList session={session} />;
-  return (
-    <div className="mt-6 flex flex-col gap-3">
-      {error ? (
-        <>
-          <p role="alert">{error}</p>
-          <Button variant="outline" onClick={() => setRevision((n) => n + 1)}>
-            Try again
-          </Button>
-        </>
-      ) : (
-        <p role="status">
-          <Spinner /> Loading devices…
-        </p>
-      )}
-    </div>
-  );
-}
-function DeviceList({ session }: { session: DeviceSession }) {
-  const { ref, error: loadError } = useContract(Devices, session);
+  const { ref, error: loadError } = useContract(Devices, {});
   const devices = useWatch(ref?.devices);
   const current = useWatch(ref?.current);
   const localOnly = useWatch(ref?.localOnly);
@@ -116,7 +71,9 @@ function DeviceList({ session }: { session: DeviceSession }) {
   async function add() {
     if (!ref) return;
     await action(async () => {
-      setLink(await ref.addLink(BACKGROUND_CONTEXT));
+      setLink(
+        await ref.addLink({ origin: location.origin }, BACKGROUND_CONTEXT),
+      );
     });
   }
   async function copy() {

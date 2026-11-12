@@ -282,7 +282,9 @@ Contracts in `plugins/chat/contract.ts`:
 - `providers/worker.ts`: opens `FileCredentials(<home>/auth.json)` and pi-ai `Models`
   with it, as a native, and contributes `HarnessConfig.default`. Settings come from
   the server's `Settings` through a reference (`self.get(SettingsView, {})`, a
-  server `remote` the worker principal may hold) and are read at each use.
+  server `remote` the worker principal may hold) and are read at each use: add a
+  `worker` variant to `Settings` (state `values` only), and adapt the values with
+  `agentSettings(() => values)` from `agent/registry.ts`.
 - `resources/worker.ts`: the resource loader (context files, skills, prompt
   templates) for the conversation's cwd (`null` for scratch). It contributes
   `alex.core`'s sections to `Extensions` and an `InputGate` for the first load.
@@ -314,7 +316,10 @@ Contracts in `plugins/chat/contract.ts`:
 ### 3.9 Delete
 
 `agent/` (whatever 3.2 didn't move), `env/`, `projects/scratch.ts` (moved to the
-`conversations` plugin), and `packages/protocol` (and its workspace entry). Update
+`conversations` plugin), `testing/test-app.ts` (legacy test metadata), the web app's
+`lib/api.ts` request helper (keep `errorMessage`), and `packages/protocol` (and its
+workspace entry). Phase 2 already removed the legacy projects store, settings store,
+`ProjectError`, and the `resources/` re-exports. Update
 `README.md`, `apps/web/README.md`, and `docs/architecture.md`, including the API
 findings: `StoreStorage` owner name, `resume()` after load, and IDs scoped per
 worker.

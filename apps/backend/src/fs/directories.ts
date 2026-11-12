@@ -1,13 +1,16 @@
 import { opendir, realpath, stat, lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import type { DirectoryEntry, DirectoryListing } from "@alex/protocol";
-import { ProjectError } from "../projects/errors.js";
+import type {
+  DirectoryEntry,
+  DirectoryListing,
+} from "../../plugins/projects/contract.ts";
+import { domainError } from "../app/v1/index.ts";
 
 // Host-only filesystem access: canonicalization and following directory symlinks
 // need Node stat (ExecutionEnv.fileInfo deliberately reports symlinks themselves).
 
-export const MAX_DIRECTORY_ENTRIES = 2000;
+const MAX_DIRECTORY_ENTRIES = 2000;
 /** Parallel stat calls per listing, so a huge folder can't exhaust file descriptors. */
 const STAT_CONCURRENCY = 32;
 
@@ -29,7 +32,7 @@ export function expandPath(path: string, home: string) {
         ? join(home, path.slice(2))
         : path;
   if (!isAbsolute(expanded))
-    throw new ProjectError("bad_path", "Use an absolute folder path");
+    throw domainError("bad_path", "Use an absolute folder path");
   return expanded;
 }
 export function displayPath(path: string, home: string) {
@@ -52,9 +55,9 @@ export function errno(error: unknown) {
 export function fileError(error: unknown): never {
   const code = errno(error);
   if (code === "EACCES" || code === "EPERM")
-    throw new ProjectError("permission_denied", "Permission denied");
+    throw domainError("permission_denied", "Permission denied");
   if (code === "ENOENT" || code === "ENOTDIR")
-    throw new ProjectError("folder_not_found", "Folder not found");
+    throw domainError("folder_not_found", "Folder not found");
   throw error;
 }
 const exists = (path: string, follow: boolean) =>

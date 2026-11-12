@@ -36,16 +36,16 @@ test("devices plugin: links, rename, revoke one device and rotate all sessions",
   t.after(() => f.cleanup());
   const a = await clientOf(f.host, session.id);
   t.after(() => a.client.close(ctx));
-  const devices = await a.client.get(
-    Devices,
-    { device: session.id, origin: "http://localhost:3000" },
-    ctx,
-  );
+  const devices = await a.client.get(Devices, {}, ctx);
   assert.equal(devices.current.value, session.id);
   assert.equal(devices.localOnly.value, true);
   await devices.rename({ id: session.id, label: "My laptop" }, ctx);
   assert.equal(devices.devices.value[0]?.label, "My laptop");
-  const link = await devices.addLink(ctx);
+  await assert.rejects(
+    devices.addLink({ origin: "http://evil.test" }, ctx),
+    /Invalid device link origin/,
+  );
+  const link = await devices.addLink({ origin: "http://localhost:3000" }, ctx);
   assert.equal(new URL(link.url).origin, "http://localhost:3000");
   assert.ok(access.claim(new URL(link.url).hash.slice(1)));
   assert.ok(link.expires > Date.now());

@@ -19,14 +19,20 @@ import type {
   UpdateConversationBody,
   UserContent,
 } from "@alex/protocol";
-import type { Projects } from "../projects/store.js";
-import { ProjectError } from "../projects/errors.js";
+import { PluginError } from "@earendil-works/chord";
 import type { ScratchStore } from "../projects/scratch.js";
 import { AlexConversationDoc, textOf } from "./conversation-doc.js";
 import { AgentError } from "./errors.js";
 import type { Agent } from "./harness.js";
 import { decodeId } from "./ids.js";
-import type { ResourceLoader } from "../resources/loader.js";
+import type { ResourceLoader } from "../../plugins/resources/loader.ts";
+
+/** What the legacy service needs of projects; phase 3 reads the `ProjectData` object instead. */
+type Projects = {
+  requireAvailable(id: string): Promise<{ path: string }>;
+  exists(id: string): Promise<boolean>;
+  touch(id: string): Promise<void>;
+};
 
 const TITLE_LENGTH = 80;
 /** The first line of the first message, until an automatic or user title replaces it. */
@@ -96,10 +102,7 @@ export function createConversationService(options: {
     try {
       return (await projects.requireAvailable(projectId)).path;
     } catch (error) {
-      if (
-        error instanceof ProjectError &&
-        (error.kind === "not_found" || error.kind === "missing")
-      )
+      if (error instanceof PluginError && error.code === "project_not_found")
         throw new AgentError(
           "project_missing",
           "Choose an existing project folder",

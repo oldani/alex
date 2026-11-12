@@ -38,10 +38,11 @@ const resourcesSchema = obj({
 });
 
 export type ResourceSummary = Static<typeof resourcesSchema>;
+const list = method(obj({ projectId: opt(str()) }), resourcesSchema);
 export const ResourceData = local("alex.resource-data", {
   version: 1,
   params: {},
-  members: { list: method(obj({ projectId: opt(str()) }), resourcesSchema) },
+  members: { list },
 });
 export const Resources = remote("alex.resources", {
   version: 1,
@@ -49,9 +50,7 @@ export const Resources = remote("alex.resources", {
   hostAddress: serverHost,
   variants: {
     owner: {
-      methods: {
-        list: method(obj({ projectId: opt(str()) }), resourcesSchema),
-      },
+      methods: { list },
     },
   },
 });

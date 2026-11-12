@@ -12,20 +12,10 @@ import {
   local,
   method,
   serverHost,
+  thinkingSchema,
   type Static,
 } from "@alex/app/v1";
-/** pi-ai's levels, lowest first; the order drives clamping. */
-export const THINKING_LEVELS = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-] as const;
-
-export const thinkingSchema = oneOf(THINKING_LEVELS);
+export { THINKING_LEVELS, thinkingSchema } from "@alex/app/v1";
 export const provider = obj({
   id: str(),
   name: str(),
@@ -99,20 +89,17 @@ export type ModelInfo = Static<typeof model>;
 export type LoginState = Static<typeof login>;
 export type LoginEvent = Static<typeof event>;
 export type LoginPrompt = Static<typeof prompt>;
+const state = { statuses: arr(provider), models: arr(model), error: str() };
+const methods = {
+  setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
+  logout: method(obj({ provider: str() })),
+  startLogin: method(obj({ provider: str() }), obj({ id: str() })),
+};
 export const Providers = remote("alex.providers", {
   version: 1,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      state: { statuses: arr(provider), models: arr(model), error: str() },
-      methods: {
-        setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
-        logout: method(obj({ provider: str() })),
-        startLogin: method(obj({ provider: str() }), obj({ id: str() })),
-      },
-    },
-  },
+  variants: { owner: { state, methods } },
 });
 export const Login = remote("alex.login", {
   version: 1,
@@ -131,12 +118,5 @@ export const Login = remote("alex.login", {
 export const ProviderData = local("alex.provider-data", {
   version: 1,
   params: {},
-  members: {
-    statuses: arr(provider),
-    models: arr(model),
-    error: str(),
-    setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
-    logout: method(obj({ provider: str() })),
-    startLogin: method(obj({ provider: str() }), obj({ id: str() })),
-  },
+  members: { ...state, ...methods },
 });

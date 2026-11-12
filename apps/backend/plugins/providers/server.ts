@@ -1,30 +1,29 @@
 import {
   defineFacet,
   requireOwner,
+  ownerMethods,
+  ownerOnly,
   defineTable,
   str,
-  forbidden,
-  isOwner,
   followNative,
-  PluginError,
-  defineRegistry,
+  domainError,
+  keyedRegistry,
+  serveKeyed,
 } from "@alex/app/v1";
 import { join, BACKGROUND_CONTEXT } from "@alex/app/v1/node";
 import { ServerInfo } from "@alex/app/v1/server";
 import { Providers, ProviderData, Login } from "./contract.ts";
 import { createProviderService } from "./service.ts";
-import { createLogins } from "./logins.ts";
+import { createLogins, type Logins } from "./logins.ts";
 const Metas = defineTable("provider_meta", {
   version: 1,
   columns: { key: str(), value: str() },
   key: ["key"],
 });
-export const ProviderNatives = defineRegistry<
-  () => ReturnType<typeof createLogins>,
-  (() => ReturnType<typeof createLogins>) | undefined
->("alex.provider-natives", { version: 1 });
+/** The login flows of `ProviderData`, read at each use (`default`). */
+const LoginFlows = keyedRegistry<() => Logins>("alex.login-flows");
 export default defineFacet((host) => {
-  host.serve(ProviderNatives, { compose: (entries) => entries[0]?.value });
+  serveKeyed(host, LoginFlows);
   host.serve(ProviderData, (_, self) => {
     const info = self.get(ServerInfo, {});
     const meta = self.table(Metas);
@@ -52,7 +51,7 @@ export default defineFacet((host) => {
         }),
       (l) => l.close(),
     );
-    self.contribute(ProviderNatives, () => logins.value);
+    self.contribute(LoginFlows, { default: () => logins.value });
     const snapshot = followNative(
       self,
       (changed) => service.value.subscribe(() => changed()),
@@ -65,7 +64,7 @@ export default defineFacet((host) => {
       setApiKey: async ({ provider, key }) => {
         const result = await service.value.saveApiKey(provider, key.trim());
         if (result !== "saved")
-          throw new PluginError(
+          throw domainError(
             result === "invalid" ? "invalid_key" : "provider_unreachable",
             result === "invalid"
               ? "Invalid API key"
@@ -83,7 +82,7 @@ export default defineFacet((host) => {
     };
   });
   host.serve(Providers, (_, principal, self) => {
-    if (!isOwner(principal)) throw forbidden("Owner required");
+    requireOwner(principal);
     const data = self.get(ProviderData, {});
     return {
       variant: "owner",
@@ -91,27 +90,17 @@ export default defineFacet((host) => {
         statuses: data.statuses,
         models: data.models,
         error: data.error,
-        setApiKey: (args, ctx) => {
-          requireOwner(ctx.principal);
-          return data.setApiKey(args, ctx);
-        },
-        logout: (args, ctx) => {
-          requireOwner(ctx.principal);
-          return data.logout(args, ctx);
-        },
-        startLogin: (args, ctx) => {
-          requireOwner(ctx.principal);
-          return data.startLogin(args, ctx);
-        },
+        ...ownerMethods(data, ["setApiKey", "logout", "startLogin"]),
       },
     };
   });
   host.serve(Login, ({ id }, principal, self) => {
-    if (!isOwner(principal)) throw forbidden("Owner required");
+    requireOwner(principal);
+    // Holding the data object keeps its login flows open while this login is viewed.
     self.get(ProviderData, {});
-    const registry = self.registry(ProviderNatives);
+    const registry = self.registry(LoginFlows);
     const flows = () => {
-      const value = registry.value;
+      const value = registry.value.get("default");
       if (!value) throw new Error("Login service unavailable");
       return value();
     };
@@ -123,16 +112,14 @@ export default defineFacet((host) => {
           (changed) => flows().subscribe(id, () => changed()),
           () => flows().state(id),
         ),
-        answer: async ({ step, value }, ctx) => {
-          requireOwner(ctx.principal);
+        answer: ownerOnly(async ({ step, value }) => {
           flows().answer(id, step, value);
           return null;
-        },
-        cancel: async (ctx) => {
-          requireOwner(ctx.principal);
+        }),
+        cancel: ownerOnly(async () => {
           flows().cancel(id);
           return null;
-        },
+        }),
       },
     };
   });

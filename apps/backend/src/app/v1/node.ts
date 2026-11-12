@@ -1,11 +1,6 @@
-export { join, resolve, basename } from "node:path";
+export { join, basename } from "node:path";
 export { randomUUID } from "node:crypto";
 export { realpath, stat } from "node:fs/promises";
-export { homedir } from "node:os";
-export {
-  privateDirectory,
-  privateStore,
-} from "@earendil-works/chord/app/files";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
 export { createGit } from "../../projects/git.ts";

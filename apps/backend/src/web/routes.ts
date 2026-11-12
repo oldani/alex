@@ -21,26 +21,30 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8",
 };
-export const mimeOf = (path: string) =>
+const mimeOf = (path: string) =>
   MIME[extname(path)] ?? "application/octet-stream";
 export function webRoutes(
   dist: string,
   access: OwnerAccess,
   port: number,
 ): HttpContribution["routes"] {
+  /** `path`'s text; a path outside `dist` (symbolic links included) is refused by `fileResponse` first. */
+  async function text(path: string) {
+    await fileResponse(join(dist, path), { root: dist, mime: mimeOf(path) });
+    return readFile(join(dist, path), "utf8");
+  }
   async function file(path: string, cache: string): Promise<HttpResponse> {
+    // These browser entry points must not be downloaded as attachments: sent as text with their type.
+    if (path === "sw.js" || path === "manifest.webmanifest")
+      return {
+        kind: "html",
+        body: await text(path),
+        headers: { "Content-Type": mimeOf(path), "Cache-Control": cache },
+      };
     const result = await fileResponse(join(dist, path), {
       root: dist,
       mime: mimeOf(path),
     });
-    if (result.kind === "error") return result;
-    // These browser entry points must not be downloaded as attachments.
-    if (path === "sw.js" || path === "manifest.webmanifest")
-      return {
-        kind: "html",
-        body: await readFile(join(dist, path), "utf8"),
-        headers: { "Content-Type": mimeOf(path), "Cache-Control": cache },
-      };
     return { ...result, headers: { "Cache-Control": cache } };
   }
   async function page(
@@ -53,18 +57,11 @@ export function webRoutes(
       principal?.kind === "owner" ? access.session(r, port) : undefined;
     if (!session || principal?.device !== session.id)
       return { kind: "redirect", to: "/signin" };
-    const checked = await fileResponse(join(dist, "index.html"), {
-      root: dist,
-      mime: mimeOf("index.html"),
-    });
-    if (checked.kind === "error") return checked;
+    const html = await text("index.html");
     const cookie = access.renew(session, port, r.provenance.kind === "remote");
     return {
       kind: "html",
-      body: (await readFile(join(dist, "index.html"), "utf8")).replace(
-        /<script\b/g,
-        `<script nonce="${r.nonce}"`,
-      ),
+      body: html.replace(/<script\b/g, `<script nonce="${r.nonce}"`),
       headers: {
         "Cache-Control": "no-cache",
         ...(cookie ? { "Set-Cookie": cookie } : {}),
@@ -93,7 +90,8 @@ export function webRoutes(
       public: true,
       page: true,
       handler: async (r, ctx) => {
-        const path = decodeURIComponent(r.path).slice(1);
+        // Decoded by Chord, which answers a malformed escape 400 before any route runs.
+        const path = r.params["*"] ?? "";
         if (/^workbox-[^/]+\.js$/.test(path)) return file(path, "no-cache");
         if (/^icon-[^/]+\.png$/.test(path))
           return file(path, "public, max-age=86400");

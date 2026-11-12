@@ -13,7 +13,12 @@ import {
   withAbortSignal,
 } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { createHttp, Http, Authenticators } from "@earendil-works/chord/http";
+import {
+  createHttp,
+  Http,
+  Authenticators,
+  type HttpContribution,
+} from "@earendil-works/chord/http";
 import { processLock } from "@earendil-works/chord/workers";
 import { createHost, defineFacet, Server, serveKeyed } from "./app/v1/index.ts";
 import { ServerInfo, OwnerAccesses } from "./app/v1/server.ts";
@@ -24,83 +29,95 @@ import { webRoutes } from "./web/routes.ts";
 import { readConfig, localOrigin, type Config } from "./config.ts";
 
 const ctx = BACKGROUND_CONTEXT;
-/** A fetch-only host in tests, a loopback listener in production. Always source-run, never an emitted backend bundle. */
-export async function createServer(
-  config: Config,
-  options: { listen?: boolean; lock?: boolean; now?: () => number } = {},
-) {
-  await privateDirectory(config.home);
-  const lock =
-    options.lock === false
-      ? undefined
-      : await processLock(
-          `alex:server:${await realpath(config.home)}`,
-          withAbortSignal(AbortSignal.timeout(1000), ctx),
-        );
-  let cleanup: () => Promise<void> = async () => {
-    await lock?.release();
-  };
-  try {
-    const dir = join(config.home, "server");
-    await privateDirectory(dir);
-    const path = join(dir, "store.sqlite");
-    await privateStore(path);
-    const store = await openStore(
-      sqliteBackend(await openNodeSqliteDatabase(path)),
-      ctx,
-    );
-    cleanup = async () => {
-      await store.close(ctx);
-      await lock?.release();
-    };
-    const host = createHost({
-      address: Server(),
-      principal: { kind: "server" },
-      store,
-      compression: nodeCompression,
-      onError: (error) => console.error("host", error),
-    });
-    cleanup = async () => {
-      await host.close(ctx);
-      await store.close(ctx);
-      await lock?.release();
-    };
-    const access = await OwnerAccess.open(config.home, options.now);
-    const http = createHttp(
-      host,
-      {
-        ...(options.listen === false
-          ? {}
-          : { listen: { host: config.host, port: config.port } }),
-        links: { path: "/chord", options: { maxPayload: 4 * 1024 * 1024 } },
-        onError: (error) => console.error("http", error),
-      },
-      ctx,
-    );
-    const plugins = openPlugins();
-    let closing: Promise<void> | undefined;
-    const close = () =>
+/** Vite rewrites Host to the backend and supplies these fixed headers on loopback only. */
+const viteRelay: NonNullable<HttpContribution["relays"]>[number] = {
+  name: "alex.vite",
+  verify: (request) =>
+    request.headers.get("x-alex-vite") === "1" &&
+    request.headers.get("x-forwarded-host") === "localhost:5173" &&
+    request.headers.get("x-forwarded-proto") === "http"
+      ? { origin: "http://localhost:5173" }
+      : undefined,
+};
+/** Closes every resource in reverse order of opening, even when one fails. */
+function closers() {
+  const stack: (() => unknown)[] = [];
+  let closing: Promise<void> | undefined;
+  return {
+    add<T>(value: T, close: (value: T) => unknown) {
+      stack.push(() => close(value));
+      return value;
+    },
+    close: () =>
       (closing ??= (async () => {
         const errors: unknown[] = [];
-        // Drain HTTP before sealing hosts. Still release every resource if one close fails.
-        for (const stop of [
-          () => http.close(ctx),
-          () => host.close(ctx),
-          () => store.close(ctx),
-          () => plugins.close(),
-          () => access.close(),
-          () => lock?.release(),
-        ]) {
+        for (const close of stack.reverse()) {
           try {
-            await stop();
+            await close();
           } catch (error) {
             errors.push(error);
           }
         }
         if (errors.length)
           throw new AggregateError(errors, "Server shutdown failed");
-      })());
-    cleanup = close;
+      })()),
+  };
+}
+/** A fetch-only host in tests, a loopback listener in production. Always source-run, never an emitted backend bundle. */
+export async function createServer(
+  config: Config,
+  options: { listen?: boolean; lock?: boolean; now?: () => number } = {},
+) {
+  await privateDirectory(config.home);
+  const resources = closers();
+  try {
+    if (options.lock !== false)
+      resources.add(
+        await processLock(
+          `alex:server:${await realpath(config.home)}`,
+          withAbortSignal(AbortSignal.timeout(1000), ctx),
+        ),
+        (lock) => lock.release(),
+      );
+    // Opened in reverse of phase 2's shutdown order: HTTP, host, store, plugins, then owner access and the lock.
+    const access = resources.add(
+      await OwnerAccess.open(config.home, options.now),
+      (access) => access.close(),
+    );
+    const plugins = resources.add(openPlugins(), (plugins) => plugins.close());
+    const dir = join(config.home, "server");
+    await privateDirectory(dir);
+    const path = join(dir, "store.sqlite");
+    await privateStore(path);
+    const store = resources.add(
+      await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), ctx),
+      (store) => store.close(ctx),
+    );
+    const host = resources.add(
+      createHost({
+        address: Server(),
+        principal: { kind: "server" },
+        store,
+        compression: nodeCompression,
+        onError: (error) => console.error("host", error),
+      }),
+      (host) => host.close(ctx),
+    );
+    // Closed first: HTTP drains before the host is sealed.
+    const http = resources.add(
+      createHttp(
+        host,
+        {
+          ...(options.listen === false
+            ? {}
+            : { listen: { host: config.host, port: config.port } }),
+          links: { path: "/chord", options: { maxPayload: 4 * 1024 * 1024 } },
+          onError: (error) => console.error("http", error),
+        },
+        ctx,
+      ),
+      (http) => http.close(ctx),
+    );
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);
       facets.serve(ServerInfo, () => ({
@@ -118,26 +135,12 @@ export async function createServer(
       self.contribute(Authenticators, async (request) => {
         const session = access.session(request, config.port);
         if (!session) return undefined;
-        await access.used(session.id);
-        // A concurrent sign-out during the write must not authenticate a revoked device.
-        return access.session(request, config.port)
-          ? { kind: "owner", device: session.id }
-          : undefined;
+        void access.used(session.id);
+        return { kind: "owner", device: session.id };
       });
       self.contribute(Http, {
         hosts: config.allowedHosts,
-        // Vite rewrites Host to the backend and supplies these fixed headers on loopback only.
-        relays: [
-          {
-            name: "alex.vite",
-            verify: (request) =>
-              request.headers.get("x-alex-vite") === "1" &&
-              request.headers.get("x-forwarded-host") === "localhost:5173" &&
-              request.headers.get("x-forwarded-proto") === "http"
-                ? { origin: "http://localhost:5173" }
-                : undefined,
-          },
-        ],
+        relays: [viteRelay],
         csp: {
           "style-src": ["'self'", "'unsafe-inline'"],
           "img-src": ["'self'", "data:", "blob:"],
@@ -167,9 +170,9 @@ export async function createServer(
       ctx,
     );
     if (options.listen !== false) await http.listening(ctx);
-    return { host, http, store, plugins, access, close };
+    return { host, http, store, plugins, access, close: resources.close };
   } catch (error) {
-    await cleanup();
+    await resources.close();
     throw error;
   }
 }
@@ -177,7 +180,7 @@ async function main() {
   const config = readConfig(process.env);
   const server = await createServer(config);
   try {
-    const token = server.access.issueToken();
+    const { token } = server.access.issueToken();
     await privateWrite(join(config.home, "owner-token.txt"), `${token}\n`);
     process.stdout.write(`Alex: open ${localOrigin(config)}/owner#${token}\n`);
     if (process.env.NODE_ENV !== "production")

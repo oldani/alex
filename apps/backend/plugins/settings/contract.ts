@@ -12,33 +12,30 @@ import {
   union,
   lit,
   serverHost,
+  thinkingSchema,
+  type Schema,
   type Static,
 } from "@alex/app/v1";
-export const thinkingSchema = oneOf([
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-]);
-const retrySchema = obj({
-  maxRetries: int({ min: 0 }),
-  baseDelayMs: num({ min: 0 }),
-  maxAgentDelayMs: num({ min: 0 }),
-});
-export const valuesSchema = obj({
+export { thinkingSchema };
+const queueMode = oneOf(["one-at-a-time", "all"]);
+/** Every setting's schema by key: the values, each change, and per-key validation derive from it. */
+export const settingFields = {
   showThinking: bool(),
   defaultModel: nullable(
     obj({ provider: str({ min: 1 }), modelId: str({ min: 1 }) }),
   ),
   defaultThinking: thinkingSchema,
-  retry: retrySchema,
+  retry: obj({
+    maxRetries: int({ min: 0 }),
+    baseDelayMs: num({ min: 0 }),
+    maxAgentDelayMs: num({ min: 0 }),
+  }),
   toolExecution: oneOf(["parallel", "sequential"]),
-  steeringMode: oneOf(["one-at-a-time", "all"]),
-  followUpMode: oneOf(["one-at-a-time", "all"]),
-});
+  steeringMode: queueMode,
+  followUpMode: queueMode,
+};
+type Fields = typeof settingFields;
+export const valuesSchema = obj(settingFields);
 export type SettingsValues = Static<typeof valuesSchema>;
 export type UserSettings = Pick<
   SettingsValues,
@@ -55,20 +52,15 @@ export const defaults: SettingsValues = {
   steeringMode: "one-at-a-time",
   followUpMode: "one-at-a-time",
 };
-export const settingChange = union([
-  obj({ key: lit("showThinking"), value: bool() }),
-  obj({
-    key: lit("defaultModel"),
-    value: nullable(
-      obj({ provider: str({ min: 1 }), modelId: str({ min: 1 }) }),
-    ),
-  }),
-  obj({ key: lit("defaultThinking"), value: thinkingSchema }),
-  obj({ key: lit("retry"), value: retrySchema }),
-  obj({ key: lit("toolExecution"), value: oneOf(["parallel", "sequential"]) }),
-  obj({ key: lit("steeringMode"), value: oneOf(["one-at-a-time", "all"]) }),
-  obj({ key: lit("followUpMode"), value: oneOf(["one-at-a-time", "all"]) }),
-]);
+type Change = {
+  [K in keyof Fields]: { key: K; value: Static<Fields[K]> };
+}[keyof Fields];
+// The union's static type is lost in `Object.entries`; `Change` restores it from the same fields.
+export const settingChange = union(
+  Object.entries(settingFields).map(([key, value]) =>
+    obj({ key: lit(key), value }),
+  ),
+) as Schema<unknown> as Schema<Change>;
 export const SettingsData = local("alex.settings-data", {
   version: 1,
   params: {},

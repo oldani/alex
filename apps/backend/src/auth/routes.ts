@@ -41,11 +41,11 @@ export function authRoutes(
         };
       },
     },
-    "GET /owner/session": async (r) => {
-      const s = access.session(r, port);
-      if (!s) return { kind: "error", status: 401 };
-      return { kind: "json", value: { device: s.id, origin: r.origin } };
-    },
+    // The reconnect loop's sign-out check: 401 once this device's session has ended.
+    "GET /owner/session": async (r) =>
+      access.session(r, port)
+        ? { kind: "json", value: { signedIn: true } }
+        : { kind: "error", status: 401 },
     "POST /signout": async (r) => {
       const session = access.session(r, port);
       if (session) {
@@ -82,7 +82,7 @@ export function authRoutes(
           throw new HttpFailure(400, "Invalid proof");
         if (!access.proveLocal(body.challenge, body.proof, port))
           return { kind: "error", status: 403 };
-        return { kind: "json", value: { token: access.issueToken() } };
+        return { kind: "json", value: { token: access.issueToken().token } };
       },
     },
   };

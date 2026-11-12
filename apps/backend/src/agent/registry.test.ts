@@ -9,7 +9,7 @@ import {
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createAlexRegistry } from "./registry.js";
-import { createResourceLoader } from "../resources/loader.js";
+import { createResourceLoader } from "../../plugins/resources/loader.ts";
 import { NodeExecutionEnv } from "./execution-env.js";
 
 test("Alex prompt is deterministic and follows the offered tools", async () => {

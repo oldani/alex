@@ -16,7 +16,7 @@ import type { ExecutionEnv } from "./execution-env.js";
 import {
   createResourceLoader,
   type ResourceLoader,
-} from "../resources/loader.js";
+} from "../../plugins/resources/loader.ts";
 
 type Options = {
   home: string;

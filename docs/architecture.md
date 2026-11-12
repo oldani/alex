@@ -53,10 +53,11 @@ are necessary to sign out one device without breaking another. Host-lifetime
 local objects still share all persistent data. Other keys are `server` and
 `worker:<conversation>`; owner revocations are `{ device }` and `{ owners: true }`.
 
-`Devices` takes the device and origin obtained from authenticated
-`GET /owner/session`. The facet checks the device against its principal. The origin
-is used only to construct a link when no public URL is configured; it is not an
-identity or an admission rule.
+`Devices` has no params: `current` is the caller's device from its principal.
+`addLink({ origin })` takes the page's origin, used only to construct a link when no
+public URL is configured (HTTPS, or HTTP on loopback); it is not an identity or an
+admission rule. `GET /owner/session` only answers whether this device is still
+signed in, for the reconnect loop.
 
 ## Data ownership
 
@@ -98,11 +99,15 @@ lock fails closed with the path to remove after confirming no server is running.
   edits keep the last good credentials, show a providers error, and refuse writes
   until fixed; invalid startup credentials fail closed. Secrets never cross a link.
 - Owner files are atomically replaced using a private exclusive temporary file and
-  rename. Device usage writes are throttled to once a minute per session.
+  rename. Device usage writes are throttled to once a minute per session and never delay
+  authentication.
 - Resource loaders live in the resources plugin; draft file search lives in the
   projects plugin. Global/project resource precedence and filesystem caching are
-  unchanged. Legacy agent-only imports remain for phase 3; they are not a second
-  server, store, or transport.
+  unchanged. The legacy `agent/` code imports plugin modules directly until phase 3
+  moves it; there is no second projects or settings implementation.
+- Settings are read per key: an invalid stored value falls back to its default.
+  Project adds check the canonical path inside the transaction, so concurrent adds
+  of one folder add it once.
 
 ## Owner sign-in and security
 
@@ -151,7 +156,15 @@ expose Alex to people you would not trust with a shell on the host computer.
 
 - Validate at system boundaries with pi-schema and contract schemas; internal code
   trusts its types. Use `invalid("args", message)` for refused input, `forbidden`
-  for authority, and `PluginError` for safe domain errors and details.
+  for authority, and `domainError(code, message, details?)` (a `PluginError` whose
+  code is in `@alex/app/v1`'s `ErrorCode`) for safe domain errors.
+- Owner views are `remote` contracts over a host-lifetime `local` object. A factory
+  calls `requireOwner(principal)`; its methods come from `ownerMethods(data,
+  [...names])`, which checks every caller. A later principal (phase 3's worker) gets
+  its own variant, built the same way.
+- Natives shared between objects or plugins go through keyed registries
+  (`keyedRegistry`/`serveKeyed`), read at each use: `OwnerAccesses.owner`, the
+  providers plugin's login flows.
 - Methods that feel instant await their effects. Long-running flows stay with
   their owner; native changes are followed, never copied into Chord by a listener.
   A root opened inside a method must use `withoutAbortSignal(ctx)`.

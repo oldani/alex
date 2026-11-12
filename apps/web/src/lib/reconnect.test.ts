@@ -20,12 +20,7 @@ type FakeSocket = {
   link: ReconnectLink & { closedWith: string | undefined };
 };
 
-function setup(
-  options: {
-    canRetry?: () => Promise<boolean>;
-    silenceTimeoutMs?: number;
-  } = {},
-) {
+function setup(options: { canRetry?: () => Promise<boolean> } = {}) {
   let now = 0;
   let timers: { at: number; callback: () => void }[] = [];
   let wake: (() => void) | undefined;
@@ -68,9 +63,6 @@ function setup(
     },
     onConnected: (value) => connected.push(value),
     canRetry: options.canRetry ?? (() => Promise.resolve(true)),
-    ...(options.silenceTimeoutMs === undefined
-      ? {}
-      : { silenceTimeoutMs: options.silenceTimeoutMs }),
     environment,
   });
   /** Advances the clock to `ms` later, running due timers and letting promise callbacks settle in between. */
@@ -98,10 +90,6 @@ function setup(
     advance,
     drop,
     wake: () => wake?.(),
-    /** A frozen page: time passes, no timer runs until the next `advance`. */
-    freeze: (ms: number) => {
-      now += ms;
-    },
     stop: () => connection.stop(),
     setOnline: (value: boolean) => {
       online = value;
@@ -285,51 +273,6 @@ describe("web reconnect", () => {
       "Connection lost after 12.0 s open: ping timeout",
       "Socket closed after opening: code 1000",
     ]);
-  });
-
-  it("with a silence timeout, replaces an open socket that stops hearing from the server", async () => {
-    const t = setup({ silenceTimeoutMs: 45_000 });
-    const socket = t.sockets[0];
-    socket?.events.opened();
-    for (let index = 0; index < 6; index += 1) {
-      await t.advance(15_000);
-      socket?.events.received();
-    }
-    assert.equal(socket?.link.closedWith, undefined);
-    await t.advance(45_000);
-    assert.equal(socket?.link.closedWith, undefined);
-    await t.advance(1);
-    assert.match(
-      socket?.link.closedWith ?? "",
-      /no message from the server for 45.0 s/,
-    );
-    await t.advance(RETRY_INITIAL_MS);
-    assert.equal(t.sockets.length, 2);
-  });
-
-  it("gives a frozen page's held messages a moment before the silence timeout replaces the socket", async () => {
-    const t = setup({ silenceTimeoutMs: 45_000 });
-    const kept = t.sockets[0];
-    kept?.events.opened();
-    t.freeze(120_000);
-    await t.advance(0);
-    assert.equal(kept?.link.closedWith, undefined);
-    kept?.events.received();
-    await t.advance(WAKE_GRACE_MS);
-    assert.equal(kept?.link.closedWith, undefined);
-    // Still watched: silence after that replaces it.
-    await t.advance(45_001);
-    assert.match(kept?.link.closedWith ?? "", /no message from the server/);
-
-    await t.advance(RETRY_INITIAL_MS);
-    const dead = t.sockets[1];
-    dead?.events.opened();
-    t.freeze(120_000);
-    await t.advance(WAKE_GRACE_MS);
-    assert.match(
-      dead?.link.closedWith ?? "",
-      /no message from the server for 121.0 s/,
-    );
   });
 
   it("stops: closes the socket, retries nothing and ignores wakes", async () => {

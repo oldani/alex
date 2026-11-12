@@ -23,7 +23,7 @@ export async function temporaryHome() {
   const home = await realpath(await mkdtemp(join(tmpdir(), "alex-v2-test-")));
   return { home, close: () => rm(home, { recursive: true, force: true }) };
 }
-export function infoFacet(home: string) {
+function infoFacet(home: string) {
   return defineFacet((host) =>
     host.serve(ServerInfo, () => ({
       home: constant(home),

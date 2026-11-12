@@ -77,7 +77,10 @@ verifies them:
   (`self.open`).
 - **A root opened inside a method** takes `withoutAbortSignal(ctx)`.
 - **Long work is a job:** the title job is a Durable task already. Anything else
-  over 5 s (login flows, git operations) must finish or be a job.
+  over 5 s (login flows, git operations) must finish or be a job. Provider login
+  flows live up to 10 minutes in the providers plugin's native; a reload of that
+  plugin cancels an open sign-in after the 5 s drain. Decide whether that is
+  acceptable (the owner starts it again) or move flows into base code.
 - **No callbacks between objects:** registries only, looked up at each use. The
   harness reads `Extensions`, `HarnessConfig`, and `InputGates` per call.
 - **No `import.meta`, `__dirname`, or top-level `await`** in plugins: the build

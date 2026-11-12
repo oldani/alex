@@ -1,5 +1,7 @@
 // Adapted from pi/apps/p2/src/runtime/chord.ts (MIT).
+import type { JsonValue } from "@earendil-works/chord/json";
 import {
+  PluginError,
   createHost as chordCreateHost,
   forbidden as chordForbidden,
   defineFacet as chordDefineFacet,
@@ -70,6 +72,26 @@ export function requireOwner(principal: AlexPrincipal | undefined) {
   if (!principal || !isOwner(principal)) throw chordForbidden("Owner required");
   return principal;
 }
+/** `method`, refusing a caller that is not an owner: an owner variant's own method (its context comes last). */
+export const ownerOnly =
+  <A extends unknown[], R>(method: (...args: [...A, Ctx]) => Promise<R>) =>
+  (...args: [...A, Ctx]): Promise<R> => {
+    const ctx = args[args.length - 1] as Ctx;
+    requireOwner(ctx.principal);
+    return method(...args);
+  };
+/** `names` of `target` (a local reference), each `ownerOnly`: an owner variant forwarding to its data object. */
+export function ownerMethods<T, const K extends keyof T>(
+  target: T,
+  names: readonly K[],
+): Pick<T, K> {
+  return Object.fromEntries(
+    names.map((name) => [
+      name,
+      ownerOnly(target[name] as (...args: [Ctx]) => Promise<unknown>),
+    ]),
+  ) as Pick<T, K>;
+}
 export {
   inVariant,
   expectVariant,
@@ -80,21 +102,18 @@ export {
   until,
   hostErrorText,
 } from "./refs.ts";
+/** Alex's domain error codes; conversation codes are thrown by phase 3's workers. */
 export type ErrorCode =
-  | "forbidden_host"
-  | "forbidden_origin"
-  | "bad_request"
-  | "not_found"
   | "conversation_not_found"
   | "conversation_busy"
   | "conversation_deleted"
   | "model_unavailable"
-  | "internal"
   | "invalid_key"
   | "provider_unreachable"
   | "provider_not_found"
   | "login_not_found"
   | "prompt_not_found"
+  | "device_not_found"
   | "project_exists"
   | "project_not_found"
   | "project_missing"
@@ -104,3 +123,14 @@ export type ErrorCode =
   | "git_unavailable"
   | "bad_path"
   | "folder_not_found";
+/** A safe domain error that crosses links: `PluginError` with a known code. */
+export const domainError = (
+  code: ErrorCode,
+  message: string,
+  details?: JsonValue,
+) => new PluginError(code, message, details);
+/** pi-ai's thinking levels, lowest first (the order drives clamping), and their schema. */
+export {
+  MODEL_THINKING_LEVELS as THINKING_LEVELS,
+  ModelThinkingLevelSchema as thinkingSchema,
+} from "@earendil-works/pi-ai/providers/model-schema";

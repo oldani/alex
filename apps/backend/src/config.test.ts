@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readConfig } from "./config.ts";
+import { readConfig, linkOrigin } from "./config.ts";
 test("config admits only loopback listening and explicit HTTPS public origins/hosts", () => {
   assert.equal(readConfig({}).host, "127.0.0.1");
   assert.deepEqual(
@@ -30,4 +30,21 @@ test("config admits only loopback listening and explicit HTTPS public origins/ho
     "example.test:99999",
   ])
     assert.throws(() => readConfig({ ALEX_ALLOWED_HOSTS }));
+});
+test("owner links point only at HTTPS origins, or HTTP on loopback", () => {
+  assert.equal(
+    linkOrigin("https://alex.example.test/"),
+    "https://alex.example.test",
+  );
+  assert.equal(linkOrigin("http://localhost:5173"), "http://localhost:5173");
+  assert.equal(linkOrigin("http://[::1]:3000"), "http://[::1]:3000");
+  for (const refused of [
+    "http://alex.example.test",
+    "https://user@alex.example.test",
+    "https://alex.example.test/path",
+    "https://alex.example.test/?q",
+    "ftp://localhost",
+    "not a url",
+  ])
+    assert.equal(linkOrigin(refused), undefined, refused);
 });

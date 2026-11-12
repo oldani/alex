@@ -42,7 +42,8 @@ that spec is quick to write.
   - The theme moves to the server: Chord's `ThemeChoice` isn't used (it's a web
     surface piece), so add a `theme` key in `Settings`. The `index.html` script
     keeps a `localStorage` cache to avoid a flash.
-- **References:** the current `settings/settings.ts`, and pi-durable's
+- **References:** the settings plugin's `settingFields` (`plugins/settings/contract.ts`;
+  add a key there and the values, changes, and per-key fallback follow), and pi-durable's
   `HarnessSettings`.
 
 ### 3. Fork, branches, and reset

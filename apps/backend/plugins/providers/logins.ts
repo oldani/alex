@@ -5,7 +5,7 @@ import type { LoginEvent, LoginPrompt, LoginState } from "./contract.ts";
 import { PluginError, invalid } from "@alex/app/v1";
 import type { ProviderService } from "./service.js";
 
-export function httpsUrl(value: string) {
+function httpsUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && !url.username && !url.password;

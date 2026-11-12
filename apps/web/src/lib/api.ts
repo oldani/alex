@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-schema";
 import type { Equals, ApiError as WireError } from "@alex/protocol";
 
-export const errorSchema = obj({
+const errorSchema = obj({
   code: oneOf([
     "forbidden_host",
     "forbidden_origin",

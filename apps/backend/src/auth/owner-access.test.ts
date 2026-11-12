@@ -15,13 +15,14 @@ test("owner invitations are one-use, expire, and are bounded; cookies are signed
   let now = 1000000;
   const access = await OwnerAccess.open(temp.home, () => now);
   t.after(() => access.close());
-  let token = access.issueToken();
+  let { token, expires } = access.issueToken();
+  assert.equal(expires, now + TOKEN_LIFETIME);
   assert.ok(access.claim(token));
   assert.ok(!access.claim(token));
-  token = access.issueToken();
+  ({ token } = access.issueToken());
   now += TOKEN_LIFETIME;
   assert.ok(!access.claim(token));
-  token = access.issueToken();
+  ({ token } = access.issueToken());
   for (let i = 0; i < 32; i++) access.issueToken();
   assert.ok(!access.claim(token));
   const cookie = await access.newSession(3000, true, "Safari on iPhone");
@@ -49,8 +50,13 @@ test("owner invitations are one-use, expire, and are bounded; cookies are signed
   const used = (await stat(join(temp.home, "devices.json"))).mtimeMs;
   await access.used(session.id);
   assert.equal((await stat(join(temp.home, "devices.json"))).mtimeMs, used);
+  // A usage write queued before a sign-out cannot bring the device back.
+  now += 60_000;
+  const pending = access.used(session.id);
   await access.signOut(session.id);
+  await pending;
   assert.equal(access.session(request(cookie), 3000), undefined);
+  assert.deepEqual(access.list(), []);
   await access.close();
   const reopened = await OwnerAccess.open(temp.home, () => now);
   t.after(() => reopened.close());
@@ -76,7 +82,7 @@ test("local mint challenges cannot be reused or replayed on another port; key ro
   assert.ok(!access.proveLocal(challenge, proof, 3001));
   const a = await access.newSession(3000, false, "A");
   const b = await access.newSession(3000, false, "B");
-  const token = access.issueToken();
+  const { token } = access.issueToken();
   await access.signOutAll();
   assert.equal(access.session(request(a), 3000), undefined);
   assert.equal(access.session(request(b), 3000), undefined);

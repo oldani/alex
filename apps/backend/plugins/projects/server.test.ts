@@ -70,6 +70,7 @@ test("projects plugin: canonical folders, concurrent duplicates, git/branches, f
   await projects.remove({ id: added.id }, ctx);
   assert.equal(projects.projects.value.length, 0);
   await assert.rejects(projects.git({ id: added.id }, ctx), /not found/i);
+  await assert.rejects(projects.touch({ id: added.id }, ctx), /not found/i);
   const folder = join(f.home, "folder");
   await mkdir(folder);
   const results = await Promise.allSettled([

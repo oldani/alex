@@ -22,14 +22,18 @@ export const project = obj({
   missing: bool(),
   lastUsedAt: nullable(num()),
 });
+const directoryEntry = obj({
+  name: str(),
+  path: str(),
+  hidden: bool(),
+  isGitRoot: bool(),
+});
 export const listing = obj({
   path: str(),
   displayPath: str(),
   parent: nullable(str()),
   home: str(),
-  entries: arr(
-    obj({ name: str(), path: str(), hidden: bool(), isGitRoot: bool() }),
-  ),
+  entries: arr(directoryEntry),
   truncated: bool(),
 });
 export const git = obj({
@@ -43,33 +47,35 @@ export const git = obj({
 export type Project = Static<typeof project>;
 export const ProjectExistsDetails = obj({ projectId: str() });
 export type DirectoryListing = Static<typeof listing>;
+export type DirectoryEntry = Static<typeof directoryEntry>;
 export type GitStatus = Static<typeof git>;
+const branches = obj({
+  current: nullable(str()),
+  local: arr(str()),
+  remote: arr(str()),
+});
+export type ProjectBranches = Static<typeof branches>;
+const fileSuggestion = obj({ kind: oneOf(["file", "directory"]), path: str() });
+const fileSearch = obj({ items: arr(fileSuggestion), truncated: bool() });
+export type FileSuggestion = Static<typeof fileSuggestion>;
+export type FileSearchResult = Static<typeof fileSearch>;
 const id = str({ min: 1 });
 const name = str({ min: 1, max: 160, pattern: "\\S" });
-export const projectMembers = {
-  projects: arr(project),
+const projects = arr(project);
+const methods = {
   add: method(obj({ path: str({ min: 1 }), name: opt(name) }), project),
   rename: method(obj({ id, name }), project),
   remove: method(obj({ id })),
   touch: method(obj({ id })),
   git: method(obj({ id }), git),
-  branches: method(
-    obj({ id }),
-    obj({ current: nullable(str()), local: arr(str()), remote: arr(str()) }),
-  ),
+  branches: method(obj({ id }), branches),
   directories: method(obj({ path: opt(str()) }), listing),
-  files: method(
-    obj({ id: opt(str()), query: str() }),
-    obj({
-      items: arr(obj({ kind: oneOf(["file", "directory"]), path: str() })),
-      truncated: bool(),
-    }),
-  ),
+  files: method(obj({ id: opt(str()), query: str() }), fileSearch),
 };
 export const ProjectData = local("alex.project-data", {
   version: 1,
   params: {},
-  members: projectMembers,
+  members: { projects, ...methods },
 });
 export const Projects = remote("alex.projects", {
   version: 1,
@@ -77,17 +83,8 @@ export const Projects = remote("alex.projects", {
   hostAddress: serverHost,
   variants: {
     owner: {
-      state: { projects: projectMembers.projects },
-      methods: {
-        add: projectMembers.add,
-        rename: projectMembers.rename,
-        remove: projectMembers.remove,
-        touch: projectMembers.touch,
-        git: projectMembers.git,
-        branches: projectMembers.branches,
-        directories: projectMembers.directories,
-        files: projectMembers.files,
-      },
+      state: { projects },
+      methods,
     },
   },
 });

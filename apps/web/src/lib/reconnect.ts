@@ -6,9 +6,9 @@ export const RETRY_INITIAL_MS = 250;
 export const RETRY_MAX_MS = 5000;
 /** A connection that stayed open this long counted as working: the next retry starts again at the initial delay. */
 export const STABLE_MS = 10_000;
-/** A socket not open after this long is given up. Through Radius an upgrade may wait 15 s for the brain's side. */
+/** A socket not open after this long is given up: browsers have no handshake timeout. */
 export const CONNECT_TIMEOUT_MS = 20_000;
-/** The server pings every 15 s: an open socket silent for longer than this is presumed dead. */
+/** Chord pings a link silent for 15 s: an open socket silent for longer than this is presumed dead. */
 export const STALE_MS = 25_000;
 /** After a wake, messages held while the page was frozen get this long to arrive before the socket is checked. */
 export const WAKE_GRACE_MS = 1000;
@@ -16,7 +16,7 @@ export const WAKE_GRACE_MS = 1000;
 /** What the page tells the loop about one socket. */
 export interface SocketEvents {
   opened(): void;
-  /** Any message: the server pings every 15 s, so silence means a dead connection. */
+  /** Any message: Chord pings a silent link every 15 s, so silence means a dead connection. */
   received(): void;
   closed(code: number, reason: string, wasClean: boolean): void;
 }
@@ -46,13 +46,8 @@ export interface ReconnectOptions {
   open(events: SocketEvents): ReconnectLink;
   onConnected(connected: boolean): void;
   onRetry?(retryAt: number): void;
-  /** Asked after every close; false stops reconnecting (an outdated page, a guest's ended share). */
+  /** Asked after every close; false stops reconnecting (a signed-out device). */
   canRetry(): Promise<boolean>;
-  /**
-   * Replace an open socket after this long without a message, at any time, not only on wake. For sockets whose own
-   * protocol has no timeout (the terminal's); chord links time out by themselves.
-   */
-  silenceTimeoutMs?: number;
   environment: ReconnectEnvironment;
 }
 
@@ -63,7 +58,6 @@ type Attempt = {
   openedAt: number | undefined;
   lastMessage: number;
   cancelTimeout: () => void;
-  cancelWatch: () => void;
 };
 
 /**
@@ -75,8 +69,6 @@ type Attempt = {
  * - On wake (online, visible, network change, back/forward cache) a pending retry runs at once, and an open socket
  *   that has heard nothing for STALE_MS is replaced. After a network change the socket looks fine until the server's
  *   next ping is missing, so the check runs when that ping is overdue rather than only now.
- * - With `silenceTimeoutMs`, an open socket is also replaced whenever it stays silent that long. A check that runs
- *   late (a frozen or throttled page) first gives held messages WAKE_GRACE_MS to arrive.
  * - Every close is logged with its reason and close code: a 1006 that never opened is a refused handshake, one after
  *   opening a dropped connection.
  */
@@ -93,33 +85,6 @@ export function keepConnected(options: ReconnectOptions): { stop(): void } {
 
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
-  /** Replaces `attempt` once it is silent longer than `limit`; reschedules itself while messages keep arriving. */
-  const watch = (attempt: Attempt, limit: number): void => {
-    const scheduledAt = attempt.lastMessage + limit + 1;
-    attempt.cancelWatch = env.after(
-      Math.max(0, scheduledAt - env.now()),
-      () => {
-        if (current !== attempt) return;
-        const now = env.now();
-        const silent = now - attempt.lastMessage;
-        if (silent <= limit) watch(attempt, limit);
-        else if (now - scheduledAt > WAKE_GRACE_MS)
-          attempt.cancelWatch = env.after(WAKE_GRACE_MS, () => {
-            if (current !== attempt) return;
-            if (env.now() - attempt.lastMessage <= limit) watch(attempt, limit);
-            else
-              attempt.link?.close(
-                `no message from the server for ${seconds(env.now() - attempt.lastMessage)}`,
-              );
-          });
-        else
-          attempt.link?.close(
-            `no message from the server for ${seconds(silent)}`,
-          );
-      },
-    );
-  };
-
   const connect = (): void => {
     cancelRetry = undefined;
     const attempt: Attempt = {
@@ -128,7 +93,6 @@ export function keepConnected(options: ReconnectOptions): { stop(): void } {
       openedAt: undefined,
       lastMessage: env.now(),
       cancelTimeout: () => {},
-      cancelWatch: () => {},
     };
     current = attempt;
     const link = options.open({
@@ -136,8 +100,6 @@ export function keepConnected(options: ReconnectOptions): { stop(): void } {
         if (current !== attempt) return;
         attempt.openedAt = attempt.lastMessage = env.now();
         attempt.cancelTimeout();
-        if (options.silenceTimeoutMs !== undefined)
-          watch(attempt, options.silenceTimeoutMs);
         options.onConnected(true);
       },
       received: () => {
@@ -163,7 +125,6 @@ export function keepConnected(options: ReconnectOptions): { stop(): void } {
     if (current !== attempt) return;
     current = undefined;
     attempt.cancelTimeout();
-    attempt.cancelWatch();
     cancelStaleCheck?.();
     cancelStaleCheck = undefined;
     if (stopped) return;

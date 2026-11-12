@@ -10,18 +10,13 @@ import { createCodingTools } from "@earendil-works/pi-durable/tools";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandbox } from "@earendil-works/pi-codemode";
-import {
-  queueModeSetting,
-  retrySetting,
-  toolExecutionSetting,
-  type createSettingsStore,
-} from "../settings/settings.js";
+import type { SettingsValues } from "../../plugins/settings/contract.ts";
 
 import { AlexTitles } from "./titles.js";
 import { AlexConversationDoc } from "./conversation-doc.js";
-import type { ResourceLoader } from "../resources/loader.js";
-import { renderProjectContext } from "../resources/context-files.js";
-import { formatSkillsForPrompt } from "../resources/skills.js";
+import type { ResourceLoader } from "../../plugins/resources/loader.ts";
+import { renderProjectContext } from "../../plugins/resources/context-files.ts";
+import { formatSkillsForPrompt } from "../../plugins/resources/skills.ts";
 
 const snippets: Record<string, string> = {
   read: "Read file contents",
@@ -157,21 +152,20 @@ export async function createAlexRegistry(
   return registry;
 }
 
-export function agentSettings(
-  store: Awaited<ReturnType<typeof createSettingsStore>>,
-): HarnessSettings {
+/** Durable's settings, read from the current settings at each use. */
+export function agentSettings(values: () => SettingsValues): HarnessSettings {
   return {
     get retry() {
-      return store.get(retrySetting);
+      return values().retry;
     },
     get toolExecution() {
-      return store.get(toolExecutionSetting);
+      return values().toolExecution;
     },
     get steeringMode() {
-      return store.get(queueModeSetting.steering);
+      return values().steeringMode;
     },
     get followUpMode() {
-      return store.get(queueModeSetting.followUp);
+      return values().followUpMode;
     },
   };
 }

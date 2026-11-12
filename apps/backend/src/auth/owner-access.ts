@@ -9,25 +9,27 @@ import { chmod, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compile, map, num, obj, str } from "@earendil-works/pi-schema";
 import type { HttpRequest } from "@earendil-works/chord/http";
+import { domainError } from "../app/v1/index.ts";
 
 export const TOKEN_LIFETIME = 10 * 60_000;
+const CHALLENGE_LIFETIME = 60_000;
 const COOKIE_LIFETIME = 30 * 24 * 60 * 60_000;
+const RENEW_AFTER = 24 * 60 * 60_000;
+const USAGE_WRITE_INTERVAL = 60_000;
+const MAX_PENDING = 32;
 const SESSION_COOKIE = /^([a-f0-9]{32})\.(\d+)\.([a-f0-9]{64})$/;
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-export const ownerCookieName = (port: number) => `alex_owner_${port}`;
+const ownerCookieName = (port: number) => `alex_owner_${port}`;
 export const localOwnerProof = (key: string, port: number, challenge: string) =>
   createHmac("sha256", key)
     .update(`alex-owner-mint:${port}:${challenge}`)
     .digest("hex");
-export type OwnerSession = { id: string; expires: number };
-export const deviceSchema = obj({
-  label: str(),
-  created: num(),
-  lastUsed: num(),
-});
+type OwnerSession = { id: string; expires: number };
 type Device = { label: string; created: number; lastUsed: number };
-const devicesCheck = compile(map(deviceSchema));
+const devicesCheck = compile(
+  map(obj({ label: str(), created: num(), lastUsed: num() })),
+);
 const revokedCheck = compile(map(num()));
 
 export async function privateWrite(path: string, content: string) {
@@ -119,11 +121,14 @@ export class OwnerAccess {
   private issue(pending: Map<string, number>, lifetime: number) {
     for (const [id, expires] of pending)
       if (expires <= this.now()) pending.delete(id);
-    if (pending.size >= 32) pending.delete(pending.keys().next().value ?? "");
+    if (pending.size >= MAX_PENDING)
+      pending.delete(pending.keys().next().value ?? "");
     const token = randomBytes(32).toString("hex");
-    pending.set(hash(token), this.now() + lifetime);
-    return token;
+    const expires = this.now() + lifetime;
+    pending.set(hash(token), expires);
+    return { token, expires };
   }
+  /** A one-time owner invitation and when it expires. */
   issueToken() {
     return this.issue(this.invitations, TOKEN_LIFETIME);
   }
@@ -137,7 +142,7 @@ export class OwnerAccess {
     return expires !== undefined && expires > this.now();
   }
   issueChallenge() {
-    return this.issue(this.challenges, 60_000);
+    return this.issue(this.challenges, CHALLENGE_LIFETIME).token;
   }
   proveLocal(challenge: string, proof: string, port: number) {
     if (
@@ -157,7 +162,7 @@ export class OwnerAccess {
   }
   cookie(port: number, secure: boolean, id: string) {
     const payload = `${id}.${this.now() + COOKIE_LIFETIME}`;
-    return `${ownerCookieName(port)}=${payload}.${this.signature(port, payload)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${secure ? "; Secure" : ""}`;
+    return `${ownerCookieName(port)}=${payload}.${this.signature(port, payload)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${COOKIE_LIFETIME / 1000}${secure ? "; Secure" : ""}`;
   }
   async newSession(port: number, secure: boolean, label: string) {
     const id = randomBytes(16).toString("hex");
@@ -202,24 +207,28 @@ export class OwnerAccess {
       return undefined;
     return { id, expires };
   }
-  /** Authentication waits for the queued update so a pending write cannot resurrect a revoked device. */
-  async used(id: string) {
-    await this.enqueue(async () => {
-      const device = this.devices[id];
-      if (!device || this.now() - device.lastUsed < 60_000) return;
-      device.lastUsed = this.now();
-      await this.persist();
-    });
+  /**
+   * Records that a session was used, at most once a minute. Authentication doesn't wait for the write: the device is
+   * read again inside the queued write, so a write queued before a sign-out can't bring the device back.
+   */
+  used(id: string) {
+    const device = this.devices[id];
+    if (!device || this.now() - device.lastUsed < USAGE_WRITE_INTERVAL)
+      return Promise.resolve();
+    device.lastUsed = this.now();
+    return this.enqueue(async () => {
+      if (this.devices[id]) await this.persist();
+    }).catch((error: unknown) => console.error("owner devices", error));
   }
   renew(session: OwnerSession, port: number, secure: boolean) {
-    return session.expires - COOKIE_LIFETIME < this.now() - 24 * 60 * 60_000
+    return session.expires - COOKIE_LIFETIME < this.now() - RENEW_AFTER
       ? this.cookie(port, secure, session.id)
       : undefined;
   }
   rename(id: string, label: string) {
     return this.enqueue(async () => {
       const device = this.devices[id];
-      if (!device) throw new Error("Device not found");
+      if (!device) throw domainError("device_not_found", "Device not found");
       device.label = label;
       await this.persist();
     });
@@ -256,28 +265,23 @@ export class OwnerAccess {
     this.listeners.clear();
   }
 }
+// First match wins: Edge and Chrome also claim Safari, Android claims Linux.
+const BROWSERS: [RegExp, string][] = [
+  [/Edg\//, "Edge"],
+  [/Firefox\//, "Firefox"],
+  [/Chrome\//, "Chrome"],
+  [/Safari\//, "Safari"],
+];
+const SYSTEMS: [RegExp, string][] = [
+  [/iPhone/, "iPhone"],
+  [/iPad/, "iPad"],
+  [/Android/, "Android"],
+  [/Windows/, "Windows"],
+  [/Mac/, "Mac"],
+  [/Linux/, "Linux"],
+];
+const first = (agent: string, table: [RegExp, string][], fallback: string) =>
+  table.find(([pattern]) => pattern.test(agent))?.[1] ?? fallback;
 export function deviceLabel(agent: string) {
-  const browser = /Edg\//.test(agent)
-    ? "Edge"
-    : /Firefox\//.test(agent)
-      ? "Firefox"
-      : /Chrome\//.test(agent)
-        ? "Chrome"
-        : /Safari\//.test(agent)
-          ? "Safari"
-          : "Browser";
-  const os = /iPhone/.test(agent)
-    ? "iPhone"
-    : /iPad/.test(agent)
-      ? "iPad"
-      : /Android/.test(agent)
-        ? "Android"
-        : /Windows/.test(agent)
-          ? "Windows"
-          : /Mac/.test(agent)
-            ? "Mac"
-            : /Linux/.test(agent)
-              ? "Linux"
-              : "device";
-  return `${browser} on ${os}`;
+  return `${first(agent, BROWSERS, "Browser")} on ${first(agent, SYSTEMS, "device")}`;
 }

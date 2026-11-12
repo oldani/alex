@@ -15,11 +15,33 @@ export const localOrigin = ({ host, port }: Pick<Config, "host" | "port">) =>
   `http://${host === "::1" ? "[::1]" : host}:${port}`;
 
 /** Loopback host names, in the bracketed form `new URL().hostname` uses for IPv6. */
-export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+const LOOPBACK_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"];
 
 /** Whether a listen address (`HOST`, where IPv6 is unbracketed) is loopback-only. */
-export function isLoopback(host: string) {
-  return (LOOPBACK_HOSTS as readonly string[]).includes(bracketIPv6(host));
+function isLoopback(host: string) {
+  return LOOPBACK_HOSTS.includes(bracketIPv6(host));
+}
+
+/**
+ * `value` as the origin of an owner link: HTTPS, or HTTP on loopback, with nothing but scheme, host, and port;
+ * `undefined` for anything else.
+ */
+export function linkOrigin(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  const valid =
+    (url.protocol === "https:" ||
+      (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname))) &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash;
+  return valid ? url.origin : undefined;
 }
 
 function bracketIPv6(host: string) {
