@@ -8,12 +8,14 @@ import {
   Extensions,
   HarnessConfig,
   InputGates,
+  InputExpansions,
   HarnessHost,
   HarnessNative,
   WorkerProcess,
   type WorkerInit,
   type WorkerParts,
 } from "../app/v1/worker.ts";
+import { ConversationDoc } from "./conversation-doc.ts";
 import { durableRegistry } from "./registry.ts";
 import { createEnvironments } from "./environments.ts";
 import type { Liveness } from "./liveness.ts";
@@ -27,6 +29,7 @@ export function workerCore(
     serveKeyed(host, Extensions);
     serveKeyed(host, HarnessConfig);
     serveKeyed(host, InputGates);
+    serveKeyed(host, InputExpansions);
     host.serve(WorkerProcess, { compose: (table) => table[0]?.value });
     facet.contribute(WorkerProcess, { init, liveness, root });
     host.serve(HarnessNative, { compose: (table) => table[0]?.value });
@@ -58,6 +61,17 @@ export function workerCore(
           );
           try {
             await harness.root(ctx, {
+              init: async (tx, id) => {
+                Object.assign(
+                  await tx.doc(ConversationDoc, id),
+                  init.meta ?? {
+                    cwd: init.cwd,
+                    model: init.model,
+                    thinking: init.thinking,
+                    scratch: init.scratch,
+                  },
+                );
+              },
               agent: {
                 cwd: init.cwd,
                 model: init.model,

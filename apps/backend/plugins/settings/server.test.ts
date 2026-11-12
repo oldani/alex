@@ -10,7 +10,9 @@ test("settings plugin: validated settings are committed before the answer and sh
   const b = await clientOf(fixture.host, "device-b");
   t.after(() => b.client.close(ctx));
   const settings = await a.client.get(Settings, {}, ctx);
+  if (settings.variant !== "owner") throw new Error("Expected owner");
   const other = await b.client.get(Settings, {}, ctx);
+  if (other.variant !== "owner") throw new Error("Expected owner");
   assert.equal(settings.values.value.showThinking, false);
   await settings.set({ key: "showThinking", value: true }, ctx);
   assert.equal(settings.values.value.showThinking, true);

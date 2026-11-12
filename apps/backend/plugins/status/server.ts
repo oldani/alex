@@ -45,12 +45,8 @@ export default defineFacet((host) => {
         return result;
       }),
       report: async (input, ctx) => {
-        if (
-          ctx.principal?.kind !== "worker" ||
-          ctx.principal.conversation !== input.conversation ||
-          ctx.principal.generation !== input.generation
-        )
-          throw forbidden("Worker report required");
+        if (ctx.principal?.kind !== "server")
+          throw forbidden("Server data object only");
         if (workers().generation(input.conversation) !== input.generation)
           return null;
         reported.set({
@@ -68,7 +64,20 @@ export default defineFacet((host) => {
   host.serve(ConversationStatus, (_, principal, self) => {
     const data = self.get(StatusStore, {});
     if (principal.kind === "worker")
-      return { variant: "worker", members: { report: data.report } };
+      return {
+        variant: "worker",
+        members: {
+          report: async (input, ctx) => {
+            if (
+              ctx.principal?.kind !== "worker" ||
+              ctx.principal.conversation !== input.conversation ||
+              ctx.principal.generation !== input.generation
+            )
+              throw forbidden("Worker report required");
+            return data.report(input, ctx);
+          },
+        },
+      };
     requireOwner(principal);
     return { variant: "owner", members: { statuses: data.statuses } };
   });

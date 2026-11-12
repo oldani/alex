@@ -235,7 +235,9 @@ test("device revocation closes live links of that device immediately, leaves oth
   t.after(() => a.client.close(ctx));
   t.after(() => b.client.close(ctx));
   const ra = await a.client.get(Settings, {}, ctx);
+  if (ra.variant !== "owner") throw new Error("Expected owner");
   const rb = await b.client.get(Settings, {}, ctx);
+  if (rb.variant !== "owner") throw new Error("Expected owner");
   const devices = await b.client.get(Devices, {}, ctx);
   await devices.signOut({ id: "device-a" }, ctx);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -271,6 +273,7 @@ test("the host store and owner sessions survive a restart without creating legac
   assert.ok(session);
   const first = await clientOf(server.host, session.id);
   const settings = await first.client.get(Settings, {}, ctx);
+  if (settings.variant !== "owner") throw new Error("Expected owner");
   await settings.set({ key: "showThinking", value: true }, ctx);
   const projects = await first.client.get(Projects, {}, ctx);
   const added = await projects.add(

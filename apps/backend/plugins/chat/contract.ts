@@ -1,4 +1,4 @@
-import type { ConversationView, Entry } from "@earendil-works/pi-durable";
+import type { ConversationView, EntryRecord } from "@earendil-works/pi-durable";
 import {
   remote,
   local,
@@ -55,7 +55,7 @@ export const entriesQuery = obj({
 });
 export type EntriesQuery = Static<typeof entriesQuery>;
 export const entriesPage = unknown() as Schema<{
-  items: Entry[];
+  items: readonly EntryRecord[];
   next?: string;
 }>;
 export const configureSchema = obj({

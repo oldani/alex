@@ -1,9 +1,11 @@
 // Adapted from pi/apps/p2/src/hosts/host-packages.ts (MIT).
+import * as faux from "@earendil-works/pi-ai/providers/faux";
 import * as piAi from "@earendil-works/pi-ai";
 import * as anthropic from "@earendil-works/pi-ai/providers/anthropic";
 import * as openai from "@earendil-works/pi-ai/providers/openai";
 import * as models from "@earendil-works/pi-ai/models";
 import * as durable from "@earendil-works/pi-durable";
+import * as durableImages from "@earendil-works/pi-durable/images/node";
 import * as durableTools from "@earendil-works/pi-durable/tools";
 import * as durableCodemode from "@earendil-works/pi-durable/codemode";
 import * as durableEnv from "@earendil-works/pi-durable/env";
@@ -24,6 +26,7 @@ const shared = {
   "@earendil-works/pi-ai/models": models,
   "@earendil-works/pi-durable": durable,
   "@earendil-works/pi-durable/tools": durableTools,
+  "@earendil-works/pi-durable/images/node": durableImages,
   "@earendil-works/pi-durable/codemode": durableCodemode,
   "@earendil-works/pi-durable/env": durableEnv,
   "@earendil-works/pi-durable/env/node": durableEnvNode,
@@ -36,4 +39,8 @@ const shared = {
   "@alex/app/v1/node": apiNode,
 };
 export const SERVER_PACKAGES = { ...shared, "@alex/app/v1/server": apiServer };
-export const WORKER_PACKAGES = { ...shared, "@alex/app/v1/worker": apiWorker };
+export const WORKER_PACKAGES = {
+  ...shared,
+  "@alex/app/v1/worker": apiWorker,
+  "@earendil-works/pi-ai/providers/faux": faux,
+};

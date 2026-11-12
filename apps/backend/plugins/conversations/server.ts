@@ -205,12 +205,8 @@ export default defineFacet((host) => {
         };
       },
       report: async (input, ctx) => {
-        if (
-          ctx.principal?.kind !== "worker" ||
-          ctx.principal.conversation !== input.id ||
-          ctx.principal.generation !== input.generation
-        )
-          throw forbidden("Worker report required");
+        if (ctx.principal?.kind !== "server")
+          throw forbidden("Server data object only");
         if (workers().generation(input.id) !== input.generation) return null;
         const { id, generation: _generation, ...change } = input;
         await self.tx(async (tx) => {
@@ -223,7 +219,20 @@ export default defineFacet((host) => {
   host.serve(Conversations, (_, principal, self) => {
     const data = self.get(Catalog, {});
     if (principal.kind === "worker")
-      return { variant: "worker", members: { report: data.report } };
+      return {
+        variant: "worker",
+        members: {
+          report: async (input, ctx) => {
+            if (
+              ctx.principal?.kind !== "worker" ||
+              ctx.principal.conversation !== input.id ||
+              ctx.principal.generation !== input.generation
+            )
+              throw forbidden("Worker report required");
+            return data.report(input, ctx);
+          },
+        },
+      };
     requireOwner(principal);
     return {
       variant: "owner",

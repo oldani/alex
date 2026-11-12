@@ -7,10 +7,10 @@ export { SERVER_PACKAGES };
 export const PLUGINS_DIRECTORY = fileURLToPath(
   new URL("../../plugins/", import.meta.url),
 );
-export function openPlugins() {
+export function openPlugins(directory = PLUGINS_DIRECTORY) {
   return createPlugins(
     {
-      roots: [{ path: PLUGINS_DIRECTORY, required: true }],
+      roots: [{ path: directory, required: true }],
       base: [fileURLToPath(new URL("../", import.meta.url))],
       api: { name: "@alex/app", versions: ["v1"] },
       kinds: {

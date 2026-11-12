@@ -72,7 +72,12 @@ function closers() {
 /** A fetch-only host in tests, a loopback listener in production. Always source-run, never an emitted backend bundle. */
 export async function createServer(
   config: Config,
-  options: { listen?: boolean; lock?: boolean; now?: () => number } = {},
+  options: {
+    listen?: boolean;
+    lock?: boolean;
+    now?: () => number;
+    plugins?: ReturnType<typeof openPlugins>;
+  } = {},
 ) {
   await privateDirectory(config.home);
   const resources = closers();
@@ -90,7 +95,9 @@ export async function createServer(
       await OwnerAccess.open(config.home, options.now),
       (access) => access.close(),
     );
-    const plugins = resources.add(openPlugins(), (plugins) => plugins.close());
+    const plugins = resources.add(options.plugins ?? openPlugins(), (plugins) =>
+      plugins.close(),
+    );
     const dir = join(config.home, "server");
     await privateDirectory(dir);
     const path = join(dir, "store.sqlite");
@@ -114,6 +121,16 @@ export async function createServer(
         const catalog = await host.get(Catalog, {}, context);
         const row = await catalog.row({ id }, context);
         return {
+          meta: {
+            title: row.title,
+            titleSource: row.titleSource,
+            settled: row.settled,
+            model: row.model,
+            thinking: row.thinking,
+            cwd: row.cwd,
+            projectId: row.projectId,
+            scratch: row.scratch,
+          },
           cwd: row.cwd,
           scratch: row.scratch,
           model: row.model,

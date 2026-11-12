@@ -50,8 +50,10 @@ export default defineFacet((host) => {
     };
   });
   host.serve(Settings, (_, principal, self) => {
-    requireOwner(principal);
     const data = self.get(SettingsData, {});
+    if (principal.kind === "worker")
+      return { variant: "worker", members: { values: data.values } };
+    requireOwner(principal);
     return {
       variant: "owner",
       members: { values: data.values, ...ownerMethods(data, ["set"]) },

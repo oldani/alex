@@ -14,7 +14,7 @@ import {
   thinkingSchema,
   type Static,
 } from "@alex/app/v1";
-import { modelSchema, contentSchema } from "../chat/contract.ts";
+import { modelSchema, contentSchema } from "@alex/app/v1";
 export const idSchema = str({
   pattern:
     "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",

@@ -29,11 +29,9 @@ export function conversationWorkers(
   const crashes = new Map<string, number[]>();
   const generation = (id: string) => generations.get(id) ?? 0;
   let closed = false;
+  let running = new Set<string>();
   const failed = (error: WorkersError) => {
-    if (
-      error.kind === "worker_exited" &&
-      workers.state.value[error.address]?.status === "running"
-    ) {
+    if (error.kind === "worker_exited" && running.has(error.address)) {
       const id = error.address.slice("conversation|".length);
       const recent = (crashes.get(id) ?? []).filter(
         (at) => Date.now() - at < 60_000,
@@ -104,6 +102,20 @@ export function conversationWorkers(
     },
     BACKGROUND_CONTEXT,
   );
+  const stateWatch = workers.state.watch(BACKGROUND_CONTEXT).then((watch) => {
+    const update = (states: typeof watch.value) => {
+      running = new Set(
+        Object.entries(states)
+          .filter(([, state]) => state.status === "running")
+          .map(([key]) => key),
+      );
+    };
+    update(watch.value);
+    watch.start(async (call) => {
+      if (call.kind === "value") update(call.value);
+    });
+    return watch;
+  });
   return {
     workers,
     generation,
@@ -113,6 +125,7 @@ export function conversationWorkers(
     },
     async close(ctx: Context) {
       closed = true;
+      await (await stateWatch).stop();
       await workers.close(ctx);
     },
   };

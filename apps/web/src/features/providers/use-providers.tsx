@@ -14,7 +14,8 @@ function useProviderData() {
   const values = useWatch(settings.ref?.values);
   async function patchSettings(patch: Partial<UserSettings>) {
     const ref = settings.ref;
-    if (!ref) throw new Error("Settings are still loading");
+    if (!ref || ref.variant !== "owner")
+      throw new Error("Settings are still loading");
     if (patch.showThinking !== undefined)
       await ref.set(
         { key: "showThinking", value: patch.showThinking },

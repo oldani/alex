@@ -71,6 +71,7 @@ export const Settings = remote("alex.settings", {
   params: {},
   hostAddress: serverHost,
   variants: {
+    worker: { state: { values: valuesSchema } },
     owner: {
       state: { values: valuesSchema },
       methods: { set: method(settingChange) },

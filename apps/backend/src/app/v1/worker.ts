@@ -13,7 +13,13 @@ import {
   type Ctx,
 } from "./index.ts";
 import type { Liveness } from "../../harness/liveness.ts";
+export { ContextTally } from "../../harness/conversation-stats.ts";
+export { ConversationDoc, textOf } from "../../harness/conversation-doc.ts";
+export const InputExpansions = keyedRegistry<(text: string) => string>(
+  "alex.input-expansions",
+);
 export type WorkerInit = {
+  meta?: import("../../../plugins/chat/contract.ts").ChatMeta;
   home: string;
   conversation: string;
   generation: number;

@@ -17,6 +17,7 @@ import {
   type Revocation,
 } from "../../hosts/identities.ts";
 export * from "../../hosts/identities.ts";
+export { modelSchema, contentSchema } from "./input.ts";
 export {
   remote,
   local,
