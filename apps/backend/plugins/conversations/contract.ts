@@ -45,14 +45,15 @@ export type CatalogReport = Static<typeof reportSchema>;
 const methods = {
   create: method(
     obj({
-      id: opt(idSchema),
+      /** Chosen by the page (a UUIDv7): a retry with the same `requestId` answers the same conversation. */
+      id: idSchema,
       projectId: nullable(str()),
       model: modelSchema,
       thinking: thinkingSchema,
       content: contentSchema,
       requestId: str({ min: 1, max: 200 }),
     }),
-    obj({ conversationId: idSchema }),
+    obj({ conversationId: idSchema, submissionId: str() }),
   ),
   rename: method(
     obj({ id: idSchema, title: str({ min: 1, max: 160, pattern: "\\S" }) }),

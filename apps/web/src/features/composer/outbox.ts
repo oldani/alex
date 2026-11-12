@@ -85,9 +85,14 @@ export class Outbox {
   };
   snapshot = (): readonly Outgoing[] => this.#messages;
 
-  /** Queues `message` and sends it as soon as a sender is connected. */
+  /**
+   * Queues `message` and sends it as soon as a sender is connected. One already `sent` (a new conversation's first,
+   * sent by its create) is only shown until the transcript shows it.
+   */
   add(message: Outgoing): void {
     this.#set([...this.#messages, message]);
+    if (message.sent)
+      setTimeout(() => this.remove(message.id), this.#shownAtMost);
     void this.#run();
   }
 

@@ -48,6 +48,14 @@ export function ConversationHeader({
     }
   }, [renaming]);
   if (!active.conversation) return <span className="flex-1" />;
+  // Created by this page: its title and actions arrive with the server's row.
+  if (active.starting)
+    return (
+      <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
+        <span className="truncate text-sm">{active.conversation.title}</span>
+        <Badge variant="secondary">Starting…</Badge>
+      </div>
+    );
   return (
     <>
       <div className="flex min-w-0 flex-1 items-center gap-2">

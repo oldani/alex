@@ -40,3 +40,44 @@ test("catalog and status reads do not start workers, and owners cannot forge rep
   );
   hold.release();
 });
+test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", {
+  timeout: 30000,
+}, async (t) => {
+  const { workerFixture } = await import("../../src/testing/workers.ts");
+  const { uuidv7 } = await import("@earendil-works/pi-ai");
+  const { Chat } = await import("../chat/contract.ts");
+  const f = await workerFixture();
+  t.after(() => f.close());
+  const id = uuidv7();
+  // The page holds the conversation beside its create: the worker's start waits for the row.
+  const early = f.client.hold(Chat, { conversation: id }, ctx);
+  t.after(() => early.release());
+  const input = {
+    id,
+    projectId: null,
+    model: { provider: "faux", modelId: "faux-1" },
+    thinking: "off" as const,
+    content: "Only once",
+    requestId: "first",
+  };
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal((await f.list.create(input, ctx)).conversationId, id);
+  assert.equal((await f.list.create(input, ctx)).conversationId, id);
+  assert.equal(f.list.list.value.filter((row) => row.id === id).length, 1);
+  await assert.rejects(
+    f.list.create({ ...input, requestId: "second" }, ctx),
+    /already in use/,
+  );
+  await until(early.state, (s) => s.kind === "live", ctx);
+  if (early.variant !== "owner") throw new Error("owner");
+  const view = await until(
+    early.view,
+    (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
+    ctx,
+  );
+  const users = view.entries.filter((e) =>
+    e.model?.some((m) => m.role === "user"),
+  );
+  assert.equal(users.length, 1);
+  await early.stop({}, ctx);
+});

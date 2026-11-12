@@ -1,6 +1,7 @@
 import {
   defineFacet,
   defineTable,
+  evolveTable,
   str,
   int,
   bool,
@@ -10,6 +11,8 @@ import {
   ownerMethods,
   domainError,
   forbidden,
+  invalid,
+  until,
   inVariant,
   compile,
   modelSchema,
@@ -17,14 +20,16 @@ import {
   type Ctx,
 } from "@alex/app/v1";
 import type { Context } from "@earendil-works/chord/context";
+/** How long a worker start waits for its conversation's row (a create beside the hold). */
+const ROW_WAIT_MS = 10_000;
 import {
-  uuidv7,
   join,
   privateDirectory,
   conversationDirectory,
   readdir,
   rm,
   withoutAbortSignal,
+  withAbortSignal,
   stat,
 } from "@alex/app/v1/node";
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
@@ -32,7 +37,7 @@ import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
 import { Catalog, Conversations, catalogSchema } from "./contract.ts";
 const catalogCheck = compile(catalogSchema);
-const Rows = defineTable("conversations", {
+const RowsV1 = defineTable("conversations", {
   version: 1,
   columns: {
     id: str(),
@@ -52,6 +57,10 @@ const Rows = defineTable("conversations", {
   key: ["id"],
   indexes: { by_updated: ["updatedAt"] },
 });
+/** Version 2 keeps the create's request ID: a retried create answers its row. */
+const Rows = evolveTable(RowsV1, (t) =>
+  t.add("requestId", str({ default: "" })),
+);
 export default defineFacet((host) => {
   host.serve(Catalog, (_, self) => {
     const info = self.get(ServerInfo, {}),
@@ -66,7 +75,8 @@ export default defineFacet((host) => {
     const ordered = query(Rows).orderBy((r) => r.updatedAt, "desc");
     const list = self.query(rows, ordered, 500);
     const decode = (row: (typeof list.value)[number]) => {
-      const value = { ...row, projectId: row.projectId || null };
+      const { requestId: _request, ...rest } = row;
+      const value = { ...rest, projectId: row.projectId || null };
       if (!catalogCheck.check(value))
         throw new Error("Invalid stored catalog row");
       return value;
@@ -109,6 +119,12 @@ export default defineFacet((host) => {
     return {
       list: self.derive([list], ([values]) => values.map(decode)),
       meta: async ({ id }, ctx) => {
+        // A page holds a client-chosen ID beside its create: the start waits for the row.
+        await until(
+          list,
+          (values) => values.some((row) => row.id === id),
+          withAbortSignal(AbortSignal.timeout(ROW_WAIT_MS), ctx),
+        ).catch(() => {});
         const value = await rows.get({ id }, ctx);
         if (!value)
           throw domainError("conversation_deleted", "Conversation deleted");
@@ -124,8 +140,23 @@ export default defineFacet((host) => {
       },
       get: ({ id }, ctx) => row(id, ctx),
       create: async (input, ctx) => {
-        const id = input.id ?? uuidv7(),
+        const { id } = input,
           home = info.home.value;
+        const existing = await rows.get({ id }, ctx);
+        if (existing) {
+          if (existing.requestId !== input.requestId)
+            throw invalid("args", "Conversation ID already in use");
+          // A retry after a lost answer: the first create's send is idempotent by its request ID.
+          const { submissionId } = await (await chat(id, ctx)).send(
+            {
+              content: input.content,
+              requestId: input.requestId,
+              whenBusy: "steer",
+            },
+            withoutAbortSignal(ctx),
+          );
+          return { conversationId: id, submissionId };
+        }
         let cwd = join(home, "scratch", id);
         if (input.projectId) {
           const project = projects.projects.value.find(
@@ -144,10 +175,7 @@ export default defineFacet((host) => {
         const content = textOf(input.content);
         await self.tx(async (tx) => {
           if (await tx.get(rows, { id }))
-            throw domainError(
-              "conversation_busy",
-              "Conversation already exists",
-            );
+            throw invalid("args", "Conversation ID already in use");
           await tx.put(rows, {
             id,
             title:
@@ -163,11 +191,18 @@ export default defineFacet((host) => {
             updatedAt: Date.now(),
             lastAnswer: 0,
             readThrough: 0,
+            requestId: input.requestId,
           });
         }, ctx);
         try {
           if (!input.projectId) await privateDirectory(cwd);
-          await (await chat(id, ctx)).send(
+          // A page's early hold may have given up waiting for this row: start its worker again.
+          if (
+            workers().workers.state.value[`conversation|${id}`]?.status ===
+            "failed"
+          )
+            await workers().retry(id, ctx);
+          const { submissionId } = await (await chat(id, ctx)).send(
             {
               content: input.content,
               requestId: input.requestId,
@@ -175,11 +210,11 @@ export default defineFacet((host) => {
             },
             withoutAbortSignal(ctx),
           );
+          return { conversationId: id, submissionId };
         } catch (error) {
           await remove(id, withoutAbortSignal(ctx));
           throw error;
         }
-        return { conversationId: id };
       },
       rename: async ({ id, title }, ctx) => {
         await (await chat(id, ctx)).configure({ title }, ctx);

@@ -4,6 +4,7 @@ import { Conversations } from "@plugins/conversations/contract";
 import { Chat, type ConfigureChange } from "@plugins/chat/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import { withContract } from "@/lib/chord";
+import { uuidv7 } from "@/lib/ids";
 export type SendMode = "steer" | "followUp";
 type Catalog = Extract<Reference<typeof Conversations>, { variant: "owner" }>;
 const catalog = <T>(fn: (ref: Catalog) => Promise<T>) =>
@@ -14,18 +15,17 @@ const catalog = <T>(fn: (ref: Catalog) => Promise<T>) =>
 const chat = <T>(id: string, fn: (ref: Reference<typeof Chat>) => Promise<T>) =>
   withContract(Chat, { conversation: id }, fn);
 export const createConversation = (input: {
+  id: string;
   projectId: string | null;
   model: ModelSelection;
   thinking: ThinkingLevel;
   content: string;
-}) =>
-  catalog((ref) =>
-    ref.create({ ...input, requestId: crypto.randomUUID() }, ctx),
-  );
+  requestId: string;
+}) => catalog((ref) => ref.create(input, ctx));
 export const getConversation = (id: string) =>
   catalog((ref) => ref.get({ id }, ctx));
 export const continueRun = (id: string) =>
-  chat(id, (ref) => ref.continue({ requestId: crypto.randomUUID() }, ctx));
+  chat(id, (ref) => ref.continue({ requestId: uuidv7() }, ctx));
 export const stop = (id: string) => chat(id, (ref) => ref.stop({}, ctx));
 export const withdraw = (id: string, submissionId: string) =>
   chat(id, (ref) => ref.withdraw({ submissionId }, ctx));

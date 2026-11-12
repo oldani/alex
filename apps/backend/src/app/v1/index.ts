@@ -31,6 +31,7 @@ export {
   method,
   defineState,
   defineTable,
+  evolveTable,
   query,
   eq,
   invalid,

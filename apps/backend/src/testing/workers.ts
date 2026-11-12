@@ -1,3 +1,4 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
 import { cp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openPlugins, PLUGINS_DIRECTORY } from "../hosts/plugins.ts";
@@ -59,6 +60,7 @@ export default defineFacet(host=>host.serve(Config,(_,self)=>{
     async create(content = "Hello") {
       const result = await list.create(
         {
+          id: uuidv7(),
           projectId: null,
           model: { provider: "faux", modelId: "faux-1" },
           thinking: "off",

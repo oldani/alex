@@ -2,11 +2,14 @@ import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useProjects } from "@/features/projects/use-projects";
 import { addProject as addRealProject } from "@/features/projects/commands";
-import { errorMessage } from "@/lib/api";
+import { uuidv7 } from "@/lib/ids";
+import { conversationStarts } from "@/features/composer/conversation-start";
+import { useConversationStarts } from "@/features/composer/use-conversation-starts";
+import { outgoingMessage } from "@/features/composer/use-outbox";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
 import { useModelChoice } from "./use-model-choice";
-import * as commands from "./commands";
+import type * as commands from "./commands";
 import {
   resourceSource,
   useResources,
@@ -25,6 +28,7 @@ export function useWorkspace() {
   const requested = new URLSearchParams(useSearch()).get("project");
   const [draftId, setDraftId] = useState(0);
   const [createError, setCreateError] = useState("");
+  useConversationStarts(setCreateError);
   const projectId = active.conversation
     ? active.conversation.projectId
     : requested === "none"
@@ -56,19 +60,17 @@ export function useWorkspace() {
       return true;
     }
     setCreateError("");
-    try {
-      const { conversationId } = await commands.createConversation({
-        projectId,
-        model,
-        thinking: choice.thinking,
-        content: text,
-      });
-      select(conversationId);
-      return true;
-    } catch (reason) {
-      setCreateError(errorMessage(reason));
-      return false;
-    }
+    // The page chooses the ID and opens the conversation at once; its create runs whenever the page is connected.
+    const id = uuidv7();
+    conversationStarts.add({
+      id,
+      projectId,
+      model,
+      thinking: choice.thinking,
+      message: outgoingMessage(uuidv7(), text, mode),
+    });
+    select(id);
+    return true;
   }
   const disabledReason = !choice.selectedModel
     ? choice.modelsLoading

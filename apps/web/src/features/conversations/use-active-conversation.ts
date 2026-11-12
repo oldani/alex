@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import { PluginError } from "@alex/app/v1";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -10,6 +10,7 @@ import * as commands from "./commands";
 import { isBusy } from "./selectors";
 import { useOutbox } from "@/features/composer/use-outbox";
 import { restoreComposerText } from "@/features/composer/composer-text";
+import { useConversationStart } from "@/features/composer/use-conversation-starts";
 
 /**
  * The conversation named by the route: its live replica and commands. It reads only stable slices of the replica,
@@ -32,10 +33,16 @@ export function useActiveConversation(
   const failed = state?.kind === "failed" ? state.cause.error : undefined;
   const [error, setError] = useState("");
   const outbox = useOutbox(id, replica, setError);
+  // A conversation this page is creating: shown with its first message before its row and worker exist.
+  const start = useConversationStart(id);
+  const startMessage = useMemo(
+    () => (start ? [{ ...start.message, status: "sending" as const }] : []),
+    [start],
+  );
   // The live list holds only the newest rows, so a row missing from it is confirmed with the catalog. A deleted
   // conversation's hold is suspended, not failed (Chord 1.5.2), so its row leaving the list is the signal too.
   const listed = !!id && list.conversations.some((row) => row.id === id);
-  const check = !!id && (!!failed || (list.loaded && !listed));
+  const check = !!id && !start && (!!failed || (list.loaded && !listed));
   const [missing, setMissing] = useState<string>();
   useEffect(() => {
     if (!id || !check) return;
@@ -58,22 +65,32 @@ export function useActiveConversation(
   const notFound = ended || (!!id && missing === id);
   const running = !!busy;
   const conversation =
-    id && meta
+    id && start && !meta
       ? {
           id,
-          title: meta.title,
-          projectId: meta.projectId,
-          status: running
-            ? ("working" as const)
-            : meta.settled
-              ? ("settled" as const)
-              : ("waiting" as const),
-          projectMissing:
-            meta.projectId !== null &&
-            !projects.projectsLoading &&
-            !projects.projects.some((project) => project.id === meta.projectId),
+          title: start.message.text.trim().split("\n")[0]?.slice(0, 80) ?? "",
+          projectId: start.projectId,
+          status: "working" as const,
+          projectMissing: false,
         }
-      : undefined;
+      : id && meta
+        ? {
+            id,
+            title: meta.title,
+            projectId: meta.projectId,
+            status: running
+              ? ("working" as const)
+              : meta.settled
+                ? ("settled" as const)
+                : ("waiting" as const),
+            projectMissing:
+              meta.projectId !== null &&
+              !projects.projectsLoading &&
+              !projects.projects.some(
+                (project) => project.id === meta.projectId,
+              ),
+          }
+        : undefined;
   /** Runs a command for this conversation, reporting its failure; resolves whether it succeeded. */
   async function run(action: (id: string) => Promise<unknown>) {
     if (!id) return false;
@@ -91,9 +108,11 @@ export function useActiveConversation(
     replica,
     conversation,
     running,
-    model: meta?.model,
-    thinking: meta?.thinking,
+    model: meta?.model ?? start?.model,
+    thinking: meta?.thinking ?? start?.thinking,
     loading: !!id && !meta && !liveError,
+    /** Created by this page and not confirmed by the server yet. */
+    starting: !!start,
     workerFailed: !!failed && !notFound,
     retry: () => run(commands.retryWorker),
     notFound,
@@ -128,7 +147,7 @@ export function useActiveConversation(
       setError("");
       outbox.add(text, mode);
     },
-    pending: outbox.pending,
+    pending: start ? startMessage : outbox.pending,
     pendingSubmissions: outbox.pendingSubmissions,
   };
 }

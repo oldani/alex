@@ -3,7 +3,10 @@ export { randomUUID } from "node:crypto";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
 export { conversationDirectory } from "../../hosts/store.ts";
-export { withoutAbortSignal } from "@earendil-works/chord/context";
+export {
+  withoutAbortSignal,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
 export { readdir, rm, mkdir, realpath, stat } from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";

@@ -1,3 +1,4 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
@@ -83,6 +84,7 @@ test("project tools use the real cwd; deleting a conversation never removes the 
   const project = await projects.add({ path: cwd }, ctx);
   const { conversationId: id } = await f.list.create(
     {
+      id: uuidv7(),
       projectId: project.id,
       model: { provider: "faux", modelId: "faux-1" },
       thinking: "off",
@@ -124,7 +126,7 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
       },
       ctx,
     ),
-    /already exists/,
+    /already in use/,
   );
   assert.equal(await readFile(marker, "utf8"), "Keep this folder");
   await until(

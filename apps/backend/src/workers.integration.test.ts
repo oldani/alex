@@ -1,3 +1,4 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { stat, readFile } from "node:fs/promises";
@@ -15,6 +16,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
   await assert.rejects(
     f.list.create(
       {
+        id: uuidv7(),
         projectId: null,
         model: { provider: "absent", modelId: "unknown" },
         thinking: "off",
