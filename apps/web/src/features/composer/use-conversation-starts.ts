@@ -36,7 +36,7 @@ export function useConversationStarts(onError: (message: string) => void) {
         // Shown until the transcript shows it; later messages already wait in this outbox.
         outboxOf(start.id).add({
           ...start.message,
-          sent: { submissionId, after: 0 },
+          sent: { submissionId },
         });
         return { submissionId };
       },

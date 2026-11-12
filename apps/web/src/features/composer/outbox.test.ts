@@ -29,7 +29,7 @@ function sender(
       if (outcome === "refuse") throw new Error("refused");
       if (outcome === "drop") throw new Error("connection lost");
       sent.push(outgoing.id);
-      return { submissionId: String(sent.length), after: 0 };
+      return { submissionId: String(sent.length) };
     },
     refused: (error) => error instanceof Error && error.message === "refused",
     restore: (outgoing) => restored.push(outgoing.id),
@@ -58,7 +58,7 @@ describe("outbox", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         inFlight--;
         order.push(outgoing.id);
-        return { submissionId: outgoing.id, after: 0 };
+        return { submissionId: outgoing.id };
       },
       refused: () => false,
       restore: () => {},
@@ -123,7 +123,7 @@ describe("outbox", () => {
     outbox.connect({
       send: () =>
         new Promise((resolve) => {
-          release = () => resolve({ submissionId: "1", after: 0 });
+          release = () => resolve({ submissionId: "1" });
         }),
       refused: () => false,
       restore: () => {},

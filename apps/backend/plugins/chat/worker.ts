@@ -44,6 +44,8 @@ import {
   type CatalogReport,
 } from "../conversations/contract.ts";
 import { StatusReport } from "../status/contract.ts";
+/** The entry kind a sent message is placed as (`pi.user`'s message, with `{ requestId }` data). */
+const USER_ENTRY = "alex.user";
 /** The composer's text, persisted in the worker's store. */
 const Draft = defineState("alex.draft", {
   schema: draftSchema,
@@ -180,6 +182,8 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
             type: "input",
             content,
             requestId: input.requestId,
+            // Placed carrying its request ID: a page finds its own message in the transcript by identity.
+            entry: { kind: USER_ENTRY, data: { requestId: input.requestId } },
             ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
           });
           return { submissionId: id, fresh: true };

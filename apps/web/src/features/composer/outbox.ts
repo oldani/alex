@@ -27,8 +27,8 @@ export type Outgoing = {
   readonly whenBusy: "steer" | "followUp";
   /** The message as the transcript will show it, shown until it does. */
   readonly item: Extract<RenderItem, { kind: "user" }>;
-  /** Accepted: its submission, and the conversation's newest entry before it was first sent. */
-  readonly sent?: { readonly submissionId: string; readonly after: number };
+  /** Accepted: its submission. */
+  readonly sent?: { readonly submissionId: string };
 };
 
 /** How an open conversation sends: the server's call, and what to do with a refused message. */

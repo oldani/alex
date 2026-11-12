@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useSyncExternalStore,
-  useCallback,
-} from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { connectionSnapshot, subscribeConnection } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
@@ -15,6 +9,12 @@ import {
 } from "@/features/conversations/use-conversation";
 import { isBusy, queue } from "@/features/conversations/selectors";
 import { type Outgoing, outboxOf, refused } from "./outbox";
+import {
+  pendingMessages,
+  placedRequests,
+  shownByServer,
+  type Shown,
+} from "./reconcile";
 import { restoreComposerText } from "./composer-text";
 
 /** A message the transcript shows after its window until the server shows it. */
@@ -41,24 +41,18 @@ export function useOutbox(
   const live =
     useReplicaState(replica, (s) => s.state?.kind === "live") &&
     connection.kind === "connected";
-  const newest = useReplicaState(
-    replica,
-    (s) => s.view?.entries.at(-1)?.id ?? 0,
-  );
   const busy = useReplicaState(replica, (s) =>
     s.view ? isBusy(s.view.docs["pi.live"]) : false,
   );
+  const entries = useReplicaState(replica, (s) => s.view?.entries);
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
-  const queued = useMemo(
-    () => new Set(queue(inbox).map((item) => String(item.id))),
-    [inbox],
+  const shown = useMemo<Shown>(
+    () => ({
+      placed: placedRequests(entries ?? []),
+      queued: new Set(queue(inbox).map((item) => String(item.id))),
+    }),
+    [entries, inbox],
   );
-  // Where each message's first send started: the newest entry then, and whether a run was busy.
-  const started = useRef(
-    new Map<string, { after: number; idle: boolean }>(),
-  ).current;
-  const latest = useRef({ newest, busy });
-  latest.current = { newest, busy };
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   useEffect(() => {
@@ -70,12 +64,6 @@ export function useOutbox(
       send: async (message) => {
         const chat = replica.chat;
         if (chat.variant !== "owner") throw new Error("Not connected");
-        // The first try's: a retry after a lost answer must not count the entry the first one wrote.
-        const start = started.get(message.id) ?? {
-          after: latest.current.newest,
-          idle: !latest.current.busy,
-        };
-        started.set(message.id, start);
         const { submissionId } = await chat.send(
           {
             content: message.text,
@@ -84,7 +72,7 @@ export function useOutbox(
           },
           BACKGROUND_CONTEXT,
         );
-        return { submissionId, after: start.after };
+        return { submissionId };
       },
       refused,
       restore: (message, error) => {
@@ -93,21 +81,10 @@ export function useOutbox(
       },
     });
     return () => outbox.connect(undefined);
-  }, [outbox, id, replica, live, started]);
-  /** Shown by the server: its entry is in the window, or it is listed as queued while a run is busy. */
-  const shown = useCallback(
-    (message: Outgoing) =>
-      message.sent !== undefined &&
-      ((!started.get(message.id)?.idle &&
-        queued.has(message.sent.submissionId)) ||
-        newest > message.sent.after),
-    [started, queued, newest],
-  );
+  }, [outbox, id, replica, live]);
   useEffect(() => {
-    outbox?.settle(shown);
-    for (const key of started.keys())
-      if (!outgoing.some((message) => message.id === key)) started.delete(key);
-  }, [outbox, shown, started, outgoing]);
+    outbox?.settle((message) => shownByServer(message, shown));
+  }, [outbox, shown, outgoing]);
   // Leaving the page loses what the outbox has not delivered: the browser asks first.
   useEffect(() => {
     if (outgoing.every((message) => message.sent)) return;
@@ -116,21 +93,8 @@ export function useOutbox(
     return () => window.removeEventListener("beforeunload", warn);
   }, [outgoing]);
   const pending = useMemo<Pending[]>(
-    () =>
-      outgoing
-        .filter((message) => {
-          const start = started.get(message.id);
-          return !shown(message) && (!start || newest <= start.after);
-        })
-        .map((message) => ({
-          ...message,
-          status: !message.sent
-            ? "sending"
-            : busy && message.whenBusy === "followUp"
-              ? "queued"
-              : "sent",
-        })),
-    [outgoing, shown, started, newest, busy],
+    () => pendingMessages(outgoing, shown, busy),
+    [outgoing, shown, busy],
   );
   return {
     pending,

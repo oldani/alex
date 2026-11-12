@@ -50,6 +50,17 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
     ctx,
   );
   assert.equal(first.submissionId, duplicate.submissionId);
+  // Placed messages carry their request ID, so the page reconciles its outbox by identity.
+  await until(
+    chat.view,
+    (v) =>
+      v.entries.some(
+        (e) =>
+          e.kind === "alex.user" &&
+          (e.data as { requestId?: string } | undefined)?.requestId === "steer",
+      ),
+    ctx,
+  );
   await chat.send(
     { content: "Back to me", requestId: "back", whenBusy: "followUp" },
     ctx,
