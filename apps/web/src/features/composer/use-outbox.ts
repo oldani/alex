@@ -82,6 +82,7 @@ export function useOutbox(
     });
     return () => outbox.connect(undefined);
   }, [outbox, id, replica, live]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a message accepted after its entry arrived settles on the outbox's change.
   useEffect(() => {
     outbox?.settle((message) => shownByServer(message, shown));
   }, [outbox, shown, outgoing]);
