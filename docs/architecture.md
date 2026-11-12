@@ -1,7 +1,7 @@
 # Architecture
 
 Alex is a web UI for a pi-style coding agent, built on `@earendil-works/pi-durable`,
-`pi-ai`, `pi-env`, and `chord` (pinned at exactly `1.5.0`; experimental). It runs
+`pi-ai`, `pi-env`, and `chord` (pinned at exactly `1.5.2`; experimental). It runs
 on the user's PC and is reached from the phone over Tailscale.
 
 ```text
@@ -79,11 +79,11 @@ Single user, no login: Tailscale decides who reaches the PC.
   Pi source: <https://github.com/earendil-works/pi>. Clone it outside the repo.
 - Update `README.md` and `apps/web/README.md` when behavior or config changes.
 
-## API findings (1.5.0)
+## API findings (1.5.2)
 
 - Durable IDs are branded **numbers**. Routes and replies use decimal strings,
   validated and decoded in the agent module. Views keep native numeric IDs.
-- `defineDoc()` tokens expose no `kind`. The index compares
+- `defineDoc()` tokens expose their kind via `definition.kind`. The index compares
   `"alex.conversation"`.
 - Entry pages return an object cursor. HTTP uses inclusive
   `minEntryId`/`maxEntryId` + `order`.

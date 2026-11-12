@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { WatchEnd } from "@earendil-works/chord";
+import type { WatchEnd } from "@earendil-works/chord/watch";
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,

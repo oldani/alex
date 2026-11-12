@@ -21,7 +21,7 @@ import type {
   ConversationSummary,
   Equals,
 } from "@alex/protocol";
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import type {
   ConversationView,
   EntryRecord,

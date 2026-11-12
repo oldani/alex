@@ -3,7 +3,8 @@ import {
   type ConversationView,
   type EntryId,
 } from "@earendil-works/pi-durable";
-import type { JsonValue, WatchCall, WatchHandle } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
+import type { WatchCall, WatchHandle } from "@earendil-works/chord/watch";
 import type { Op } from "@earendil-works/chord/delta";
 import {
   BACKGROUND_CONTEXT,
