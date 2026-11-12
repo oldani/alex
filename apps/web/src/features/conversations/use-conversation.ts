@@ -57,7 +57,8 @@ function createReplica(id: string) {
         { conversation: id },
         context,
       );
-      transcript = new ConversationTranscript(entryLoader(chat));
+      const currentTranscript = new ConversationTranscript(entryLoader(chat));
+      transcript = currentTranscript;
       const stops: Promise<() => Promise<unknown>>[] = [];
       function watch<T>(
         source: Watchable<T> | NativeWatchable<T>,
@@ -101,7 +102,7 @@ function createReplica(id: string) {
         }
         update({
           view: value,
-          transcript: { ...transcript!.merge(value), docs: value.docs },
+          transcript: { ...currentTranscript.merge(value), docs: value.docs },
         });
       });
       watch(chat.meta, (meta) => update({ meta }));

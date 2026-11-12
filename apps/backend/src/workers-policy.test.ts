@@ -10,7 +10,7 @@ test("six crashes stop automatic restarts; Retry restarts held workers", {
   t.after(() => f.close());
   const { conversationId: id } = await f.create();
   const states = f.server.workers.workers.state,
-    key = "conversation|" + id;
+    key = `conversation|${id}`;
   for (let crash = 0; crash < 6; crash++) {
     await until(states, (s) => s[key]?.status === "running", ctx);
     await new Promise((resolve) => setTimeout(resolve, 30));

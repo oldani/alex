@@ -3,10 +3,9 @@
 A web UI for a coding agent, built on pi and Chord v2. It runs on your computer;
 you can reach it from your phone through an HTTPS proxy such as Tailscale Serve.
 
-**Migration in progress:** phase 2 is implemented. Owner sign-in, devices, projects,
-settings, providers, and resources work. Conversations are unavailable until
-[phase 3](docs/chord-v2/phase-3-workers.md) moves them into workers; the existing
-conversation screens currently show errors. There is no old-data migration.
+**Migration in progress:** phase 3 is implemented. Conversations run in separate
+worker processes and use Chord contracts, alongside owner sign-in, devices,
+projects, settings, providers, and resources. There is no old-data migration.
 
 - [Architecture](docs/architecture.md): design, security, conventions, and tests.
 - [Migration](docs/chord-v2/README.md): phase specifications.
@@ -44,7 +43,9 @@ link or put its token in a URL query: anyone who claims it controls Alex.
 In **Settings → Providers**, connect Anthropic or OpenAI using an API key or a
 Claude Pro/Max or ChatGPT subscription. `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`
 also work; saved credentials take precedence. Respect your provider's terms.
-Add project folders through the folder browser. Sending messages returns in phase 3.
+Add a project folder, choose a model, and send a message. Without a project, Alex
+uses a private scratch folder. Stop, continue, steer, queued follow-ups, rename,
+and settle are available. A failed worker shows **Retry**.
 
 ## Commands
 
@@ -61,10 +62,9 @@ Add project folders through the folder browser. Sending messages returns in phas
 
 ```text
 apps/backend/src/      Chord host, HTTP, owner access, shared plugin API
-apps/backend/plugins/  settings, projects, providers, resources, devices
+apps/backend/plugins/  chat, catalog/status, tools, resources, providers, settings, devices
 apps/web/              Vite, React, Tailwind v4, shadcn/ui
 packages/app/          @alex/app exports to the backend's versioned API
-packages/protocol/     Legacy conversation types, retained until phase 3
 ```
 
 ## Configuration and private data
@@ -83,6 +83,12 @@ Copy `apps/backend/.env.example` to `apps/backend/.env` to override:
 Only one server may use a home at a time. The home and its directories are 0700;
 secret files and the store are 0600. The server creates `server/store.sqlite`,
 `auth.json`, `owner-key`, `owner-revoked.json`, and `devices.json`, not `alex.sqlite`.
+Each conversation stores Durable records in
+`workers/conversation/<UUIDv7>/store.sqlite`, under owner `alex.durable`. Idle
+workers stop after five minutes; active tasks keep them alive. A crashed worker
+restarts up to five times per minute, then waits for Retry. Worker output is kept
+in private `logs/conversation-<id>.log` files, rotated at 1 MiB. Deleting a
+conversation removes its worker data and scratch folder, never the project.
 Old database files are left untouched and are not imported. Alex never reads pi's
 credentials or settings.
 

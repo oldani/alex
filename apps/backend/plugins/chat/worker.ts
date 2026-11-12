@@ -4,10 +4,7 @@ import {
   ROOT_CONVERSATION_ID,
   type EntryId,
   type SubmissionId,
-  type ConversationView,
-  type AgentState,
   type UsageState,
-  type LiveState,
 } from "@earendil-works/pi-durable";
 import {
   defineFacet,
@@ -31,6 +28,7 @@ import {
 } from "@alex/app/v1/worker";
 import { Chat, Conversation, modelSchema, type ChatMeta } from "./contract.ts";
 import { Conversations } from "../conversations/contract.ts";
+import { StatusReport } from "../status/contract.ts";
 const modelCheck = compile(modelSchema),
   thinkingCheck = compile(thinkingSchema);
 function numericId<T extends number>(value: string): T {
@@ -52,6 +50,7 @@ export default defineFacet((host) => {
       gates = self.registry(InputGates),
       expansions = self.registry(InputExpansions);
     const catalog = self.get(Conversations, {});
+    const status = self.get(StatusReport, {});
     const root = self.open(
       async (ctx) => {
         const c = await harness().durable.conversation(
@@ -99,7 +98,7 @@ export default defineFacet((host) => {
       );
       stats.set({ contextTokens: tally.stats.contextTokens, cost });
     });
-    const report = async (ctx: import("@alex/app/v1").Ctx) => {
+    const report = async (ctx: import("@alex/app/v1").Ctx, activity = true) => {
       const value = meta.value,
         init = worker().init;
       await worker().root(async (c) => {
@@ -114,13 +113,14 @@ export default defineFacet((host) => {
             settled: value.settled,
             model: value.model,
             thinking: value.thinking,
-            updatedAt: Date.now(),
+            ...(activity ? { updatedAt: Date.now() } : {}),
           },
           c,
         );
       }, withoutAbortSignal(ctx));
+      if (activity) await status.push({}, ctx);
     };
-    self.on(meta, async (_, ctx) => report(ctx));
+    self.on(meta, async (_, ctx) => report(ctx, false));
     const models = () => config.value.get("default")?.models();
     const requireModel = async (model: ChatMeta["model"]) => {
       const available = models();
@@ -238,19 +238,26 @@ export default defineFacet((host) => {
       },
       continue: async ({ requestId }, ctx) =>
         worker().liveness.call(async () => {
-          const submission = await root.value.submit(
-            { type: "continue", requestId },
-            ctx,
-          );
+          await requireModel(meta.value.model);
+          const submissionId = await root.value.commit(async (tx) => {
+            (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled =
+              false;
+            return root.value.submit(tx, { type: "continue", requestId });
+          }, ctx);
           await report(ctx);
-          return { submissionId: String(submission.id) };
+          return { submissionId: String(submissionId) };
         }),
       withdraw: async ({ submissionId }, ctx) => {
-        await harness().durable.abortSubmission(
+        const result = await harness().durable.abortSubmission(
           numericId<SubmissionId>(submissionId),
           ctx,
           ROOT_CONVERSATION_ID,
         );
+        if (result === "not_found")
+          throw domainError(
+            "conversation_not_found",
+            "Queued message not found",
+          );
         return null;
       },
       entries: async (input, ctx) => {

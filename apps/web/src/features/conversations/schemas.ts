@@ -5,7 +5,6 @@ import {
   int,
   lit,
   map,
-  nullable,
   num,
   obj as closedObject,
   oneOf,

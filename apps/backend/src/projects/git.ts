@@ -4,7 +4,7 @@ import type {
   GitStatus,
   ProjectBranches,
 } from "../../plugins/projects/contract.ts";
-import type { ExecutionEnv } from "../agent/execution-env.js";
+import type { ExecutionEnv } from "../harness/execution-env.ts";
 import { domainError } from "../app/v1/index.ts";
 
 const HEADS = "refs/heads/";

@@ -5,6 +5,7 @@ import {
   obj,
   str,
   int,
+  num,
   bool,
   opt,
   map,
@@ -25,9 +26,14 @@ const report = method(
     generation: int(),
     working: bool(),
     step: opt(str()),
-    usage: opt(obj({ tokens: int(), cost: int() })),
+    usage: opt(obj({ tokens: int(), cost: num() })),
   }),
 );
+export const StatusReport = local("alex.worker-status", {
+  version: 1,
+  params: {},
+  members: { push: method(obj({})) },
+});
 export const StatusStore = local("alex.status-store", {
   version: 1,
   params: {},

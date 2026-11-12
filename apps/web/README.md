@@ -14,10 +14,9 @@ loopback backend. Its fixed development relay headers preserve the browser's
 localhost origin and cookie behavior. Production uses `npm run build && npm start`:
 the Chord server serves the built app and data contracts on one origin.
 
-**Phase 2:** conversations are intentionally unavailable until the worker migration
-in phase 3. Existing conversation pages show the removed API's error state. There
-is no fake transcript, replacement REST server, or legacy WebSocket connection.
-Projects, provider sign-in, defaults, resources, and devices already use Chord.
+**Phase 3:** every conversation runs in a separate worker. Chat, sidebar status,
+projects, provider sign-in, defaults, resources, and devices all use Chord over the
+same connection. There are no conversation REST endpoints or legacy sockets.
 
 ## Chord client
 
@@ -34,9 +33,17 @@ coming back online retries promptly. A lost owner cookie sends the browser to
 countdown. A contract/protocol change reloads once, with a sessionStorage guard
 against reload loops.
 
-Legacy conversation transport helpers remain for phase 3, but no removed socket
-is opened. Drafts are still local to the tab. Chord supplies data hooks, not our
-layout or components.
+The sidebar holds `Conversations` and `ConversationStatus`; reading it never
+starts a worker. A conversation holds `Chat`, follows its `view`, `meta`, and
+`stats`, and pages history through `Chat.entries` with `ConversationTranscript`.
+Entry IDs are numbers scoped to the worker; conversation URLs use UUIDv7 IDs.
+A failed worker shows its error and **Retry** (`retryWorker`; Chord reserves
+`retry`). Deletion shows a deleted/not-found page. Drafts remain local to the tab;
+outbox, optimistic sends, server drafts, and unread marks arrive in phase 4.
+
+Chord 1.5.2 has no disabled `useHold`: the optional conversation hook uses the
+same hold/release lifecycle directly, so the new-chat draft never opens a worker.
+Chord supplies data hooks, not our layout or components.
 
 ## Providers and defaults
 
@@ -52,7 +59,7 @@ inline while the last good credentials remain usable.
 
 **Settings → General** saves the default model, thinking level, and thinking-block
 visibility. Models are grouped by provider; unsupported thinking levels clamp to
-the closest supported level. New-chat defaults work now; sending resumes in phase 3.
+the closest supported level. New conversations use these defaults.
 
 ## Devices
 
@@ -87,15 +94,15 @@ in your terminal. Project metadata is shared across signed-in browsers.
 Draft `@` completion searches the selected project's files; queries such as
 `@../x/` and `@~/notes/` can search other folders. `/` completion lists skills and
 prompt templates alongside built-ins. The resource panel shows context files,
-skills, prompts, and diagnostics. Conversation-scoped resources and command
-execution return with phase 3.
+skills, prompts, and diagnostics. Open conversations load resources and search
+files in their worker, including scratch folders. Prompt templates and `/skill:`
+commands expand at admission; built-in commands take precedence.
 
 ## Layout and shortcuts
 
 The sidebar becomes a drawer below 768px. Settings uses horizontal navigation on
 small screens and a side rail on larger screens. Keyboard shortcuts pause in
-other overlays; Ctrl substitutes for ⌘ on Windows/Linux. Conversation-specific
-shortcuts remain in the UI but cannot act on conversations during this phase.
+other overlays; Ctrl substitutes for ⌘ on Windows/Linux.
 
 | Action                 | Keys      |
 | ---------------------- | --------- |
@@ -119,7 +126,9 @@ types; content-hashed assets use immutable private caching. The service worker
 precaches assets, **never HTML or authentication pages**: app navigation must get
 its owner gate and fresh CSP nonce from the server. There is no offline data store.
 
-Headless Chromium verified the built page, CSS, manifest, service-worker
+Headless Chromium also verified a worker-backed transcript, reload/late join,
+a narrow viewport without horizontal overflow, and no browser errors.
+Earlier checks verified the built page, CSS, manifest, service-worker
 registration, two-browser device sign-in through a QR link, and sign-out while the
 other browser remains usable. Narrow layouts were inspected in Chromium. Real
 phone keyboard, safe-area, touch, and installed-mode behavior still need hardware

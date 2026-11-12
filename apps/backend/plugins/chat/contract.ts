@@ -8,32 +8,17 @@ import {
   num,
   bool,
   int,
-  arr,
   opt,
   nullable,
   oneOf,
-  union,
-  lit,
   unknown,
   thinkingSchema,
   conversationHost,
   type Schema,
   type Static,
 } from "@alex/app/v1";
-export const modelSchema = obj({
-  provider: str({ min: 1 }),
-  modelId: str({ min: 1 }),
-});
-export const contentSchema = union([
-  str({ min: 1, max: 1_000_000 }),
-  arr(
-    union([
-      obj({ type: lit("text"), text: str() }),
-      obj({ type: lit("image"), data: str(), mimeType: str() }),
-    ]),
-    { minItems: 1 },
-  ),
-]);
+import { modelSchema, contentSchema } from "@alex/app/v1";
+export { modelSchema, contentSchema };
 export type UpdateConversationBody = Static<typeof configureSchema>;
 export type SubmitBody = {
   content: UserContent;

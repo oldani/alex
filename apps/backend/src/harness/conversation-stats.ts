@@ -78,7 +78,11 @@ export class ContextTally {
   advance(view: ConversationView): boolean {
     if (view.before !== undefined && view.before > this.#seen) return false;
     let first = view.entries.length;
-    while (first > 0 && view.entries[first - 1]!.id > this.#seen) first--;
+    while (
+      first > 0 &&
+      (view.entries[first - 1]?.id ?? Number.NEGATIVE_INFINITY) > this.#seen
+    )
+      first--;
     for (const entry of view.entries.slice(first)) {
       if (entry.head !== undefined || entry.edits?.length) return false;
       for (const message of entry.model ?? []) this.#take(message);

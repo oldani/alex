@@ -65,70 +65,75 @@ async function generateTitle(
   );
 }
 
-const GenerateTitle = defineTask<{ request: string }, { phase: "run" }, null>({
-  name: "alex.title",
-  version: 1,
-  initial: () => ({ phase: "run" }),
-  phases: {
-    run: async (task, runtime, context) => {
-      const id = runtime.conversationId;
-      // Mark the attempt first: a restart or failure never asks twice.
-      await runtime.commit(async (tx) => {
-        (await tx.doc(ConversationDoc, id)).titleAttempted = true;
-      }, context);
-      // Titles are best-effort; any failure keeps the first-line fallback.
-      const title = await generateTitle(
-        runtime,
-        task.input.request,
-        context,
-      ).catch(() => undefined);
-      await runtime.commit(async (tx) => {
-        const doc = await tx.doc(ConversationDoc, id);
-        // A rename or deletion while the request was running always wins.
-        if (title && doc.titleSource === "auto") doc.title = title;
-        return {
-          status: "terminal",
-          outcome: { status: "completed", result: null },
-        };
-      }, context);
-    },
-  },
-  abort: async (_task, runtime, context) => {
-    await runtime.commit(
-      () => ({ status: "terminal", outcome: { status: "aborted" } }),
-      context,
-    );
-  },
-});
-
-export const AlexTitles = defineExtension({
-  name: "alex.titles",
-  tasks: [GenerateTitle],
-  hooks: [
-    hook(GenerationTask, {
-      afterRun: async (_run, api, context) => {
-        const doc = await api.snapshot(
-          ConversationDoc,
-          api.conversationId,
-          context,
-        );
-        if (doc?.titleSource !== "auto" || doc.titleAttempted) return;
-        const page = await api.entries(
-          { order: "ascending" },
-          1,
-          undefined,
-          context,
-        );
-        const message = page.items[0]?.model?.find(
-          (message) => message.role === "user",
-        );
-        if (message?.role !== "user") return;
-        return {
-          tasks: [
-            runEndTask(GenerateTitle, { request: textOf(message.content) }),
-          ],
-        };
+export function createAlexTitles(report: (ctx: Context) => Promise<void>) {
+  const GenerateTitle = defineTask<{ request: string }, { phase: "run" }, null>(
+    {
+      name: "alex.title",
+      version: 1,
+      initial: () => ({ phase: "run" }),
+      phases: {
+        run: async (task, runtime, context) => {
+          const id = runtime.conversationId;
+          // Mark the attempt first: a restart or failure never asks twice.
+          await runtime.commit(async (tx) => {
+            (await tx.doc(ConversationDoc, id)).titleAttempted = true;
+          }, context);
+          // Titles are best-effort; any failure keeps the first-line fallback.
+          const title = await generateTitle(
+            runtime,
+            task.input.request,
+            context,
+          ).catch(() => undefined);
+          await runtime.commit(async (tx) => {
+            const doc = await tx.doc(ConversationDoc, id);
+            // A rename or deletion while the request was running always wins.
+            if (title && doc.titleSource === "auto") doc.title = title;
+            return {
+              status: "terminal",
+              outcome: { status: "completed", result: null },
+            };
+          }, context);
+          await report(context);
+        },
       },
-    }),
-  ],
-});
+      abort: async (_task, runtime, context) => {
+        await runtime.commit(
+          () => ({ status: "terminal", outcome: { status: "aborted" } }),
+          context,
+        );
+      },
+    },
+  );
+
+  return defineExtension({
+    name: "alex.titles",
+    tasks: [GenerateTitle],
+    hooks: [
+      hook(GenerationTask, {
+        afterRun: async (_run, api, context) => {
+          const doc = await api.snapshot(
+            ConversationDoc,
+            api.conversationId,
+            context,
+          );
+          if (doc?.titleSource !== "auto" || doc.titleAttempted) return;
+          const page = await api.entries(
+            { order: "ascending" },
+            1,
+            undefined,
+            context,
+          );
+          const message = page.items[0]?.model?.find(
+            (message) => message.role === "user",
+          );
+          if (message?.role !== "user") return;
+          return {
+            tasks: [
+              runEndTask(GenerateTitle, { request: textOf(message.content) }),
+            ],
+          };
+        },
+      }),
+    ],
+  });
+}

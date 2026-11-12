@@ -34,7 +34,6 @@
     "wouter": "^3.13.0"
   },
   "devDependencies": {
-    "@alex/protocol": "*",
     "@tailwindcss/vite": "^4.3.4",
     "@types/node": "^26.6.6",
     "@types/qrcode": "^1.5.6",

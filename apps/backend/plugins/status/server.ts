@@ -37,7 +37,7 @@ export default defineFacet((host) => {
                 report.working) ||
               false,
             ...(state.status === "failed"
-              ? { error: state.error.message }
+              ? { error: workers().error(id) ?? state.error.message }
               : { pid: state.pid }),
             ...(report?.step ? { step: report.step } : {}),
           };

@@ -13,7 +13,11 @@ const Probe = remote("alex.test-probe", {
   hostAddress: conversationHost,
   variants: {
     owner: {
-      methods: { pid: method(obj({}), int()), say: method(obj({}), str()) },
+      methods: {
+        pid: method(obj({}), int()),
+        say: method(obj({}), str()),
+        count: method(obj({}), int()),
+      },
     },
   },
 });
@@ -35,10 +39,10 @@ import {HarnessConfig,harnessOf} from "@alex/app/v1/worker";
 import {createModels} from "@earendil-works/pi-ai";
 import {ROOT_CONVERSATION_ID} from "@earendil-works/pi-durable";
 const Config=local("alex.test-config",{version:1,params:{},members:{}});
-const Probe=remote("alex.test-probe",{version:1,params:{conversation:str()},hostAddress:conversationHost,variants:{owner:{methods:{pid:method(obj({}),int()),say:method(obj({}),str())}}}});
+const Probe=remote("alex.test-probe",{version:1,params:{conversation:str()},hostAddress:conversationHost,variants:{owner:{methods:{pid:method(obj({}),int()),say:method(obj({}),str()),count:method(obj({}),int())}}}});
 export default defineFacet(host=>{
  host.serve(Config,(_,self)=>{const models=createModels();self.contribute(HarnessConfig,{default:{models:()=>models,settings:()=>({})}});return {};});
- host.serve(Probe,(_,principal,self)=>{const harness=harnessOf(self);return {variant:"owner",members:{pid:async()=>process.pid,say:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);await c.submit({type:"write",entry:{kind:"test.note",data:{text:"persisted"}}},ctx);return "ok";}}};});
+ host.serve(Probe,(_,principal,self)=>{const harness=harnessOf(self);return {variant:"owner",members:{pid:async()=>process.pid,count:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);return (await c.entries({},100,undefined,ctx)).items.filter(e=>e.kind==="test.note").length;},say:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);await (await c.submit({type:"write",entry:{kind:"test.note",data:{text:"persisted"}}},ctx)).wait(ctx);return "ok";}}};});
 });`,
   );
   const plugins = createPlugins(
@@ -95,6 +99,9 @@ export default defineFacet(host=>{
   const two = await client.get(Probe, { conversation: "two" }, ctx);
   assert.notEqual(await one.pid({}, ctx), await two.pid({}, ctx));
   assert.equal(await one.say({}, ctx), "ok");
+  const originalPid = await one.pid({}, ctx);
+  assert.equal(await one.count({}, ctx), 1);
+  assert.equal(await two.count({}, ctx), 0);
   const bad = client.hold(Probe, { conversation: "missing" }, ctx);
   const state = await until(bad.state, (s) => s.kind === "failed", ctx);
   assert.equal(state.kind, "failed");
@@ -106,4 +113,8 @@ export default defineFacet(host=>{
     (s) => Object.keys(s).every((k) => s[k]?.status === "failed"),
     ctx,
   );
+  client = (await clientOf(host)).client;
+  const reopened = await client.get(Probe, { conversation: "one" }, ctx);
+  assert.notEqual(await reopened.pid({}, ctx), originalPid);
+  assert.equal(await reopened.count({}, ctx), 1);
 });

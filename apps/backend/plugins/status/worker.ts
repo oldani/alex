@@ -3,19 +3,14 @@ import {
   type LiveState,
   type UsageState,
 } from "@earendil-works/pi-durable";
-import { defineFacet, local, inVariant } from "@alex/app/v1";
+import { defineFacet, inVariant, type Ctx } from "@alex/app/v1";
 import { harnessOf, workerOf } from "@alex/app/v1/worker";
-import { ConversationStatus } from "./contract.ts";
+import { ConversationStatus, StatusReport } from "./contract.ts";
 import { Conversations } from "../conversations/contract.ts";
 import { Chat } from "../chat/contract.ts";
-const Status = local("alex.worker-status", {
-  version: 1,
-  params: {},
-  members: {},
-});
 export default defineFacet((host) => {
   const viewers = host.references(Chat);
-  host.serve(Status, (_, self) => {
+  host.serve(StatusReport, (_, self) => {
     const harness = harnessOf(self),
       worker = workerOf(self);
     const target = self.get(ConversationStatus, {}),
@@ -27,8 +22,10 @@ export default defineFacet((host) => {
         ctx,
       ),
     );
-    self.on(view, async ({ value }, ctx) => {
-      const live = value.docs["pi.live"] as LiveState | undefined;
+    async function push(ctx: Ctx) {
+      const value = view.value,
+        live = value.docs["pi.live"] as LiveState | undefined,
+        usage = value.docs["pi.usage"] as UsageState | undefined;
       const status = inVariant(target, "worker");
       if (status)
         await status.report(
@@ -36,6 +33,16 @@ export default defineFacet((host) => {
             conversation: worker().init.conversation,
             generation: worker().init.generation,
             working: !!live?.run,
+            usage: {
+              tokens: Object.values(usage?.models ?? {}).reduce(
+                (n, u) => n + u.totalTokens,
+                0,
+              ),
+              cost: Object.values(usage?.models ?? {}).reduce(
+                (n, u) => n + u.cost.total,
+                0,
+              ),
+            },
             ...(live?.generation
               ? { step: "Thinking" }
               : live?.tools?.length
@@ -45,9 +52,9 @@ export default defineFacet((host) => {
           ctx,
         );
       const last = value.entries
-        .filter((entry) => entry.model?.some((m) => m.role === "assistant"))
-        .at(-1);
-      const report = inVariant(catalog, "worker");
+          .filter((entry) => entry.model?.some((m) => m.role === "assistant"))
+          .at(-1),
+        report = inVariant(catalog, "worker");
       if (last && report)
         await report.report(
           {
@@ -58,10 +65,16 @@ export default defineFacet((host) => {
           },
           ctx,
         );
-    });
-    self.on(viewers, ({ value }) => {
-      worker().liveness.set("viewers", value.length);
-    });
-    return {};
+    }
+    self.on(view, async (_, ctx) => push(ctx));
+    self.on(viewers, ({ value }) =>
+      worker().liveness.set("viewers", value.length),
+    );
+    return {
+      push: async (_, ctx) => {
+        await push(ctx);
+        return null;
+      },
+    };
   });
 });

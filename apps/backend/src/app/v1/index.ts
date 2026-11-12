@@ -103,7 +103,7 @@ export {
   until,
   hostErrorText,
 } from "./refs.ts";
-/** Alex's domain error codes; conversation codes are thrown by phase 3's workers. */
+/** Alex domain error codes, safe to expose over links. */
 export type ErrorCode =
   | "conversation_not_found"
   | "conversation_busy"

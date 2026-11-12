@@ -11,6 +11,7 @@ import {
   domainError,
   forbidden,
   inVariant,
+  compile,
   Conversation as ConversationHost,
 } from "@alex/app/v1";
 import {
@@ -26,7 +27,8 @@ import {
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Chat, modelSchema } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
-import { Catalog, Conversations } from "./contract.ts";
+import { Catalog, Conversations, catalogSchema } from "./contract.ts";
+const catalogCheck = compile(catalogSchema);
 const Rows = defineTable("conversations", {
   version: 1,
   columns: {
@@ -60,13 +62,12 @@ export default defineFacet((host) => {
     const rows = self.table(Rows);
     const ordered = query(Rows).orderBy((r) => r.updatedAt, "desc");
     const list = self.query(rows, ordered, 500);
-    const decode = (row: (typeof list.value)[number]) => ({
-      ...row,
-      projectId: row.projectId || null,
-      titleSource:
-        row.titleSource === "user" ? ("user" as const) : ("auto" as const),
-      thinking: row.thinking as import("../settings/contract.ts").ThinkingLevel,
-    });
+    const decode = (row: (typeof list.value)[number]) => {
+      const value = { ...row, projectId: row.projectId || null };
+      if (!catalogCheck.check(value))
+        throw new Error("Invalid stored catalog row");
+      return value;
+    };
     async function row(id: string, ctx: Parameters<typeof rows.get>[1]) {
       const value = await rows.get({ id }, ctx);
       if (!value)
@@ -114,43 +115,38 @@ export default defineFacet((host) => {
               "Choose an existing project folder",
             );
           cwd = project.path;
-        } else await privateDirectory(cwd);
+        }
         const content =
           typeof input.content === "string"
             ? input.content
             : input.content
                 .flatMap((p) => (p.type === "text" ? [p.text] : []))
                 .join("\n");
+        await self.tx(async (tx) => {
+          if (await tx.get(rows, { id }))
+            throw domainError(
+              "conversation_busy",
+              "Conversation already exists",
+            );
+          await tx.put(rows, {
+            id,
+            title:
+              content.trim().split("\n")[0]?.slice(0, 80) || "New conversation",
+            titleSource: "auto",
+            projectId: input.projectId ?? "",
+            cwd,
+            scratch: !input.projectId,
+            model: input.model,
+            thinking: input.thinking,
+            settled: false,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            lastAnswer: 0,
+            readThrough: 0,
+          });
+        }, ctx);
         try {
-          await self.tx(async (tx) => {
-            if (await tx.get(rows, { id }))
-              throw domainError(
-                "conversation_busy",
-                "Conversation already exists",
-              );
-            await tx.put(rows, {
-              id,
-              title:
-                content.trim().split("\n")[0]?.slice(0, 80) ||
-                "New conversation",
-              titleSource: "auto",
-              projectId: input.projectId ?? "",
-              cwd,
-              scratch: !input.projectId,
-              model: input.model,
-              thinking: input.thinking,
-              settled: false,
-              createdAt: Date.now(),
-              updatedAt: Date.now(),
-              lastAnswer: 0,
-              readThrough: 0,
-            });
-          }, ctx);
-        } catch (error) {
-          if (!input.projectId) await rm(cwd, { recursive: true, force: true });
-          throw error;
-        }
-        try {
+          if (!input.projectId) await privateDirectory(cwd);
           const chat = inVariant(
             await ctx.get(Chat, { conversation: id }),
             "owner",
@@ -210,7 +206,20 @@ export default defineFacet((host) => {
         if (workers().generation(input.id) !== input.generation) return null;
         const { id, generation: _generation, ...change } = input;
         await self.tx(async (tx) => {
-          if (await tx.get(rows, { id })) await tx.update(rows, { id }, change);
+          const existing = await tx.get(rows, { id });
+          if (!existing) return;
+          if (
+            change.lastAnswer !== undefined &&
+            change.lastAnswer <= existing.lastAnswer
+          ) {
+            const {
+              updatedAt: _updated,
+              lastAnswer: _answer,
+              ...metadata
+            } = change;
+            if (Object.keys(metadata).length)
+              await tx.update(rows, { id }, metadata);
+          } else await tx.update(rows, { id }, change);
         }, ctx);
         return null;
       },

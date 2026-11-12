@@ -77,6 +77,7 @@ export async function createServer(
     lock?: boolean;
     now?: () => number;
     plugins?: ReturnType<typeof openPlugins>;
+    idleMs?: number;
   } = {},
 ) {
   await privateDirectory(config.home);
@@ -90,7 +91,7 @@ export async function createServer(
         ),
         (lock) => lock.release(),
       );
-    // Opened in reverse of phase 2's shutdown order: HTTP, host, store, plugins, then owner access and the lock.
+    // Open in reverse shutdown order: HTTP, workers, host, store, plugins, owner access, lock.
     const access = resources.add(
       await OwnerAccess.open(config.home, options.now),
       (access) => access.close(),
@@ -117,26 +118,33 @@ export async function createServer(
       (host) => host.close(ctx),
     );
     const workers = resources.add(
-      conversationWorkers(host, plugins, config.home, async (id, context) => {
-        const catalog = await host.get(Catalog, {}, context);
-        const row = await catalog.row({ id }, context);
-        return {
-          meta: {
-            title: row.title,
-            titleSource: row.titleSource,
-            settled: row.settled,
-            model: row.model,
-            thinking: row.thinking,
-            cwd: row.cwd,
-            projectId: row.projectId,
-            scratch: row.scratch,
-          },
-          cwd: row.cwd,
-          scratch: row.scratch,
-          model: row.model,
-          thinking: row.thinking,
-        };
-      }),
+      conversationWorkers(
+        host,
+        plugins,
+        config.home,
+        async (id, context) =>
+          host.root(async (c) => {
+            const catalog = await c.get(Catalog, {});
+            const row = await catalog.row({ id }, c);
+            return {
+              meta: {
+                title: row.title,
+                titleSource: row.titleSource,
+                settled: row.settled,
+                model: row.model,
+                thinking: row.thinking,
+                cwd: row.cwd,
+                projectId: row.projectId,
+                scratch: row.scratch,
+              },
+              cwd: row.cwd,
+              scratch: row.scratch,
+              model: row.model,
+              thinking: row.thinking,
+            };
+          }, context),
+        options.idleMs === undefined ? {} : { idleMs: options.idleMs },
+      ),
       (workers) => workers.close(ctx),
     );
     // Closed first: HTTP drains before the host is sealed.

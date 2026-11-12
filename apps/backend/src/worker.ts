@@ -13,9 +13,11 @@ import { Liveness } from "./harness/liveness.ts";
 import { workerCore } from "./harness/core.ts";
 import { conversationDirectory, openHostStore } from "./hosts/store.ts";
 import { WORKER_PACKAGES } from "./hosts/host-packages.ts";
+let workerHome = "\0";
 workerMain(
   async ({ address, start, parent, plugins, onClose }, ctx) => {
     const init = start as unknown as WorkerInit;
+    workerHome = init.home;
     const dir = conversationDirectory(init.home, init.conversation);
     const store = await openHostStore(dir, ctx);
     onClose((c) => store.close(c));
@@ -75,7 +77,9 @@ workerMain(
     redact: (error) => ({
       message:
         error instanceof Error
-          ? error.message.replaceAll(process.env.HOME ?? "\0", "~")
+          ? error.message
+              .replaceAll(workerHome, "<ALEX_HOME>")
+              .replaceAll(process.env.HOME ?? "\0", "~")
           : "Worker failed",
     }),
     onError: (error) => console.error("worker", error),

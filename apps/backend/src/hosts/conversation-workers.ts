@@ -1,5 +1,11 @@
 // Adapted from pi/apps/p2/src/hosts/session-workers.ts (MIT).
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  renameSync,
+  statSync,
+  realpathSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Host } from "@earendil-works/chord";
@@ -25,12 +31,25 @@ export function conversationWorkers(
   ) => Promise<Omit<WorkerInit, "generation" | "home" | "conversation">>,
   options: { idleMs?: number } = {},
 ) {
+  const realHome = realpathSync(home);
   const generations = new Map<string, number>();
   const crashes = new Map<string, number[]>();
+  const reasons = new Map<string, string>();
   const generation = (id: string) => generations.get(id) ?? 0;
   let closed = false;
   let running = new Set<string>();
   const failed = (error: WorkersError) => {
+    if (error.kind === "worker_failed") {
+      const reason =
+        error.error instanceof Error
+          ? error.error.message
+          : String(error.error);
+      const tail = error.stderrTail?.trim().split("\n").slice(-6).join("\n");
+      reasons.set(
+        error.address.slice("conversation|".length),
+        `${reason}${tail ? `: ${tail}` : ""}`.replaceAll(home, "<ALEX_HOME>"),
+      );
+    }
     if (error.kind === "worker_exited" && running.has(error.address)) {
       const id = error.address.slice("conversation|".length);
       const recent = (crashes.get(id) ?? []).filter(
@@ -77,7 +96,7 @@ export function conversationWorkers(
         generations.set(id, generation(id) + 1);
         return { ...init, home, conversation: id, generation: generation(id) };
       },
-      lock: (address) => `alex:${home}:worker:${address.params.id}`,
+      lock: (address) => `alex:${realHome}:worker:${address.params.id}`,
       idleMs: () => options.idleMs ?? 300_000,
       plugins,
       onOutput: (address, _stream, chunk) => {
@@ -119,6 +138,7 @@ export function conversationWorkers(
   return {
     workers,
     generation,
+    error: (id: string) => reasons.get(id),
     async retry(id: string, ctx: Context) {
       crashes.delete(id);
       await workers.retry(Conversation({ id }), ctx);

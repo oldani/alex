@@ -15,5 +15,5 @@ export {
   displayPath,
 } from "../../fs/directories.ts";
 export { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-export type { ExecutionEnv } from "../../agent/execution-env.ts";
-export { NodeExecutionEnv } from "../../agent/execution-env.ts";
+export type { ExecutionEnv } from "../../harness/execution-env.ts";
+export { NodeExecutionEnv } from "../../harness/execution-env.ts";

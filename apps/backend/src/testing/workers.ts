@@ -7,7 +7,13 @@ import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import { Conversations } from "../../plugins/conversations/contract.ts";
 import { Chat } from "../../plugins/chat/contract.ts";
 export async function workerFixture(
-  options: { responses?: string; listen?: boolean; port?: number } = {},
+  options: {
+    responses?: string;
+    listen?: boolean;
+    port?: number;
+    idleMs?: number;
+    tokensPerSecond?: number;
+  } = {},
 ) {
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
@@ -24,7 +30,7 @@ import {createModels} from "@earendil-works/pi-ai";
 import {fauxProvider,fauxAssistantMessage,fauxToolCall} from "@earendil-works/pi-ai/providers/faux";
 const Config=local("alex.test-models",{version:1,params:{},members:{}});
 export default defineFacet(host=>host.serve(Config,(_,self)=>{
- const faux=fauxProvider({tokensPerSecond:40});
+ const faux=fauxProvider({tokensPerSecond:${options.tokensPerSecond ?? 40}});
  faux.setResponses(${options.responses ?? '[fauxAssistantMessage("A deliberately slow streamed answer with enough words to exercise concurrent sends and worker restarts."),fauxAssistantMessage("A useful title"),fauxAssistantMessage("Follow up answer"),fauxAssistantMessage("Continued answer")]'});
  const models=createModels();models.setProvider(faux.provider);
  self.contribute(HarnessConfig,{default:{models:()=>models,settings:()=>({retry:{maxRetries:3,baseDelayMs:1},toolExecution:"parallel"})}});
@@ -38,6 +44,7 @@ export default defineFacet(host=>host.serve(Config,(_,self)=>{
       listen: options.listen ?? false,
       lock: false,
       plugins: openPlugins(root),
+      ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
     },
   );
   const { client } = await clientOf(server.host);

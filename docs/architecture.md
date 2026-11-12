@@ -4,11 +4,11 @@ Alex is a local-first web UI for a coding agent, built on Chord v2 and pi packag
 pinned at **1.5.2**. The server runs from TypeScript source on Node >=22.19.0; Vite
 builds the React/Tailwind/shadcn web app.
 
-**Migration status: phase 2 is implemented.** Settings, projects, provider sign-in,
-resources, and devices use Chord plugins. Conversations deliberately do not work:
-the old server is gone, and phase 3 will introduce one worker per conversation.
-The existing conversation UI displays the removed endpoints' errors, rather than
-connecting to the removed socket or pretending to have conversations.
+**Migration status: phase 3 is implemented.** Settings, projects, provider sign-in,
+resources, devices, and conversations use Chord plugins. Each conversation runs in
+its own worker process and store. The legacy conversation service, socket,
+in-memory index, and protocol package are gone. Outbox/optimism, server drafts,
+unread marks, full-text search, and the reload UI remain later phases.
 
 ## Hosts and transport
 
@@ -17,9 +17,12 @@ browser (client Chord host, no address)
   └─ cookie-authenticated WebSocket /chord
        └─ server host: Server(), principal { kind: "server" }
             ├─ Chord HTTP, files, owner access, web routes (base code)
-            ├─ settings, projects, providers, resources, devices (plugins)
-            ├─ server/store.sqlite (Chord store)
-            └─ auth.json (pi-ai credentials, cross-process file lock)
+            ├─ catalog/status, settings, projects, providers, resources, devices
+            ├─ server/store.sqlite (Chord store; sidebar reads never fork)
+            ├─ auth.json (pi-ai credentials, cross-process file lock)
+            └─ IPC → Conversation({ id }) worker host (on first Chat hold)
+                       ├─ chat, providers, resources, titles, coding-tools, codemode
+                       └─ workers/conversation/<id>/store.sqlite + files/
 ```
 
 - `createHttp`, `createPlugins`, and `createHost` are wired directly in
@@ -31,18 +34,19 @@ browser (client Chord host, no address)
   `remote` views expose them. Data remains shared across devices, with live
   queries for tables and `self.follow` for native state.
 - `@alex/app/v1` is the browser-safe plugin API; `/node` and `/server` are
-  Node-only modules. `/worker` is reserved for phase 3. `packages/app/v1` is a
+  Node-only modules. `/worker` exposes harness and worker registries. `packages/app/v1` is a
   symlink to `apps/backend/src/app/v1`: Node export targets cannot leave a package
   with `../`, so the exports point through that symlink to the authoritative files.
 - Server and conversation host kinds are defined in `src/hosts/identities.ts`.
   Owner principals carry a device session ID; worker principals carry a
-  conversation ID and generation. Workers are not started in this phase.
+  conversation ID and generation. Only owners and the server may route to workers.
 - The web app holds contracts with Chord's React hooks, inside `HostProvider`.
   One reconnecting Chord link serves the migrated features. A protocol/contract
   mismatch reloads the page once, guarded in `sessionStorage` against a loop.
-- Chord's plugin watcher only marks changes. There is no automatic plugin reload,
-  worker management, or Apply changes action yet. Base-code changes restart the
-  dev server; rebuilt web files are read on the next request.
+- Chord's plugin watcher only marks changes. There is no automatic reload or
+  Apply changes action yet. Explicit server-then-workers rollout is tested. Base
+  code changes reach workers on server restart: the worker base is built once,
+  warmed after listen, and forked from `cache/workers/conversation`.
 
 ### Device identity and Chord 1.5.2
 
@@ -76,6 +80,13 @@ lock fails closed with the path to remove after confirming no server is running.
   server/
     store.sqlite            projects, settings, provider OAuth device ID
     files/                  Chord Files
+  workers/conversation/<id>/
+    store.sqlite            Durable records (owner alex.durable), worker documents
+    files/                  worker Chord Files
+  scratch/<id>/             cwd without a project
+  cache/workers/conversation/  worker base, rebuilt per server start
+  cache/node/               Node compile cache
+  logs/conversation-<id>.log  stdout/stderr, 1 MiB + one previous file
   AGENTS.md, skills/, prompts/
 ```
 
@@ -102,12 +113,57 @@ lock fails closed with the path to remove after confirming no server is running.
   rename. Device usage writes are throttled to once a minute per session and never delay
   authentication.
 - Resource loaders live in the resources plugin; draft file search lives in the
-  projects plugin. Global/project resource precedence and filesystem caching are
-  unchanged. The legacy `agent/` code imports plugin modules directly until phase 3
-  moves it; there is no second projects or settings implementation.
+  projects plugin and conversation-scoped search runs in the worker. Global/project
+  precedence and filesystem caching are unchanged. Scratch conversations use global
+  prompt resources only. Built-ins win over prompt templates and skill expansion.
 - Settings are read per key: an invalid stored value falls back to its default.
   Project adds check the canonical path inside the transaction, so concurrent adds
   of one folder add it once.
+
+## Conversation workers and Durable
+
+- The server's `alex.catalog:conversations` table owns the sidebar: UUIDv7 IDs,
+  titles, project/cwd/scratch placement, model/thinking mirrors, settled state,
+  activity times, and reserved unread counters. Its live query holds the newest
+  500 rows; `page` exposes older rows. Title/project filtering remains client-side.
+- Create commits a row, prepares its scratch folder if needed, then awaits
+  `Chat.send`. A failed first send removes that row, worker data, and scratch
+  folder. Project folders are never deleted. Reconciliation removes worker
+  directories without catalog rows; a row with no worker directory is normal.
+- The worker's Durable conversation is always `ROOT_CONVERSATION_ID` (1). Entry
+  and submission IDs remain Durable numbers, scoped to that worker. Alex metadata
+  is the version-1 `alex.conversation` document, exposed separately as `Chat.meta`,
+  never merged into `Chat.view.docs`.
+- The host-lifetime `HarnessHost` opens `StoreStorage.open(store, "alex.durable",
+  ctx)` beside Chord's own records. It creates the root only when absent.
+  **Durable opens paused:** the worker connects to its parent before plugin load,
+  waits for the harness to become live (a failed open fails startup), and calls
+  `resume()` only after all facets load.
+- `Extensions` supplies the live Durable registry; `HarnessConfig` supplies models
+  and settings functions read at each use. Providers own file-locked credentials
+  and Models in each worker, following read-only server settings. Resources own
+  prompt sections, admission expansion, and first-load input gates. Coding tools
+  include Photon images and preserve bash structured output in transcript details.
+  Codemode owns a 256 MiB sandbox and drains in-flight scripts on reload.
+- `Chat` exposes Durable's default 50–100-entry moving window, metadata, context
+  token estimates/cost, entries paging, send/steer/follow-up, withdraw, stop,
+  continue, and configure. Configure/rename/settle commit the document and await
+  catalog reporting before returning. Status follows Durable's live document and
+  is pushed before work-starting methods answer.
+- Workers stop after five idle minutes only when holds, calls, and Durable tasks
+  are all idle. A running worker that crashes restarts for its holders up to five
+  times in 60 seconds; the sixth crash and failed starts wait for explicit Retry.
+  Reports are fenced by conversation and in-memory worker generation.
+- Output is private, rotated at 1 MiB with one previous log; failed status includes
+  a short stderr tail with the home path redacted. Deletion removes the row before
+  suspending/stopping its worker and deleting its store and scratch folder.
+  Chord 1.5.2 suspends held routes on stop, so the browser also uses catalog removal
+  to show deletion instead of offering Retry for a deleted conversation.
+- Installed-API constraints: `retry` is reserved on references, so the catalog
+  action is `retryWorker`. React's `useHold` has no disabled form; the optional
+  conversation hook owns the equivalent hold/release lifecycle directly to avoid
+  starting a worker on the new-chat screen. Cross-plugin contracts import shared
+  schemas from the versioned app API, not through another plugin's contract.
 
 ## Owner sign-in and security
 
@@ -160,8 +216,10 @@ expose Alex to people you would not trust with a shell on the host computer.
   code is in `@alex/app/v1`'s `ErrorCode`) for safe domain errors.
 - Owner views are `remote` contracts over a host-lifetime `local` object. A factory
   calls `requireOwner(principal)`; its methods come from `ownerMethods(data,
-  [...names])`, which checks every caller. A later principal (phase 3's worker) gets
-  its own variant, built the same way.
+  [...names])`, which checks every caller. Worker variants expose only settings
+  values and generation-checked catalog/status reports. A remote report validates
+  the worker caller before forwarding to its server-local data object (local
+  references act as their host, not the forwarding method's caller).
 - Natives shared between objects or plugins go through keyed registries
   (`keyedRegistry`/`serveKeyed`), read at each use: `OwnerAccesses.owner`, the
   providers plugin's login flows.
@@ -177,9 +235,11 @@ expose Alex to people you would not trust with a shell on the host computer.
   admission/revocation checks, `testPlugin` with stubs, and client hosts on memory
   links. Cross-process credential tests use actual file locks and pi-ai's faux
   provider. Never call real model APIs in tests.
-- Web: Vitest for pure UI logic, QR countdown, and the reconnect loop's manual-clock
-  backoff/wake/cancellation cases. One legacy REST conversation integration suite
-  is explicitly skipped until phase 3; low-level harness tests still run.
+- Web: Vitest for selectors, contract-backed transcript paging/gaps, composer logic,
+  QR countdown, and the reconnect loop's manual-clock backoff/wake/cancellation cases.
+  Backend tests use real forks and faux models for chat, tools, project cwd safety,
+  crash/resume, crash limits/Retry, busy/idle behavior, failed-create rollback,
+  deletion, late join, and explicit titles rollout. No legacy skipped suite remains.
 - Run `npm run format` after changes. Before every commit run `format:check`,
   `typecheck`, `test`, and `build` at the root.
 
@@ -192,5 +252,7 @@ browser still working. Mobile-sized layouts were inspected in Chromium.
 
 Still unverified: physical-phone keyboard/safe-area/touch/installed behavior,
 real Anthropic/OpenAI accounts (including OAuth pasted redirects), and an actual
-HTTPS reverse proxy such as Tailscale Serve. Conversations remain unavailable
-until phase 3; worker-based browser end-to-end tests arrive in phase 7.
+HTTPS reverse proxy such as Tailscale Serve. Phase 3 also verified a worker-backed
+transcript in headless Chromium, reload/late join, no browser errors, and a narrow
+viewport without horizontal overflow. Comprehensive browser end-to-end tests arrive
+in phase 7.

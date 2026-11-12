@@ -8,9 +8,13 @@ import {
 } from "@earendil-works/pi-ai/providers/faux";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
-import { createAlexRegistry } from "./registry.js";
-import { createResourceLoader } from "../../plugins/resources/loader.ts";
-import { NodeExecutionEnv } from "./execution-env.js";
+import { createRegistry } from "@earendil-works/pi-durable";
+import { createCodingTools } from "@earendil-works/pi-durable/tools";
+import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
+import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
+import { createAlexCore } from "./prompt.ts";
+import { createResourceLoader } from "./loader.ts";
+import { NodeExecutionEnv } from "../../src/harness/execution-env.ts";
 
 test("Alex prompt is deterministic and follows the offered tools", async () => {
   const faux = fauxProvider();
@@ -32,10 +36,16 @@ test("Alex prompt is deterministic and follows the offered tools", async () => {
     },
   ]);
   const sandbox = new CodemodeSandbox();
-  const registry = await createAlexRegistry(
-    createResourceLoader({ alexHome: "/nonexistent/alex-home" }),
-    sandbox,
+  const registry = createRegistry();
+  registry.install(
+    createCodingTools({ images: await createNodePhotonImages() }),
   );
+  registry.install(
+    createAlexCore(
+      createResourceLoader({ alexHome: "/nonexistent/alex-home" }),
+    ),
+  );
+  registry.install(createCodemodeExtension({ sandbox }));
   const harness = await Harness.open(
     new MemoryStorage(),
     {

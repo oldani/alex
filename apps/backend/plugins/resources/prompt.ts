@@ -1,9 +1,4 @@
-import {
-  defineExtension,
-  section,
-  hook,
-  ToolTask,
-} from "@earendil-works/pi-durable";
+import { defineExtension, section } from "@earendil-works/pi-durable";
 import { ConversationDoc as AlexConversationDoc } from "@alex/app/v1/worker";
 import type { ResourceLoader } from "./loader.ts";
 import { renderProjectContext } from "./context-files.ts";
@@ -64,20 +59,6 @@ function skillReader(agent: {
 export const createAlexCore = (resources: Pick<ResourceLoader, "load">) =>
   defineExtension({
     name: "alex.core",
-    // Durable keeps structuredOutput for programs, not transcript results. Preserve
-    // shell metadata as details so every late-joining client gets exit/truncation info.
-    hooks: [
-      hook(ToolTask, {
-        afterTool(call, result) {
-          return call.name === "bash" && result.structuredOutput !== undefined
-            ? {
-                ...result,
-                details: { structuredOutput: result.structuredOutput },
-              }
-            : result;
-        },
-      }),
-    ],
     sections: [
       section(
         "preamble",
