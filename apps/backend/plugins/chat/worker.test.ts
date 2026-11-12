@@ -40,3 +40,39 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   );
   assert.equal(await stat(join(f.home, "scratch", id)).catch(() => null), null);
 });
+test("the draft persists across a worker restart and sending clears it", {
+  timeout: 30000,
+}, async (t) => {
+  const f = await workerFixture();
+  t.after(() => f.close());
+  const { conversationId: id, chat } = await f.create();
+  await chat.saveDraft({ text: "Half a thought" }, ctx);
+  assert.equal(chat.draft.value.text, "Half a thought");
+  const states = f.server.workers.workers.state,
+    key = `conversation|${id}`;
+  const old = states.value[key];
+  assert.ok(old && old.status === "running");
+  process.kill(old.pid, "SIGKILL");
+  await until(
+    states,
+    (s) => s[key]?.status === "running" && s[key].pid !== old.pid,
+    ctx,
+  );
+  await until(chat.state, (s) => s.kind === "live", ctx);
+  const { clientOf } = await import("../../src/testing/chord.ts");
+  const other = await clientOf(f.server.host);
+  t.after(() => other.client.close(ctx));
+  const { Chat } = await import("./contract.ts");
+  const phone = await other.client.get(Chat, { conversation: id }, ctx);
+  assert.equal(phone.draft.value.text, "Half a thought");
+  await chat.send(
+    {
+      content: "Half a thought",
+      requestId: "draft-send",
+      whenBusy: "followUp",
+    },
+    ctx,
+  );
+  assert.equal(chat.draft.value.text, "");
+  await chat.stop({}, ctx);
+});

@@ -41,7 +41,18 @@ export const configureSchema = obj({
 });
 export type ConfigureChange = Static<typeof configureSchema>;
 export const statsSchema = obj({ contextTokens: num(), cost: num() });
-const state = { view: viewSchema, meta: metaSchema, stats: statsSchema };
+/** The composer's unsent text, shared by every device; `updatedAt` 0 before any save. */
+export const draftSchema = obj({
+  text: str({ max: 1_000_000 }),
+  updatedAt: int(),
+});
+export type ChatDraft = Static<typeof draftSchema>;
+const state = {
+  view: viewSchema,
+  meta: metaSchema,
+  stats: statsSchema,
+  draft: draftSchema,
+};
 const methods = {
   send: method(
     obj({
@@ -60,9 +71,20 @@ const methods = {
     obj({ submissionId: entryId }),
   ),
   configure: method(configureSchema, metaSchema),
+  /** Saves the composer's text (the page debounces it); sending clears it. */
+  saveDraft: method(obj({ text: str({ max: 1_000_000 }) })),
 };
 /** Every `Chat` method, in one place for its variants. */
 export const CHAT_METHODS = Object.keys(methods) as (keyof typeof methods)[];
+/** The worker's persisted draft document (a host-lifetime object: one per conversation's worker). */
+export const DraftData = local("alex.chat-draft", {
+  version: 1,
+  params: {},
+  members: {
+    draft: draftSchema,
+    save: method(obj({ text: str({ max: 1_000_000 }) })),
+  },
+});
 /** The worker's root conversation, shared by every `Chat` holder. */
 export const ChatData = local("alex.chat-conversation", {
   version: 1,

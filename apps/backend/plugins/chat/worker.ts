@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-durable";
 import {
   defineFacet,
+  defineState,
   requireOwner,
   ownerMethods,
   domainError,
@@ -33,6 +34,8 @@ import {
 import {
   Chat,
   ChatData,
+  DraftData,
+  draftSchema,
   CHAT_METHODS,
   type ConfigureChange,
 } from "./contract.ts";
@@ -41,6 +44,14 @@ import {
   type CatalogReport,
 } from "../conversations/contract.ts";
 import { StatusReport } from "../status/contract.ts";
+/** The composer's text, persisted in the worker's store. */
+const Draft = defineState("alex.draft", {
+  schema: draftSchema,
+  version: 1,
+  persist: true,
+  initial: () => ({ text: "", updatedAt: 0 }),
+  checkpointWhen: () => true,
+});
 const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   const harness = harnessOf(self),
     worker = workerOf(self);
@@ -49,6 +60,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     expansions = self.registry(InputExpansions);
   const catalog = self.get(Conversations, {});
   const status = self.get(StatusReport, {});
+  const drafts = self.get(DraftData, {});
   const root = self.open(
     async (ctx) => {
       const c = await harness().durable.conversation(ROOT_CONVERSATION_ID, ctx);
@@ -135,6 +147,8 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     view,
     meta,
     stats: self.derive([stats], ([value]) => value),
+    draft: drafts.draft,
+    saveDraft: (input, ctx) => drafts.save(input, ctx),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
@@ -168,6 +182,8 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
             ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
           });
         }, ctx);
+        // Sent: the composer's saved text is gone on every device.
+        if (drafts.draft.value.text) await drafts.save({ text: "" }, ctx);
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -257,6 +273,19 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   };
 };
 export default defineFacet((host) => {
+  host.serve(DraftData, (_, self) => {
+    const draft = self.state(Draft);
+    return {
+      draft,
+      save: async ({ text }, ctx) => {
+        await draft.change((value) => {
+          value.text = text;
+          value.updatedAt = Date.now();
+        }, ctx);
+        return null;
+      },
+    };
+  });
   host.serve(ChatData, serve);
   host.serve(Chat, ({ conversation }, principal, self) => {
     // The server relays an owner's create; owners reach the rest through their own link.
@@ -272,6 +301,7 @@ export default defineFacet((host) => {
         view: data.view,
         meta: data.meta,
         stats: data.stats,
+        draft: data.draft,
         ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
       },
     };

@@ -1,5 +1,9 @@
 import { useRef, useState, type RefObject } from "react";
 import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
+import {
+  markAuthored,
+  useServerDraft,
+} from "@/features/composer/use-server-draft";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
@@ -55,6 +59,7 @@ export function Composer({
   resources: ResourcesState;
 }) {
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
+  useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
   const git = useProjectGit(projectId);
@@ -79,6 +84,7 @@ export function Composer({
     setPending(true);
     try {
       // Templates and skills expand on the backend; the transcript shows the expanded message.
+      if (active.id) markAuthored(active.id, draft);
       if (await submit(draft, mode)) setDraft("");
     } finally {
       sending.current = false;

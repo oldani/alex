@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { watchStore } from "@earendil-works/chord/react";
 import type { NativeWatchable, Watchable } from "@earendil-works/chord/watch";
 import type { ChatMeta } from "@alex/app/v1";
-import { Chat } from "@plugins/chat/contract";
+import { Chat, type ChatDraft } from "@plugins/chat/contract";
 import {
   ConversationTranscript,
   type TranscriptItem,
@@ -18,6 +18,7 @@ export type Snapshot = {
   view?: View;
   meta?: ChatMeta;
   stats?: { contextTokens: number; cost: number };
+  draft?: ChatDraft;
   transcript?: Transcript;
   error?: string;
   ended?: boolean;
@@ -76,6 +77,7 @@ function createReplica(chat: Held<typeof Chat>) {
         }),
         follow(chat.meta, (meta) => update({ meta })),
         follow(chat.stats, (stats) => update({ stats })),
+        follow(chat.draft, (draft) => update({ draft })),
       ];
       return () => {
         for (const stop of stops) stop();
