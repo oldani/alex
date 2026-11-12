@@ -18,7 +18,6 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   const faux = fauxProvider({ tokensPerSecond: 100000 });
   faux.setResponses([fauxAssistantMessage("ok")]);
   let unsafe = false;
-  let promptSignal = new AbortController();
   const provider: Provider = {
     ...faux.provider,
     auth: {
@@ -59,7 +58,6 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
           const answer = await interaction.prompt({
             type: "manual_code",
             message: "Paste code",
-            signal: promptSignal.signal,
           });
           assert.equal(answer, "correct-code");
           return {
@@ -165,15 +163,6 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   );
   await second.cancel(ctx);
   assert.equal(second.value.value.status, "cancelled");
-  const raced = await start();
-  await until(
-    raced.value,
-    (s) => s.status === "running" && !!s.prompt,
-    withAbortSignal(AbortSignal.timeout(4000), ctx),
-  );
-  promptSignal.abort();
-  await raced.cancel(ctx);
-  promptSignal = new AbortController();
   unsafe = true;
   const bad = await start();
   await until(

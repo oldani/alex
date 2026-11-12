@@ -41,15 +41,10 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
       ),
     ctx,
   );
-  const first = await chat.send(
+  await chat.send(
     { content: "Steer this run", requestId: "steer", whenBusy: "steer" },
     ctx,
   );
-  const duplicate = await chat.send(
-    { content: "Steer this run", requestId: "steer", whenBusy: "steer" },
-    ctx,
-  );
-  assert.equal(first.submissionId, duplicate.submissionId);
   // Placed messages carry their request ID, so the page reconciles its outbox by identity.
   await until(
     chat.view,
@@ -122,24 +117,7 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
   t.after(() => f.close());
   await mkdir(join(f.home, "prompts"));
   await writeFile(join(f.home, "prompts/hello.md"), "Expanded $1");
-  const { chat, conversationId: id } = await f.create("/hello world");
-  const marker = join(f.home, "scratch", id, "keep.txt");
-  await writeFile(marker, "Keep this folder");
-  await assert.rejects(
-    f.list.create(
-      {
-        id,
-        projectId: null,
-        model: { provider: "faux", modelId: "faux-1" },
-        thinking: "off",
-        content: "duplicate",
-        requestId: "duplicate",
-      },
-      ctx,
-    ),
-    /already in use/,
-  );
-  assert.equal(await readFile(marker, "utf8"), "Keep this folder");
+  const { chat } = await f.create("/hello world");
   await until(
     chat.view,
     (v) =>

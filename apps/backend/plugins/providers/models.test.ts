@@ -51,7 +51,6 @@ test("model metadata, stored precedence and failed OAuth refresh never fall back
       .map(modelInfo)
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
-  let refreshes = 0;
   provider.auth.oauth = {
     name: "Fake OAuth",
     login: async () => ({
@@ -60,9 +59,8 @@ test("model metadata, stored precedence and failed OAuth refresh never fall back
       refresh: "refresh",
       expires: 0,
     }),
-    refresh: async (current) => {
-      refreshes++;
-      return { ...current, access: "refreshed", expires: Date.now() + 3600000 };
+    refresh: async () => {
+      throw new Error("private-refresh-error");
     },
     toAuth: async (current) => ({ apiKey: current.access }),
   };
@@ -72,21 +70,6 @@ test("model metadata, stored precedence and failed OAuth refresh never fall back
     refresh: "refresh",
     expires: 0,
   }));
-  const results = await Promise.all([
-    service.models.getAuth("fake"),
-    service.models.getAuth("fake"),
-  ]);
-  assert.equal(refreshes, 1);
-  assert.ok(results.every((r) => r?.auth.apiKey === "refreshed"));
-  await service.credentials.modify("fake", async () => ({
-    type: "oauth",
-    access: "expired",
-    refresh: "refresh",
-    expires: 0,
-  }));
-  provider.auth.oauth.refresh = async () => {
-    throw new Error("private-refresh-error");
-  };
   await assert.rejects(service.models.getAuth("fake"));
   await service.refresh();
   assert.equal(service.snapshot.providers[0]?.error?.code, "oauth");

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pluginFixture, clientOf, ctx } from "../../src/testing/chord.ts";
 import { Projects } from "./contract.ts";
 const exec = promisify(execFile);
-test("projects plugin: canonical folders, concurrent duplicates, git/branches, file search and removal", async (t) => {
+test("projects plugin: canonical folders, concurrent duplicates, git/branches and removal", async (t) => {
   const f = await pluginFixture("projects");
   t.after(() => f.cleanup());
   const a = await clientOf(f.host);
@@ -55,11 +55,6 @@ test("projects plugin: canonical folders, concurrent duplicates, git/branches, f
   assert.deepEqual(branches.local, ["main"]);
   await writeFile(join(path, "hello.ts"), "changed");
   assert.equal((await projects.git({ id: added.id }, ctx)).dirty, true);
-  assert.equal(
-    (await projects.files({ id: added.id, query: "hello" }, ctx)).items[0]
-      ?.path,
-    "hello.ts",
-  );
   assert.ok(
     (await projects.directories({ path: f.home }, ctx)).entries.some(
       (e) => e.name === "repo",

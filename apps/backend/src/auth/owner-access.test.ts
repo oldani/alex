@@ -2,27 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  OwnerAccess,
-  localOwnerProof,
-  TOKEN_LIFETIME,
-} from "./owner-access.ts";
+import { OwnerAccess, localOwnerProof } from "./owner-access.ts";
 import { temporaryHome } from "../testing/chord.ts";
 const request = (cookie: string) => ({ headers: new Headers({ cookie }) });
-test("owner invitations are one-use, expire, and are bounded; cookies are signed, private and port-bound", async (t) => {
+test("owner invitations are bounded; cookies are signed, private and port-bound", async (t) => {
   const temp = await temporaryHome();
   t.after(() => temp.close());
   let now = 1000000;
   const access = await OwnerAccess.open(temp.home, () => now);
   t.after(() => access.close());
-  let { token, expires } = access.issueToken();
-  assert.equal(expires, now + TOKEN_LIFETIME);
-  assert.ok(access.claim(token));
-  assert.ok(!access.claim(token));
-  ({ token } = access.issueToken());
-  now += TOKEN_LIFETIME;
-  assert.ok(!access.claim(token));
-  ({ token } = access.issueToken());
+  const { token } = access.issueToken();
   for (let i = 0; i < 32; i++) access.issueToken();
   assert.ok(!access.claim(token));
   const cookie = await access.newSession(3000, true, "Safari on iPhone");

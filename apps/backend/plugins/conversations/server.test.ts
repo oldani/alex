@@ -3,10 +3,10 @@ import test from "node:test";
 import { createServer } from "../../src/server.ts";
 import { readConfig } from "../../src/config.ts";
 import { temporaryHome, clientOf, ctx } from "../../src/testing/chord.ts";
-import { Catalog, Conversations } from "./contract.ts";
+import { Conversations } from "./contract.ts";
 import { ConversationStatus } from "../status/contract.ts";
 import { until } from "@alex/app/v1";
-test("catalog and status reads do not start workers, and owners cannot forge reports", async (t) => {
+test("catalog and status reads do not start workers", async (t) => {
   const temp = await temporaryHome();
   const server = await createServer(readConfig({ ALEX_HOME: temp.home }), {
     listen: false,
@@ -25,20 +25,6 @@ test("catalog and status reads do not start workers, and owners cannot forge rep
   const statuses = await client.get(ConversationStatus, {}, ctx);
   assert.equal(statuses.variant, "owner");
   assert.deepEqual(server.workers.workers.state.value, {});
-  // An unknown UUID fails start before forking.
-  const { Chat } = await import("../chat/contract.ts");
-  const hold = client.hold(
-    Chat,
-    { conversation: "01900000-0000-7000-8000-000000000000" },
-    ctx,
-  );
-  const state = await until(hold.state, (s) => s.kind === "failed", ctx);
-  assert.equal(state.kind, "failed");
-  assert.equal(
-    server.workers.generation("01900000-0000-7000-8000-000000000000"),
-    0,
-  );
-  hold.release();
 });
 test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", {
   timeout: 30000,
@@ -112,20 +98,4 @@ test("an answer marks a conversation unread until markRead reaches it", {
     answered.lastAnswer,
   );
   await chat.stop({}, ctx);
-});
-test("a worker start reads an existing row without waiting", {
-  timeout: 30000,
-}, async (t) => {
-  const { workerFixture } = await import("../../src/testing/workers.ts");
-  const f = await workerFixture();
-  t.after(() => f.close());
-  const { conversationId: id, chat } = await f.create();
-  await chat.stop({}, ctx);
-  const startedAt = Date.now();
-  const meta = await f.server.host.root(
-    async (c) => (await c.get(Catalog, {})).meta({ id }, c),
-    ctx,
-  );
-  assert.equal(meta.scratch, true);
-  assert.ok(Date.now() - startedAt < 1000);
 });

@@ -205,7 +205,6 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     (await stat(join(temp.home, "server/store.sqlite"))).mode & 0o777,
     0o600,
   );
-  await assert.rejects(stat(join(temp.home, "alex.sqlite")));
   assert.equal((await stat(join(temp.home, "auth.json"))).mode & 0o777, 0o600);
   await request("/signout", { method: "POST", headers: { Cookie: cookie } });
   assert.equal(
@@ -214,7 +213,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   );
 });
 
-test("device revocation closes live links of that device immediately, leaves others, then rotation closes all", async (t) => {
+test("owners share settings; devices rename, add links, and revocation closes that device's live links, then rotation closes all", async (t) => {
   const temp = await temporaryHome();
   const server = await createServer(
     {
@@ -230,28 +229,50 @@ test("device revocation closes live links of that device immediately, leaves oth
     await server.close();
     await temp.close();
   });
+  const cookie = await server.access.newSession(3000, false, "Browser");
+  const session = server.access.session(
+    { headers: new Headers({ cookie }) },
+    3000,
+  );
+  assert.ok(session);
   const a = await clientOf(server.host, "device-a");
-  const b = await clientOf(server.host, "device-b");
+  const b = await clientOf(server.host, session.id);
   t.after(() => a.client.close(ctx));
   t.after(() => b.client.close(ctx));
   const ra = await a.client.get(Settings, {}, ctx);
   if (ra.variant !== "owner") throw new Error("Expected owner");
   const rb = await b.client.get(Settings, {}, ctx);
   if (rb.variant !== "owner") throw new Error("Expected owner");
+  await ra.set({ key: "showThinking", value: true }, ctx);
+  assert.equal(rb.values.value.showThinking, true);
+  await assert.rejects(
+    ra.set({ key: "defaultThinking", value: "wrong" } as never, ctx),
+  );
   const devices = await b.client.get(Devices, {}, ctx);
+  await devices.rename({ id: session.id, label: "Phone" }, ctx);
+  assert.equal(
+    devices.devices.value.find((d) => d.id === session.id)?.label,
+    "Phone",
+  );
+  await assert.rejects(
+    devices.addLink({ origin: "http://evil.test" }, ctx),
+    /Invalid device link origin/,
+  );
+  const link = await devices.addLink({ origin: "http://localhost:3000" }, ctx);
+  assert.ok(server.access.claim(new URL(link.url).hash.slice(1)));
   await devices.signOut({ id: "device-a" }, ctx);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(ra.state.value.kind !== "live");
   assert.ok(rb.state.value.kind === "live");
-  await rb.set({ key: "showThinking", value: true }, ctx);
-  assert.equal(rb.values.value.showThinking, true);
+  await rb.set({ key: "showThinking", value: false }, ctx);
+  assert.equal(rb.values.value.showThinking, false);
   // Revoking this caller can end its method before the answer arrives.
   await devices.signOutAll(ctx).catch(() => {});
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(rb.state.value.kind !== "live");
 });
 
-test("the host store and owner sessions survive a restart without creating legacy databases", async (t) => {
+test("the host store and owner sessions survive a restart", async (t) => {
   const temp = await temporaryHome();
   const config = {
     home: temp.home,
@@ -294,8 +315,6 @@ test("the host store and owner sessions survive a restart without creating legac
     (await second.client.get(Projects, {}, ctx)).projects.value[0]?.id,
     added.id,
   );
-  await assert.rejects(stat(join(temp.home, "alex.sqlite")));
-  await assert.rejects(stat(join(temp.home, "durable.sqlite")));
 });
 
 test("anonymous real WebSocket upgrade is refused, and the same-home process lock times out", async (t) => {

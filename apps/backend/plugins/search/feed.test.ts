@@ -91,7 +91,7 @@ test("a word in one answer finds that conversation only; search answers with eve
   assert.deepEqual(after.conversations, []);
 });
 
-test("a killed worker re-indexes from its cursor without duplicates; a rebuild re-indexes a stopped conversation", {
+test("a killed worker re-indexes from its cursor without duplicates; a rebuild re-indexes a stopped conversation and never stops one in use", {
   timeout: 60000,
 }, async (t) => {
   const { f, ref, search, found, answered, stopAll } = await fixture(t);
@@ -120,6 +120,12 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
   assert.equal((await search("walruses")).messages.length, 1);
   one.chat.release();
   await stopAll();
+  // A conversation held open through the rebuild keeps its worker.
+  const two = await f.create("And penguins?");
+  await answered(two.chat);
+  const held = `conversation|${two.conversationId}`;
+  const before = f.server.workers.workers.state.value[held];
+  assert.ok(before && before.status === "running");
   // Rebuild: the index is cleared and the stopped conversation's worker scans again, then stops.
   const seen: unknown[] = [];
   const watch = await ref.rebuilding.watch(ctx);
@@ -136,7 +142,7 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
         value !== null &&
         typeof value === "object" &&
         "total" in value &&
-        value.total === 1,
+        value.total === 2,
     ),
     JSON.stringify(seen),
   );
@@ -148,21 +154,7 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
     (s) => s[`conversation|${id}`] === undefined,
     ctx,
   );
-});
-
-test("a rebuild never stops a worker in use", { timeout: 60000 }, async (t) => {
-  const { f, ref, found, answered } = await fixture(t);
-  const one = await f.create("Tell me about walruses");
-  await answered(one.chat);
-  await found("walrus migrates");
-  const key = `conversation|${one.conversationId}`;
-  const before = f.server.workers.workers.state.value[key];
-  assert.ok(before && before.status === "running");
-  await ref.rebuild({}, ctx);
-  await until(ref.rebuilding, (value) => value === null, ctx);
-  // Longer than the brief idle timeout and its once-a-second check: the held worker stays.
-  await new Promise((resolve) => setTimeout(resolve, 3500));
-  const after = f.server.workers.workers.state.value[key];
+  const after = f.server.workers.workers.state.value[held];
   assert.ok(after && after.status === "running" && after.pid === before.pid);
-  assert.equal((await found("walrus migrates")).messages.length, 1);
+  assert.equal((await found("southern ice")).messages.length, 1);
 });

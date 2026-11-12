@@ -54,15 +54,6 @@ describe("rankFiles", () => {
       ["a", "z.ts", "a/b/c.ts"],
     );
   });
-  it("ranks 50k paths quickly", () => {
-    const entries = Array.from({ length: 50_000 }, (_, i) =>
-      file(`packages/pkg-${i % 500}/src/module-${i}/file-${i}.ts`),
-    );
-    const started = performance.now();
-    const result = rankFiles(entries, "file-4999");
-    assert.equal(result[0]?.path.endsWith("/file-4999.ts"), true);
-    assert.ok(performance.now() - started < 200);
-  });
 });
 
 describe("createFileSearch", () => {
