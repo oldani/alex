@@ -131,3 +131,66 @@ it("loads the entries around a search hit far back, with gaps to what was held",
       .items.some((item) => item.kind === "entry" && item.entry.id === 301),
   ).toBe(true);
 });
+
+it("a hit within the first entries starts the transcript: nothing earlier is offered", async () => {
+  const raw = Array.from({ length: 300 }, (_, index) => ({
+    id: index + 1,
+    conversationId: 1,
+    kind: "pi.user",
+    model: [{ role: "user", content: String(index), timestamp: 0 }],
+  }));
+  const calls: EntriesQuery[] = [];
+  const chat = {
+    entries: async (query: EntriesQuery) => {
+      calls.push(query);
+      const candidates = raw.filter(
+        (e) =>
+          e.id <= Number(query.max ?? Infinity) &&
+          e.id >= Number(query.min ?? 0),
+      );
+      if (query.order !== "ascending") candidates.reverse();
+      const items = candidates.slice(0, query.limit);
+      const page = {
+        items,
+        ...(candidates.length > (query.limit ?? 50)
+          ? {
+              next: String(
+                (items.at(-1)?.id ?? 0) +
+                  (query.order === "ascending" ? 1 : -1),
+              ),
+            }
+          : {}),
+      };
+      if (!entriesValidator.check(page)) throw new Error("Invalid fixture");
+      return page;
+    },
+  };
+  const transcript = new ConversationTranscript(entryLoader(chat));
+  const view = {
+    conversation: { id: 1 },
+    entries: raw.slice(250),
+    before: 250,
+    docs: {},
+  };
+  if (!viewValidator.check(view)) throw new Error("Invalid fixture");
+  transcript.merge(view);
+  const around = await loadAround(
+    transcript,
+    chat,
+    view,
+    10,
+    BACKGROUND_CONTEXT,
+  );
+  const ids = around.items.flatMap((item) =>
+    item.kind === "entry" ? [item.entry.id] : [],
+  );
+  expect(ids[0]).toBe(1);
+  expect(around.items[0]?.kind).toBe("entry");
+  expect(around.items.some((item) => item.kind === "earlier")).toBe(false);
+  // The rest is one gap, filled forwards; nothing pages backwards from entry 250.
+  calls.length = 0;
+  const gap = around.items.find((item) => item.kind === "gap");
+  expect(gap).toBeDefined();
+  if (gap?.kind === "gap") await transcript.fillGap(gap, BACKGROUND_CONTEXT);
+  expect(calls.every((query) => query.order === "ascending")).toBe(true);
+});

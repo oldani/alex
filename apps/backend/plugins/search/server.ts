@@ -8,11 +8,13 @@ import {
   ownerMethods,
   forbidden,
   inVariant,
+  signalOf,
+  until,
   obj,
   int,
   type Ctx,
 } from "@alex/app/v1";
-import { join, privateDirectory } from "@alex/app/v1/node";
+import { join, privateDirectory, withAbortSignal } from "@alex/app/v1/node";
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Catalog, type CatalogRow } from "../conversations/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
@@ -43,6 +45,9 @@ const RebuildJob = defineJob("alex.search.rebuild", {
   concurrency: 1,
   persist: { resume: "rerun" },
 });
+
+/** How long a rebuild waits for a worker it started to stop before scanning the next conversation. */
+const IDLE_WAIT_MS = 10_000;
 
 /** Every catalog row, newest first: the live list, then older pages. */
 async function allRows(
@@ -88,28 +93,48 @@ export default defineFacet((host) => {
           draft.done = 0;
           draft.total = rows.length;
         }, ctx);
-        // One worker at a time: each scans from its (cleared) cursor, then may stop when idle.
-        for (const row of rows) {
-          const workers = registry.value.get("default");
-          const running =
-            workers?.workers.state.value[`conversation|${row.id}`]?.status ===
-            "running";
-          try {
-            const scan = await ctx.get(IndexScan, { conversation: row.id });
-            const server = inVariant(scan, "server");
-            if (server) await server.scan({}, ctx);
-            scan.release();
-            // A worker started only for this scan stops now, not after its idle time: one at a time.
-            if (!running && workers) await workers.stopIdle(row.id, ctx);
-          } catch (error) {
-            if (ctx.abortSignal?.aborted) throw error;
-            // A deleted conversation, or a worker that fails: the others still re-index.
-            console.error("search: rebuild skipped", row.id, error);
+        const workers = registry.value.get("default");
+        const scanAll = async () => {
+          for (const row of rows) {
+            const key = `conversation|${row.id}`;
+            const started = !workers?.workers.state.value[key];
+            try {
+              const scan = await ctx.get(IndexScan, { conversation: row.id });
+              try {
+                const server = inVariant(scan, "server");
+                if (server) await server.scan({}, ctx);
+              } finally {
+                scan.release();
+              }
+              // One at a time: a worker started for this scan stops (idle) before the next starts. One in use stays;
+              // the rebuild moves on after a while.
+              if (started && workers)
+                await until(
+                  workers.workers.state,
+                  (states) => !states[key],
+                  withAbortSignal(
+                    AbortSignal.any([
+                      signalOf(ctx),
+                      AbortSignal.timeout(IDLE_WAIT_MS),
+                    ]),
+                    ctx,
+                  ),
+                ).catch(() => {
+                  if (ctx.abortSignal?.aborted) throw ctx.abortSignal.reason;
+                });
+            } catch (error) {
+              if (ctx.abortSignal?.aborted) throw error;
+              // A deleted conversation, or a worker that fails: the others still re-index.
+              console.error("search: rebuild skipped", row.id, error);
+            }
+            await ctx.state.change((draft) => {
+              draft.done++;
+            }, ctx);
           }
-          await ctx.state.change((draft) => {
-            draft.done++;
-          }, ctx);
-        }
+        };
+        // Workers this scan starts stop soon after, through Chord's idle check: a worker in use is never stopped.
+        if (workers) await workers.whileBriefIdle(scanAll);
+        else await scanAll();
         return {};
       },
     });
@@ -132,7 +157,8 @@ export default defineFacet((host) => {
         db.value.forget(conversation);
         return null;
       },
-      messages: async ({ match, limit }) => db.value.messages(match, limit),
+      messages: async ({ match, conversations, limit }) =>
+        db.value.messages(match, conversations, limit),
       startRebuild: async (_args, ctx) => {
         await rebuilds.start({}, ctx, { key: "rebuild" });
         return null;
@@ -168,7 +194,15 @@ export default defineFacet((host) => {
           {
             rebuild: (_args: object, ctx: Ctx) => index.startRebuild({}, ctx),
             search: async (
-              { query, limit }: { query: string; limit?: number },
+              {
+                query,
+                limit = MESSAGE_LIMIT,
+                projects: scope,
+              }: {
+                query: string;
+                limit?: number;
+                projects?: (string | null)[];
+              },
               ctx: Ctx,
             ) => {
               const needle = query.trim().toLowerCase();
@@ -180,29 +214,39 @@ export default defineFacet((host) => {
                   project.name,
                 ]),
               );
-              // Sidebar order: the catalog's, newest activity first.
-              const rows = await allRows(catalog, ctx);
-              const titles = new Map(rows.map((row) => [row.id, row.title]));
+              // Every row in scope, in sidebar order (newest activity first): the scope applies before any limit.
+              const wanted = scope && new Set(scope);
+              const rows = (await allRows(catalog, ctx)).filter(
+                (row) => !wanted || wanted.has(row.projectId),
+              );
+              const byId = new Map(rows.map((row) => [row.id, row]));
+              const summary = (row: CatalogRow) => ({
+                id: row.id,
+                title: row.title,
+                projectId: row.projectId,
+              });
               const conversations = rows
                 .filter((row) =>
                   `${row.title}\n${(row.projectId && names.get(row.projectId)) || ""}`
                     .toLowerCase()
                     .includes(needle),
                 )
-                .map((row) => row.id);
+                .slice(0, MESSAGE_LIMIT)
+                .map(summary);
               const match = ftsQuery(query);
               const found = match
                 ? await index.messages(
-                    { match, limit: limit ?? MESSAGE_LIMIT },
+                    { match, conversations: [...byId.keys()], limit },
                     ctx,
                   )
                 : { hits: [], more: false };
               return {
                 conversations,
-                // A hit of a conversation deleted meanwhile is dropped.
                 messages: found.hits.flatMap((hit) => {
-                  const title = titles.get(hit.conversation);
-                  return title === undefined ? [] : [{ ...hit, title }];
+                  const row = byId.get(hit.conversation);
+                  return row
+                    ? [{ ...hit, title: row.title, projectId: row.projectId }]
+                    : [];
                 }),
                 more: found.more,
               };

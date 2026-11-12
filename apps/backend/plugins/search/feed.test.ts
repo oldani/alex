@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { until } from "@alex/app/v1";
+import { Conversation, until } from "@alex/app/v1";
 import { workerFixture } from "../../src/testing/workers.ts";
 import { ctx } from "../../src/testing/chord.ts";
 import { Search, SearchIndex } from "./contract.ts";
@@ -39,7 +39,10 @@ async function fixture(t: test.TestContext) {
     );
   const stopAll = async () => {
     for (const key of Object.keys(f.server.workers.workers.state.value))
-      await f.server.workers.stopIdle(key.slice("conversation|".length), ctx);
+      await f.server.workers.workers.stop(
+        Conversation({ id: key.slice("conversation|".length) }),
+        ctx,
+      );
   };
   return { f, ref, search, found, answered, stopAll };
 }
@@ -139,8 +142,27 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
   );
   const rebuilt = await search("walrus");
   assert.equal(rebuilt.messages.length, 2);
-  assert.equal(
-    f.server.workers.workers.state.value[`conversation|${id}`]?.status,
-    undefined,
+  // The worker the rebuild started stops through the idle check (brief while rebuilding), not by force.
+  await until(
+    f.server.workers.workers.state,
+    (s) => s[`conversation|${id}`] === undefined,
+    ctx,
   );
+});
+
+test("a rebuild never stops a worker in use", { timeout: 60000 }, async (t) => {
+  const { f, ref, found, answered } = await fixture(t);
+  const one = await f.create("Tell me about walruses");
+  await answered(one.chat);
+  await found("walrus migrates");
+  const key = `conversation|${one.conversationId}`;
+  const before = f.server.workers.workers.state.value[key];
+  assert.ok(before && before.status === "running");
+  await ref.rebuild({}, ctx);
+  await until(ref.rebuilding, (value) => value === null, ctx);
+  // Longer than the brief idle timeout and its once-a-second check: the held worker stays.
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  const after = f.server.workers.workers.state.value[key];
+  assert.ok(after && after.status === "running" && after.pid === before.pid);
+  assert.equal((await found("walrus migrates")).messages.length, 1);
 });

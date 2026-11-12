@@ -14,8 +14,17 @@ const DEBOUNCE_MS = 150;
  * Server search for `query` (titles, project names, message text) while it is non-empty. Earlier results stay while a
  * newer search runs, so the list doesn't flicker.
  */
-export function useMessageSearch(query: string) {
+export function useMessageSearch(
+  query: string,
+  /** The sidebar's project filter (`"none"`: no project); empty: every conversation. */
+  filter: readonly string[],
+) {
   const trimmed = query.trim();
+  // The server applies the scope before its limit, so a filtered search still finds its best matches.
+  const scope = filter.length
+    ? JSON.stringify(filter.map((each) => (each === "none" ? null : each)))
+    : "";
+  const key = `${scope}\n${trimmed}`;
   const [state, setState] = useState<{
     results?: SearchResults;
     error?: string;
@@ -28,14 +37,22 @@ export function useMessageSearch(query: string) {
       const ctx = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
       withContract(Search, {}, (ref) => {
         if (ref.variant !== "owner") throw new Error("Search is unavailable");
-        return ref.search({ query: trimmed }, ctx);
+        return ref.search(
+          {
+            query: trimmed,
+            ...(scope
+              ? { projects: JSON.parse(scope) as (string | null)[] }
+              : {}),
+          },
+          ctx,
+        );
       }).then(
         (results) => {
-          if (!controller.signal.aborted) setState({ results, for: trimmed });
+          if (!controller.signal.aborted) setState({ results, for: key });
         },
         (reason) => {
           if (!controller.signal.aborted)
-            setState({ error: errorMessage(reason), for: trimmed });
+            setState({ error: errorMessage(reason), for: key });
         },
       );
     }, DEBOUNCE_MS);
@@ -43,11 +60,11 @@ export function useMessageSearch(query: string) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [trimmed]);
+  }, [trimmed, scope, key]);
   return {
     active: !!trimmed,
     results: trimmed ? state?.results : undefined,
-    error: trimmed && state?.for === trimmed ? state.error : undefined,
-    loading: !!trimmed && state?.for !== trimmed,
+    error: trimmed && state?.for === key ? state.error : undefined,
+    loading: !!trimmed && state?.for !== key,
   };
 }

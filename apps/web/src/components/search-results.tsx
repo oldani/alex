@@ -1,4 +1,3 @@
-import type { ConversationSummary } from "@/features/conversations/use-conversation-list";
 import type { SearchResults as Results } from "@plugins/search/contract";
 import { snippetParts } from "@/features/search/snippet";
 import {
@@ -36,7 +35,6 @@ export function SearchResults({
   results,
   loading,
   error,
-  rows,
   activeId,
   projectName,
   onOpen,
@@ -45,8 +43,6 @@ export function SearchResults({
   results: Results | undefined;
   loading: boolean;
   error: string | undefined;
-  /** Rows the project filter keeps, by ID. */
-  rows: ReadonlyMap<string, ConversationSummary>;
   activeId: string | undefined;
   projectName: (id: string | null) => string;
   onOpen: (conversation: string, entryId?: number) => void;
@@ -70,11 +66,8 @@ export function SearchResults({
         ))}
       </div>
     );
-  const conversations = results.conversations.flatMap((id) => {
-    const row = rows.get(id);
-    return row ? [row] : [];
-  });
-  const messages = results.messages.filter((hit) => rows.has(hit.conversation));
+  // Self-contained: results come from the whole catalog, scoped by the server, not the sidebar's newest rows.
+  const { conversations, messages } = results;
   if (!conversations.length && !messages.length)
     return (
       <div
@@ -128,6 +121,9 @@ export function SearchResults({
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {hit.role === "user" ? "· You" : "· Alex"}
                       </span>
+                    </span>
+                    <span className="max-w-full truncate text-xs text-muted-foreground">
+                      {projectName(hit.projectId)}
                     </span>
                     <Snippet text={hit.snippet} />
                   </span>

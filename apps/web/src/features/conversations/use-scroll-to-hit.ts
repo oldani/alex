@@ -10,7 +10,7 @@ const SETTLE_FRAMES = 60;
 /**
  * Scrolls to message `key` (centered) and keeps it in view while the transcript settles: the scroller's own reactions to the
  * entries just loaded (prepend preservation, following the end) would otherwise move it away. Stops once it stayed
- * put for a few frames, or when the reader scrolls.
+ * put for a few frames, when the reader scrolls, or when the returned cancel runs (a newer jump, unmount).
  */
 function settle(
   key: string,
@@ -23,27 +23,30 @@ function settle(
   const viewport = element()?.closest<HTMLElement>(
     '[data-slot="message-scroller-viewport"]',
   );
+  const INPUTS = ["wheel", "touchmove", "keydown"] as const;
   let frames = 0;
   let still = 0;
-  let stopped = false;
-  const stop = () => {
-    stopped = true;
+  let frame = 0;
+  const cancel = () => {
+    cancelAnimationFrame(frame);
+    for (const name of INPUTS) viewport?.removeEventListener(name, cancel);
   };
-  for (const name of ["wheel", "touchmove", "keydown"] as const)
-    viewport?.addEventListener(name, stop, { once: true, passive: true });
+  for (const name of INPUTS)
+    viewport?.addEventListener(name, cancel, { passive: true });
   const tick = () => {
     const target = element();
-    if (stopped || !target || !viewport || frames++ > SETTLE_FRAMES) return;
+    if (!target || !viewport || frames++ > SETTLE_FRAMES) return cancel();
     const box = target.getBoundingClientRect();
     const view = viewport.getBoundingClientRect();
     if (box.top < view.top || box.top > view.bottom - box.height / 2) {
       still = 0;
       scrollToMessage(key, { align: "center" });
-    } else if (++still > 5) return;
-    requestAnimationFrame(tick);
+    } else if (++still > 5) return cancel();
+    frame = requestAnimationFrame(tick);
   };
   scrollToMessage(key, { align: "center" });
-  requestAnimationFrame(tick);
+  frame = requestAnimationFrame(tick);
+  return cancel;
 }
 
 /**
@@ -60,6 +63,9 @@ export function useScrollToHit(transcript: {
   const [target, setTarget] = useSearchTarget();
   const { scrollToMessage } = useMessageScroller();
   const [highlight, setHighlight] = useState<number>();
+  /** Cancels the running settle: a newer jump replaces it, unmount ends it. */
+  const settling = useRef<() => void>(undefined);
+  useEffect(() => () => settling.current?.(), []);
   // Re-checks once a load around the hit settled (its items may not change, if it failed).
   const [retry, setRetry] = useState(0);
   // The hit loaded around: `loading` until its entries merged, then `done`.
@@ -73,7 +79,8 @@ export function useScrollToHit(transcript: {
     if (item) {
       setTarget(null);
       setHighlight(wanted);
-      settle(item.key, scrollToMessage);
+      settling.current?.();
+      settling.current = settle(item.key, scrollToMessage);
       return;
     }
     // Not held: load around it once; if it still isn't shown after that, give up.

@@ -60,11 +60,13 @@ export async function loadAround(
   const entries = [...[...earlier.items].reverse(), ...later.items];
   const oldest = entries[0];
   if (!oldest) return transcript.merge(view);
+  // The view's own `before` belongs to its window, not this one: without an earlier page, this window starts the
+  // conversation and has none.
+  const { before: _before, ...rest } = view;
   transcript.merge({
-    ...view,
+    ...rest,
     entries,
-    // Nothing earlier: this window starts the conversation.
     ...(earlier.next ? { before: (oldest.id - 1) as EntryId } : {}),
-  } as ConversationView);
+  });
   return transcript.merge(view);
 }

@@ -115,9 +115,11 @@ type Feed = {
 };
 
 /**
- * Sends the entries after the server's cursor up to the newest, a page at a time; each call returns once the server
- * committed it. The cursor sent stays at the old position until the last page, so an interruption repeats the range
- * (indexing is idempotent by entry ID). A refused batch (the index was cleared) starts over from the new cursor.
+ * Sends the entries after the server's cursor up to the newest committed when it started, a page at a time; each call
+ * returns once the server committed it. Each page moves the cursor to its last entry: entries are committed in ID
+ * order, so every entry up to there was in this page or an earlier one, and an interruption resumes after the last
+ * committed page (indexing is idempotent by entry ID anyway). A refused batch (the index was cleared) starts over from
+ * the new cursor.
  */
 async function catchUp(root: Conversation, feed: Feed, ctx: Ctx) {
   for (;;) {
@@ -146,7 +148,8 @@ async function catchUp(root: Conversation, feed: Feed, ctx: Ctx) {
         {
           epoch,
           messages,
-          through: cursor === undefined ? upper : through,
+          through:
+            cursor === undefined ? upper : (page.items.at(-1)?.id ?? through),
         },
         ctx,
       ));

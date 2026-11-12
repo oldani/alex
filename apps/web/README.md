@@ -56,7 +56,9 @@ The sidebar search asks the server (`Search.search`, 150 ms after typing) and
 never starts a worker: conversations whose title or project name match, then
 message hits with their snippet (matches in `<mark>`, rendered as text). Opening a
 hit loads the entries around it into the transcript (gaps link to the rest),
-scrolls to it, and highlights it briefly. The project filter still applies.
+scrolls to it, and highlights it briefly. The project filter is sent with the
+search, so the server finds the best matches within it, including conversations
+older than the sidebar's newest 500.
 Settings → General rebuilds the index, with its progress.
 
 Chord 1.5.2 has no disabled `useHold`: the optional conversation hook uses the

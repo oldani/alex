@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useMessageSearch } from "@/features/search/use-message-search";
 import { useSearchTarget } from "@/features/search/use-search-target";
 import { SearchResults } from "@/components/search-results";
@@ -69,12 +69,8 @@ export function ConversationSidebar({
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
   const nav = useRef<HTMLElement>(null);
-  const search = useMessageSearch(list.query);
+  const search = useMessageSearch(list.query, list.filter);
   const [, setSearchTarget] = useSearchTarget();
-  const filtered = useMemo(
-    () => new Map(list.visible.map((row) => [row.id, row])),
-    [list.visible],
-  );
   function openResult(id: string, entryId?: number) {
     setSearchTarget(
       entryId === undefined ? null : { conversation: id, entryId },
@@ -307,7 +303,6 @@ export function ConversationSidebar({
               results={search.results}
               loading={search.loading}
               error={search.error}
-              rows={filtered}
               activeId={activeId}
               projectName={list.projectName}
               onOpen={openResult}

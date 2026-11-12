@@ -197,25 +197,34 @@ lock fails closed with the path to remove after confirming no server is running.
   schema version change drops and rebuilds it from the workers' catch-up.
 - Each conversation worker's indexer (host lifetime) catches up at start and after
   every entry commit (Durable's `observeCommits`): it pages entries after the
-  server's cursor (200 at a time) through `SearchFeed.index`. The cursor sent stays
-  put until the last page of a range, so an interrupted catch-up repeats it;
-  inserts are idempotent. Clearing the index changes its epoch, and a batch from an
+  server's cursor (200 at a time) through `SearchFeed.index`. Each acknowledged
+  page moves the cursor to its last entry (Durable commits on one line, so IDs
+  never arrive out of order), and an interrupted catch-up resumes after the last
+  committed page; inserts are idempotent. Clearing the index changes its epoch, and a batch from an
   older epoch is refused, so a catch-up in flight never skips entries.
 - Indexed: the typed text of `alex.user`/`pi.user` entries and the text parts of
   assistant entries. Not tool results, thinking, or compaction summaries.
-- `Search.search` (owner) never starts a worker: titles and project names match by
-  substring in sidebar order; messages match through `ftsQuery` (words quoted and
-  ANDed, the last one a prefix; never raw FTS syntax), ranked by bm25, at most 40
-  plus `more`. Snippets mark matches with `\u0002`/`\u0003`, rendered as text.
+- `Search.search` (owner) never starts a worker. It reads the whole catalog (not
+  only the live 500 rows) and takes the sidebar's project filter as `projects`,
+  applied before any limit. Titles and project names match by substring in
+  sidebar order; messages match through `ftsQuery` (words quoted and ANDed, the
+  last one a prefix; never raw FTS syntax), restricted to the scoped conversations
+  inside the SQL query, ranked by bm25, at most 40 plus `more`. Results carry each
+  conversation's title and project, so the page renders them without its list.
+  Snippets mark matches with `\u0002`/`\u0003`, rendered as text.
 - Deleting a conversation forgets its rows. `Search.rebuild` is a persisted job
   (rerun after a restart) that clears the index and asks each conversation's
-  worker in turn to scan (`IndexScan.scan`), stopping a worker it started
-  (`stopIdle`: stop, then clear the suspension, so a page's hold restarts it).
+  worker in turn to scan (`IndexScan.scan`). It never stops a worker itself: while
+  it runs, the workers component's idle timeout is two seconds
+  (`whileBriefIdle`), so a worker it started stops through Chord's idle check once
+  nothing holds it, and the rebuild waits for that (up to 10 s) before the next
+  conversation. A worker in use is left alone.
 - The page searches 150 ms after typing (`useMessageSearch`). Opening a hit sets
   page state (`alex.search.target`); the transcript loads 25 entries on each side
-  of it (`loadAround`, merged into `ConversationTranscript` as a window, leaving
-  gaps), re-applies the jump while the scroller settles, and highlights it for
-  two seconds. Rendered items carry their `entryId` for this.
+  of it (`loadAround`, merged into `ConversationTranscript` as a window without
+  the live view's `before`, leaving gaps; a hit near the start has nothing
+  earlier), re-applies the jump while the scroller settles (cancelled by reader
+  input, a newer jump, or unmount), and highlights it for two seconds. Rendered items carry their `entryId` for this.
 
 ## Owner sign-in and security
 

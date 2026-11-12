@@ -62,8 +62,11 @@ inherits two deferred improvements: hook tests over real contracts and one
 delivery coordinator per conversation (see
 [phase 7](phase-7-e2e.md#deferred-from-phase-4)). Phase 5 is implemented in two
 commits: the FTS index fed by workers, and sidebar search. Clearing the index
-changes its epoch, so a catch-up already running can't advance a fresh cursor. A
-rebuild stops each worker it started (`stopIdle`). Headless Chrome verified a
+changes its epoch, so a catch-up already running can't advance a fresh cursor.
+Review fixes followed: the rebuild never stops a worker in use (a brief idle
+timeout instead), search reads the whole catalog with the project scope applied
+before the limit, results carry their conversation's metadata, a hit near the
+start leaves no false "load earlier", and the cursor advances per page. Headless Chrome verified a
 search with every worker stopped, opening an old hit, the rebuild's progress, and
 a narrow sidebar; the four checks pass.
 

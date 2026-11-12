@@ -147,11 +147,12 @@ export class SearchDb {
   }
 
   /**
-   * Best matches of `match` (an `ftsQuery` expression, never raw input) by bm25, newest first on ties: at most `limit`,
-   * with `more` when there were further matches. Snippets mark matches with `MARK_START`/`MARK_END`.
+   * Best matches of `match` (an `ftsQuery` expression, never raw input) among `conversations` by bm25, newest first on
+   * ties: the scope applies before ranking and the limit. At most `limit`, with `more` when there were further matches. Snippets mark matches with `MARK_START`/`MARK_END`.
    */
   messages(
     match: string,
+    conversations: readonly string[],
     limit = MESSAGE_LIMIT,
   ): { hits: MessageHit[]; more: boolean } {
     const rows = this.#db
@@ -159,10 +160,10 @@ export class SearchDb {
         `SELECT m.conversation, m.entryId, m.role,
            substr(snippet(message_search, 0, '${MARK_START}', '${MARK_END}', '…', 16), 1, 400) AS snippet
          FROM message_search JOIN messages m ON m.rowid = message_search.rowid
-         WHERE message_search MATCH ?
+         WHERE message_search MATCH ? AND m.conversation IN (SELECT value FROM json_each(?))
          ORDER BY bm25(message_search), m.timestamp DESC LIMIT ?`,
       )
-      .all(match, limit + 1);
+      .all(match, JSON.stringify(conversations), limit + 1);
     return {
       hits: rows.slice(0, limit).map((row) => ({
         conversation: String(row.conversation),
