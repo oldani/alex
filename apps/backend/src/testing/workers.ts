@@ -6,7 +6,9 @@ import { readConfig } from "../config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import { Conversations } from "../../plugins/conversations/contract.ts";
 import { Chat } from "../../plugins/chat/contract.ts";
-export async function workerFixture(options: { responses?: string } = {}) {
+export async function workerFixture(
+  options: { responses?: string; listen?: boolean; port?: number } = {},
+) {
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
   await cp(PLUGINS_DIRECTORY, root, {
@@ -30,11 +32,14 @@ export default defineFacet(host=>host.serve(Config,(_,self)=>{
 }));
 `,
   );
-  const server = await createServer(readConfig({ ALEX_HOME: temp.home }), {
-    listen: false,
-    lock: false,
-    plugins: openPlugins(root),
-  });
+  const server = await createServer(
+    readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
+    {
+      listen: options.listen ?? false,
+      lock: false,
+      plugins: openPlugins(root),
+    },
+  );
   const { client } = await clientOf(server.host);
   const list = await client.get(Conversations, {}, ctx);
   if (list.variant !== "owner") throw new Error("Expected owner");

@@ -1,4 +1,4 @@
-import type { Resources } from "@alex/protocol";
+import type { ResourceSummary as Resources } from "@plugins/resources/contract";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import {
   Trace,

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { FileSuggestion, ResourceSource } from "@alex/protocol";
+import type { FileSuggestion } from "@plugins/projects/contract";
+import type { ResourceSource } from "@plugins/resources/contract";
 import { errorMessage } from "@/lib/api";
 import { searchFiles } from "./api";
 

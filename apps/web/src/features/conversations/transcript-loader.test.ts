@@ -1,44 +1,48 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { ConversationTranscript } from "@/lib/conversation-transcript";
 import { entryLoader } from "./transcript-loader";
-import { viewValidator } from "./schemas";
-afterEach(() => vi.unstubAllGlobals());
-it("loads multiple earlier pages and fills reconnect gaps without losing the next-page signal", async () => {
-  const entries = Array.from({ length: 160 }, (_, index) => ({
+import { viewValidator, entriesValidator } from "./schemas";
+import type { EntriesQuery } from "@plugins/chat/contract";
+it("pages through Chat and fills reconnect gaps without losing the next-page signal", async () => {
+  const raw = Array.from({ length: 160 }, (_, index) => ({
     id: index + 1,
     conversationId: 1,
     kind: "pi.user",
     model: [{ role: "user", content: String(index), timestamp: 0 }],
   }));
-  const urls: string[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (path: string) => {
-      urls.push(path);
-      const query = new URL(path, "http://localhost").searchParams;
-      const candidates = entries.filter(
-        (entry) =>
-          entry.id <= Number(query.get("max") ?? Infinity) &&
-          entry.id >= Number(query.get("min") ?? 0),
+  const calls: EntriesQuery[] = [];
+  const chat = {
+    entries: async (query: EntriesQuery) => {
+      calls.push(query);
+      const candidates = raw.filter(
+        (e) =>
+          e.id <= Number(query.max ?? Infinity) &&
+          e.id >= Number(query.min ?? 0),
       );
-      if (query.get("order") !== "ascending") candidates.reverse();
-      const limit = Number(query.get("limit"));
-      const items = candidates.slice(0, limit);
-      return Response.json({
+      if (query.order !== "ascending") candidates.reverse();
+      const items = candidates.slice(0, query.limit);
+      const page = {
         items,
-        ...(candidates.length > limit
-          ? { next: String(items.at(-1)?.id) }
+        ...(candidates.length > (query.limit ?? 50)
+          ? {
+              next: String(
+                (items.at(-1)?.id ?? 0) +
+                  (query.order === "ascending" ? 1 : -1),
+              ),
+            }
           : {}),
-      });
-    }),
-  );
-  const transcript = new ConversationTranscript(entryLoader("1"), {
+      };
+      if (!entriesValidator.check(page)) throw new Error("Invalid fixture");
+      return page;
+    },
+  };
+  const transcript = new ConversationTranscript(entryLoader(chat), {
     pageSize: 30,
   });
   const input = {
     conversation: { id: 1 },
-    entries: entries.slice(100, 110),
+    entries: raw.slice(100, 110),
     before: 100,
     docs: {},
   };
@@ -47,8 +51,8 @@ it("loads multiple earlier pages and fills reconnect gaps without losing the nex
   while (view.items[0]?.kind === "earlier")
     view = await transcript.loadEarlier(BACKGROUND_CONTEXT);
   expect(view.items.filter((item) => item.kind === "entry")).toHaveLength(110);
-  expect(urls.length).toBe(4);
-  const reconnect = { ...input, entries: entries.slice(150), before: 150 };
+  expect(calls).toHaveLength(4);
+  const reconnect = { ...input, entries: raw.slice(150), before: 150 };
   if (!viewValidator.check(reconnect)) throw new Error("Invalid fixture");
   view = transcript.merge(reconnect);
   let gap = view.items.find((item) => item.kind === "gap");
@@ -58,5 +62,5 @@ it("loads multiple earlier pages and fills reconnect gaps without losing the nex
     gap = view.items.find((item) => item.kind === "gap");
   }
   expect(view.items.filter((item) => item.kind === "entry")).toHaveLength(160);
-  expect(urls.some((url) => url.includes("order=ascending"))).toBe(true);
+  expect(calls.some((query) => query.order === "ascending")).toBe(true);
 });

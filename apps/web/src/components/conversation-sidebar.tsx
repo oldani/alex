@@ -12,7 +12,7 @@ import {
 import type { ConversationList } from "@/features/conversations/use-conversation-list";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import { removeProject } from "@/features/projects/commands";
-import type { ConversationSummary } from "@alex/protocol";
+import type { ConversationSummary } from "@plugins/conversations/contract";
 import type { Overlay } from "@/lib/overlay";
 import {
   useSidebar,

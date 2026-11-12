@@ -3,6 +3,7 @@ import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
 import { ConversationView } from "@/components/conversation-view";
 import { NotFound } from "@/pages/not-found";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 export function ConversationPage({
   ws,
@@ -19,8 +20,16 @@ export function ConversationPage({
 }) {
   const { active } = ws;
   if (active.notFound)
+    return <NotFound message="Conversation deleted or not found." />;
+  if (active.workerFailed)
     return (
-      <NotFound message="This conversation doesn't exist or was deleted." />
+      <div
+        role="alert"
+        className="flex flex-1 flex-col items-center justify-center gap-3"
+      >
+        <p>{active.error}</p>
+        <Button onClick={() => void active.retry()}>Retry</Button>
+      </div>
     );
   if (!active.conversation)
     return (

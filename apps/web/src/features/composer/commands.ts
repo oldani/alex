@@ -1,4 +1,6 @@
-import type { ModelInfo, Resources, ThinkingLevel } from "@alex/protocol";
+import type { ModelInfo } from "@plugins/providers/contract";
+import type { ResourceSummary as Resources } from "@plugins/resources/contract";
+import type { ThinkingLevel } from "@plugins/settings/contract";
 import { parseSlash } from "./tokens";
 
 export type BuiltinName = "model" | "thinking" | "settle" | "rename";

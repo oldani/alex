@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ResourceSource, Resources } from "@alex/protocol";
+import type { ResourceSource } from "@plugins/resources/contract";
+import type { ResourceSummary as Resources } from "@plugins/resources/contract";
 import { errorMessage } from "@/lib/api";
 import { getResources } from "./api";
 

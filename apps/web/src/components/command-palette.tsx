@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import type { ConversationSummary } from "@alex/protocol";
+import type { ConversationSummary } from "@plugins/conversations/contract";
 import type { Project } from "../../../backend/plugins/projects/contract";
 import {
   ShortcutsContext,

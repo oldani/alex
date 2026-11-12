@@ -13,6 +13,8 @@ import {
   type Ctx,
 } from "./index.ts";
 import type { Liveness } from "../../harness/liveness.ts";
+export { createFileSearch } from "../../../plugins/projects/files.ts";
+export { createEnvironments } from "../../harness/environments.ts";
 export { ContextTally } from "../../harness/conversation-stats.ts";
 export { ConversationDoc, textOf } from "../../harness/conversation-doc.ts";
 export const InputExpansions = keyedRegistry<(text: string) => string>(

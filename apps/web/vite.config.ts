@@ -38,7 +38,10 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@plugins": fileURLToPath(new URL("../backend/plugins", import.meta.url)),
+    },
   },
   server: {
     port: 5173,

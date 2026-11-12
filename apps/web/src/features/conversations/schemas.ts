@@ -16,11 +16,6 @@ import {
   type Schema,
   type Static,
 } from "@earendil-works/pi-schema";
-import type {
-  AlexConversationDoc,
-  ConversationSummary,
-  Equals,
-} from "@alex/protocol";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type {
   ConversationView,
@@ -33,29 +28,6 @@ import { thinkingSchema } from "../../../../backend/plugins/providers/contract";
 const obj: typeof closedObject = (properties, options) =>
   closedObject(properties, { ...options, open: true });
 const model = closedObject({ provider: str(), modelId: str() });
-const summaryFields = {
-  id: str(),
-  title: str(),
-  projectId: nullable(str()),
-  status: oneOf(["working", "waiting", "settled"] as const),
-  createdAt: num(),
-  updatedAt: num(),
-};
-const summary = closedObject(summaryFields);
-true satisfies Equals<Static<typeof summary>, ConversationSummary>;
-export const summariesValidator = compile(arr(summary));
-const alexDoc = closedObject({
-  title: str(),
-  titleSource: oneOf(["auto", "user"]),
-  projectId: nullable(str()),
-  scratch: bool(),
-  settled: bool(),
-  deletedAt: nullable(num()),
-  createdAt: num(),
-  requestId: opt(str()),
-  titleAttempted: opt(bool()),
-});
-true satisfies Equals<Static<typeof alexDoc>, AlexConversationDoc>;
 const id = int({ minimum: 1 });
 // The transport JSON parser already guarantees JSON values (never functions/undefined).
 const json = unknown() as Schema<JsonValue>;
@@ -209,8 +181,6 @@ const inbox = obj({
   ),
 });
 const docs = obj({
-  // Mounted by Alex's backend next to durable's built-in documents.
-  "alex.conversation": opt(alexDoc),
   "pi.live": opt(live),
   "pi.inbox": opt(inbox),
   "pi.usage": opt(obj({ models: map(usage) })),

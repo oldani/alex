@@ -35,6 +35,10 @@ export const catalogSchema = obj({
   readThrough: int(),
 });
 export type CatalogRow = Static<typeof catalogSchema>;
+export type ConversationSummary = Pick<
+  CatalogRow,
+  "id" | "title" | "projectId" | "createdAt" | "updatedAt"
+> & { status: "working" | "waiting" | "settled" };
 export const reportSchema = obj({
   id: idSchema,
   generation: int(),

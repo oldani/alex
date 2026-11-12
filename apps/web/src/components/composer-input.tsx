@@ -7,7 +7,8 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
-import type { ResourceSource, Resources } from "@alex/protocol";
+import type { ResourceSource } from "@plugins/resources/contract";
+import type { ResourceSummary as Resources } from "@plugins/resources/contract";
 import { InputGroupTextarea } from "@/components/ui/input-group";
 import {
   ComposerCompletion,

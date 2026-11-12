@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { ModelSelection, ThinkingLevel } from "@alex/protocol";
+import type { ModelSelection } from "@plugins/settings/contract";
+import type { ThinkingLevel } from "@plugins/settings/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import {
   clampThinking,

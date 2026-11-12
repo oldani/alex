@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
-import type { SubmitBody } from "@alex/protocol";
+import type { SubmitBody } from "@plugins/chat/contract";
 import { ComposerInput } from "@/components/composer-input";
 import {
   matchModel,
@@ -10,17 +10,11 @@ import {
 } from "@/features/composer/commands";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import { selection } from "@/features/providers/model-selection";
-import type { ResourceSource } from "@alex/protocol";
+import type { ResourceSource } from "@plugins/resources/contract";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import type { ModelChoice } from "@/features/conversations/use-model-choice";
 import { useReplicaState } from "@/features/conversations/use-conversation";
-import {
-  contextUsage,
-  queue,
-  textOf,
-  transcriptEntries,
-  usageTotals,
-} from "@/features/conversations/selectors";
+import { queue, textOf, usageTotals } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
 import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
@@ -90,13 +84,15 @@ export function Composer({
   const { replica, running } = active;
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
   const usage = useReplicaState(replica, (s) => s.view?.docs["pi.usage"]);
-  const transcript = useReplicaState(replica, (s) => s.transcript);
+  const stats = useReplicaState(replica, (s) => s.stats);
   const queued = queue(inbox);
   const totals = usageTotals(usage);
-  const context = useMemo(
-    () => contextUsage(transcriptEntries(transcript), choice.selectedModel),
-    [transcript, choice.selectedModel],
-  );
+  const context = {
+    tokens: stats?.contextTokens ?? 0,
+    percent: choice.selectedModel
+      ? ((stats?.contextTokens ?? 0) / choice.selectedModel.contextWindow) * 100
+      : 0,
+  };
   function clearDraft() {
     try {
       sessionStorage.removeItem(storageKey);

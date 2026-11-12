@@ -1,44 +1,44 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ConversationSummary } from "@alex/protocol";
-import { api, errorMessage } from "@/lib/api";
+import { useCallback, useMemo, useState } from "react";
+import { useWatch } from "@earendil-works/chord/react";
+import {
+  Conversations,
+  type ConversationSummary,
+} from "@plugins/conversations/contract";
+import { ConversationStatus } from "@plugins/status/contract";
+import { useContract } from "@/lib/chord";
 import type { ProjectsData } from "@/features/projects/use-projects";
-import { summariesValidator } from "./schemas";
-
-const EMPTY: ConversationSummary[] = [];
-
-/** The sidebar list from the `conversations` topic, with the project filter and search. */
 export function useConversationList(projects: ProjectsData) {
-  const [rows, setRows] = useState<ConversationSummary[]>();
-  const [error, setError] = useState("");
-  const [filter, setFilter] = useState<string[]>([]);
-  const [query, setQuery] = useState("");
-  useEffect(() => {
-    const abort = new AbortController();
-    // The removed API fails normally in phase 2. Phase 3 replaces this with worker contracts.
-    void api<unknown>("GET", "/api/conversations", undefined, abort.signal)
-      .then((value) => {
-        if (!summariesValidator.check(value))
-          throw new Error("Invalid conversation list");
-        if (!abort.signal.aborted) {
-          setRows(value);
-          setError("");
-        }
-      })
-      .catch((error) => {
-        if (!abort.signal.aborted) setError(errorMessage(error));
-      });
-    return () => abort.abort();
-  }, []);
+  const catalog = useContract(Conversations, {}),
+    status = useContract(ConversationStatus, {});
+  const rows = useWatch(
+    catalog.ref?.variant === "owner" ? catalog.ref.list : undefined,
+  );
+  const statuses = useWatch(
+    status.ref?.variant === "owner" ? status.ref.statuses : undefined,
+  );
+  const conversations = useMemo<ConversationSummary[]>(
+    () =>
+      rows?.map((row) => ({
+        ...row,
+        status: statuses?.[row.id]?.working
+          ? "working"
+          : row.settled
+            ? "settled"
+            : "waiting",
+      })) ?? [],
+    [rows, statuses],
+  );
+  const [filter, setFilter] = useState<string[]>([]),
+    [query, setQuery] = useState("");
   const { projects: all, projectsLoading } = projects;
   const projectName = useCallback(
     (id: string | null) =>
       id === null
         ? "No project"
-        : (all.find((row) => row.id === id)?.name ??
+        : (all.find((p) => p.id === id)?.name ??
           (projectsLoading ? "" : "Project removed")),
     [all, projectsLoading],
   );
-  const conversations = rows ?? EMPTY;
   const visible = useMemo(
     () =>
       conversations.filter(
@@ -53,7 +53,7 @@ export function useConversationList(projects: ProjectsData) {
   return {
     conversations,
     loaded: rows !== undefined,
-    error,
+    error: catalog.error || status.error,
     filter,
     setFilter,
     query,

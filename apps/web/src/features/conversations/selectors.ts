@@ -9,7 +9,7 @@ import type {
   ToolSlot,
   TranscriptItem,
 } from "@earendil-works/pi-durable";
-import type { ModelInfo } from "@alex/protocol";
+import type { ModelInfo } from "@plugins/providers/contract";
 import {
   codemodeDetailsValidator,
   type View,

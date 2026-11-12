@@ -34,6 +34,12 @@ export const contentSchema = union([
     { minItems: 1 },
   ),
 ]);
+export type UpdateConversationBody = Static<typeof configureSchema>;
+export type SubmitBody = {
+  content: UserContent;
+  mode: "steer" | "followUp";
+  requestId: string;
+};
 export type UserContent = Static<typeof contentSchema>;
 export const metaSchema = obj({
   title: str(),

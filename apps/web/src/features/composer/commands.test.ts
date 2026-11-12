@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ModelInfo, Resources } from "@alex/protocol";
+import type { ModelInfo } from "@plugins/providers/contract";
+import type { ResourceSummary as Resources } from "@plugins/resources/contract";
 import { matchModel, menuItems, resolveBuiltin } from "./commands";
 
 const resources: Resources = {

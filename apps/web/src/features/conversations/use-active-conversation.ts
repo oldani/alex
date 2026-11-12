@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useRoute } from "wouter";
-import type { UpdateConversationBody } from "@alex/protocol";
+import type { UpdateConversationBody } from "@plugins/chat/contract";
 import { errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import type { ConversationList } from "./use-conversation-list";
 import { useReplica, useReplicaState } from "./use-conversation";
-import * as commands from "./api";
+import * as commands from "./commands";
 import { isBusy } from "./selectors";
 
 /**
@@ -21,16 +21,16 @@ export function useActiveConversation(
   const id = params?.conversationId;
   const replica = useReplica(id);
   // Immutable patches keep unchanged documents, so each slice changes only with its document.
-  const doc = useReplicaState(
-    replica,
-    (s) => s.view?.docs["alex.conversation"],
-  );
-  const agent = useReplicaState(replica, (s) => s.view?.docs["pi.agent"]);
+  const doc = useReplicaState(replica, (s) => s.meta);
+  const state = useReplicaState(replica, (s) => s.state);
   const busy = useReplicaState(replica, (s) =>
     s.view ? isBusy(s.view.docs["pi.live"]) : undefined,
   );
   const liveError = useReplicaState(replica, (s) => s.error);
-  const notFound = useReplicaState(replica, (s) => !!s.notFound);
+  const ended = useReplicaState(replica, (s) => !!s.notFound);
+  const notFound =
+    ended ||
+    (!!id && list.loaded && !list.conversations.some((row) => row.id === id));
   const [error, setError] = useState("");
   const running = !!busy;
   const updatedAt = list.conversations.find((row) => row.id === id)?.updatedAt;
@@ -45,8 +45,9 @@ export function useActiveConversation(
             : doc.settled
               ? ("settled" as const)
               : ("waiting" as const),
-          createdAt: doc.createdAt,
-          updatedAt: updatedAt ?? doc.createdAt,
+          createdAt:
+            list.conversations.find((row) => row.id === id)?.createdAt ?? 0,
+          updatedAt: updatedAt ?? 0,
           projectMissing:
             doc.projectId !== null &&
             !projects.projectsLoading &&
@@ -70,9 +71,11 @@ export function useActiveConversation(
     replica,
     conversation,
     running,
-    model: agent?.model,
-    thinking: agent?.thinkingLevel,
+    model: doc?.model,
+    thinking: doc?.thinking,
     loading: !!id && !doc && !liveError,
+    workerFailed: state?.kind === "failed",
+    retry: () => run(commands.retryWorker),
     notFound,
     error: error || liveError || "",
     clearError: () => setError(""),

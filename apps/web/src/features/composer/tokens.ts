@@ -3,7 +3,7 @@
  * (packages/tui/src/autocomplete.ts, MIT License, Copyright (c) 2025 Mario Zechner): a reference starts at a word
  * boundary, is quoted when its path has spaces (`@"my file.ts"`), and stays plain text in the message.
  */
-import type { FileSuggestion } from "@alex/protocol";
+import type { FileSuggestion } from "@plugins/projects/contract";
 
 const PATH_DELIMITERS = new Set([" ", "\t", "\n", '"', "'", "="]);
 // CJK letters stay part of words and paths; only punctuation separates prose from completions.
