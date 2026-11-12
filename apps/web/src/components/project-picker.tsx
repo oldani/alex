@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Project } from "@alex/protocol";
+import type { Project } from "../../../backend/plugins/projects/contract";
 import {
   Popover,
   PopoverTrigger,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ConversationSummary } from "@alex/protocol";
-import { socketClient } from "@/lib/socket";
+import { api, errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import { summariesValidator } from "./schemas";
 
@@ -12,23 +12,23 @@ export function useConversationList(projects: ProjectsData) {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<string[]>([]);
   const [query, setQuery] = useState("");
-  useEffect(
-    () =>
-      socketClient.subscribe(
-        { kind: "conversations" },
-        {
-          message(message) {
-            if (message.t === "value") {
-              if (!summariesValidator.check(message.value))
-                throw new Error("Invalid conversation list");
-              setRows(message.value);
-              setError("");
-            } else if (message.t === "error") setError(message.error.message);
-          },
-        },
-      ),
-    [],
-  );
+  useEffect(() => {
+    const abort = new AbortController();
+    // The removed API fails normally in phase 2. Phase 3 replaces this with worker contracts.
+    void api<unknown>("GET", "/api/conversations", undefined, abort.signal)
+      .then((value) => {
+        if (!summariesValidator.check(value))
+          throw new Error("Invalid conversation list");
+        if (!abort.signal.aborted) {
+          setRows(value);
+          setError("");
+        }
+      })
+      .catch((error) => {
+        if (!abort.signal.aborted) setError(errorMessage(error));
+      });
+    return () => abort.abort();
+  }, []);
   const { projects: all, projectsLoading } = projects;
   const projectName = useCallback(
     (id: string | null) =>

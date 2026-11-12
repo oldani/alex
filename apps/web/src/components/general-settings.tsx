@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { UserSettings } from "@alex/protocol";
+import type { UserSettings } from "../../../backend/plugins/settings/contract";
 import { errorMessage } from "@/lib/api";
 import { useProviders } from "@/features/providers/use-providers";
-import { THINKING_LEVELS } from "@/features/providers/schemas";
+import { THINKING_LEVELS } from "../../../backend/plugins/providers/contract";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
 import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
 import {

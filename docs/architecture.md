@@ -1,128 +1,183 @@
 # Architecture
 
-Alex is a web UI for a pi-style coding agent, built on `@earendil-works/pi-durable`,
-`pi-ai`, `pi-env`, and `chord` (pinned at exactly `1.5.2`; experimental). It runs
-on the user's PC and is reached from the phone over Tailscale.
+Alex is a local-first web UI for a coding agent, built on Chord v2 and pi packages
+pinned at **1.5.2**. The server runs from TypeScript source on Node >=22.19.0; Vite
+builds the React/Tailwind/shadcn web app.
+
+**Migration status: phase 2 is implemented.** Settings, projects, provider sign-in,
+resources, and devices use Chord plugins. Conversations deliberately do not work:
+the old server is gone, and phase 3 will introduce one worker per conversation.
+The existing conversation UI displays the removed endpoints' errors, rather than
+connecting to the removed socket or pretending to have conversations.
+
+## Hosts and transport
 
 ```text
-phone      ── https://<pc>.<tailnet>.ts.net ──▶ tailscale serve ─┐
-PC browser ── http://localhost:3000 ────────────────────────────┤
-                                                                ▼
-apps/backend (Fastify, one process, 127.0.0.1:3000)
-  ├─ built web app, /api (commands), /api/socket (live views)
-  ├─ Models (pi-ai) + SqliteCredentialStore
-  ├─ Harness (pi-durable) ── durable.sqlite
-  └─ Alex store ── alex.sqlite
-<ALEX_HOME> (default ~/.alex, 0700)
-  alex.sqlite      0600: projects, settings, credentials, meta
-  durable.sqlite   0600: every conversation (durable's schema)
-  scratch/<uuid>/  cwd of each conversation without a project
+browser (client Chord host, no address)
+  └─ cookie-authenticated WebSocket /chord
+       └─ server host: Server(), principal { kind: "server" }
+            ├─ Chord HTTP, files, owner access, web routes (base code)
+            ├─ settings, projects, providers, resources, devices (plugins)
+            ├─ server/store.sqlite (Chord store)
+            └─ auth.json (pi-ai credentials, cross-process file lock)
 ```
+
+- `createHttp`, `createPlugins`, and `createHost` are wired directly in
+  `apps/backend/src/server.ts`; the application kit's `startServer` is not used.
+- Each plugin owns its contract in `apps/backend/plugins/<feature>/contract.ts`
+  and its default-exported server facet in `server.ts`. Plugins are not npm
+  workspaces: Chord builds them with esbuild against shared host packages.
+- Host-lifetime `local` objects with empty params own tables and natives. Owner
+  `remote` views expose them. Data remains shared across devices, with live
+  queries for tables and `self.follow` for native state.
+- `@alex/app/v1` is the browser-safe plugin API; `/node` and `/server` are
+  Node-only modules. `/worker` is reserved for phase 3. `packages/app/v1` is a
+  symlink to `apps/backend/src/app/v1`: Node export targets cannot leave a package
+  with `../`, so the exports point through that symlink to the authoritative files.
+- Server and conversation host kinds are defined in `src/hosts/identities.ts`.
+  Owner principals carry a device session ID; worker principals carry a
+  conversation ID and generation. Workers are not started in this phase.
+- The web app holds contracts with Chord's React hooks, inside `HostProvider`.
+  One reconnecting Chord link serves the migrated features. A protocol/contract
+  mismatch reloads the page once, guarded in `sessionStorage` against a loop.
+- Chord's plugin watcher only marks changes. There is no automatic plugin reload,
+  worker management, or Apply changes action yet. Base-code changes restart the
+  dev server; rebuilt web files are read on the next request.
+
+### Device identity and Chord 1.5.2
+
+Owner remote views use `owner:<device>` principal keys, **not** the migration
+proposal's shared `owner` key. In 1.5.2, `host.revoke` ends a shared object using
+its creating principal, ending every holder of that object. Device-specific keys
+are necessary to sign out one device without breaking another. Host-lifetime
+local objects still share all persistent data. Other keys are `server` and
+`worker:<conversation>`; owner revocations are `{ device }` and `{ owners: true }`.
+
+`Devices` takes the device and origin obtained from authenticated
+`GET /owner/session`. The facet checks the device against its principal. The origin
+is used only to construct a link when no public URL is configured; it is not an
+identity or an admission rule.
 
 ## Data ownership
 
-Each fact lives in exactly one database; nothing is written to both in one step.
+`ALEX_HOME` defaults to `~/.alex`. Directories are private (0700), databases and
+secret files are 0600. A Chord process lock on the real home path refuses a second
+server after a one-second wait. On platforms with filesystem socket locks, a stale
+lock fails closed with the path to remove after confirming no server is running.
 
-| Fact                                                 | Owner                                     |
-| ---------------------------------------------------- | ----------------------------------------- |
-| Transcript, runs, model, thinking, cwd, usage        | durable built-in documents                |
-| Title, project id, scratch flag, settled, deleted    | `alex.conversation` doc (written in init) |
-| Projects, settings, credentials, meta (OAuth device) | `alex.sqlite` (chord migrations)          |
-| Sidebar list and search                              | in-memory index rebuilt from durable      |
+```text
+<ALEX_HOME>/
+  owner-key                 HMAC signing key; never sent to browsers
+  owner-revoked.json        revoked session IDs and expiry bounds
+  devices.json              labels, creation times, last-used times
+  owner-token.txt           newest startup invitation (one use, 10 minutes)
+  auth.json                 pi-ai provider credentials, under proper-lockfile
+  server/
+    store.sqlite            projects, settings, provider OAuth device ID
+    files/                  Chord Files
+  AGENTS.md, skills/, prompts/
+```
 
-- Alex never queries durable's tables. `durable.sqlite` holds no secrets.
-- Durable can't delete conversations. Delete sets `deleted`, aborts the run, and
-  removes a scratch folder. A deleted conversation can't be reopened.
-- Status: `working` (`pi.live.run` present), `waiting` (idle), `settled`.
-- Conversations keep their project id after the project is removed ("project
-  removed") and still run in their stored cwd.
-- Credentials are plaintext in a 0600 file, like pi's `auth.json`. `modify` is
-  serialized per provider in process and never holds a transaction across
-  the callback. Secrets never leave the backend.
-- Alex reads no pi credentials or settings.
+- No `alex.sqlite` or `durable.sqlite` is opened by the server. This is greenfield:
+  there is no data migration. Old files are not imported or silently deleted.
+- Settings are a validated key/value table. Projects are canonical folders with
+  name, git metadata, timestamps, and trust flag. Missing folders are followed
+  from filesystem checks; git and branch requests re-detect the repository.
+- Providers own `Models`, the credential watcher, and in-memory login flows through
+  a host-lifetime native. A login's prompt callback stays inside its owner. An
+  answer closes that step before returning; stale or second answers are refused.
+  Starting another login cancels the previous flow for that provider. Closing the
+  dialog cancels the flow; shutdown drains it.
+- `FileCredentials.modify` holds its cross-process lock across the entire callback,
+  including OAuth refresh, and re-reads the file under the lock. Cancellation stops
+  the caller waiting, but ownership is retained until the callback settles, and an
+  aborted callback cannot write. Concurrent processes refresh a credential once.
+- `auth.json` uses pi's credential shape. API keys are **literal strings**; `!command`
+  and `$ENV` content is never executed or expanded. Provider environment-key support
+  is still supplied by pi-ai. A directory watcher reloads external edits. Invalid
+  edits keep the last good credentials, show a providers error, and refuse writes
+  until fixed; invalid startup credentials fail closed. Secrets never cross a link.
+- Owner files are atomically replaced using a private exclusive temporary file and
+  rename. Device usage writes are throttled to once a minute per session.
+- Resource loaders live in the resources plugin; draft file search lives in the
+  projects plugin. Global/project resource precedence and filesystem caching are
+  unchanged. Legacy agent-only imports remain for phase 3; they are not a second
+  server, store, or transport.
 
-## Transport
+## Owner sign-in and security
 
-Commands are HTTP POSTs carrying a `requestId` (idempotent retries). Live state is
-one WebSocket: `watch.value`, then each commit's ops, applied with `chord/delta`.
-`ConversationTranscript` handles paging and resume. The `conversation` topic also
-mounts the Alex doc via `harness.watchDoc`. Errors are
-`{ "error": { "code", "message" } }`, with codes in `@alex/protocol`.
+Network reach is outside Alex: Tailscale Serve or any HTTPS reverse proxy can
+forward to `127.0.0.1:3000`. A non-loopback `HOST` is refused. Never use Funnel or
+expose Alex to people you would not trust with a shell on the host computer.
 
-## Security
+- Chord performs Host, Origin, Fetch Metadata, and WebSocket admission. Remote
+  hosts must be explicitly allowed and use HTTPS. `ALEX_PUBLIC_URL` is an HTTPS
+  origin and automatically adds its host to the allowlist. Other exact hosts,
+  including ports where needed, are set through `ALEX_ALLOWED_HOSTS`.
+- Anonymous clients have no Chord link or data contracts. Owner contracts refuse
+  server and worker principals. Owner methods also check their caller.
+- Startup prints `/owner#<token>` links; the fragment is cleared before the script
+  POSTs the token to `/owner`. Tokens are hashed in memory, expire after ten minutes,
+  work once, and have at most 32 pending entries. `/signin` also accepts a pasted
+  token. Invitations do not survive a restart.
+- Cookies are `alex_owner_<port>=<id>.<expires>.<signature>`, port-bound HMAC-SHA256,
+  checked with `timingSafeEqual`; they are HttpOnly, SameSite=Lax, Path=/, 30 days,
+  and Secure on remote requests. App-page loads renew cookies older than a day.
+- `POST /signout` and the devices contract revoke a device and close its links.
+  Sign out all rotates the signing key, clears devices/invitations, and revokes
+  every owner link. Old cookies no longer authenticate.
+- `npm run owner-link -- [origin]` reads the private owner key, answers a one-time
+  loopback challenge, and mints only an invitation. The key itself never crosses
+  HTTP. There is no challenge-based owner session or anonymous privileged route.
+- Chord 1.5.2 has no configurable page-401 redirect handler. The app-page route is
+  therefore a **public gate** that requires Chord’s admitted owner scope and a
+  valid signed session, and only redirects
+  anonymous users to `/signin`. Public install files contain no app data. All
+  actual data contracts and other private routes still use deny-by-default auth.
+- HTTP baseline headers include no-store, nosniff, no-referrer, framing denial,
+  and nonce-based CSP. Alex adds styles, data/blob images, fonts, workers, and
+  manifests. Inline theme/sign-in scripts carry each response's nonce. Assets
+  use private immutable caching; manifests and worker entry points are revalidated.
+- Static responses use `fileResponse` with a realpath-confined root and an explicit
+  MIME table. Symlinks outside the web dist are refused; unknown files/routes are
+  404. HTML is never cached by the service worker: both its owner gate and CSP
+  nonce must come from the current server response.
+- Vite proxies `/chord`, `/owner`, `/signin`, and `/signout`. It rewrites Host and
+  supplies fixed forwarded headers; a narrow loopback relay admits only the
+  `http://localhost:5173` development origin. No remote allowlist entry is needed
+  for ordinary localhost development.
 
-Single user, no login: Tailscale decides who reaches the PC.
+## Conventions and tests
 
-- Bind to `127.0.0.1`. Publish with `tailscale serve` (HTTPS is needed for the
-  PWA). Never use `0.0.0.0` or Funnel.
-- Allowed host names: `localhost`, `127.0.0.1`, `[::1]`, plus
-  `ALEX_ALLOWED_HOSTS`. Every request's `Host` must match (`forbidden_host`).
-  Every upgrade and every non-GET/HEAD/OPTIONS request needs a matching `Origin`
-  (`forbidden_origin`). A missing Origin is rejected. This blocks malicious
-  websites and DNS rebinding, but not other local programs.
+- Validate at system boundaries with pi-schema and contract schemas; internal code
+  trusts its types. Use `invalid("args", message)` for refused input, `forbidden`
+  for authority, and `PluginError` for safe domain errors and details.
+- Methods that feel instant await their effects. Long-running flows stay with
+  their owner; native changes are followed, never copied into Chord by a listener.
+  A root opened inside a method must use `withoutAbortSignal(ctx)`.
+- Contracts are versioned without backward-compatibility adapters. Plugins import
+  only their versioned app API, host packages, and permitted same-root modules;
+  never import from the sibling pi checkout. Installed 1.5.2 signatures win over
+  newer upstream examples. Adapted p2 code is attributed; see `third-party/pi.LICENSE`.
+- Say conversation, not thread. Do not query Durable's private tables.
+- Backend: `node:test` + tsx, temporary homes, fetch-only Chord HTTP, real socket
+  admission/revocation checks, `testPlugin` with stubs, and client hosts on memory
+  links. Cross-process credential tests use actual file locks and pi-ai's faux
+  provider. Never call real model APIs in tests.
+- Web: Vitest for pure UI logic, QR countdown, and the reconnect loop's manual-clock
+  backoff/wake/cancellation cases. One legacy REST conversation integration suite
+  is explicitly skipped until phase 3; low-level harness tests still run.
+- Run `npm run format` after changes. Before every commit run `format:check`,
+  `typecheck`, `test`, and `build` at the root.
 
-## Conventions
+## Verification
 
-- Only `apps/backend/src/agent/` imports pi-durable. `agent/index.ts` is its
-  public surface. Durable errors are translated in `agent/errors.ts` and mapped
-  to the wire in `http/errors.ts`.
-- Validate at the boundary (HTTP, socket, settings, files) with
-  `@earendil-works/pi-schema`. Internal code trusts its types.
-- `packages/protocol` contains types only. Runtime schemas are checked with
-  `true satisfies Equals<Static<typeof schema>, WireType>`.
-- Say "conversation", not "thread".
-- Tests: backend uses `node:test` + `tsx`, Fastify `inject`/`injectWS`, a temp
-  `ALEX_HOME`, and pi-ai's faux provider. Never call real model APIs. Non-UI web
-  logic uses Vitest.
-- Migrations are append-only. Never edit a shipped one.
-- When using a pi package API, check it against `node_modules/@earendil-works/*`.
-  Pi source: <https://github.com/earendil-works/pi>. Clone it outside the repo.
-- Update `README.md` and `apps/web/README.md` when behavior or config changes.
+Headless Chromium verified the built page's owner redirect and sign-in, applied
+styles, manifest and service-worker registration, device QR link generation,
+second-browser sign-in, and immediate current-device sign-out with the other
+browser still working. Mobile-sized layouts were inspected in Chromium.
 
-## API findings (1.5.2)
-
-- Durable IDs are branded **numbers**. Routes and replies use decimal strings,
-  validated and decoded in the agent module. Views keep native numeric IDs.
-- `defineDoc()` tokens expose their kind via `definition.kind`. The index compares
-  `"alex.conversation"`.
-- Entry pages return an object cursor. HTTP uses inclusive
-  `minEntryId`/`maxEntryId` + `order`.
-- `resume()` is sync. Watch listeners must be async.
-- Shell `structuredOutput` is program-only. An `afterTool` hook copies it into
-  `details`.
-- `ConversationTranscript` is browser-safe (+1.4 kB gzip).
-- Codemode: one `CodemodeSandbox` (256 MiB per VM) per agent, closed before the
-  Harness so running scripts replay on the next start. Nested calls render from
-  `pi.live.nestedTools` while running, then from the result's `details.calls`.
-  Nested slot arguments are raw JSON before validation, not necessarily objects.
-  The compact web preview keeps recent calls and the total failed-call count
-  visible; expansion reveals the full script, calls, errors, and output.
-- pi-ai attribution is disabled because there's no public repo URL.
-- pi-env `listFiles` uses a lazy local daemon. On failure it warns once and falls
-  back.
-
-## Behavior notes
-
-- Every conversation is ownerless. The first message creates it
-  (`POST /api/conversations` creates and submits). If the first admission fails,
-  the conversation is deleted.
-- Titles: first line (80 chars), then an `alex.title` run-end task asks the
-  cheapest text model of the provider. A user rename stops it.
-- Enter while busy steers. Alt+Enter queues a follow-up. Esc stops the run.
-- The harness reopens once, 1 s after a failure. Another failure more than 60 s
-  later is retried again.
-- Context files: every ancestor up to `/`, plus `<ALEX_HOME>/AGENTS.md`,
-  deduplicated by realpath.
-- Skills: `<ALEX_HOME>/skills` (pi layout), `~/.agents/skills`, and project
-  `.agents/skills`. Project skills win name collisions.
-- Prompt templates and `/skill:name` expand when a message is admitted.
-  Built-ins (`/model`, `/thinking`, `/settle`, `/rename`) win.
-- Resources are fingerprinted by stat and reloaded at most every 2 s.
-- Not built: image uploads, project trust (`projects.trusted` is unused),
-  extra skill dirs.
-
-## Pending manual checks
-
-Real Anthropic/OpenAI accounts and subscription OAuth (including pasted
-redirects from a phone). Also through `tailscale serve`: forwarded Host, phone
-Origin, WebSocket upgrade, and PWA install.
+Still unverified: physical-phone keyboard/safe-area/touch/installed behavior,
+real Anthropic/OpenAI accounts (including OAuth pasted redirects), and an actual
+HTTPS reverse proxy such as Tailscale Serve. Conversations remain unavailable
+until phase 3; worker-based browser end-to-end tests arrive in phase 7.

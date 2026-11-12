@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Folder } from "lucide-react";
-import type { DirectoryListing } from "@alex/protocol";
-import { ApiError, errorMessage } from "@/lib/api";
-import { listDirectories } from "@/features/projects/api";
+import type { DirectoryListing } from "../../../backend/plugins/projects/contract";
+import { errorMessage } from "@/lib/api";
+import { PluginError, compile } from "@alex/app/v1";
+import { ProjectExistsDetails } from "../../../backend/plugins/projects/contract";
+const existingDetails = compile(ProjectExistsDetails);
+import { listDirectories } from "@/features/projects/commands";
 import {
   browserInput,
   directoryInput,
@@ -107,8 +110,12 @@ export function FolderBrowser({
       setOpen(false);
     } catch (reason) {
       setError(errorMessage(reason));
-      if (reason instanceof ApiError && reason.code === "project_exists")
-        setExisting(reason.projectId);
+      if (
+        reason instanceof PluginError &&
+        reason.code === "project_exists" &&
+        existingDetails.check(reason.details)
+      )
+        setExisting(reason.details.projectId);
     } finally {
       setAdding(false);
     }

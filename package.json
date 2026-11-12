@@ -18,7 +18,8 @@
     "format:check": "biome check .",
     "test": "npm run test --workspaces --if-present",
     "start": "npm run start -w @alex/backend",
-    "start:backend": "npm run start -w @alex/backend"
+    "start:backend": "npm run start -w @alex/backend",
+    "owner-link": "npm exec -w @alex/backend -- tsx --env-file-if-exists=.env scripts/owner-link.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

@@ -1,0 +1,14 @@
+{
+  "name": "@alex/app",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./v1": "./v1/index.ts",
+    "./v1/node": "./v1/node.ts",
+    "./v1/server": "./v1/server.ts",
+    "./v1/worker": "./v1/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ../../apps/backend/tsconfig.check.json"
+  }
+}

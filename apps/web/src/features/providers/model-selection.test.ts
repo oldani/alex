@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { clampThinking, modelKey, nextItem } from "./model-selection";
+import { compile } from "@earendil-works/pi-schema";
 import {
-  loginValidator,
-  settingsValidator,
-  snapshotValidator,
-} from "./schemas";
+  login,
+  snapshot,
+} from "../../../../backend/plugins/providers/contract";
+import {
+  valuesSchema,
+  defaults,
+} from "../../../../backend/plugins/settings/contract";
+const loginValidator = compile(login);
+const settingsValidator = compile(valuesSchema);
+const snapshotValidator = compile(snapshot);
 describe("model selection", () => {
   it("clamps like pi-ai and cycles real lists, including empty lists", () => {
     expect(clampThinking(["off", "low", "high"], "medium")).toBe("high");
@@ -34,13 +41,7 @@ describe("model selection", () => {
     expect(loginValidator.check({ status: "done", access: "secret" })).toBe(
       false,
     );
-    expect(
-      settingsValidator.check({
-        defaultModel: null,
-        defaultThinking: "medium",
-        showThinking: false,
-      }),
-    ).toBe(true);
+    expect(settingsValidator.check(defaults)).toBe(true);
     expect(
       settingsValidator.check({
         defaultModel: null,

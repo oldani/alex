@@ -1,7 +1,2 @@
-/** A resource file that was skipped or loaded with a problem. */
-export type Diagnostic = { path: string; message: string };
-/**
- * Records a path the result depends on (a file read, a directory listed, or a candidate that may not exist), so the
- * cache can tell when to load again.
- */
-export type Track = (path: string) => void;
+// Legacy agent imports, removed or migrated with the conversation worker in phase 3.
+export * from "../../plugins/resources/types.ts";

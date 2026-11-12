@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { GitStatus } from "@alex/protocol";
-import { ApiError, errorMessage } from "@/lib/api";
-import { gitStatus } from "./api";
+import type { GitStatus } from "../../../../backend/plugins/projects/contract";
+import { errorMessage } from "@/lib/api";
+import { gitStatus } from "./commands";
+import { PluginError } from "@alex/app/v1";
 export function useProjectGit(projectId: string | null) {
   const [revision, setRevision] = useState(0);
   const [value, setValue] = useState<{
@@ -21,7 +22,7 @@ export function useProjectGit(projectId: string | null) {
         if (!controller.signal.aborted)
           setValue({
             id: projectId,
-            ...(reason instanceof ApiError && reason.code === "not_git"
+            ...(reason instanceof PluginError && reason.code === "not_git"
               ? {}
               : { error: errorMessage(reason) }),
           });

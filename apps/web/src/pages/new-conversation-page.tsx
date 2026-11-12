@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 import { Sparkles } from "lucide-react";
 import type { Workspace } from "@/features/conversations/use-workspace";
-import { removeProject, renameProject } from "@/features/projects/api";
+import { removeProject, renameProject } from "@/features/projects/commands";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";

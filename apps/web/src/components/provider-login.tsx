@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { LoginEvent, LoginPrompt, LoginState } from "@alex/protocol";
-import { api, errorMessage } from "@/lib/api";
-import { socketClient } from "@/lib/socket";
-import { loginValidator } from "@/features/providers/schemas";
+import {
+  Login,
+  type LoginEvent,
+  type LoginPrompt,
+} from "../../../backend/plugins/providers/contract";
+import { errorMessage } from "@/lib/api";
+import { useContract } from "@/lib/chord";
+import { useWatch } from "@earendil-works/chord/react";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   Dialog,
   DialogContent,
@@ -121,6 +126,7 @@ function PromptForm({
   prompt: LoginPrompt;
   loginId: string;
 }) {
+  const { ref } = useContract(Login, { id: loginId });
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -128,10 +134,8 @@ function PromptForm({
     setPending(true);
     setError("");
     try {
-      await api("POST", `/api/logins/${loginId}/answer`, {
-        promptId: prompt.id,
-        value,
-      });
+      if (!ref) throw new Error("Sign-in is still loading");
+      await ref.answer({ step: prompt.id, value }, BACKGROUND_CONTEXT);
       setValue("");
     } catch (error) {
       setError(errorMessage(error));
@@ -208,24 +212,8 @@ export function ProviderLogin({
   onClose: () => void;
   onRetry: () => void;
 }) {
-  const [state, setState] = useState<LoginState>();
-  const [error, setError] = useState("");
-  useEffect(
-    () =>
-      socketClient.subscribe(
-        { kind: "login", loginId },
-        {
-          message: (update) => {
-            if (update.t === "value") {
-              if (!loginValidator.check(update.value))
-                throw new Error("Invalid login state");
-              setState(update.value);
-            } else if (update.t === "error") setError(update.error.message);
-          },
-        },
-      ),
-    [loginId],
-  );
+  const { ref, error } = useContract(Login, { id: loginId });
+  const state = useWatch(ref?.value);
   const status = state?.status;
   useEffect(() => {
     if (status === "done" || status === "cancelled") onClose();
@@ -234,8 +222,7 @@ export function ProviderLogin({
   const running = useRef(true);
   running.current = !state || state.status === "running";
   function close() {
-    if (running.current)
-      void api("DELETE", `/api/logins/${loginId}`).catch(() => {});
+    if (running.current) void ref?.cancel(BACKGROUND_CONTEXT).catch(() => {});
     onClose();
   }
   return (

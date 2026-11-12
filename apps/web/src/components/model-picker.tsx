@@ -1,4 +1,8 @@
-import type { ModelInfo, ModelSelection, ThinkingLevel } from "@alex/protocol";
+import type { ModelInfo } from "../../../backend/plugins/providers/contract";
+import type {
+  ModelSelection,
+  ThinkingLevel,
+} from "../../../backend/plugins/settings/contract";
 import {
   capitalize,
   modelKey,

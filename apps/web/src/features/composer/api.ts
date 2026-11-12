@@ -1,95 +1,33 @@
-import type {
-  Equals,
-  FileSearchResult,
-  ResourceSource,
-  Resources,
-} from "@alex/protocol";
+import type { ResourceSource } from "@alex/protocol";
+import { Resources } from "../../../../backend/plugins/resources/contract";
+import { Projects } from "../../../../backend/plugins/projects/contract";
+import { withContract } from "@/lib/chord";
 import {
-  arr,
-  bool,
-  compile,
-  num,
-  obj,
-  oneOf,
-  opt,
-  str,
-  type Static,
-} from "@earendil-works/pi-schema";
-import { api } from "@/lib/api";
-
-const scope = oneOf(["global", "project"]);
-const filesSchema = obj({
-  items: arr(obj({ path: str(), kind: oneOf(["file", "directory"]) })),
-  truncated: bool(),
-});
-const resourcesSchema = obj({
-  contextFiles: arr(
-    obj({ path: str(), displayPath: str(), scope, bytes: num() }),
-  ),
-  skills: arr(
-    obj({
-      name: str(),
-      description: str(),
-      path: str(),
-      scope,
-      modelInvocable: bool(),
-    }),
-  ),
-  templates: arr(
-    obj({
-      name: str(),
-      description: str(),
-      argumentHint: opt(str()),
-      scope,
-    }),
-  ),
-  diagnostics: arr(obj({ path: str(), message: str() })),
-});
-true satisfies Equals<Static<typeof filesSchema>, FileSearchResult>;
-true satisfies Equals<Static<typeof resourcesSchema>, Resources>;
-const files = compile(filesSchema);
-const resources = compile(resourcesSchema);
-
-async function checked<T>(
-  validator: { check(value: unknown): value is T },
-  request: Promise<unknown>,
-) {
-  const value = await request;
-  if (!validator.check(value)) throw new Error("Unexpected server response");
-  return value;
-}
-const sourceQuery = (source: ResourceSource) =>
-  "conversationId" in source
-    ? `conversationId=${encodeURIComponent(source.conversationId)}`
-    : "projectId" in source
-      ? `projectId=${encodeURIComponent(source.projectId)}`
-      : "";
-
-/** `null` for a source without files to search (no project yet). */
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
+/** Conversation-scoped completion resumes with worker contracts in phase 3. */
 export function searchFiles(
   source: ResourceSource,
   query: string,
   signal: AbortSignal,
 ) {
-  const base =
-    "conversationId" in source
-      ? `/api/conversations/${encodeURIComponent(source.conversationId)}`
-      : "projectId" in source
-        ? `/api/projects/${encodeURIComponent(source.projectId)}`
-        : null;
-  if (!base) return null;
-  return checked(
-    files,
-    api(
-      "GET",
-      `${base}/files?q=${encodeURIComponent(query)}`,
-      undefined,
-      signal,
-    ),
+  if (!("projectId" in source) || !source.projectId) return null;
+  const id = source.projectId;
+  return withContract(Projects, {}, (ref) =>
+    ref.files({ id, query }, withAbortSignal(signal, BACKGROUND_CONTEXT)),
   );
 }
-export const getResources = (source: ResourceSource, signal: AbortSignal) =>
-  checked(
-    resources,
-    api("GET", `/api/resources?${sourceQuery(source)}`, undefined, signal),
+export function getResources(source: ResourceSource, signal: AbortSignal) {
+  if ("conversationId" in source)
+    return Promise.reject(
+      new Error("Conversation resources return in phase 3"),
+    );
+  const params =
+    "projectId" in source && source.projectId
+      ? { projectId: source.projectId }
+      : {};
+  return withContract(Resources, {}, (ref) =>
+    ref.list(params, withAbortSignal(signal, BACKGROUND_CONTEXT)),
   );
+}

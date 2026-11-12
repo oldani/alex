@@ -1,6 +1,9 @@
 import { useState } from "react";
-import type { ProviderStatus } from "@alex/protocol";
-import { api, errorMessage } from "@/lib/api";
+import type { ProviderStatus } from "../../../backend/plugins/providers/contract";
+import { errorMessage } from "@/lib/api";
+import { useContract } from "@/lib/chord";
+import { Providers } from "../../../backend/plugins/providers/contract";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useProviders } from "@/features/providers/use-providers";
 import { ProviderLogin } from "@/components/provider-login";
 import { Badge } from "@/components/ui/badge";
@@ -26,13 +29,14 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
   const [error, setError] = useState("");
   const [loginId, setLoginId] = useState<string>();
   const [confirm, setConfirm] = useState<"replace" | "remove">();
-  const path = `/api/providers/${encodeURIComponent(provider.id)}`;
+  const { ref } = useContract(Providers, {});
   async function save() {
     setPending(true);
     setError("");
     setConfirm(undefined);
     try {
-      await api("PUT", `${path}/api-key`, { key });
+      if (!ref) throw new Error("Providers are still loading");
+      await ref.setApiKey({ provider: provider.id, key }, BACKGROUND_CONTEXT);
       setKey("");
     } catch (error) {
       setError(errorMessage(error));
@@ -44,8 +48,12 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
     setPending(true);
     setError("");
     try {
-      const result = await api<{ loginId: string }>("POST", `${path}/login`);
-      setLoginId(result.loginId);
+      if (!ref) throw new Error("Providers are still loading");
+      const result = await ref.startLogin(
+        { provider: provider.id },
+        BACKGROUND_CONTEXT,
+      );
+      setLoginId(result.id);
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -57,7 +65,8 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
     setError("");
     setConfirm(undefined);
     try {
-      await api("DELETE", `${path}/credential`);
+      if (!ref) throw new Error("Providers are still loading");
+      await ref.logout({ provider: provider.id }, BACKGROUND_CONTEXT);
     } catch (error) {
       setError(errorMessage(error));
     } finally {

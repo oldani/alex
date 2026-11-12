@@ -55,7 +55,7 @@ export function Layout() {
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [settingsSection, setSettingsSection] = useState<
-    "general" | "providers"
+    "general" | "providers" | "devices"
   >("general");
   function connectProvider() {
     setSettingsSection("providers");

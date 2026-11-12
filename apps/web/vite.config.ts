@@ -31,8 +31,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,woff2}"],
-        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ["**/*.{js,css,png,woff2}"],
+        // HTML has a per-response CSP nonce and an owner gate; never serve a cached copy.
+        navigateFallback: null,
       },
     }),
   ],
@@ -43,7 +44,21 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": { target: "http://127.0.0.1:3000", ws: true },
+      ...Object.fromEntries(
+        ["/chord", "/owner", "/signin", "/signout"].map((path) => [
+          path,
+          {
+            target: "http://127.0.0.1:3000",
+            ws: true,
+            changeOrigin: true,
+            headers: {
+              "x-forwarded-host": "localhost:5173",
+              "x-forwarded-proto": "http",
+              "x-alex-vite": "1",
+            },
+          },
+        ]),
+      ),
     },
   },
 });

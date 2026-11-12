@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { DirectoryListing } from "@alex/protocol";
+import type { DirectoryListing } from "../../../../backend/plugins/projects/contract";
 import { browserInput, directoryInput, visibleDirectories } from "./browser";
-import { gitValidator, listingValidator, projectsValidator } from "./schemas";
+import { compile, arr } from "@alex/app/v1";
+import {
+  git,
+  listing as listingSchema,
+  project,
+} from "../../../../backend/plugins/projects/contract";
+const gitValidator = compile(git);
+const listingValidator = compile(listingSchema);
+const projectsValidator = compile(arr(project));
 const listing: DirectoryListing = {
   path: "/real/home",
   displayPath: "~",

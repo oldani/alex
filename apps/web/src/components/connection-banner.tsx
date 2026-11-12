@@ -1,13 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { socketClient } from "@/lib/socket";
+import { subscribeConnection, connectionSnapshot } from "@/lib/chord";
 
 // Observe the shared connection without owning a subscription.
 export function ConnectionBanner() {
   const state = useSyncExternalStore(
-    socketClient.subscribeConnection,
-    socketClient.getSnapshot,
-    socketClient.getSnapshot,
+    subscribeConnection,
+    connectionSnapshot,
+    connectionSnapshot,
   );
   const [now, setNow] = useState(Date.now);
   useEffect(() => {

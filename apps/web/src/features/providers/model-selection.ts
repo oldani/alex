@@ -1,5 +1,9 @@
-import type { ModelInfo, ModelSelection, ThinkingLevel } from "@alex/protocol";
-import { THINKING_LEVELS } from "./schemas";
+import type { ModelInfo } from "../../../../backend/plugins/providers/contract";
+import type {
+  ModelSelection,
+  ThinkingLevel,
+} from "../../../../backend/plugins/settings/contract";
+import { THINKING_LEVELS } from "../../../../backend/plugins/providers/contract";
 export const capitalize = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
 export function modelKey(model: ModelSelection) {

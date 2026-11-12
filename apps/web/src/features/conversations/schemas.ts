@@ -27,7 +27,7 @@ import type {
   EntryRecord,
   TranscriptView,
 } from "@earendil-works/pi-durable";
-import { thinkingSchema } from "@/features/providers/schemas";
+import { thinkingSchema } from "../../../../backend/plugins/providers/contract";
 
 // Durable owns these evolving documents; validate consumed fields while retaining unknown fields.
 const obj: typeof closedObject = (properties, options) =>

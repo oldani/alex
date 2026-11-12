@@ -12,7 +12,7 @@
       "!**/package-lock.json",
       "!apps/web/src/components/ui",
       "!apps/web/index.html",
-      "!apps/backend/src/resources/fixtures"
+      "!apps/backend/plugins/resources/fixtures"
     ]
   },
   "formatter": {

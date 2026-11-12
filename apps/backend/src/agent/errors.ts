@@ -1,6 +1,6 @@
 import { ConversationBusy, SessionFailed } from "@earendil-works/pi-durable";
 
-/** Agent failures, free of transport details; HTTP and socket code map them in `http/errors.ts`. */
+/** Legacy agent failures. Phase 3 maps these at the worker contract boundary. */
 export class AgentError extends Error {
   constructor(
     readonly kind:

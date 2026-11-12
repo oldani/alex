@@ -1,4 +1,3 @@
-import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +8,11 @@ export type Config = {
   port: number;
   allowedHosts: string[];
   webDist: string;
+  publicUrl?: string;
 };
+
+export const localOrigin = ({ host, port }: Pick<Config, "host" | "port">) =>
+  `http://${host === "::1" ? "[::1]" : host}:${port}`;
 
 /** Loopback host names, in the bracketed form `new URL().hostname` uses for IPv6. */
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
@@ -60,10 +63,39 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("PORT must be an integer between 1 and 65535");
   }
-  const host = env.HOST ?? "127.0.0.1";
-  hostname(bracketIPv6(host)); // Validate only; listen() takes the unbracketed form.
+  const host = env.HOST === "[::1]" ? "::1" : (env.HOST ?? "127.0.0.1");
+  hostname(bracketIPv6(host));
+  if (!isLoopback(host)) throw new Error("HOST must be a loopback address");
   const allowedHosts =
-    env.ALEX_ALLOWED_HOSTS?.split(",").map((s) => hostname(s.trim())) ?? [];
+    env.ALEX_ALLOWED_HOSTS?.split(",").map((s) => {
+      const value = s.trim();
+      const url = new URL(`https://${value}`);
+      hostname(url.hostname);
+      if (
+        (url.host !== value && value !== `${url.hostname}:443`) ||
+        url.pathname !== "/" ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash
+      )
+        throw new Error("Invalid allowed host");
+      return value;
+    }) ?? [];
+  const publicUrl = nonEmpty(env, "ALEX_PUBLIC_URL");
+  if (publicUrl) {
+    const url = new URL(publicUrl);
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      url.pathname !== "/" ||
+      url.search ||
+      url.hash
+    )
+      throw new Error("ALEX_PUBLIC_URL must be an HTTPS origin");
+    if (!allowedHosts.includes(url.host)) allowedHosts.push(url.host);
+  }
   const home = nonEmpty(env, "ALEX_HOME") ?? resolve(homedir(), ".alex");
   const webDist =
     nonEmpty(env, "ALEX_WEB_DIST") ??
@@ -74,17 +106,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     port,
     allowedHosts,
     webDist: resolve(webDist),
+    ...(publicUrl ? { publicUrl: new URL(publicUrl).origin } : {}),
   };
-}
-
-export async function prepareHome(
-  home: string,
-  warn: (message: string) => void,
-) {
-  await mkdir(home, { recursive: true, mode: 0o700 });
-  const info = await stat(home);
-  if (!info.isDirectory()) throw new Error("ALEX_HOME must be a directory");
-  if (info.mode & 0o044) {
-    warn(`ALEX_HOME is group- or world-readable; use chmod 700 ${home}`);
-  }
 }

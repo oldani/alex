@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import type { SubmitBody } from "@alex/protocol";
 import { useProjects } from "@/features/projects/use-projects";
-import { addProject as addRealProject } from "@/features/projects/api";
+import { addProject as addRealProject } from "@/features/projects/commands";
 import { errorMessage } from "@/lib/api";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";

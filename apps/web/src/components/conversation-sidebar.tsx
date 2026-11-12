@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { ConversationList } from "@/features/conversations/use-conversation-list";
 import type { ProjectsData } from "@/features/projects/use-projects";
-import { removeProject } from "@/features/projects/api";
+import { removeProject } from "@/features/projects/commands";
 import type { ConversationSummary } from "@alex/protocol";
 import type { Overlay } from "@/lib/overlay";
 import {

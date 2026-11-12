@@ -1,4 +1,4 @@
-import type { DirectoryListing } from "@alex/protocol";
+import type { DirectoryListing } from "../../../../backend/plugins/projects/contract";
 /** Splits a path for server navigation without inventing a local home directory. */
 export function browserInput(path: string) {
   if (!path) return { directory: undefined, query: "" };

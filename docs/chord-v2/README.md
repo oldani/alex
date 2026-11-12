@@ -42,19 +42,23 @@ starts with `../pi/` is there.
 
 ## Phases
 
-Phase 1 is implemented in `e3680ad`. All four automated checks pass; the manual
-browser smoke test remains unverified.
+Phase 1 is implemented in `e3680ad`. Phase 2 is implemented: all four checks pass,
+and headless Chromium verified sign-in, static/PWA loading, device links and
+revocation, Vite proxying, and narrow layouts. Real-provider and physical-phone
+checks remain unverified. See [architecture](../architecture.md) for the installed
+1.5.2 constraints (device-keyed owner views, the public page gate, and the API
+package symlink). Conversations deliberately remain unavailable until phase 3.
 
-| #   | Phase                                          | Depends on               | Outcome                                                                                                        |
-| --- | ---------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| 1   | [Upgrade to 1.5.2](phase-1-upgrade.md) — done  | none                     | Every pi package pinned at 1.5.2; behavior unchanged                                                           |
-| 2   | [Chord server and sign-in](phase-2-server.md)  | 1                        | Chord host, store, HTTP, plugins, owner sign-in; Fastify and old routes removed (conversations broken until 3) |
-| 3   | [Conversations in workers](phase-3-workers.md) | 2                        | One worker per conversation; chat over contracts; old socket and databases gone                                |
-| 4   | [UX patterns from p2](phase-4-ux.md)           | 3                        | Outbox, client-chosen IDs, optimistic updates, server drafts, unread marks                                     |
-| 5   | [Full-text search](phase-5-search.md)          | 3                        | FTS5 index on the server fed by workers; sidebar search                                                        |
-| 6   | [Hot reload](phase-6-reload.md)                | 3                        | "Apply changes" and `npm run reload`                                                                           |
-| 7   | [Browser end-to-end tests](phase-7-e2e.md)     | 4 (5, 6 for their tests) | Playwright, seven paths                                                                                        |
-| 8   | [Roadmap on the new base](phase-8-roadmap.md)  | 3–6                      | Compaction, settings, fork, subagents, gates, git, terminals, SSH, uploads                                     |
+| #   | Phase                                                | Depends on               | Outcome                                                                                                        |
+| --- | ---------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 1   | [Upgrade to 1.5.2](phase-1-upgrade.md) — done        | none                     | Every pi package pinned at 1.5.2; behavior unchanged                                                           |
+| 2   | [Chord server and sign-in](phase-2-server.md) — done | 1                        | Chord host, store, HTTP, plugins, owner sign-in; Fastify and old routes removed (conversations broken until 3) |
+| 3   | [Conversations in workers](phase-3-workers.md)       | 2                        | One worker per conversation; chat over contracts; old socket and databases gone                                |
+| 4   | [UX patterns from p2](phase-4-ux.md)                 | 3                        | Outbox, client-chosen IDs, optimistic updates, server drafts, unread marks                                     |
+| 5   | [Full-text search](phase-5-search.md)                | 3                        | FTS5 index on the server fed by workers; sidebar search                                                        |
+| 6   | [Hot reload](phase-6-reload.md)                      | 3                        | "Apply changes" and `npm run reload`                                                                           |
+| 7   | [Browser end-to-end tests](phase-7-e2e.md)           | 4 (5, 6 for their tests) | Playwright, seven paths                                                                                        |
+| 8   | [Roadmap on the new base](phase-8-roadmap.md)        | 3–6                      | Compaction, settings, fork, subagents, gates, git, terminals, SSH, uploads                                     |
 
 ```text
 1 ─▶ 2 ─▶ 3 ─┬─▶ 4 ─┐
