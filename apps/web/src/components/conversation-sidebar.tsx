@@ -1,5 +1,4 @@
 import { useRef, useState, type RefObject } from "react";
-import { errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import {
   ChevronRight,
@@ -11,7 +10,6 @@ import {
 } from "lucide-react";
 import type { ConversationList } from "@/features/conversations/use-conversation-list";
 import type { ProjectsData } from "@/features/projects/use-projects";
-import { removeProject } from "@/features/projects/commands";
 import type { ConversationSummary } from "@/features/conversations/use-conversation-list";
 import type { Overlay } from "@/lib/overlay";
 import {
@@ -64,7 +62,6 @@ export function ConversationSidebar({
   onOpen: (overlay: Overlay) => void;
 }) {
   const { setOpenMobile } = useSidebar();
-  const [projectError, setProjectError] = useState("");
   const [working, setWorking] = useState(false);
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
@@ -202,11 +199,7 @@ export function ConversationSidebar({
                   .map((project) => (
                     <DropdownMenuItem
                       key={project.id}
-                      onClick={() => {
-                        void removeProject(project.id).catch((reason) =>
-                          setProjectError(errorMessage(reason)),
-                        );
-                      }}
+                      onClick={() => projects.removeProject(project.id)}
                     >
                       Remove {project.name}
                     </DropdownMenuItem>
@@ -254,14 +247,13 @@ export function ConversationSidebar({
             Loading projects…
           </p>
         )}
-        {(projectError || projects.projectsError) && (
+        {projects.projectsError && (
           <p role="alert" className="text-xs text-destructive">
-            {projectError || projects.projectsError}{" "}
+            {projects.projectsError}{" "}
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
-                setProjectError("");
                 projects.reloadProjects();
               }}
             >

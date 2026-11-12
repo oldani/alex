@@ -36,15 +36,11 @@ import type { Overlay, OverlayBinding } from "@/lib/overlay";
 export function Layout() {
   const ws = useWorkspace();
   const { list, active, choice } = ws;
-  const { settings, patchSettings } = useProviders();
+  const { settings, patchSettings, saveError } = useProviders();
   const [expandedTools, setExpandedTools] = useState(false);
-  const [settingError, setSettingError] = useState("");
   const showThinking = settings?.showThinking ?? false;
   function toggleThinking() {
-    setSettingError("");
-    void patchSettings({ showThinking: !showThinking }).catch(() =>
-      setSettingError("Unable to save thinking visibility. Try again."),
-    );
+    patchSettings({ showThinking: !showThinking });
   }
   function toggleTools() {
     setExpandedTools((value) => !value);
@@ -115,7 +111,7 @@ export function Layout() {
         void active.stop();
       },
       settle: () => {
-        void active.settle();
+        active.settle();
       },
       add: () => open("folder"),
       theme: theme.toggle,
@@ -172,9 +168,9 @@ export function Layout() {
             toggleTools={toggleTools}
           />
         </header>
-        {(ws.error || settingError) && (
+        {(ws.error || saveError) && (
           <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {ws.error || settingError}
+            {ws.error || saveError}
           </p>
         )}
         <Switch>

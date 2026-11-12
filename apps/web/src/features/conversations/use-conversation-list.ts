@@ -6,6 +6,9 @@ import {
 } from "@plugins/conversations/contract";
 import { ConversationStatus } from "@plugins/status/contract";
 import { useContract } from "@/lib/chord";
+import { errorMessage } from "@/lib/api";
+import { useOptimisticCall } from "@/lib/optimistic";
+import * as commands from "./commands";
 import type { ProjectsData } from "@/features/projects/use-projects";
 /** A sidebar row: its catalog row with the status dot. */
 export type ConversationSummary = CatalogRow & {
@@ -20,9 +23,16 @@ export function useConversationList(projects: ProjectsData) {
   const statuses = useWatch(
     status.ref?.variant === "owner" ? status.ref.statuses : undefined,
   );
+  const [actionError, setActionError] = useState("");
+  const fail = useCallback(
+    (error: unknown) => setActionError(errorMessage(error)),
+    [],
+  );
+  // The rows' guesses live where the sidebar's rows come from; the header reads them from here too.
+  const [shownRows, guess] = useOptimisticCall(rows, applyRow, fail);
   const conversations = useMemo<ConversationSummary[]>(
     () =>
-      rows?.map((row) => ({
+      shownRows?.map((row) => ({
         ...row,
         status: statuses?.[row.id]?.working
           ? "working"
@@ -30,7 +40,7 @@ export function useConversationList(projects: ProjectsData) {
             ? "settled"
             : "waiting",
       })) ?? [],
-    [rows, statuses],
+    [shownRows, statuses],
   );
   const [filter, setFilter] = useState<string[]>([]),
     [query, setQuery] = useState("");
@@ -57,7 +67,21 @@ export function useConversationList(projects: ProjectsData) {
   return {
     conversations,
     loaded: rows !== undefined,
-    error: catalog.error || status.error,
+    error: catalog.error || status.error || actionError,
+    clearError: () => setActionError(""),
+    /** Renames at once; the call awaits the worker's document and the catalog, a failure rolls back. */
+    rename(id: string, title: string) {
+      setActionError("");
+      guess({ id, title: title.trim() }, () =>
+        commands.updateConversation(id, { title }),
+      );
+    },
+    settle(id: string, settled: boolean) {
+      setActionError("");
+      guess({ id, settled }, () =>
+        commands.updateConversation(id, { settled }),
+      );
+    },
     filter,
     setFilter,
     query,
@@ -65,5 +89,12 @@ export function useConversationList(projects: ProjectsData) {
     projectName,
     visible,
   };
+}
+/** A row edit by ID. */
+function applyRow(
+  rows: readonly CatalogRow[] | undefined,
+  edit: Pick<CatalogRow, "id"> & Partial<Pick<CatalogRow, "title" | "settled">>,
+) {
+  return rows?.map((row) => (row.id === edit.id ? { ...row, ...edit } : row));
 }
 export type ConversationList = ReturnType<typeof useConversationList>;

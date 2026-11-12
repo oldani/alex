@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import { PluginError } from "@alex/app/v1";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -41,7 +41,10 @@ export function useActiveConversation(
   );
   // The live list holds only the newest rows, so a row missing from it is confirmed with the catalog. A deleted
   // conversation's hold is suspended, not failed (Chord 1.5.2), so its row leaving the list is the signal too.
-  const listed = !!id && list.conversations.some((row) => row.id === id);
+  const row = id
+    ? list.conversations.find((value) => value.id === id)
+    : undefined;
+  const listed = !!row;
   const check = !!id && !start && (!!failed || (list.loaded && !listed));
   const [missing, setMissing] = useState<string>();
   useEffect(() => {
@@ -80,7 +83,7 @@ export function useActiveConversation(
             projectId: meta.projectId,
             status: running
               ? ("working" as const)
-              : meta.settled
+              : (row?.settled ?? meta.settled)
                 ? ("settled" as const)
                 : ("waiting" as const),
             projectMissing:
@@ -91,6 +94,10 @@ export function useActiveConversation(
               ),
           }
         : undefined;
+  const fail = useCallback(
+    (reason: unknown) => setError(errorMessage(reason)),
+    [],
+  );
   /** Runs a command for this conversation, reporting its failure; resolves whether it succeeded. */
   async function run(action: (id: string) => Promise<unknown>) {
     if (!id) return false;
@@ -118,16 +125,17 @@ export function useActiveConversation(
     notFound,
     error: error || liveError || "",
     clearError: () => setError(""),
-    update: (change: ConfigureChange) =>
-      run((id) => commands.updateConversation(id, change)),
-    settle: () =>
-      run((id) =>
-        commands.updateConversation(id, {
-          settled: conversation?.status !== "settled",
-        }),
-      ),
-    rename: (title: string) =>
-      run((id) => commands.updateConversation(id, { title })),
+    /** Configures the conversation; it rejects on failure (callers show it with `fail`). */
+    configure: async (change: ConfigureChange) => {
+      if (id) await commands.updateConversation(id, change);
+    },
+    fail,
+    settle: () => {
+      if (id) list.settle(id, conversation?.status !== "settled");
+    },
+    rename: (title: string) => {
+      if (id) list.rename(id, title);
+    },
     stop: () =>
       run(async (id) => {
         // What the outbox has not sent comes back to the composer, as the server's queued inputs do.

@@ -18,7 +18,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { KeyHintFooter } from "@/features/shortcuts/shortcuts";
-import { errorMessage } from "@/lib/api";
 
 export function ProjectPicker({
   projects,
@@ -36,45 +35,26 @@ export function ProjectPicker({
   open: boolean;
   setOpen: (value: boolean) => void;
   onAdd: () => void;
-  onRename: (id: string, name: string) => Promise<unknown>;
-  onRemove: (id: string) => Promise<void>;
+  /** Shows the change at once; failures show where the projects are listed. */
+  onRename: (id: string, name: string) => void;
+  onRemove: (id: string) => void;
 }) {
   const [editing, setEditing] = useState<Project>();
   const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   function edit(project: Project | undefined) {
     setEditing(project);
     setName(project?.name ?? "");
     setConfirming(false);
-    setError("");
   }
-  async function rename() {
-    if (!editing || pending || !name.trim()) return;
-    setPending(true);
-    setError("");
-    try {
-      await onRename(editing.id, name.trim());
-      edit(undefined);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setPending(false);
-    }
+  function rename() {
+    if (!editing || !name.trim()) return;
+    onRename(editing.id, name.trim());
+    edit(undefined);
   }
-  async function remove(project: Project) {
-    if (pending) return;
-    setPending(true);
-    setError("");
-    try {
-      await onRemove(project.id);
-      edit(undefined);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setPending(false);
-    }
+  function remove(project: Project) {
+    onRemove(project.id);
+    edit(undefined);
   }
   return (
     <Popover
@@ -100,7 +80,7 @@ export function ProjectPicker({
             className="p-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void rename();
+              rename();
             }}
           >
             <FieldGroup>
@@ -114,11 +94,7 @@ export function ProjectPicker({
                 />
               </Field>
               <Field orientation="horizontal">
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={pending || !name.trim()}
-                >
+                <Button type="submit" size="sm" disabled={!name.trim()}>
                   Save
                 </Button>
                 <Button
@@ -134,9 +110,8 @@ export function ProjectPicker({
                   size="sm"
                   variant={confirming ? "destructive" : "ghost"}
                   className="ms-auto"
-                  disabled={pending}
                   onClick={() =>
-                    confirming ? void remove(editing) : setConfirming(true)
+                    confirming ? remove(editing) : setConfirming(true)
                   }
                 >
                   {confirming ? "Confirm remove" : "Remove"}
@@ -215,8 +190,7 @@ export function ProjectPicker({
                       <CommandItem
                         key={project.id}
                         value={`Remove ${project.name} ${project.id}`}
-                        disabled={pending}
-                        onSelect={() => void remove(project)}
+                        onSelect={() => remove(project)}
                       >
                         Remove {project.name} (folder not found)
                       </CommandItem>
@@ -225,11 +199,6 @@ export function ProjectPicker({
               )}
             </CommandList>
           </Command>
-        )}
-        {error && (
-          <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
         )}
         <KeyHintFooter />
       </PopoverContent>

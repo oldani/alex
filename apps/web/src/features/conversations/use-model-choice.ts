@@ -9,6 +9,8 @@ import {
   nextItem,
   selection,
 } from "@/features/providers/model-selection";
+import type { ConfigureChange } from "@plugins/chat/contract";
+import { useOptimisticCall } from "@/lib/optimistic";
 import type { ActiveConversation } from "./use-active-conversation";
 
 /**
@@ -20,8 +22,14 @@ export function useModelChoice(active: ActiveConversation) {
   const [chosen, setChosen] = useState<ModelSelection>();
   const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
   const existing = active.id !== undefined;
+  // The conversation's model and thinking, with this page's change shown while its configure call runs.
+  const [current, guess] = useOptimisticCall(
+    { model: active.model, thinking: active.thinking },
+    (value, change: ConfigureChange) => ({ ...value, ...change }),
+    active.fail,
+  );
   const requested = existing
-    ? active.model
+    ? current.model
     : (chosen ?? settings?.defaultModel ?? undefined);
   const selectedModel =
     findModel(models, requested) ?? (existing ? undefined : models?.[0]);
@@ -29,7 +37,7 @@ export function useModelChoice(active: ActiveConversation) {
   const thinkingLevels = selectedModel?.thinkingLevels ?? [];
   const thinking = clampThinking(
     thinkingLevels,
-    (existing ? active.thinking : chosenThinking) ??
+    (existing ? current.thinking : chosenThinking) ??
       settings?.defaultThinking ??
       "medium",
   );
@@ -38,14 +46,17 @@ export function useModelChoice(active: ActiveConversation) {
       findModel(models, next)?.thinkingLevels ?? [],
       thinking,
     );
-    if (existing) void active.update({ model: next, thinking: level });
-    else {
+    if (existing) {
+      const change = { model: next, thinking: level };
+      guess(change, () => active.configure(change));
+    } else {
       setChosen(next);
       setChosenThinking(level);
     }
   }
   function setThinking(next: ThinkingLevel) {
-    if (existing) void active.update({ thinking: next });
+    if (existing)
+      guess({ thinking: next }, () => active.configure({ thinking: next }));
     else setChosenThinking(next);
   }
   return {

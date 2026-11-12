@@ -65,7 +65,7 @@ export function ConversationHeader({
             onSubmit={(event) => {
               event.preventDefault();
               if (title.trim()) {
-                void active.rename(title);
+                active.rename(title);
                 setRenaming(false);
               }
             }}
@@ -112,7 +112,7 @@ export function ConversationHeader({
         variant="outline"
         disabled={!!active.running}
         onClick={() => {
-          void active.settle();
+          active.settle();
         }}
       >
         {active.conversation.status === "settled" ? (

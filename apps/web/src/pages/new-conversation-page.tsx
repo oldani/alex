@@ -1,7 +1,6 @@
 import type { RefObject } from "react";
 import { Sparkles } from "lucide-react";
 import type { Workspace } from "@/features/conversations/use-workspace";
-import { removeProject, renameProject } from "@/features/projects/commands";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
@@ -27,8 +26,8 @@ export function NewConversationPage({
       current={ws.project}
       onSelect={ws.setProject}
       onAdd={onAddProject}
-      onRename={renameProject}
-      onRemove={removeProject}
+      onRename={ws.projects.renameProject}
+      onRemove={ws.projects.removeProject}
     />
   );
   return (

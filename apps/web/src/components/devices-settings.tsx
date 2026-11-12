@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useOptimisticCall } from "@/lib/optimistic";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import QRCode from "qrcode";
@@ -20,10 +21,21 @@ import {
 
 export function DevicesSettings() {
   const { ref, error: loadError } = useContract(Devices, {});
-  const devices = useWatch(ref?.devices);
+  const [error, setError] = useState("");
+  const fail = useCallback(
+    (reason: unknown) => setError(errorMessage(reason)),
+    [],
+  );
+  const [devices, guessName] = useOptimisticCall(
+    useWatch(ref?.devices),
+    (list, edit: { id: string; label: string }) =>
+      list?.map((device) =>
+        device.id === edit.id ? { ...device, label: edit.label } : device,
+      ),
+    fail,
+  );
   const current = useWatch(ref?.current);
   const localOnly = useWatch(ref?.localOnly);
-  const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [rename, setRename] = useState<{ id: string; label: string }>();
@@ -259,11 +271,12 @@ export function DevicesSettings() {
             className="flex flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (ref && rename)
-                void action(async () => {
-                  await ref.rename(rename, BACKGROUND_CONTEXT);
-                  setRename(undefined);
-                });
+              if (!ref || !rename) return;
+              // Shown at once; the call awaits the devices file, a failure rolls back.
+              setError("");
+              const edit = { id: rename.id, label: rename.label.trim() };
+              guessName(edit, () => ref.rename(edit, BACKGROUND_CONTEXT));
+              setRename(undefined);
             }}
           >
             <FieldGroup>

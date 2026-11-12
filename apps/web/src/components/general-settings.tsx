@@ -1,6 +1,3 @@
-import { useState } from "react";
-import type { UserSettings } from "../../../backend/plugins/settings/contract";
-import { errorMessage } from "@/lib/api";
 import { useProviders } from "@/features/providers/use-providers";
 import { THINKING_LEVELS } from "../../../backend/plugins/providers/contract";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
@@ -21,10 +18,9 @@ export function GeneralSettings() {
     settingsError,
     reload,
     patchSettings,
+    saving: pending,
+    saveError: error,
   } = useProviders();
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
   const loadError = settingsError || providersError;
   if (loadError)
     return (
@@ -42,19 +38,7 @@ export function GeneralSettings() {
         Loading defaults…
       </p>
     );
-  async function save(patch: Partial<UserSettings>) {
-    setPending(true);
-    setError("");
-    setSaved(false);
-    try {
-      await patchSettings(patch);
-      setSaved(true);
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  }
+  const save = patchSettings;
   const selected = findModel(models, settings.defaultModel);
   const levels = selected?.thinkingLevels ?? THINKING_LEVELS;
   return (
@@ -66,9 +50,8 @@ export function GeneralSettings() {
           models={models}
           value={settings.defaultModel}
           allowAutomatic
-          disabled={pending}
           onChange={(next) =>
-            void save({
+            save({
               defaultModel: next,
               defaultThinking: clampThinking(
                 findModel(models, next)?.thinkingLevels ?? levels,
@@ -94,8 +77,7 @@ export function GeneralSettings() {
           label="Default thinking"
           levels={levels}
           value={clampThinking(levels, settings.defaultThinking)}
-          disabled={pending}
-          onChange={(value) => void save({ defaultThinking: value })}
+          onChange={(value) => save({ defaultThinking: value })}
         />
       </Field>
       <Field>
@@ -103,8 +85,7 @@ export function GeneralSettings() {
         <Button
           variant="outline"
           aria-pressed={settings.showThinking}
-          disabled={pending}
-          onClick={() => void save({ showThinking: !settings.showThinking })}
+          onClick={() => save({ showThinking: !settings.showThinking })}
         >
           {settings.showThinking
             ? "Expanded by default"
@@ -114,17 +95,9 @@ export function GeneralSettings() {
           Toggle all thinking blocks with ⌘⇧H (Ctrl+Shift+H on Windows/Linux).
         </FieldDescription>
       </Field>
-      {pending && (
-        <p role="status" className="text-sm">
-          <Spinner />
-          Saving defaults…
-        </p>
-      )}
-      {saved && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Defaults saved
-        </p>
-      )}
+      <p role="status" className="text-sm text-muted-foreground">
+        {pending ? "Saving…" : ""}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
