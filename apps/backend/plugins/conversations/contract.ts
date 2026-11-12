@@ -42,17 +42,19 @@ export const reportSchema = obj({
   lastAnswer: opt(int()),
 });
 export type CatalogReport = Static<typeof reportSchema>;
+export const createSchema = obj({
+  /** Chosen by the page (a UUIDv7): a retry with the same `requestId` answers the same conversation. */
+  id: idSchema,
+  projectId: nullable(str()),
+  model: modelSchema,
+  thinking: thinkingSchema,
+  content: contentSchema,
+  requestId: str({ min: 1, max: 200 }),
+});
+export type CreateInput = Static<typeof createSchema>;
 const methods = {
   create: method(
-    obj({
-      /** Chosen by the page (a UUIDv7): a retry with the same `requestId` answers the same conversation. */
-      id: idSchema,
-      projectId: nullable(str()),
-      model: modelSchema,
-      thinking: thinkingSchema,
-      content: contentSchema,
-      requestId: str({ min: 1, max: 200 }),
-    }),
+    createSchema,
     obj({ conversationId: idSchema, submissionId: str() }),
   ),
   rename: method(

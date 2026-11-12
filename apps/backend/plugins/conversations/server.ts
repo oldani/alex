@@ -12,7 +12,6 @@ import {
   domainError,
   forbidden,
   invalid,
-  until,
   inVariant,
   compile,
   modelSchema,
@@ -29,13 +28,17 @@ import {
   readdir,
   rm,
   withoutAbortSignal,
-  withAbortSignal,
   stat,
 } from "@alex/app/v1/node";
 import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
-import { Catalog, Conversations, catalogSchema } from "./contract.ts";
+import {
+  Catalog,
+  Conversations,
+  catalogSchema,
+  type CreateInput,
+} from "./contract.ts";
 const catalogCheck = compile(catalogSchema);
 const RowsV1 = defineTable("conversations", {
   version: 1,
@@ -109,6 +112,114 @@ export default defineFacet((host) => {
       if (!chat) throw new Error("Chat unavailable");
       return chat;
     }
+    /** Starts waiting for a row of this ID; `added` resolves them once a create commits it. */
+    const awaited = new Map<string, Set<() => void>>();
+    const added = (id: string) => {
+      for (const resolve of awaited.get(id) ?? []) resolve();
+      awaited.delete(id);
+    };
+    /** Waits up to `ROW_WAIT_MS` for row `id` to be added (by a create beside a page's early hold). */
+    async function rowAdded(id: string, ctx: Ctx) {
+      let resolve: () => void = () => {};
+      const done = new Promise<void>((yes) => {
+        resolve = yes;
+      });
+      const waiting = awaited.get(id) ?? new Set();
+      awaited.set(id, waiting.add(resolve));
+      const timer = setTimeout(resolve, ROW_WAIT_MS);
+      ctx.abortSignal?.addEventListener("abort", resolve, { once: true });
+      // Added between the caller's read and this registration.
+      if (await rows.get({ id }, ctx)) resolve();
+      await done;
+      clearTimeout(timer);
+      waiting.delete(resolve);
+      if (!waiting.size && awaited.get(id) === waiting) awaited.delete(id);
+    }
+    /** Creates conversation `input.id`, or answers a retry of the same request. */
+    async function createOnce(input: CreateInput, ctx: Ctx) {
+      const { id } = input,
+        home = info.home.value;
+      let cwd = join(home, "scratch", id);
+      if (input.projectId) {
+        const project = projects.projects.value.find(
+          (p) => p.id === input.projectId,
+        );
+        if (
+          !project ||
+          !(await stat(project.path).catch(() => undefined))?.isDirectory()
+        )
+          throw domainError(
+            "project_missing",
+            "Choose an existing project folder",
+          );
+        cwd = project.path;
+      }
+      const content = textOf(input.content);
+      const fresh = await self.tx(async (tx) => {
+        const existing = await tx.get(rows, { id });
+        if (existing) {
+          // A retry after a lost answer: the first create's send is idempotent by its request ID.
+          if (existing.requestId !== input.requestId)
+            throw invalid("args", "Conversation ID already in use");
+          return false;
+        }
+        await tx.put(rows, {
+          id,
+          title:
+            content.trim().split("\n")[0]?.slice(0, 80) || "New conversation",
+          titleSource: "auto",
+          projectId: input.projectId ?? "",
+          cwd,
+          scratch: !input.projectId,
+          model: input.model,
+          thinking: input.thinking,
+          settled: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          lastAnswer: 0,
+          readThrough: 0,
+          requestId: input.requestId,
+        });
+        return true;
+      }, ctx);
+      if (fresh) added(id);
+      else {
+        const { submissionId } = await (await chat(id, ctx)).send(
+          {
+            content: input.content,
+            requestId: input.requestId,
+            whenBusy: "steer",
+          },
+          withoutAbortSignal(ctx),
+        );
+        return { conversationId: id, submissionId };
+      }
+      try {
+        if (!input.projectId) await privateDirectory(cwd);
+        // A page's early hold may have given up waiting for this row: start its worker again.
+        if (
+          workers().workers.state.value[`conversation|${id}`]?.status ===
+          "failed"
+        )
+          await workers().retry(id, ctx);
+        const { submissionId } = await (await chat(id, ctx)).send(
+          {
+            content: input.content,
+            requestId: input.requestId,
+            whenBusy: "steer",
+          },
+          withoutAbortSignal(ctx),
+        );
+        return { conversationId: id, submissionId };
+      } catch (error) {
+        await remove(id, withoutAbortSignal(ctx));
+        throw error;
+      }
+    }
+    const creating = new Map<
+      string,
+      { requestId: string; result: ReturnType<typeof createOnce> }
+    >();
     self.onLive(async (ctx) => {
       const dir = join(info.home.value, "workers/conversation");
       const entries = await readdir(dir).catch(() => []);
@@ -119,13 +230,12 @@ export default defineFacet((host) => {
     return {
       list: self.derive([list], ([values]) => values.map(decode)),
       meta: async ({ id }, ctx) => {
-        // A page holds a client-chosen ID beside its create: the start waits for the row.
-        await until(
-          list,
-          (values) => values.some((row) => row.id === id),
-          withAbortSignal(AbortSignal.timeout(ROW_WAIT_MS), ctx),
-        ).catch(() => {});
-        const value = await rows.get({ id }, ctx);
+        let value = await rows.get({ id }, ctx);
+        // A page holds a client-chosen ID beside its create: an absent row is waited for, briefly.
+        if (!value) {
+          await rowAdded(id, ctx);
+          value = await rows.get({ id }, ctx);
+        }
         if (!value)
           throw domainError("conversation_deleted", "Conversation deleted");
         const {
@@ -140,80 +250,19 @@ export default defineFacet((host) => {
       },
       get: ({ id }, ctx) => row(id, ctx),
       create: async (input, ctx) => {
-        const { id } = input,
-          home = info.home.value;
-        const existing = await rows.get({ id }, ctx);
-        if (existing) {
-          if (existing.requestId !== input.requestId)
+        // Overlapping creates of one ID: the same request shares the first's outcome, another is refused.
+        const running = creating.get(input.id);
+        if (running) {
+          if (running.requestId !== input.requestId)
             throw invalid("args", "Conversation ID already in use");
-          // A retry after a lost answer: the first create's send is idempotent by its request ID.
-          const { submissionId } = await (await chat(id, ctx)).send(
-            {
-              content: input.content,
-              requestId: input.requestId,
-              whenBusy: "steer",
-            },
-            withoutAbortSignal(ctx),
-          );
-          return { conversationId: id, submissionId };
+          return running.result;
         }
-        let cwd = join(home, "scratch", id);
-        if (input.projectId) {
-          const project = projects.projects.value.find(
-            (p) => p.id === input.projectId,
-          );
-          if (
-            !project ||
-            !(await stat(project.path).catch(() => undefined))?.isDirectory()
-          )
-            throw domainError(
-              "project_missing",
-              "Choose an existing project folder",
-            );
-          cwd = project.path;
-        }
-        const content = textOf(input.content);
-        await self.tx(async (tx) => {
-          if (await tx.get(rows, { id }))
-            throw invalid("args", "Conversation ID already in use");
-          await tx.put(rows, {
-            id,
-            title:
-              content.trim().split("\n")[0]?.slice(0, 80) || "New conversation",
-            titleSource: "auto",
-            projectId: input.projectId ?? "",
-            cwd,
-            scratch: !input.projectId,
-            model: input.model,
-            thinking: input.thinking,
-            settled: false,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            lastAnswer: 0,
-            readThrough: 0,
-            requestId: input.requestId,
-          });
-        }, ctx);
+        const result = createOnce(input, ctx);
+        creating.set(input.id, { requestId: input.requestId, result });
         try {
-          if (!input.projectId) await privateDirectory(cwd);
-          // A page's early hold may have given up waiting for this row: start its worker again.
-          if (
-            workers().workers.state.value[`conversation|${id}`]?.status ===
-            "failed"
-          )
-            await workers().retry(id, ctx);
-          const { submissionId } = await (await chat(id, ctx)).send(
-            {
-              content: input.content,
-              requestId: input.requestId,
-              whenBusy: "steer",
-            },
-            withoutAbortSignal(ctx),
-          );
-          return { conversationId: id, submissionId };
-        } catch (error) {
-          await remove(id, withoutAbortSignal(ctx));
-          throw error;
+          return await result;
+        } finally {
+          creating.delete(input.id);
         }
       },
       rename: async ({ id, title }, ctx) => {

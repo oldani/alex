@@ -3,7 +3,7 @@ import test from "node:test";
 import { createServer } from "../../src/server.ts";
 import { readConfig } from "../../src/config.ts";
 import { temporaryHome, clientOf, ctx } from "../../src/testing/chord.ts";
-import { Conversations } from "./contract.ts";
+import { Catalog, Conversations } from "./contract.ts";
 import { ConversationStatus } from "../status/contract.ts";
 import { until } from "@alex/app/v1";
 test("catalog and status reads do not start workers, and owners cannot forge reports", async (t) => {
@@ -61,8 +61,15 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
     requestId: "first",
   };
   await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal((await f.list.create(input, ctx)).conversationId, id);
-  assert.equal((await f.list.create(input, ctx)).conversationId, id);
+  // Overlapping identical creates (a retry while the first is still running) share one outcome.
+  const [first, second] = await Promise.all([
+    f.list.create(input, ctx),
+    f.list.create(input, ctx),
+  ]);
+  assert.deepEqual(first, second);
+  assert.equal(first.conversationId, id);
+  // A retry after the answer was lost answers the same row and submission.
+  assert.deepEqual(await f.list.create(input, ctx), first);
   assert.equal(f.list.list.value.filter((row) => row.id === id).length, 1);
   await assert.rejects(
     f.list.create({ ...input, requestId: "second" }, ctx),
@@ -105,4 +112,20 @@ test("an answer marks a conversation unread until markRead reaches it", {
     answered.lastAnswer,
   );
   await chat.stop({}, ctx);
+});
+test("a worker start reads an existing row without waiting", {
+  timeout: 30000,
+}, async (t) => {
+  const { workerFixture } = await import("../../src/testing/workers.ts");
+  const f = await workerFixture();
+  t.after(() => f.close());
+  const { conversationId: id, chat } = await f.create();
+  await chat.stop({}, ctx);
+  const startedAt = Date.now();
+  const meta = await f.server.host.root(
+    async (c) => (await c.get(Catalog, {})).meta({ id }, c),
+    ctx,
+  );
+  assert.equal(meta.scratch, true);
+  assert.ok(Date.now() - startedAt < 1000);
 });
