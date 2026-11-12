@@ -8,6 +8,7 @@ import {
   type HostError,
   type FacetHost as ChordFacetHost,
 } from "@earendil-works/chord";
+import type { NativeWatchable } from "@earendil-works/chord/watch";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { AlexPrincipal, Self } from "./index.ts";
@@ -81,7 +82,7 @@ export function hostErrorText(error: HostError): string {
  * rejects.
  */
 export async function until<T>(
-  source: Watchable<T>,
+  source: Watchable<T> | NativeWatchable<T>,
   done: (value: T) => boolean,
   context: Context,
 ): Promise<T> {

@@ -1,2 +1,66 @@
-// Conversation worker API is introduced in phase 3.
-export {};
+import type { Models } from "@earendil-works/pi-ai";
+import type {
+  Extension,
+  Harness,
+  HarnessSettings,
+} from "@earendil-works/pi-durable";
+import type { Context } from "@earendil-works/chord/context";
+import {
+  defineRegistry,
+  local,
+  keyedRegistry,
+  type Self,
+  type Ctx,
+} from "./index.ts";
+import type { Liveness } from "../../harness/liveness.ts";
+export type WorkerInit = {
+  home: string;
+  conversation: string;
+  generation: number;
+  cwd: string;
+  scratch: boolean;
+  model: { provider: string; modelId: string };
+  thinking: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+};
+export const Extensions = keyedRegistry<Extension>("alex.extensions");
+export const HarnessConfig = keyedRegistry<{
+  models: () => Models;
+  settings: () => HarnessSettings;
+}>("alex.harness-config");
+export const InputGates =
+  keyedRegistry<(ctx: Ctx) => Promise<void>>("alex.input-gates");
+export const HarnessHost = local("alex.harness-host", {
+  version: 1,
+  params: {},
+  members: {},
+});
+export const HarnessNative = defineRegistry<
+  { readonly durable: Harness },
+  { readonly durable: Harness } | undefined
+>("alex.harness", { version: 1 });
+export type WorkerParts = {
+  init: WorkerInit;
+  liveness: Liveness;
+  root: <T>(fn: (ctx: Ctx) => Promise<T>, context: Context) => Promise<T>;
+};
+export const WorkerProcess = defineRegistry<
+  WorkerParts,
+  WorkerParts | undefined
+>("alex.worker-process", { version: 1 });
+export function harnessOf(self: Self) {
+  self.get(HarnessHost, {});
+  const native = self.registry(HarnessNative);
+  return () => {
+    const value = native.value;
+    if (!value) throw new Error("Harness is not open");
+    return value;
+  };
+}
+export function workerOf(self: Self) {
+  const native = self.registry(WorkerProcess);
+  return () => {
+    const value = native.value;
+    if (!value) throw new Error("Worker is not open");
+    return value;
+  };
+}

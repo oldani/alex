@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createPlugins } from "@earendil-works/chord/plugins";
+import { remote, method, int, str, obj } from "@earendil-works/chord";
+import { createHost, Server, conversationHost, until } from "./app/v1/index.ts";
+import { conversationWorkers } from "./hosts/conversation-workers.ts";
+import { temporaryHome, clientOf, ctx } from "./testing/chord.ts";
+const Probe = remote("alex.test-probe", {
+  version: 1,
+  params: { conversation: str() },
+  hostAddress: conversationHost,
+  variants: {
+    owner: {
+      methods: { pid: method(obj({}), int()), say: method(obj({}), str()) },
+    },
+  },
+});
+test("real workers: separate processes, store persistence, idle stop and failed start", {
+  timeout: 60000,
+}, async (t) => {
+  const temp = await temporaryHome();
+  const root = join(temp.home, "plugins");
+  await mkdir(join(root, "probe"), { recursive: true });
+  await writeFile(
+    join(root, "probe/package.json"),
+    JSON.stringify({ name: "@alex/test-probe", type: "module" }),
+  );
+  await writeFile(
+    join(root, "probe/worker.ts"),
+    `
+import {defineFacet,local,remote,method,int,str,obj,conversationHost} from "@alex/app/v1";
+import {HarnessConfig,harnessOf} from "@alex/app/v1/worker";
+import {createModels} from "@earendil-works/pi-ai";
+import {ROOT_CONVERSATION_ID} from "@earendil-works/pi-durable";
+const Config=local("alex.test-config",{version:1,params:{},members:{}});
+const Probe=remote("alex.test-probe",{version:1,params:{conversation:str()},hostAddress:conversationHost,variants:{owner:{methods:{pid:method(obj({}),int()),say:method(obj({}),str())}}}});
+export default defineFacet(host=>{
+ host.serve(Config,(_,self)=>{const models=createModels();self.contribute(HarnessConfig,{default:{models:()=>models,settings:()=>({})}});return {};});
+ host.serve(Probe,(_,principal,self)=>{const harness=harnessOf(self);return {variant:"owner",members:{pid:async()=>process.pid,say:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);await c.submit({type:"write",entry:{kind:"test.note",data:{text:"persisted"}}},ctx);return "ok";}}};});
+});`,
+  );
+  const plugins = createPlugins(
+    {
+      roots: [{ path: root, required: true }],
+      api: { name: "@alex/app", versions: ["v1"] },
+      kinds: {
+        server: { platform: "node", hostPackages: [] },
+        worker: {
+          platform: "node",
+          hostPackages: [
+            "@alex/app/v1",
+            "@alex/app/v1/worker",
+            "@earendil-works/pi-ai",
+            "@earendil-works/pi-durable",
+          ],
+        },
+      },
+      onError: console.error,
+    },
+    ctx,
+  );
+  const host = createHost({
+    address: Server(),
+    principal: { kind: "server" },
+    onError: () => {},
+  });
+  const workers = conversationWorkers(
+    host,
+    plugins,
+    temp.home,
+    async (id) => {
+      if (id === "missing") throw new Error("missing row");
+      return {
+        cwd: temp.home,
+        scratch: true,
+        model: { provider: "test", modelId: "test" },
+        thinking: "off",
+      };
+    },
+    { idleMs: 300 },
+  );
+  let client: ReturnType<typeof createHost> | undefined;
+  t.after(async () => {
+    await client?.close(ctx);
+    await workers.close(ctx);
+    await host.close(ctx);
+    await plugins.close();
+    await temp.close();
+  });
+  await plugins.load(host, { kind: "server", core: [], modules: {} }, ctx);
+  client = (await clientOf(host)).client;
+  const one = await client.get(Probe, { conversation: "one" }, ctx);
+  const two = await client.get(Probe, { conversation: "two" }, ctx);
+  assert.notEqual(await one.pid({}, ctx), await two.pid({}, ctx));
+  assert.equal(await one.say({}, ctx), "ok");
+  const bad = client.hold(Probe, { conversation: "missing" }, ctx);
+  const state = await until(bad.state, (s) => s.kind === "failed", ctx);
+  assert.equal(state.kind, "failed");
+  bad.release();
+  await client.close(ctx);
+  client = undefined;
+  await until(
+    workers.workers.state,
+    (s) => Object.keys(s).every((k) => s[k]?.status === "failed"),
+    ctx,
+  );
+});
