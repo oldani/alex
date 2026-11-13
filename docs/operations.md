@@ -39,6 +39,17 @@ For another HTTPS reverse proxy, forward to `127.0.0.1:3000`, keep the external
 Host header, and set `ALEX_PUBLIC_URL` to the proxy's origin. Add other host
 names to `ALEX_ALLOWED_HOSTS`.
 
+## Connect providers
+
+Open **Settings → Providers**. Connected providers appear first, including saved
+credentials that need reconnecting. Under **Available**, choose **Add API key**
+to open the inline key form, or use the provider's sign-in action.
+The muted variable name is an alternative way to connect at startup.
+
+Alex offers OpenAI Codex, Anthropic, OpenCode Zen, OpenCode Go, OpenRouter,
+xAI, DeepSeek, Meta, and Vercel AI Gateway, in that order within each section.
+OpenCode Zen and Go keep separate saved credentials.
+
 ## Use environment credentials
 
 Set `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`,
