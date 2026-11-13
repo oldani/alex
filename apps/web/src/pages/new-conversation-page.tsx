@@ -4,7 +4,6 @@ import type { Workspace } from "@/features/conversations/use-workspace";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
-import { ResourcesPanel } from "@/components/resources-panel";
 
 export function NewConversationPage({
   ws,
@@ -73,7 +72,6 @@ export function NewConversationPage({
           source={ws.source}
           resources={ws.resources}
         />
-        <ResourcesPanel state={ws.resources} />
       </div>
     </div>
   );

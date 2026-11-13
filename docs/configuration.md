@@ -73,6 +73,10 @@ For skills and templates with the same name, the earlier source wins.
 Scratch conversations use only the global sources. Alex checks resources for
 changes at most every two seconds.
 
+The loaded-resources panel appears in the conversation, not below the new-chat
+composer. Resource-backed `/` commands and `@` file mentions remain available
+before the first message.
+
 ## Owner sessions
 
 Invitations work once, expire after ten minutes, and do not survive a restart.
