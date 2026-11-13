@@ -139,7 +139,9 @@ Backend tests live in `apps/backend/test/`, grouped by the behavior they cover
 `providers`, `resources`), with shared fixtures in `test/support/`. Most run the
 real server and worker processes with pi-ai's faux provider, so a test covers a
 path end to end and no other test repeats it. Plugin folders hold only plugin
-code, so a worker fixture copies them as they are.
+code, so a worker fixture copies them as they are. It replaces only
+`providers/registry.ts` with a faux provider, so every test runs the real
+providers plugin on both hosts.
 
 Web tests stay beside the module they test (`*.test.ts` under `apps/web/src/`),
 because most of them are unit tests of one module.

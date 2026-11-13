@@ -22,6 +22,8 @@ import * as apiWorker from "@alex/app/v1/worker";
 const shared = {
   "@earendil-works/pi-ai/providers/anthropic": anthropic,
   "@earendil-works/pi-ai/providers/openai": openai,
+  // Tests run the providers plugin with faux as its only provider.
+  "@earendil-works/pi-ai/providers/faux": faux,
   "@earendil-works/pi-ai": piAi,
   "@earendil-works/pi-ai/models": models,
   "@earendil-works/pi-durable": durable,
@@ -42,5 +44,4 @@ export const SERVER_PACKAGES = { ...shared, "@alex/app/v1/server": apiServer };
 export const WORKER_PACKAGES = {
   ...shared,
   "@alex/app/v1/worker": apiWorker,
-  "@earendil-works/pi-ai/providers/faux": faux,
 };
