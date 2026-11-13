@@ -248,6 +248,8 @@ test("owners share settings; devices rename, add links, and revocation closes th
   await assert.rejects(
     ra.set({ key: "defaultThinking", value: "wrong" } as never, ctx),
   );
+  await ra.set({ key: "defaultThinking", value: null }, ctx);
+  assert.equal(rb.values.value.defaultThinking, null);
   const devices = await b.client.get(Devices, {}, ctx);
   await devices.rename({ id: session.id, label: "Phone" }, ctx);
   assert.equal(

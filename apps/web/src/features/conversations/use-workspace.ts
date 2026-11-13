@@ -54,7 +54,7 @@ export function useWorkspace() {
   }
   async function send(text: string, mode: commands.SendMode) {
     const { model } = choice;
-    if (!model || !choice.selectedModel) return false;
+    if (!model || !choice.selectedModel || !choice.thinking) return false;
     if (active.id) {
       active.submit(text, mode);
       return true;
@@ -72,14 +72,23 @@ export function useWorkspace() {
     select(id);
     return true;
   }
-  const disabledReason = !choice.selectedModel
-    ? choice.modelsLoading
-      ? "Loading models…"
-      : "Connect a provider or choose an available model"
-    : project?.missing ||
-        (!active.id && projectId && !project && !projects.projectsLoading)
-      ? "Project folder not found. Choose another project."
-      : "";
+  const disabledReason = choice.modelsLoading
+    ? "Loading models…"
+    : choice.models.length === 0
+      ? "Connect a provider to start."
+      : choice.missing
+        ? `${choice.missing.provider}/${choice.missing.modelId} isn't available. Choose another model.`
+        : !choice.selectedModel
+          ? "Choose a model."
+          : !choice.thinking
+            ? "Choose a thinking level."
+            : project?.missing ||
+                (!active.id &&
+                  projectId &&
+                  !project &&
+                  !projects.projectsLoading)
+              ? "Project folder not found. Choose another project."
+              : "";
   return {
     projects,
     list,

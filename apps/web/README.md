@@ -34,6 +34,16 @@ redirects to `/signin`. A contract mismatch reloads the page once, and a
 - A failed hold does not prove deletion. Check the catalog's `get`.
 - Render search snippet matches as text inside `<mark>`, never as HTML.
 
+## Model choice
+
+The composer starts with **Model** and **Thinking** placeholders unless you saved
+defaults in **Settings → General**. Choose both before sending; a model without
+reasoning uses **Off** automatically. An unavailable default stays unavailable:
+Alex never substitutes another model. Cycling models is an explicit choice.
+
+Default model and thinking are optional. Use the clear button beside either
+picker to return it to blank. Clearing the model leaves default thinking intact.
+
 ## Keyboard shortcuts
 
 Ctrl replaces ⌘ on Windows and Linux. Shortcuts pause while another overlay is

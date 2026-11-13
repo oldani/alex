@@ -37,6 +37,32 @@ export function clampThinking(
     "off"
   );
 }
+/** What the composer shows and sends. Never picks a model the owner did not choose. */
+export function resolveChoice(input: {
+  models: readonly ModelInfo[] | undefined;
+  requested: ModelSelection | null | undefined;
+  thinking: ThinkingLevel | null | undefined;
+}): {
+  model: ModelInfo | undefined;
+  missing: ModelSelection | undefined;
+  thinking: ThinkingLevel | null;
+  levels: readonly ThinkingLevel[];
+} {
+  const model = findModel(input.models, input.requested);
+  const levels = model?.thinkingLevels ?? [];
+  return {
+    model,
+    missing: !model && input.requested ? input.requested : undefined,
+    thinking: !model
+      ? null
+      : levels.length === 1 && levels[0] === "off"
+        ? "off"
+        : input.thinking != null
+          ? clampThinking(levels, input.thinking)
+          : null,
+    levels,
+  };
+}
 export function nextItem<T>(items: readonly T[], current: T): T | undefined {
   return items[(items.indexOf(current) + 1) % items.length];
 }

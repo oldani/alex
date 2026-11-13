@@ -17,53 +17,41 @@ import {
   SelectLabel,
   SelectItem,
 } from "@/components/ui/select";
-const AUTOMATIC = "automatic";
 export function ModelPicker({
   models,
   value,
   onChange,
   label = "Agent model",
   disabled = false,
-  allowAutomatic = false,
+  placeholder = "Model",
 }: {
   models: ModelInfo[];
   value: ModelSelection | null;
   onChange: (model: ModelSelection | null) => void;
   label?: string;
   disabled?: boolean;
-  allowAutomatic?: boolean;
+  placeholder?: string;
 }) {
   const byKey = new Map(models.map((m) => [modelKey(selection(m)), m]));
   const groups = new Map<string, ModelInfo[]>();
   for (const m of models)
     groups.set(m.provider, [...(groups.get(m.provider) ?? []), m]);
   // `items` lets the trigger show the label of the selected value.
-  const items = [
-    ...(allowAutomatic
-      ? [{ value: AUTOMATIC, label: "First available model" }]
-      : []),
-    ...[...byKey].map(([value, m]) => ({ value, label: m.name })),
-  ];
+  const items = [...[...byKey].map(([value, m]) => ({ value, label: m.name }))];
   return (
     <Select
       items={items}
-      value={value ? modelKey(value) : AUTOMATIC}
+      value={value ? modelKey(value) : null}
       disabled={disabled}
       onValueChange={(key) => {
-        if (key === AUTOMATIC) return onChange(null);
         const model = key === null ? undefined : byKey.get(key);
         if (model) onChange(selection(model));
       }}
     >
       <SelectTrigger aria-label={label} size="sm">
-        <SelectValue placeholder="Choose a model" />
+        <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
-        {allowAutomatic && (
-          <SelectGroup>
-            <SelectItem value={AUTOMATIC}>First available model</SelectItem>
-          </SelectGroup>
-        )}
         {[...groups].map(([provider, group]) => (
           <SelectGroup key={provider}>
             <SelectLabel>{capitalize(provider)}</SelectLabel>
@@ -89,7 +77,7 @@ export function ThinkingPicker({
   disabled = false,
 }: {
   levels: readonly ThinkingLevel[];
-  value: ThinkingLevel;
+  value: ThinkingLevel | null;
   onChange: (value: ThinkingLevel) => void;
   label?: string;
   disabled?: boolean;
@@ -105,7 +93,7 @@ export function ThinkingPicker({
       }}
     >
       <SelectTrigger aria-label={label} size="sm">
-        <SelectValue />
+        <SelectValue placeholder="Thinking" />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>

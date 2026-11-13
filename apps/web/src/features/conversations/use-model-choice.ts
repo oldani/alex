@@ -3,9 +3,7 @@ import type { ModelSelection } from "@plugins/settings/contract";
 import type { ThinkingLevel } from "@plugins/settings/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import {
-  clampThinking,
-  findModel,
-  modelKey,
+  resolveChoice,
   nextItem,
   selection,
 } from "@/features/providers/model-selection";
@@ -20,7 +18,7 @@ import type { ActiveConversation } from "./use-active-conversation";
 export function useModelChoice(active: ActiveConversation) {
   const { models, settings, providersError, reload } = useProviders();
   const [chosen, setChosen] = useState<ModelSelection>();
-  const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
+  const [chosenThinking, setChosenThinking] = useState<ThinkingLevel | null>();
   const existing = active.id !== undefined;
   // The conversation's model and thinking, with this page's change shown while its configure call runs.
   const [current, guess] = useOptimisticCall(
@@ -31,23 +29,30 @@ export function useModelChoice(active: ActiveConversation) {
   const requested = existing
     ? current.model
     : (chosen ?? settings?.defaultModel ?? undefined);
-  const selectedModel =
-    findModel(models, requested) ?? (existing ? undefined : models?.[0]);
-  const model = selectedModel ? selection(selectedModel) : (requested ?? null);
-  const thinkingLevels = selectedModel?.thinkingLevels ?? [];
-  const thinking = clampThinking(
-    thinkingLevels,
-    (existing ? current.thinking : chosenThinking) ??
-      settings?.defaultThinking ??
-      "medium",
-  );
+  const requestedThinking = existing
+    ? current.thinking
+    : (chosenThinking ?? settings?.defaultThinking);
+  const {
+    model: selectedModel,
+    missing,
+    thinking,
+    levels: thinkingLevels,
+  } = resolveChoice({ models, requested, thinking: requestedThinking });
+  const model = selectedModel ? selection(selectedModel) : null;
   function setModel(next: ModelSelection) {
-    const level = clampThinking(
-      findModel(models, next)?.thinkingLevels ?? [],
-      thinking,
-    );
+    const level =
+      requestedThinking == null
+        ? null
+        : resolveChoice({
+            models,
+            requested: next,
+            thinking: requestedThinking,
+          }).thinking;
     if (existing) {
-      const change = { model: next, thinking: level };
+      const change = {
+        model: next,
+        ...(level !== null ? { thinking: level } : {}),
+      };
       guess(change, () => active.configure(change));
     } else {
       setChosen(next);
@@ -66,12 +71,7 @@ export function useModelChoice(active: ActiveConversation) {
     reloadModels: reload,
     model,
     selectedModel,
-    /** The default model is gone and the composer fell back to another one. */
-    fallback:
-      !existing &&
-      !!requested &&
-      !!model &&
-      modelKey(requested) !== modelKey(model),
+    missing,
     setModel,
     cycleModel() {
       const next =
@@ -82,7 +82,10 @@ export function useModelChoice(active: ActiveConversation) {
     thinkingLevels,
     setThinking,
     cycleThinking() {
-      const next = nextItem(thinkingLevels, thinking);
+      const next =
+        thinking === null
+          ? thinkingLevels.find((level) => level !== "off")
+          : nextItem(thinkingLevels, thinking);
       if (next) setThinking(next);
     },
     /** Forget the local choice, for a fresh draft. */

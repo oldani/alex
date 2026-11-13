@@ -136,17 +136,12 @@ export function Composer({
           <p role="status" className="text-sm text-muted-foreground">
             {disabledReason}
           </p>
-          {!choice.modelsLoading && !choice.selectedModel && (
+          {!choice.modelsLoading && choice.models.length === 0 && (
             <Button variant="outline" onClick={onConnect}>
               Connect provider
             </Button>
           )}
         </div>
-      )}
-      {choice.fallback && (
-        <p role="status" className="mb-3 text-sm text-muted-foreground">
-          Your default model is unavailable. Using {choice.selectedModel?.name}.
-        </p>
       )}
       <form
         onSubmit={(event) => {
@@ -190,10 +185,12 @@ export function Composer({
                       if (next) choice.setModel(next);
                     }}
                   />
-                  {choice.thinkingLevels.some((level) => level !== "off") && (
+                  {(!choice.selectedModel ||
+                    choice.thinkingLevels.some((level) => level !== "off")) && (
                     <ThinkingPicker
                       value={choice.thinking}
                       levels={choice.thinkingLevels}
+                      disabled={!choice.selectedModel}
                       onChange={choice.setThinking}
                     />
                   )}
@@ -213,7 +210,7 @@ export function Composer({
                     size="icon-sm"
                     className="rounded-full"
                     aria-label={running ? "Steer" : "Send"}
-                    disabled={!draft.trim() || pending}
+                    disabled={!draft.trim() || pending || !!disabledReason}
                     aria-busy={pending}
                   >
                     {pending ? <Spinner /> : <ArrowUp />}

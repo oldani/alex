@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useProviders } from "@/features/providers/use-providers";
 import { THINKING_LEVELS } from "../../../backend/plugins/providers/contract";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
@@ -45,24 +46,38 @@ export function GeneralSettings() {
     <FieldGroup className="mt-6 max-w-2xl">
       <Field>
         <FieldLabel>Default model</FieldLabel>
-        <ModelPicker
-          label="Default model"
-          models={models}
-          value={settings.defaultModel}
-          allowAutomatic
-          onChange={(next) =>
-            save({
-              defaultModel: next,
-              defaultThinking: clampThinking(
-                findModel(models, next)?.thinkingLevels ?? levels,
-                settings.defaultThinking,
-              ),
-            })
-          }
-        />
+        <div className="flex min-w-0 items-center gap-2">
+          <ModelPicker
+            label="Default model"
+            models={models}
+            value={settings.defaultModel}
+            onChange={(next) =>
+              save({
+                defaultModel: next,
+                defaultThinking:
+                  settings.defaultThinking === null
+                    ? null
+                    : clampThinking(
+                        findModel(models, next)?.thinkingLevels ?? levels,
+                        settings.defaultThinking,
+                      ),
+              })
+            }
+          />
+          {settings.defaultModel && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Clear default model"
+              onClick={() => save({ defaultModel: null })}
+            >
+              <X />
+            </Button>
+          )}
+        </div>
         <FieldDescription>
-          Used for new conversations. If unavailable, Alex uses the first
-          connected model.
+          Used for new conversations. Leave blank to choose for each
+          conversation.
         </FieldDescription>
         {settings.defaultModel && !selected && (
           <FieldDescription>
@@ -73,12 +88,28 @@ export function GeneralSettings() {
       </Field>
       <Field>
         <FieldLabel>Default thinking</FieldLabel>
-        <ThinkingPicker
-          label="Default thinking"
-          levels={levels}
-          value={clampThinking(levels, settings.defaultThinking)}
-          onChange={(value) => save({ defaultThinking: value })}
-        />
+        <div className="flex min-w-0 items-center gap-2">
+          <ThinkingPicker
+            label="Default thinking"
+            levels={levels}
+            value={
+              settings.defaultThinking === null
+                ? null
+                : clampThinking(levels, settings.defaultThinking)
+            }
+            onChange={(value) => save({ defaultThinking: value })}
+          />
+          {settings.defaultThinking !== null && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Clear default thinking"
+              onClick={() => save({ defaultThinking: null })}
+            >
+              <X />
+            </Button>
+          )}
+        </div>
       </Field>
       <Field>
         <FieldLabel>Thinking blocks</FieldLabel>

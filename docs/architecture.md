@@ -89,6 +89,9 @@ that, the page shows **Retry**.
 
 ## Message delivery
 
+A new conversation needs an explicit model and thinking level (or saved defaults).
+Alex never picks a model on its own or substitutes one when a choice is unavailable.
+
 The browser outbox shows a message before the server accepts it, then sends
 messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
 idempotent, so a retry after a dropped connection never sends twice. A refusal,

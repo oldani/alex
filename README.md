@@ -34,7 +34,7 @@ npm run owner-link -- http://localhost:5173
 
 Connect a provider in **Settings → Providers**. Respect your provider's terms.
 
-Choose a model and send a message. The conversation opens and shows the answer.
+Choose a model and thinking level, then send a message. The conversation opens and shows the answer.
 Without a project, Alex uses a private scratch folder.
 
 ## Next steps

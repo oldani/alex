@@ -24,7 +24,7 @@ export const settingFields = {
   defaultModel: nullable(
     obj({ provider: str({ min: 1 }), modelId: str({ min: 1 }) }),
   ),
-  defaultThinking: thinkingSchema,
+  defaultThinking: nullable(thinkingSchema),
   retry: obj({
     maxRetries: int({ min: 0 }),
     baseDelayMs: num({ min: 0 }),
@@ -46,7 +46,7 @@ export type ThinkingLevel = Static<typeof thinkingSchema>;
 export const defaults: SettingsValues = {
   showThinking: false,
   defaultModel: null,
-  defaultThinking: "medium",
+  defaultThinking: null,
   retry: { maxRetries: 3, baseDelayMs: 2000, maxAgentDelayMs: 60000 },
   toolExecution: "parallel",
   steeringMode: "one-at-a-time",
