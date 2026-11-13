@@ -1,4 +1,15 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+vi.mock("@pierre/diffs/react", () => ({
+  PatchDiff: ({ patch }: { patch: string }) => (
+    <div data-testid="pierre-patch">{patch}</div>
+  ),
+  File: () => null,
+  WorkerPoolContextProvider: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderItem } from "@/features/conversations/selectors";
 import { ConversationTool } from "./conversation-tool";
@@ -51,6 +62,34 @@ function item(): ToolItem {
   };
 }
 
+it("renders edit details.patch through the lazy Pierre component", async () => {
+  const value = item();
+  value.call = {
+    type: "toolCall",
+    id: "edit",
+    name: "edit",
+    arguments: { path: "a.ts" },
+  };
+  if (!value.result) throw new Error("Missing result");
+  value.result.details = {
+    patch: "--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-old\n+new\n",
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(<ConversationTool item={value} expanded />);
+  });
+  // Let the lazy module resolve before checking its mocked surface.
+  await vi.waitFor(() =>
+    expect(
+      container.querySelector('[data-testid="pierre-patch"]'),
+    ).not.toBeNull(),
+  );
+  expect(container.textContent).toContain("edit · a.ts +1 −1");
+  await act(async () => root.unmount());
+  container.remove();
+});
 describe("codemode presentation", () => {
   it("keeps recent calls and every failure count visible in a successful compact result", () => {
     const html = renderToStaticMarkup(

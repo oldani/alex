@@ -1,23 +1,36 @@
 import type { RefObject } from "react";
+import { useConversationFiles } from "@/features/files/use-conversation-files";
 import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
 import { ConversationView } from "@/components/conversation-view";
 import { NotFound } from "@/pages/not-found";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-export function ConversationPage({
-  ws,
-  composerRef,
-  onConnect,
-  expandedTools,
-  showThinking,
-}: {
+type Props = {
   ws: Workspace;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
   expandedTools: boolean;
   showThinking: boolean;
-}) {
+};
+export function ConversationPage(props: Props) {
+  return props.ws.active.id ? (
+    <ConversationContent
+      key={props.ws.active.id}
+      {...props}
+      id={props.ws.active.id}
+    />
+  ) : null;
+}
+function ConversationContent({
+  ws,
+  composerRef,
+  onConnect,
+  expandedTools,
+  showThinking,
+  id,
+}: Props & { id: string }) {
+  const files = useConversationFiles(id);
   const { active } = ws;
   if (active.notFound)
     return <NotFound message="Conversation deleted or not found." />;
@@ -43,6 +56,7 @@ export function ConversationPage({
         <ConversationView
           key={active.conversation.id}
           active={active}
+          files={files}
           expandedTools={expandedTools}
           showThinking={showThinking}
           resources={ws.resources}

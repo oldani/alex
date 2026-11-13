@@ -5,6 +5,8 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
+  // ESM workers keep Shiki grammars in lazy chunks instead of one multi-megabyte IIFE.
+  worker: { format: "es" },
   plugins: [
     react(),
     tailwindcss(),
@@ -31,7 +33,21 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,png,woff2}"],
+        globPatterns: ["**/*.{css,png,woff2}"],
+        // Cache scripts when used: precaching every lazy grammar downloads ~17 MiB at startup.
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, sameOrigin }) =>
+              sameOrigin &&
+              (request.destination === "script" ||
+                request.destination === "worker"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "alex-scripts",
+              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
+        ],
         // HTML has a per-response CSP nonce and an owner gate; never serve a cached copy.
         navigateFallback: null,
       },

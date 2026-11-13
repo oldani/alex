@@ -3,7 +3,8 @@
 Status: approved by the owner for implementation. Step 1 implemented: host git runner,
 external snapshot store, attribution, worker tables, and model-step tracking.
 Step 2 implemented: bounded file APIs, historical diffs, path boundaries, and
-holder-scoped live watching. Steps 3–5 remain in progress.
+holder-scoped live watching. Step 3 implemented: lazy Pierre tool cards,
+completed-step diffs, and turn summaries. Steps 4–5 remain in progress.
 
 Implementation note: Chord 1.5.2 reserves `release` on all references. The local
 watcher-release method is therefore named `releaseHolder`; its behavior is the

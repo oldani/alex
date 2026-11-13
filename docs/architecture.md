@@ -109,6 +109,17 @@ The files native opens immediately, publishing the extension before the first
 model request; repository discovery runs on its internal promise queue. This
 avoids a fast first tool round racing native activation.
 
+## File review surfaces
+
+Transcript edit patches and written files load Pierre renderers only when
+expanded. Completed tool rounds get expandable step diffs; completed turns get
+file links with net counts from their immutable snapshot pair. The files view
+is held for the open conversation, so its snapshots stay live. Pierre uses a
+two-worker highlighter pool, wrapped unified diffs, and light/dark themes; its
+code is split out of the initial application bundle. ESM workers split Shiki
+grammars into lazy chunks. The service worker caches scripts on demand rather
+than precaching every grammar at startup.
+
 ## Message delivery
 
 A new conversation needs an explicit model and thinking level (or saved defaults).

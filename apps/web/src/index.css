@@ -190,9 +190,6 @@
   font-family: var(--font-mono, monospace);
   font-size: 0.75rem;
 }
-.diff-added {
-  color: var(--diff-added);
-}
 progress {
   accent-color: var(--foreground);
 }

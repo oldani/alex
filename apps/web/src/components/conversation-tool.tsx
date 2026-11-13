@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
+import { patchCounts } from "@/features/files/patch";
+const ToolDiff = lazy(() => import("@/features/files/tool-diff"));
 import { CheckIcon, CircleSlashIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
   bool,
@@ -25,7 +27,6 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   CodeBlock,
   CodeBlockContent,
@@ -38,7 +39,7 @@ type ToolItem = Extract<RenderItem, { kind: "toolCall" }>;
 type ToolProps = { item: ToolItem; expanded: boolean };
 const detailsSchema = obj(
   {
-    diff: opt(str()),
+    patch: opt(str()),
     firstChangedLine: opt(num()),
     fullOutputPath: opt(str()),
     structuredOutput: opt(
@@ -331,7 +332,6 @@ export function ConversationTool(props: ToolProps) {
 }
 
 function StandardTool({ item, expanded }: ToolProps) {
-  const [showAll, setShowAll] = useState(false);
   const running = !!item.slot && item.slot.status !== "done" && !item.result;
   const error = item.result?.isError ?? false;
   const info = parsedDetails(item.result?.details ?? item.slot?.details);
@@ -355,7 +355,7 @@ function StandardTool({ item, expanded }: ToolProps) {
   const title =
     item.call.name === "bash"
       ? `$ ${command}`
-      : `${item.call.name}${path ? ` · ${path}` : ""}`;
+      : `${item.call.name}${path ? ` · ${path}` : ""}${info.patch ? ` +${patchCounts(info.patch).additions} −${patchCounts(info.patch).deletions}` : ""}`;
   return (
     <Trace>
       {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}
@@ -384,46 +384,14 @@ function StandardTool({ item, expanded }: ToolProps) {
               {output && ` · ${output.split("\n").length} lines returned`}
             </p>
           )}
-          {item.call.name === "edit" && info.diff ? (
-            <>
-              <p className="mb-2 text-xs">
-                First changed line: {info.firstChangedLine ?? "—"}
-              </p>
-              <pre className="tool-output">
-                {info.diff
-                  .split("\n")
-                  .map((text, position) => ({ text, position }))
-                  .map((line) => (
-                    <span
-                      key={line.position}
-                      className={cn(
-                        "block",
-                        line.text.startsWith("+") && "diff-added",
-                        line.text.startsWith("-") && "text-destructive",
-                      )}
-                    >
-                      {line.text || " "}
-                    </span>
-                  ))}
-              </pre>
-            </>
-          ) : item.call.name === "write" ? (
-            <>
-              <pre className="tool-output">
-                {showAll
-                  ? content
-                  : content.split("\n").slice(0, 20).join("\n")}
-              </pre>
-              {content.split("\n").length > 20 && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowAll((value) => !value)}
-                >
-                  {showAll ? "Show less" : "Show all"}
-                </Button>
-              )}
-            </>
+          {item.call.name === "edit" && info.patch && !running ? (
+            <Suspense fallback={<p>Loading diff…</p>}>
+              <ToolDiff kind="patch" patch={info.patch} />
+            </Suspense>
+          ) : item.call.name === "write" && !running ? (
+            <Suspense fallback={<p>Loading file…</p>}>
+              <ToolDiff kind="file" path={path} content={content} />
+            </Suspense>
           ) : (
             item.call.name !== "bash" &&
             item.call.name !== "read" && (

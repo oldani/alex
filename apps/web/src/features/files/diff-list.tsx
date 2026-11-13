@@ -1,0 +1,106 @@
+import { useMemo, useRef } from "react";
+import { Link } from "wouter";
+import { CodeView } from "@pierre/diffs/react";
+import { parseDiffFromFile, type CodeViewItem } from "@pierre/diffs";
+import type { FileDiff, Side, ChangesView } from "@plugins/files/contract";
+import { Button } from "@/components/ui/button";
+import { PierreProvider, useDiffOptions } from "./pierre";
+import { filePath, viewQuery } from "./routes";
+export function sideNote(side: Side): string {
+  switch (side.kind) {
+    case "text":
+    case "missing":
+      return "";
+    case "binary":
+      return `Binary file, ${(side.size / 1024).toFixed(1)} KB`;
+    case "tooLarge":
+      return `Too large to show (${(side.size / 1024 / 1024).toFixed(1)} MB)`;
+    case "unavailable":
+      return "No longer available";
+  }
+}
+export default function DiffList({
+  files,
+  id,
+  view,
+  split = false,
+  more = [],
+  load,
+}: {
+  files: FileDiff[];
+  id: string;
+  view: ChangesView;
+  split?: boolean;
+  more?: string[];
+  load?: (path: string) => void;
+}) {
+  const options = useDiffOptions(split);
+  const versions = useRef(
+    new Map<string, { file: FileDiff; version: number }>(),
+  );
+  const items = useMemo(
+    () =>
+      files.map((file): CodeViewItem<undefined> => {
+        const previous = versions.current.get(file.path);
+        const version =
+          previous?.file === file
+            ? previous.version
+            : (previous?.version ?? 0) + 1;
+        versions.current.set(file.path, { file, version });
+        const note = sideNote(file.old) || sideNote(file.new);
+        if (note)
+          return {
+            id: file.path,
+            type: "file",
+            file: { name: file.path, contents: note },
+            version,
+          };
+        return {
+          id: file.path,
+          type: "diff",
+          fileDiff: parseDiffFromFile(
+            file.old.kind === "text"
+              ? { name: file.path, contents: file.old.text }
+              : null,
+            file.new.kind === "text"
+              ? { name: file.path, contents: file.new.text }
+              : null,
+          ),
+          version,
+        };
+      }),
+    [files],
+  );
+  return (
+    <PierreProvider>
+      <CodeView
+        items={items}
+        className="h-full min-h-48 overscroll-contain"
+        options={{ ...options, stickyHeaders: true }}
+        renderHeaderMetadata={(item) => (
+          <Link
+            className="inline-flex min-h-11 items-center px-2 text-xs underline"
+            href={filePath(id, item.id) + viewQuery(view)}
+          >
+            Open file
+          </Link>
+        )}
+        renderCodeViewFooter={() =>
+          more.map((path) => (
+            <div
+              key={path}
+              className="flex min-h-11 items-center justify-between gap-2 border-t px-3"
+            >
+              <span className="truncate" title={path}>
+                {path}
+              </span>
+              <Button variant="outline" onClick={() => load?.(path)}>
+                Load
+              </Button>
+            </div>
+          ))
+        }
+      />
+    </PierreProvider>
+  );
+}
