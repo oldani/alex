@@ -1,6 +1,18 @@
-import { defineFacet, requireOwner, followNative, query } from "@alex/app/v1";
-import { withoutAbortSignal } from "@alex/app/v1/node";
-import { Extensions, workerOf } from "@alex/app/v1/worker";
+import {
+  defineFacet,
+  requireOwner,
+  ownerMethods,
+  domainError,
+  followNative,
+  query,
+} from "@alex/app/v1";
+import { withoutAbortSignal, join } from "@alex/app/v1/node";
+import {
+  Extensions,
+  workerOf,
+  harnessOf,
+  listFiles,
+} from "@alex/app/v1/worker";
 import type { Context } from "@earendil-works/chord/context";
 import {
   hook,
@@ -18,6 +30,10 @@ import {
 import { Steps, StepFiles, Files, Pending } from "./tables.ts";
 import { openSnapshotStore, type Snapshot } from "./store.ts";
 import { countedFiles, changedFiles } from "./attribution.ts";
+import { checkedPath, diskSide } from "./paths.ts";
+import { treeSide } from "./contents.ts";
+import type { FileDiff, ChangesView } from "./contract.ts";
+import type { FileWatcher } from "@earendil-works/pi-durable/env";
 
 const log = (error: unknown) => console.error("files", error);
 async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
@@ -35,7 +51,8 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 export default defineFacet((host) => {
   host.serve(FilesData, (_, self) => {
-    const worker = workerOf(self);
+    const worker = workerOf(self),
+      harness = harnessOf(self);
     const steps = self.table(Steps),
       stepFiles = self.table(StepFiles),
       files = self.table(Files),
@@ -59,13 +76,67 @@ export default defineFacet((host) => {
           queue = next.catch(log);
           return next;
         }
+        let holders = 0;
+        let watcher: FileWatcher | undefined;
+        let debounce: ReturnType<typeof setTimeout> | undefined;
+        let polling: ReturnType<typeof setInterval> | undefined;
+        let stopped = false;
         let round = false;
+        let currentTree: string | undefined;
+        async function watch(context: Context) {
+          if (!store || !holders || watcher || stopped) return;
+          const display = () => {
+            if (!round && !stopped && holders)
+              void serial(() => refresh(context)).catch(log);
+          };
+          const fallback = () => {
+            polling ??= setInterval(display, 5000);
+            polling.unref();
+          };
+          const result = await harness()
+            .environments.createEnv(init.meta.cwd)
+            .watch(
+              [
+                {
+                  path: init.meta.cwd,
+                  recursive: true,
+                  exclude: { names: [".git", "node_modules"] },
+                },
+                { path: join(store.gitDir, "HEAD") },
+                { path: join(store.gitDir, "index") },
+              ],
+              (event) => {
+                if (event.kind === "failed") {
+                  log(event.error);
+                  fallback();
+                  return;
+                }
+                clearTimeout(debounce);
+                debounce = setTimeout(display, 500);
+              },
+              withoutAbortSignal(context),
+            );
+          if (result.ok) watcher = result.value;
+          else {
+            log(result.error);
+            fallback();
+          }
+        }
+        async function stopWatch(context: Context) {
+          clearTimeout(debounce);
+          clearInterval(polling);
+          polling = undefined;
+          const active = watcher;
+          watcher = undefined;
+          await active?.stop(context);
+        }
         let start: Promise<Snapshot | undefined> | undefined;
         let ready: Promise<void> | undefined;
         let token = 0;
         async function refresh(context: Context, tree?: string) {
           if (!store) return;
           const current = tree ?? (await store.snapshot()).tree;
+          currentTree = current;
           const rows = (await files.page(query(Files), 100_000, context)).items;
           const groups = new Map<string, string[]>();
           for (const row of rows)
@@ -140,6 +211,7 @@ export default defineFacet((host) => {
             if (!store) return;
             state = { ...state, repo: await store.repo() };
             publish();
+            await watch(context);
           }
           const saved = await pending.get({ id: "current" }, context);
           if (saved?.round) return;
@@ -163,7 +235,127 @@ export default defineFacet((host) => {
             return undefined;
           });
         }
+        async function viewFiles(view: ChangesView, context: Context) {
+          if (!store) return [];
+          if (view.kind === "conversation") {
+            const tree = currentTree ?? (await store.snapshot()).tree;
+            const rows = (await files.page(query(Files), 100_000, context))
+              .items;
+            return state.changes.flatMap((change) => {
+              const row = rows.find((r) => r.path === change.path);
+              return row
+                ? [{ change, start: row.base_tree, end: tree, disk: true }]
+                : [];
+            });
+          }
+          const rows = (await steps.page(query(Steps), 100_000, context)).items
+            .filter((s) =>
+              view.kind === "step"
+                ? s.entry === view.entry
+                : s.turn === view.turn,
+            )
+            .sort((a, b) => Number(a.entry) - Number(b.entry));
+          const first = rows[0],
+            last = rows.at(-1);
+          if (!first || !last)
+            throw domainError("step_not_found", "Changes not found");
+          const entries = new Set(rows.map((r) => r.entry));
+          const paths = [
+            ...new Set(
+              (await stepFiles.page(query(StepFiles), 100_000, context)).items
+                .filter((f) => entries.has(f.entry))
+                .map((f) => f.path),
+            ),
+          ];
+          const start = rows.find((r) => r.start_tree)?.start_tree;
+          if (!start) return [];
+          return (await changedFiles(store, start, last.end_tree, paths)).map(
+            (change) => ({ change, start, end: last.end_tree, disk: false }),
+          );
+        }
+        async function diff(
+          path: string,
+          view: ChangesView,
+          context: Context,
+        ): Promise<FileDiff> {
+          await checkedPath(init.meta.cwd, path);
+          const record = (await viewFiles(view, context)).find(
+            (f) => f.change.path === path,
+          );
+          if (!store || !record)
+            throw domainError(
+              "file_not_found",
+              "File not found in these changes",
+            );
+          const [old, current] = await Promise.all([
+            treeSide(store, record.start, path),
+            record.disk
+              ? diskSide(init.meta.cwd, path)
+              : treeSide(store, record.end, path),
+          ]);
+          return { path, status: record.change.status, old, new: current };
+        }
         return {
+          async hold(context: Context) {
+            await initialized;
+            holders++;
+            if (holders === 1) await watch(context);
+          },
+          async release(context: Context) {
+            holders = Math.max(0, holders - 1);
+            if (!holders) await stopWatch(context);
+          },
+          async files() {
+            const listing = await listFiles(
+              harness().environments.createEnv(init.meta.cwd),
+              init.meta.cwd,
+            );
+            return {
+              paths: listing.entries
+                .filter((e) => e.kind === "file")
+                .map((e) => e.path),
+              truncated: listing.truncated,
+            };
+          },
+          async read(path: string) {
+            const side = await diskSide(init.meta.cwd, path);
+            if (side.kind === "missing")
+              throw domainError("file_not_found", "File not found");
+            return side;
+          },
+          diff: (path: string, view: ChangesView, context: Context) =>
+            serial(() => diff(path, view, context)),
+          diffs: (view: ChangesView, context: Context) =>
+            serial(async () => {
+              const candidates = await viewFiles(view, context);
+              const result: FileDiff[] = [];
+              const more: string[] = [];
+              let bytes = 0;
+              for (let i = 0; i < candidates.length; i += 4) {
+                const batch = candidates.slice(i, i + 4);
+                if (result.length >= 50 || bytes >= 4 * 1024 * 1024) {
+                  more.push(...batch.map((f) => f.change.path));
+                  continue;
+                }
+                const loaded = await Promise.all(
+                  batch.map((f) => diff(f.change.path, view, context)),
+                );
+                for (const file of loaded) {
+                  const size = [file.old, file.new].reduce(
+                    (n, s) =>
+                      n + (s.kind === "text" ? Buffer.byteLength(s.text) : 0),
+                    0,
+                  );
+                  if (result.length >= 50 || bytes + size > 4 * 1024 * 1024)
+                    more.push(file.path);
+                  else {
+                    bytes += size;
+                    result.push(file);
+                  }
+                }
+              }
+              return { files: result, more };
+            }),
           get state() {
             return state;
           },
@@ -279,13 +471,15 @@ export default defineFacet((host) => {
               );
             }
           },
-          async close() {
+          async close(context: Context) {
+            stopped = true;
             ++token;
+            await stopWatch(context);
             await queue;
           },
         };
       },
-      (n) => n.close(),
+      (n, _reason, ctx) => n.close(ctx),
     );
     self.contribute(Extensions, {
       "alex.files": {
@@ -335,6 +529,18 @@ export default defineFacet((host) => {
       repo: self.derive([state], ([s]) => s.repo),
       changes: self.derive([state], ([s]) => s.changes),
       steps: self.derive([state], ([s]) => s.steps),
+      files: async () => native.value.files(),
+      read: async ({ path }) => native.value.read(path),
+      diff: async ({ path, view }, ctx) => native.value.diff(path, view, ctx),
+      diffs: async ({ view }, ctx) => native.value.diffs(view, ctx),
+      hold: async (_, ctx) => {
+        await native.value.hold(withoutAbortSignal(ctx));
+        return null;
+      },
+      releaseHolder: async (_, ctx) => {
+        await native.value.release(ctx);
+        return null;
+      },
       begin: async (_, ctx) => {
         await native.value.begin(withoutAbortSignal(ctx));
         return null;
@@ -352,9 +558,23 @@ export default defineFacet((host) => {
   host.serve(ConversationFiles, (_, principal, self) => {
     requireOwner(principal);
     const data = self.get(FilesData, {});
+    self.open(
+      async (ctx) => {
+        await data.hold({}, withoutAbortSignal(ctx));
+        return null;
+      },
+      async (_, _reason, ctx) => {
+        await data.releaseHolder({}, ctx);
+      },
+    );
     return {
       variant: "owner",
-      members: { repo: data.repo, changes: data.changes, steps: data.steps },
+      members: {
+        repo: data.repo,
+        changes: data.changes,
+        steps: data.steps,
+        ...ownerMethods(data, ["files", "read", "diff", "diffs"]),
+      },
     };
   });
 });

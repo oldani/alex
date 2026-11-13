@@ -18,6 +18,37 @@ const WALK_TIMEOUT_MS = 10_000;
 type Listing = { entries: FileSuggestion[]; truncated: boolean };
 type Cached = { listing: Promise<Listing>; at: number; refreshing: boolean };
 
+export async function listFiles(
+  env: ExecutionEnv,
+  dir: string,
+): Promise<Listing> {
+  const result = await env.listFiles?.(
+    ".",
+    { exclude: EXCLUDE, maxEntries: MAX_ENTRIES },
+    BACKGROUND_CONTEXT,
+  );
+  if (result?.ok) {
+    const entries: FileSuggestion[] = [];
+    for (const entry of result.value.entries) {
+      if (entry.kind !== "symlink") {
+        entries.push({ path: entry.path, kind: entry.kind });
+        continue;
+      }
+      // Links are listed, not followed; one to a folder is offered as a folder.
+      let kind: FileSuggestion["kind"] = "file";
+      try {
+        if (statSync(join(dir, entry.path)).isDirectory()) kind = "directory";
+      } catch {
+        // A broken link reads as a file.
+      }
+      entries.push({ path: entry.path, kind });
+    }
+    return { entries, truncated: result.value.truncated };
+  }
+  if (result && result.error.code !== "not_supported") throw result.error;
+  return walk(dir);
+}
+
 /**
  * Lists folders for `@` references and matches queries on the server. Each listing is cached for 10 s; a stale
  * one is answered at once and refreshed in the background. Queries follow pi's editor: a query with a `/` searches
@@ -32,34 +63,7 @@ export function createFileSearch(options: {
   const home = options.home ?? homedir();
   const cache = new Map<string, Cached>();
 
-  async function load(dir: string): Promise<Listing> {
-    const env = options.createEnv(dir);
-    const result = await env.listFiles?.(
-      ".",
-      { exclude: EXCLUDE, maxEntries: MAX_ENTRIES },
-      BACKGROUND_CONTEXT,
-    );
-    if (result?.ok) {
-      const entries: FileSuggestion[] = [];
-      for (const entry of result.value.entries) {
-        if (entry.kind !== "symlink") {
-          entries.push({ path: entry.path, kind: entry.kind });
-          continue;
-        }
-        // Links are listed, not followed; one to a folder is offered as a folder.
-        let kind: FileSuggestion["kind"] = "file";
-        try {
-          if (statSync(join(dir, entry.path)).isDirectory()) kind = "directory";
-        } catch {
-          // A broken link reads as a file.
-        }
-        entries.push({ path: entry.path, kind });
-      }
-      return { entries, truncated: result.value.truncated };
-    }
-    if (result && result.error.code !== "not_supported") throw result.error;
-    return walk(dir);
-  }
+  const load = (dir: string) => listFiles(options.createEnv(dir), dir);
 
   function listing(dir: string): Promise<Listing> {
     const now = Date.now();

@@ -96,7 +96,13 @@ write the project index, config, refs, or objects. Files are attributed from git
 trees, including bash and nested codemode writes; moving HEAD alone does not
 count as authoring. Recorded steps retain start/end tree refs and a common turn
 key. Once counted, a file’s conversation changes include later disk edits.
-Untracked files over 2 MiB are excluded. Periodic maintenance removes deleted
+Untracked files over 2 MiB are excluded. Owner-only `ConversationFiles` exposes
+bounded listings, reads, and conversation/turn/step diffs. Reads reject traversal,
+`.git`, and symlinks outside the conversation folder; contents over 1 MiB are
+not loaded. Historical diffs use stored trees, never disk. While a browser holds
+the view, the execution environment watches the folder and git HEAD/index;
+debounced display snapshots refresh counted files without attributing idle edits.
+Watcher failures fall back to five-second refreshes. Periodic maintenance removes deleted
 conversations’ refs and prunes only objects older than an hour.
 
 The files native opens immediately, publishing the extension before the first
