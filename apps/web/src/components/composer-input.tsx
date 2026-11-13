@@ -200,7 +200,6 @@ export function ComposerInput({
       <InputGroupTextarea
         ref={inputRef}
         aria-label="Message Alex"
-        aria-describedby="composer-help"
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={open ? LIST_ID : undefined}

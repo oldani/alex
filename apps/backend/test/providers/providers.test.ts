@@ -78,9 +78,9 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
       ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/anthropic"],
       anthropicProvider: () => provider,
     },
-    "@earendil-works/pi-ai/providers/openai": {
-      ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/openai"],
-      openaiProvider: () => provider,
+    "@earendil-works/pi-ai/providers/openai-codex": {
+      ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/openai-codex"],
+      openaiCodexProvider: () => provider,
     },
   };
   const f = await pluginFixture("providers", { modules });

@@ -28,7 +28,6 @@ startup, with local overrides in `apps/backend/.env`.
 | `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, optional port, no scheme      |
 | `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                            |
 | `ANTHROPIC_API_KEY`  | Unset           | Anthropic credential. Saved credentials take precedence            |
-| `OPENAI_API_KEY`     | Unset           | OpenAI credential. Saved credentials take precedence               |
 
 Relative `ALEX_HOME` and `ALEX_WEB_DIST` values resolve from the backend
 process's working directory. Alex does not read pi's credentials or settings.

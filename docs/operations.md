@@ -41,7 +41,7 @@ names to `ALEX_ALLOWED_HOSTS`.
 
 ## Use environment credentials
 
-Set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` before you start Alex.
+Set `ANTHROPIC_API_KEY` before you start Alex.
 Credentials saved in **Settings → Providers** take precedence.
 
 If a subscription login cannot reach its localhost callback, paste the code or

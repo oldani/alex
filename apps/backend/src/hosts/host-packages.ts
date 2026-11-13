@@ -2,7 +2,7 @@
 import * as faux from "@earendil-works/pi-ai/providers/faux";
 import * as piAi from "@earendil-works/pi-ai";
 import * as anthropic from "@earendil-works/pi-ai/providers/anthropic";
-import * as openai from "@earendil-works/pi-ai/providers/openai";
+import * as openaiCodex from "@earendil-works/pi-ai/providers/openai-codex";
 import * as models from "@earendil-works/pi-ai/models";
 import * as durable from "@earendil-works/pi-durable";
 import * as durableImages from "@earendil-works/pi-durable/images/node";
@@ -21,7 +21,7 @@ import * as apiServer from "@alex/app/v1/server";
 import * as apiWorker from "@alex/app/v1/worker";
 const shared = {
   "@earendil-works/pi-ai/providers/anthropic": anthropic,
-  "@earendil-works/pi-ai/providers/openai": openai,
+  "@earendil-works/pi-ai/providers/openai-codex": openaiCodex,
   // Tests run the providers plugin with faux as its only provider.
   "@earendil-works/pi-ai/providers/faux": faux,
   "@earendil-works/pi-ai": piAi,

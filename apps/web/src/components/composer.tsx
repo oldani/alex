@@ -4,7 +4,7 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, ChevronDown, GitBranch, Square, X } from "lucide-react";
+import { ArrowUp, GitBranch, Square, X } from "lucide-react";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import type { ResourceSource } from "@plugins/resources/contract";
@@ -20,13 +20,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldGroup } from "@/components/ui/field";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipTrigger,
@@ -217,61 +210,21 @@ export function Composer({
                   )}
                   <Button
                     type="submit"
-                    size="sm"
+                    size="icon-sm"
+                    className="rounded-full"
+                    aria-label={running ? "Steer" : "Send"}
                     disabled={!draft.trim() || pending}
                     aria-busy={pending}
                   >
-                    {pending ? (
-                      <Spinner />
-                    ) : (
-                      <ArrowUp data-icon="inline-start" />
-                    )}
-                    {running ? "Steer" : "Send"}
+                    {pending ? <Spinner /> : <ArrowUp />}
                   </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          aria-label="More send options"
-                          disabled={
-                            !!disabledReason || !draft.trim() || pending
-                          }
-                        />
-                      }
-                    >
-                      <ChevronDown />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem
-                          onClick={() => {
-                            void send("followUp");
-                          }}
-                        >
-                          Queue follow-up · Alt+Enter
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
                 </div>
               </InputGroupAddon>
             </InputGroup>
           </Field>
         </FieldGroup>
       </form>
-      <p id="composer-help" className="mt-2 text-xs text-muted-foreground">
-        {running
-          ? "Enter to steer · Alt+Enter to queue · Esc to stop"
-          : "Enter to send · Shift+Enter for a new line · @ files · / commands"}
-      </p>
       <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          {choice.selectedModel?.name ?? choice.model?.modelId ?? "No model"} ·{" "}
-          {choice.thinking}
-        </span>
         {active.id && (
           <>
             <span>{totals.tokens.toLocaleString()} tokens</span>
