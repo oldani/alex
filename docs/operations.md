@@ -48,7 +48,13 @@ The muted variable name is an alternative way to connect at startup.
 
 Alex offers OpenAI Codex, Anthropic, OpenCode Zen, OpenCode Go, OpenRouter,
 xAI, DeepSeek, Meta, and Vercel AI Gateway, in that order within each section.
-OpenCode Zen and Go keep separate saved credentials.
+OpenCode Zen and Go keep separate saved credentials. Saving an API key verifies
+it with a one-token request to the provider's cheapest paid input model (or its
+first model if none are paid), avoiding free-model rate limits and routers.
+
+Before starting a conversation, choose a model and thinking level, or save defaults
+in **Settings → General**. The model picker searches provider names, model names,
+and model IDs. An unavailable default never switches to another model.
 
 ## Use environment credentials
 

@@ -41,6 +41,10 @@ defaults in **Settings → General**. Choose both before sending; a model withou
 reasoning uses **Off** automatically. An unavailable default stays unavailable:
 Alex never substitutes another model. Cycling models is an explicit choice.
 
+The model picker searches provider names, model names, and model IDs. Groups use
+provider display names and stay in registry order, including while searching.
+Thinking remains a separate picker.
+
 Default model and thinking are optional. Use the clear button beside either
 picker to return it to blank. Clearing the model leaves default thinking intact.
 
