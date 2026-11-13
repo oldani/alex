@@ -2,7 +2,7 @@ import type { Side } from "./contract.ts";
 import type { SnapshotStore } from "./store.ts";
 import { MAX_FILE_BYTES, textSide } from "./paths.ts";
 export async function treeSide(
-  store: NonNullable<SnapshotStore>,
+  store: SnapshotStore,
   tree: string,
   path: string,
 ): Promise<Side> {

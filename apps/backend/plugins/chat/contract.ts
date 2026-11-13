@@ -45,6 +45,10 @@ const commentId = str({
   pattern:
     "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
 });
+/** A review comment quotes at most this many lines, of at most `MAX_QUOTE_CHARS`. */
+export const MAX_COMMENT_LINES = 20;
+export const MAX_QUOTE_CHARS = 8000;
+export const MAX_COMMENTS = 100;
 export const reviewComment = obj({
   id: commentId,
   path: str({ min: 1, max: 4096 }),
@@ -52,7 +56,7 @@ export const reviewComment = obj({
   side: oneOf(["additions", "deletions"]),
   start: int({ min: 1 }),
   end: int({ min: 1 }),
-  quote: str({ max: 8000 }),
+  quote: str({ max: MAX_QUOTE_CHARS }),
   text: str({ min: 1, max: 4000, pattern: "\\S" }),
   createdAt: int({ min: 0 }),
 });

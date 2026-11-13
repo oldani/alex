@@ -1,35 +1,32 @@
-import { lazy, Suspense, useEffect, useState, useCallback } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { ArrowLeft, X } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { FileChange } from "@plugins/files/contract";
-import type { ConversationFilesState } from "./use-conversation-files";
-import { type FilesRoute, filesPath, viewQuery } from "./routes";
+import { useConversationFiles } from "./use-conversation-files";
+import { type FilesRoute, filesPath } from "./routes";
 import { ChangeDiffs, LoadingFiles } from "./changes";
 import { useReview } from "./review-context";
-import { useWideDiff } from "./media";
 const AllFiles = lazy(() => import("./file-tree"));
 const FileView = lazy(() => import("./file-view"));
+const WIDTH_KEY = "alex.files.width";
 const clamp = (value: number) =>
   Math.max(320, Math.min(value, window.innerWidth * 0.7));
 export default function FilesPanel({
   id,
-  data,
   route,
 }: {
   id: string;
-  data: ConversationFilesState;
   route: Extract<FilesRoute, { panel: true }>;
 }) {
+  // Watching while the panel is open shows edits made outside the agent's tool rounds.
+  const data = useConversationFiles(id, true);
   const [, navigate] = useLocation(),
     mobile = useIsMobile();
-  const wide = useWideDiff();
   const review = useReview();
   const { setOpen } = useSidebar();
   useEffect(() => {
@@ -38,7 +35,7 @@ export default function FilesPanel({
   }, [mobile, setOpen]);
   const [width, setWidth] = useState<number | undefined>(() => {
     try {
-      const saved = Number(localStorage.getItem("alex.files.width"));
+      const saved = Number(localStorage.getItem(WIDTH_KEY));
       return saved > 0 ? clamp(saved) : undefined;
     } catch {
       return undefined;
@@ -46,43 +43,18 @@ export default function FilesPanel({
   });
   const shownWidth =
     width === undefined ? window.innerWidth * 0.45 : clamp(width);
-  const [turn, setTurn] = useState(""),
-    [split, setSplit] = useState(false);
-  const turns = [...new Set(data.steps.map((s) => s.turn))].reverse();
-  const selectedTurn =
-    route.view.kind === "turn" ? route.view.turn : turn || turns[0];
-  const view =
-    route.view.kind === "turn" && selectedTurn
-      ? { kind: "turn" as const, turn: selectedTurn }
-      : route.view;
-  const viewKey = JSON.stringify(view);
-  const [summary, setSummary] = useState<{
-    key: string;
-    changes: FileChange[];
-  }>();
-  const onSummary = useCallback(
-    (changes: FileChange[]) => setSummary({ key: viewKey, changes }),
-    [viewKey],
-  );
-  const shown =
-    view.kind === "conversation"
-      ? data.changes
-      : summary?.key === viewKey
-        ? summary.changes
-        : [];
   function resize(value: number) {
     const next = clamp(value);
     setWidth(next);
     try {
-      localStorage.setItem("alex.files.width", String(next));
+      localStorage.setItem(WIDTH_KEY, String(next));
     } catch {
       /* Session-only sizing. */
     }
   }
-  function tab(value: string) {
-    navigate(filesPath(id) + (value === "all" ? "?tab=all" : viewQuery(view)));
-  }
-  const total = shown.reduce(
+  const tabPath = (tab: string) =>
+    filesPath(id) + (tab === "all" ? "?tab=all" : "");
+  const total = data.changes.reduce(
     (n, f) => ({
       additions: n.additions + f.additions,
       deletions: n.deletions + f.deletions,
@@ -124,11 +96,7 @@ export default function FilesPanel({
           className="min-h-11 min-w-11"
           aria-label={route.path ? "Back to files" : "Back to chat"}
           onClick={() => {
-            if (route.path)
-              navigate(
-                filesPath(id) +
-                  (route.tab === "all" ? "?tab=all" : viewQuery(view)),
-              );
+            if (route.path) navigate(tabPath(route.tab));
             else if (mobile && history.length > 1) history.back();
             else navigate(`/c/${id}`);
           }}
@@ -140,14 +108,17 @@ export default function FilesPanel({
             {route.path}
           </h2>
         ) : (
-          <Tabs value={route.tab} onValueChange={(v) => tab(String(v))}>
+          <Tabs
+            value={route.tab}
+            onValueChange={(v) => navigate(tabPath(String(v)))}
+          >
             <TabsList className="min-h-11">
               <TabsTrigger value="changes">Changes</TabsTrigger>
               <TabsTrigger value="all">All files</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
-        {route.path && (
+        {route.path ? (
           <Button
             variant="ghost"
             className="ms-auto min-h-11 min-w-11"
@@ -156,75 +127,13 @@ export default function FilesPanel({
           >
             <X />
           </Button>
-        )}
-      </div>
-      {!route.path && route.tab === "changes" && (
-        <div className="flex shrink-0 flex-col gap-2 border-b px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <ToggleGroup
-              value={[view.kind === "turn" ? "turn" : "conversation"]}
-              onValueChange={(v) => {
-                if (v[0] === "turn" && selectedTurn)
-                  navigate(
-                    filesPath(id) +
-                      viewQuery({ kind: "turn", turn: selectedTurn }),
-                  );
-                else if (v[0] === "conversation") navigate(filesPath(id));
-              }}
-            >
-              <ToggleGroupItem className="min-h-11" value="conversation">
-                Conversation
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                className="min-h-11"
-                value="turn"
-                disabled={!turns.length}
-              >
-                Turn
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <span className="text-xs text-muted-foreground">
-              {shown.length} files +{total.additions} −{total.deletions}
+        ) : (
+          route.tab === "changes" && (
+            <span className="ms-auto text-xs text-muted-foreground">
+              {data.changes.length} files +{total.additions} −{total.deletions}
             </span>
-          </div>
-          {view.kind === "turn" && (
-            <label className="flex min-h-11 items-center gap-2 text-sm">
-              Turn
-              <select
-                aria-label="Turn"
-                className="min-h-11 min-w-0 flex-1 rounded-md border bg-background px-2 text-base"
-                value={selectedTurn}
-                onChange={(e) => {
-                  setTurn(e.target.value);
-                  navigate(
-                    filesPath(id) +
-                      viewQuery({ kind: "turn", turn: e.target.value }),
-                  );
-                }}
-              >
-                {turns.map((t, i) => (
-                  <option key={t} value={t}>
-                    Turn {turns.length - i}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      )}
-      <div className="hidden shrink-0 justify-end border-b px-3 lg:flex">
-        <ToggleGroup
-          aria-label="Diff layout"
-          value={[split ? "split" : "unified"]}
-          onValueChange={(v) => setSplit(v[0] === "split")}
-        >
-          <ToggleGroupItem className="min-h-11" value="unified">
-            Unified
-          </ToggleGroupItem>
-          <ToggleGroupItem className="min-h-11" value="split">
-            Split
-          </ToggleGroupItem>
-        </ToggleGroup>
+          )
+        )}
       </div>
       {review?.error && (
         <p role="alert" className="p-3 text-sm text-destructive">
@@ -242,12 +151,10 @@ export default function FilesPanel({
             </div>
           ) : route.path ? (
             <FileView
-              key={route.path + JSON.stringify(view)}
+              key={route.path}
               path={route.path}
               data={data}
-              view={view}
               {...(route.line ? { line: route.line } : {})}
-              split={split && wide}
             />
           ) : route.tab === "all" ? (
             <AllFiles data={data} id={id} />
@@ -260,14 +167,7 @@ export default function FilesPanel({
               </EmptyHeader>
             </Empty>
           ) : (
-            <ChangeDiffs
-              key={JSON.stringify(view)}
-              onSummary={onSummary}
-              data={data}
-              id={id}
-              view={view}
-              split={split && wide}
-            />
+            <ChangeDiffs data={data} id={id} />
           )}
         </Suspense>
       </div>

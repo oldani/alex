@@ -3,38 +3,25 @@ import { useLocation, useSearch } from "wouter";
 import { parseFilesRoute } from "@/features/files/routes";
 const FilesPanel = lazy(() => import("@/features/files/files-panel"));
 import { ReviewProvider } from "@/features/files/review-context";
-import { useConversationFiles } from "@/features/files/use-conversation-files";
 import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
 import { ConversationView } from "@/components/conversation-view";
 import { NotFound } from "@/pages/not-found";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-type Props = {
-  ws: Workspace;
-  composerRef: RefObject<HTMLTextAreaElement | null>;
-  onConnect: () => void;
-  expandedTools: boolean;
-  showThinking: boolean;
-};
-export function ConversationPage(props: Props) {
-  return props.ws.active.id ? (
-    <ConversationContent
-      key={props.ws.active.id}
-      {...props}
-      id={props.ws.active.id}
-    />
-  ) : null;
-}
-function ConversationContent({
+export function ConversationPage({
   ws,
   composerRef,
   onConnect,
   expandedTools,
   showThinking,
-  id,
-}: Props & { id: string }) {
-  const files = useConversationFiles(id);
+}: {
+  ws: Workspace;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+  onConnect: () => void;
+  expandedTools: boolean;
+  showThinking: boolean;
+}) {
   const [location] = useLocation(),
     search = useSearch();
   const route = parseFilesRoute(`${location}${search ? `?${search}` : ""}`);
@@ -58,14 +45,13 @@ function ConversationContent({
       </div>
     );
   return (
-    <ReviewProvider active={active} files={files}>
+    <ReviewProvider key={active.conversation.id} active={active}>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1">
             <ConversationView
               key={active.conversation.id}
               active={active}
-              files={files}
               expandedTools={expandedTools}
               showThinking={showThinking}
               resources={ws.resources}
@@ -88,7 +74,7 @@ function ConversationContent({
         </div>
         {route.panel && (
           <Suspense fallback={null}>
-            <FilesPanel id={id} data={files} route={route} />
+            <FilesPanel id={active.conversation.id} route={route} />
           </Suspense>
         )}
       </div>

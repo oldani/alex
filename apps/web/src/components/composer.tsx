@@ -184,9 +184,6 @@ export function Composer({
                 }}
               >
                 <span className="truncate">{commentLocation(comment)}</span>
-                {review?.outdatedIds.has(comment.id) && (
-                  <Badge variant="secondary">Outdated</Badge>
-                )}
               </Button>
               <Button
                 type="button"

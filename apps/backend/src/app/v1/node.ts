@@ -3,12 +3,12 @@ export {
   basename,
   dirname,
   relative,
-  resolve,
   isAbsolute,
   sep,
 } from "node:path";
-export { randomUUID, createHash } from "node:crypto";
+export { randomUUID } from "node:crypto";
 export { runGit } from "./node/git-process.ts";
+export { listFiles, type Listing } from "../../fs/list-files.ts";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
 export { conversationDirectory } from "../../hosts/store.ts";
@@ -23,13 +23,9 @@ export {
   mkdir,
   realpath,
   stat,
-  lstat,
   readFile,
   writeFile,
   copyFile,
-  rename,
-  mkdtemp,
-  open,
 } from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";

@@ -9,7 +9,7 @@ import { until } from "@alex/app/v1";
 import { Projects } from "../../plugins/projects/contract.ts";
 import { ConversationFiles } from "../../plugins/files/contract.ts";
 
-test("conversation diffs follow disk, historical diffs stay frozen, and idle edits are not attributed", {
+test("conversation diffs follow disk while watched, and idle edits are not attributed", {
   timeout: 25000,
 }, async (t) => {
   const repo = await gitRepo();
@@ -32,23 +32,14 @@ test("conversation diffs follow disk, historical diffs stay frozen, and idle edi
   });
   const files = await f.client.get(
     ConversationFiles,
-    { conversation: conversationId },
+    { conversation: conversationId, watch: true },
     ctx,
   );
   if (files.variant !== "owner") throw new Error("Owner required");
-  const steps = await until(files.steps, (s) => s.length === 1, ctx);
-  const step = steps[0];
-  assert.ok(step);
-  const created = await files.diff(
-    { path: "new.txt", view: { kind: "conversation" } },
-    ctx,
-  );
+  await until(files.changes, (c) => c.length === 3, ctx);
+  const created = await files.diff({ path: "new.txt" }, ctx);
   assert.equal(created.old.kind, "missing");
-  assert.equal(
-    (await files.diff({ path: "b.txt", view: { kind: "conversation" } }, ctx))
-      .new.kind,
-    "missing",
-  );
+  assert.equal((await files.diff({ path: "b.txt" }, ctx)).new.kind, "missing");
   await until(chat.meta, (m) => m.title === "Title", ctx);
   await until(chat.view, (v) => !v.docs["pi.live"]?.run, ctx);
   await appendFile(join(repo.path, "a.txt"), "owner\n");
@@ -58,31 +49,28 @@ test("conversation diffs follow disk, historical diffs stay frozen, and idle edi
     (c) => c.some((f) => f.path === "a.txt" && f.additions === 2),
     ctx,
   );
-  assert.deepEqual(
-    (await files.diff({ path: "a.txt", view: { kind: "conversation" } }, ctx))
-      .new,
-    { kind: "text", text: "a\nstep\nowner\n" },
-  );
+  assert.deepEqual((await files.diff({ path: "a.txt" }, ctx)).new, {
+    kind: "text",
+    text: "a\nstep\nowner\n",
+  });
   const revision = files.revision.value;
   await writeFile(join(repo.path, "a.txt"), "a\nstep\nreplacement\n");
   await until(files.revision, (value) => value > revision, ctx);
-  assert.deepEqual(
-    (await files.diff({ path: "a.txt", view: { kind: "conversation" } }, ctx))
-      .new,
-    { kind: "text", text: "a\nstep\nreplacement\n" },
-  );
-  const frozen = await files.diff(
-    { path: "a.txt", view: { kind: "turn", turn: step.turn } },
+  assert.deepEqual((await files.diff({ path: "a.txt" }, ctx)).new, {
+    kind: "text",
+    text: "a\nstep\nreplacement\n",
+  });
+  await chat.send({ content: "Revert a", requestId: crypto.randomUUID() }, ctx);
+  await until(
+    files.changes,
+    (c) =>
+      c
+        .map((f) => f.path)
+        .sort()
+        .join() === "b.txt,new.txt",
     ctx,
   );
-  assert.deepEqual(frozen.new, { kind: "text", text: "a\nstep\n" });
-  await chat.send({ content: "Revert a", requestId: crypto.randomUUID() }, ctx);
-  await until(files.steps, (s) => s.length === 2, ctx);
-  assert.deepEqual(files.changes.value.map((c) => c.path).sort(), [
-    "b.txt",
-    "new.txt",
-  ]);
-  const batch = await files.diffs({ view: { kind: "conversation" } }, ctx);
+  const batch = await files.diffs({}, ctx);
   assert.equal(batch.files.length, 2);
   assert.deepEqual(batch.more, []);
 });
@@ -103,12 +91,12 @@ test("files and bounded reads work without git, with path and symlink boundaries
   await symlink(f.home, join(cwd, "outside"));
   const files = await f.client.get(
     ConversationFiles,
-    { conversation: conversationId },
+    { conversation: conversationId, watch: false },
     ctx,
   );
   if (files.variant !== "owner") throw new Error("Owner required");
   assert.equal(files.repo.value, null);
-  assert.deepEqual(files.steps.value, []);
+  assert.deepEqual(files.changes.value, []);
   assert.ok((await files.files({}, ctx)).paths.includes("hello #.txt"));
   assert.deepEqual(await files.read({ path: "hello #.txt" }, ctx), {
     kind: "text",

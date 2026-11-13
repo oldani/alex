@@ -1,22 +1,21 @@
 # Plan: project files, conversation changes, and review
 
-Status: approved by the owner for implementation. Step 1 implemented: host git runner,
-external snapshot store, attribution, worker tables, and model-step tracking.
-Step 2 implemented: bounded file APIs, historical diffs, path boundaries, and
-holder-scoped live watching. Step 3 implemented: lazy Pierre tool cards,
-completed-step diffs, and turn summaries. Step 4 implemented: routed, responsive
-files panel, searchable tree, and single-file views. Step 5 implemented: shared
-draft comments, optimistic annotations and chips, and review messages delivered
-through the normal outbox. All five implementation steps are complete.
+Status: implemented, then narrowed by the owner. `docs/architecture.md` describes
+what Alex does now; where this plan disagrees, the architecture doc wins.
 
-Contract additions found necessary during integration: `revision: number` changes
-when the display tree changes (same-count edits must refresh contents), and
-`diffs` returns `changes: FileChange[]` for all paths, including content batches
-not loaded yet. Direct file URLs are admitted by the owner-gated host HTML route.
+Revisions after implementation:
 
-Implementation note: Chord 1.5.2 reserves `release` on all references. The local
-watcher-release method is therefore named `releaseHolder`; its behavior is the
-planned `release` behavior.
+- **Conversation changes only.** There are no step or turn views, no step or
+  turn rows in the transcript, and no `steps` state. Tool rounds still decide
+  which files count; only the conversation's diff against disk is shown.
+- **Snapshots live with the conversation**, in
+  `workers/conversation/<id>/snapshots.git`, not in a shared store under
+  `snapshots/`. Deleting the conversation deletes them, so there are no refs,
+  maintenance lock, repack, or prune.
+- **Unified diffs only.** There is no split layout.
+- **Watching is opt-in.** `ConversationFiles` takes a `watch` param; only the
+  open files panel watches the folder.
+- Comments have no outdated chip in the composer; annotations still show it.
 
 The owner browses the conversation's folder and sees what the conversation
 changed, as diffs. The owner comments on lines and sends the comments together

@@ -87,49 +87,51 @@ A worker stops after five minutes with no holds, calls, or Durable tasks. A
 crashed worker restarts for its holders up to five times in 60 seconds. After
 that, the page shows **Retry**.
 
-## Conversation file snapshots
+## Conversation file changes
 
-The `files` worker plugin snapshots each model tool round into a separate bare
-repository under `snapshots/`, sharing project objects through alternates. Its
-per-conversation index lives beside the worker database. Snapshot commands never
-write the project index, config, refs, or objects. Files are attributed from git
-trees, including bash and nested codemode writes; moving HEAD alone does not
-count as authoring. Recorded steps retain start/end tree refs and a common turn
-key. Once counted, a file’s conversation changes include later disk edits.
-Untracked files over 2 MiB are excluded. Owner-only `ConversationFiles` exposes
-bounded listings, reads, and conversation/turn/step diffs. Reads reject traversal,
-`.git`, and symlinks outside the conversation folder; contents over 1 MiB are
-not loaded. Historical diffs use stored trees, never disk. While a browser holds
-the view, the execution environment watches the folder and git HEAD/index;
-debounced display snapshots refresh counted files without attributing idle edits.
-Watcher failures fall back to five-second refreshes. Periodic maintenance removes deleted
-conversations’ refs and prunes only objects older than an hour.
+The `files` worker plugin tracks which files a conversation changed, using git
+snapshots of the folder. Snapshots live in a bare repository in the worker's
+folder (`snapshots.git`, with its own `snapshot.index`). It borrows the
+project's objects through alternates and never writes the project's index,
+config, refs, or objects. Deleting the conversation deletes it, so there is no
+cleanup job.
 
-The files native opens immediately, publishing the extension before the first
-model request; repository discovery runs on its internal promise queue. This
-avoids a fast first tool round racing native activation. It reads the live
-harness registry for file environments without depending on `HarnessHost`
-readiness, so opening the harness cannot delay publication of the tracking hooks.
+- Each model request starts a snapshot. The tool round that follows compares it
+  with a snapshot taken after its tools, so `bash` and nested codemode writes
+  count too. The open round's start is persisted, so a worker restart mid-round
+  still attributes it.
+- A file counts once a tool round changes it. Its base is the tree before that
+  round. From then on, its diff is that base against the file on disk. Moving
+  HEAD alone (checkout, pull, reset) is not authoring. Commits made during a
+  round are.
+- Edits made while the conversation is idle never count. While the files panel
+  is open, its view watches the folder and git HEAD/index, so counted files
+  show later edits. Watcher failures fall back to five-second refreshes.
+- Limits: untracked files over 2 MiB are not snapshotted, contents over 1 MiB
+  are not loaded, and a diff batch holds at most 50 files or 4 MiB. Each one
+  left out can be loaded on its own.
+- Reads reject traversal, `.git`, and symlinks that leave the folder.
+
+Owner-only `ConversationFiles` exposes the changes, listings, reads, and diffs.
+Its `watch` param says whether the holder keeps the folder watched. The files
+native opens immediately and reads the live harness registry without waiting
+for `HarnessHost`, so its hooks are published before the first model request.
 
 ## File review surfaces
 
-Transcript edit patches and written files load Pierre renderers only when
-expanded. Completed tool rounds get expandable step diffs; completed turns get
-file links with net counts from their immutable snapshot pair. The files view
-is held for the open conversation, so its snapshots stay live. Pierre uses a
-two-worker highlighter pool, wrapped unified diffs, and light/dark themes; its
-code is split out of the initial application bundle. ESM workers split Shiki
-grammars into lazy chunks. The service worker caches scripts on demand rather
-than precaching every grammar at startup.
+`edit` and `write` tool cards render their patch or file with Pierre, loaded
+only when expanded. Pierre uses a two-worker highlighter pool, wrapped unified
+diffs, and light/dark themes. Its code is split out of the initial bundle, and
+ESM workers keep Shiki grammars in lazy chunks. The service worker caches
+scripts on demand instead of precaching every grammar.
 
 `/c/<id>/files` keeps chat mounted beneath a full-page phone view and beside a
-resizable desktop panel. The panel switches between conversation/turn changes,
-a searchable Pierre tree, and whole-file/diff views. Tablet widths close the
-sidebar to leave room for both panes. Direct file URLs pass through the same
-owner-gated HTML route, even when the filename has an extension. A snapshot
-revision invalidates contents even when an edit leaves its line counts unchanged.
-Batch diffs include metadata for every path so turn counts remain exact beyond
-the content batch limit.
+resizable desktop panel. The panel switches between the conversation's changes,
+a searchable Pierre tree, and file/diff views. Tablet widths close the sidebar
+to leave room for both panes. Direct file URLs pass through the same
+owner-gated HTML route, even when the filename has an extension. The
+snapshot `revision` reloads contents even when an edit leaves its line counts
+unchanged.
 
 ## Message delivery
 
@@ -142,9 +144,10 @@ idempotent, so a retry after a dropped connection never sends twice. A refusal,
 or six failed tries, returns the text to the composer.
 
 Drafts live in the worker as version 2 of `alex.draft`, with text and up to 100
-review comments, so a draft follows the owner between devices. Line/range
-comments preserve the quoted side and mark changed quotes as outdated. Adds,
-edits, and deletes are optimistic; text-only draft saves preserve comments.
+review comments, so a draft follows the owner between devices. A comment quotes
+up to 20 lines from one side of a conversation diff or file, and an annotation
+is marked outdated when the quoted lines no longer match. Adds, edits, and
+deletes are optimistic; text-only draft saves preserve comments.
 The composer sends formatted review comments through the normal outbox,
 including steer/follow-up while busy. Each outgoing message captures the raw
 text and comment IDs it used. Acceptance clears matching draft text and only

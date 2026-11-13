@@ -44,7 +44,7 @@ test("moving HEAD does not count, but a commit authored during a step does", {
   });
   const files = await f.client.get(
     ConversationFiles,
-    { conversation: conversationId },
+    { conversation: conversationId, watch: false },
     ctx,
   );
   if (files.variant !== "owner") throw new Error("Owner required");
@@ -53,6 +53,5 @@ test("moving HEAD does not count, but a commit authored during a step does", {
     changes.map((c) => c.path),
     ["a.txt"],
   );
-  assert.equal(files.steps.value.length, 1);
   assert.equal(files.repo.value?.branch, "other");
 });

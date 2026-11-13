@@ -20,15 +20,15 @@ export function PierreProvider({ children }: { children: ReactNode }) {
     </WorkerPoolContextProvider>
   );
 }
-export function useDiffOptions(split = false) {
+export function useDiffOptions() {
   const { dark } = useTheme();
   return useMemo(
     () => ({
       theme,
       themeType: dark ? ("dark" as const) : ("light" as const),
       overflow: "wrap" as const,
-      diffStyle: split ? ("split" as const) : ("unified" as const),
+      diffStyle: "unified" as const,
     }),
-    [dark, split],
+    [dark],
   );
 }

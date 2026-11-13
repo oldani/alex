@@ -48,10 +48,6 @@ import {
   ImageThumbnail,
 } from "@/components/conversation-tool";
 
-import type { ConversationFilesState } from "@/features/files/use-conversation-files";
-import { changesAfter } from "@/features/files/turns";
-import { StepChanges, TurnChanges } from "@/features/files/changes";
-
 function Thinking({
   item,
   expanded,
@@ -276,9 +272,7 @@ export function ConversationView({
   expandedTools,
   showThinking,
   resources,
-  files,
 }: {
-  files: ConversationFilesState;
   active: ActiveConversation;
   resources: ResourcesState;
   expandedTools: boolean;
@@ -291,10 +285,6 @@ export function ConversationView({
   const items = useMemo(
     () => withOutgoing(toItems(transcript), active.pending),
     [transcript, active.pending],
-  );
-  const { stepRows, turnRows } = useMemo(
-    () => changesAfter(items, files.steps, running),
-    [items, files.steps, running],
   );
   const failed = failure(live);
   const backoff = retry(live);
@@ -322,57 +312,39 @@ export function ConversationView({
             {!items.some((item) => item.kind === "loadEarlier") && (
               <ResourcesPanel state={resources} />
             )}
-            {items.map((item) => {
-              const step = stepRows.get(item.key),
-                turn = turnRows.get(item.key);
-              return (
-                <MessageScrollerItem
-                  key={item.key}
-                  messageId={item.key}
-                  scrollAnchor={item.kind === "user"}
-                  className={cn(
-                    "-mx-2 rounded-lg px-2 transition-colors duration-700",
-                    highlight !== undefined &&
-                      item.entryId === highlight &&
-                      "bg-accent",
-                  )}
-                >
-                  {item.kind === "loadEarlier" && replica ? (
-                    <Earlier load={replica.loadEarlier} oldest={oldest} />
-                  ) : item.kind === "gap" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        void replica?.fillGap(item.gap);
-                      }}
-                    >
-                      Load missing messages
-                    </Button>
-                  ) : (
-                    <Row
-                      item={item}
-                      expandedTools={expandedTools}
-                      showThinking={showThinking}
-                    />
-                  )}
-                  {step && (
-                    <StepChanges
-                      step={step}
-                      data={files}
-                      id={active.id ?? ""}
-                    />
-                  )}
-                  {turn && (
-                    <TurnChanges
-                      turn={turn}
-                      data={files}
-                      id={active.id ?? ""}
-                    />
-                  )}
-                </MessageScrollerItem>
-              );
-            })}
+            {items.map((item) => (
+              <MessageScrollerItem
+                key={item.key}
+                messageId={item.key}
+                scrollAnchor={item.kind === "user"}
+                className={cn(
+                  "-mx-2 rounded-lg px-2 transition-colors duration-700",
+                  highlight !== undefined &&
+                    item.entryId === highlight &&
+                    "bg-accent",
+                )}
+              >
+                {item.kind === "loadEarlier" && replica ? (
+                  <Earlier load={replica.loadEarlier} oldest={oldest} />
+                ) : item.kind === "gap" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      void replica?.fillGap(item.gap);
+                    }}
+                  >
+                    Load missing messages
+                  </Button>
+                ) : (
+                  <Row
+                    item={item}
+                    expandedTools={expandedTools}
+                    showThinking={showThinking}
+                  />
+                )}
+              </MessageScrollerItem>
+            ))}
             {backoff ? (
               <Retry {...backoff} />
             ) : (

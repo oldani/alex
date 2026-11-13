@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { useConversationFiles } from "./use-conversation-files";
 import { filesPath } from "./routes";
 export function FilesButton({ id }: { id: string }) {
-  const data = useConversationFiles(id);
+  const data = useConversationFiles(id, false);
   const [, navigate] = useLocation();
   return (
     <Button

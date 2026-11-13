@@ -1,21 +1,18 @@
 import { useCallback } from "react";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import {
-  ConversationFiles,
-  type ChangesView,
-  type Step,
-  type FileChange,
-} from "@plugins/files/contract";
+import { ConversationFiles, type FileChange } from "@plugins/files/contract";
 import { useContract } from "@/lib/chord";
 const emptyChanges: FileChange[] = [];
-const emptySteps: Step[] = [];
-export function useConversationFiles(id: string) {
-  const { ref, error } = useContract(ConversationFiles, { conversation: id });
+/** The conversation's files; `watch` keeps the worker following edits made outside tool rounds. */
+export function useConversationFiles(id: string, watch: boolean) {
+  const { ref, error } = useContract(ConversationFiles, {
+    conversation: id,
+    watch,
+  });
   const revision = useWatch(ref?.revision) ?? 0;
   const repo = useWatch(ref?.repo),
-    changes = useWatch(ref?.changes),
-    steps = useWatch(ref?.steps);
+    changes = useWatch(ref?.changes);
   const current = useCallback(() => {
     if (!ref) throw new Error("Files are still loading");
     return ref;
@@ -24,7 +21,6 @@ export function useConversationFiles(id: string) {
     repo,
     revision,
     changes: changes ?? emptyChanges,
-    steps: steps ?? emptySteps,
     loading: repo === undefined,
     error,
     files: useCallback(() => current().files({}, ctx), [current]),
@@ -33,13 +29,10 @@ export function useConversationFiles(id: string) {
       [current],
     ),
     diff: useCallback(
-      (path: string, view: ChangesView) => current().diff({ path, view }, ctx),
+      (path: string) => current().diff({ path }, ctx),
       [current],
     ),
-    diffs: useCallback(
-      (view: ChangesView) => current().diffs({ view }, ctx),
-      [current],
-    ),
+    diffs: useCallback(() => current().diffs({}, ctx), [current]),
     retry: () => ref?.retry(),
   };
 }

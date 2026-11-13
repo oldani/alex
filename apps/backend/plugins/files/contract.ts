@@ -15,7 +15,6 @@ import {
   type Static,
 } from "@alex/app/v1";
 
-const entry = str({ pattern: "^[1-9][0-9]*$" });
 export const fileChange = obj({
   path: str(),
   status: oneOf(["added", "modified", "deleted"]),
@@ -23,21 +22,9 @@ export const fileChange = obj({
   deletions: int(),
   binary: bool(),
 });
-export const step = obj({
-  entry,
-  turn: entry,
-  untracked: bool(),
-  files: arr(fileChange),
-  more: int(),
-});
 export const repo = nullable(
   obj({ root: str(), branch: nullable(str()), head: nullable(str()) }),
 );
-export const changesView = union([
-  obj({ kind: lit("conversation") }),
-  obj({ kind: lit("turn"), turn: entry }),
-  obj({ kind: lit("step"), entry }),
-]);
 export const side = union([
   obj({ kind: lit("text"), text: str() }),
   obj({ kind: lit("missing") }),
@@ -51,30 +38,25 @@ export const fileDiff = obj({
   old: side,
   new: side,
 });
-export const diffBatch = obj({
-  files: arr(fileDiff),
-  more: arr(str()),
-  changes: arr(fileChange),
-});
+/** The conversation's diffs, bounded; `more` lists the changed paths whose contents were left out. */
+export const diffBatch = obj({ files: arr(fileDiff), more: arr(str()) });
 export type DiffBatch = Static<typeof diffBatch>;
 export type Side = Static<typeof side>;
 export type FileDiff = Static<typeof fileDiff>;
+export type FileChange = Static<typeof fileChange>;
+export type Repo = Static<typeof repo>;
 const path = str({ min: 1, max: 4096 });
 const methods = {
   files: method(obj({}), obj({ paths: arr(str()), truncated: bool() })),
   read: method(obj({ path }), side),
-  diff: method(obj({ path, view: changesView }), fileDiff),
-  diffs: method(obj({ view: changesView }), diffBatch),
+  diff: method(obj({ path }), fileDiff),
+  diffs: method(obj({}), diffBatch),
 };
-export type FileChange = Static<typeof fileChange>;
-export type Step = Static<typeof step>;
-export type Repo = Static<typeof repo>;
-export type ChangesView = Static<typeof changesView>;
 const state = {
   repo,
+  /** Changes whenever the shown changes or their contents may have changed. */
   revision: int(),
   changes: arr(fileChange),
-  steps: arr(step),
 };
 export const FilesData = local("alex.files-data", {
   version: 1,
@@ -82,13 +64,15 @@ export const FilesData = local("alex.files-data", {
   members: {
     ...state,
     ...methods,
-    hold: method(obj({})),
-    releaseHolder: method(obj({})),
+    /** Watches the folder for edits made outside tool rounds until `unwatch`. */
+    watch: method(obj({})),
+    unwatch: method(obj({})),
   },
 });
+/** `watch`: hold this while the files panel is open, so idle edits show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
   version: 1,
-  params: { conversation: str() },
+  params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
 });

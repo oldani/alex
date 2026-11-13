@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SelectedLineRange } from "@pierre/diffs";
 import { useReviewSurface, type ReviewMark } from "./review-surface";
 import { File, MultiFileDiff } from "@pierre/diffs/react";
-import type { ChangesView, FileDiff, Side } from "@plugins/files/contract";
+import type { FileDiff, Side } from "@plugins/files/contract";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
@@ -13,15 +13,11 @@ import { sideNote } from "./diff-list";
 export default function FileView({
   path,
   data,
-  view,
   line,
-  split = false,
 }: {
   path: string;
   data: ConversationFilesState;
-  view: ChangesView;
   line?: number;
-  split?: boolean;
 }) {
   const surface = useReviewSurface();
   const [selectedLines, setSelectedLines] = useState<SelectedLineRange | null>(
@@ -34,36 +30,36 @@ export default function FileView({
   const [mode, setMode] = useState("diff"),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
-  const key = JSON.stringify({ path, view, revision: data.revision, retry });
+  const { diff: loadDiff, read: loadRead, revision } = data;
   useEffect(() => {
     let current = true;
-    setLoaded(undefined);
+    void retry;
+    void revision;
     setError("");
-    const request: { path: string; view: ChangesView } = JSON.parse(key);
-    void Promise.allSettled([
-      data.diff(request.path, request.view),
-      data.read(request.path),
-    ]).then(([diff, read]) => {
-      if (!current) return;
-      if (diff.status === "rejected" && read.status === "rejected") {
-        setError(errorMessage(read.reason));
-        return;
-      }
-      setLoaded({
-        diff: diff.status === "fulfilled" ? diff.value : undefined,
-        side:
-          read.status === "fulfilled"
-            ? read.value
-            : diff.status === "fulfilled"
-              ? diff.value.new
-              : { kind: "missing" },
-      });
-    });
+    // A file outside the conversation's changes has no diff: it reads as a plain file.
+    void Promise.allSettled([loadDiff(path), loadRead(path)]).then(
+      ([diff, read]) => {
+        if (!current) return;
+        if (diff.status === "rejected" && read.status === "rejected") {
+          setError(errorMessage(read.reason));
+          return;
+        }
+        setLoaded({
+          diff: diff.status === "fulfilled" ? diff.value : undefined,
+          side:
+            read.status === "fulfilled"
+              ? read.value
+              : diff.status === "fulfilled"
+                ? diff.value.new
+                : { kind: "missing" },
+        });
+      },
+    );
     return () => {
       current = false;
     };
-  }, [data.diff, data.read, key]);
-  const options = useDiffOptions(split);
+  }, [loadDiff, loadRead, path, revision, retry]);
+  const options = useDiffOptions();
   const scrolled = useRef("");
   const fileOptions = {
     ...options,

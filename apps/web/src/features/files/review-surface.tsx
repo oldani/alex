@@ -1,6 +1,10 @@
 import { useCallback, useState, useId } from "react";
 import type { DiffLineAnnotation, SelectedLineRange } from "@pierre/diffs";
-import type { ReviewComment } from "@plugins/chat/contract";
+import {
+  MAX_COMMENT_LINES,
+  MAX_QUOTE_CHARS,
+  type ReviewComment,
+} from "@plugins/chat/contract";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -196,8 +200,8 @@ export function useReviewSurface() {
   };
   const allowed =
     selection &&
-    selection.end - selection.start < 20 &&
-    selection.quote.length <= 8000;
+    selection.end - selection.start < MAX_COMMENT_LINES &&
+    selection.quote.length <= MAX_QUOTE_CHARS;
   const bar = selection && !editor && (
     <div className="shrink-0 border-t bg-background p-2">
       <Button
@@ -207,7 +211,7 @@ export function useReviewSurface() {
       >
         {allowed
           ? `Comment on lines ${selection.start}–${selection.end}`
-          : "Select up to 20 lines (8,000 characters)"}
+          : `Select up to ${MAX_COMMENT_LINES} lines (${MAX_QUOTE_CHARS.toLocaleString()} characters)`}
       </Button>
     </div>
   );

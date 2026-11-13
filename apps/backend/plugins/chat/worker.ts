@@ -38,6 +38,9 @@ import {
   DraftData,
   draftSchema,
   CHAT_METHODS,
+  MAX_COMMENT_LINES,
+  MAX_COMMENTS,
+  type ChatDraft,
   type ConfigureChange,
 } from "./contract.ts";
 import {
@@ -295,56 +298,69 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
 export default defineFacet((host) => {
   host.serve(DraftData, (_, self) => {
     const draft = self.state(Draft);
+    /** Changes the draft; a change that edits something is stamped so every device picks it up. */
+    const edit = (fn: (value: ChatDraft) => boolean, ctx: Ctx) =>
+      draft.change((value) => {
+        if (fn(value))
+          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+      }, ctx);
     return {
       draft,
       addComment: async (comment, ctx) => {
         if (
           comment.end < comment.start ||
-          comment.end - comment.start >= 20 ||
-          comment.quote.split("\n").length > 20 ||
+          comment.end - comment.start >= MAX_COMMENT_LINES ||
+          comment.quote.split("\n").length > MAX_COMMENT_LINES ||
           (comment.view === "file" && comment.side === "deletions")
         )
-          throw invalid("args", "Select up to 20 lines on one side");
-        await draft.change((value) => {
-          if (value.comments.some((c) => c.id === comment.id)) return;
-          if (value.comments.length >= 100)
-            throw domainError("too_many_comments", "Up to 100 review comments");
+          throw invalid(
+            "args",
+            `Select up to ${MAX_COMMENT_LINES} lines on one side`,
+          );
+        await edit((value) => {
+          if (value.comments.some((c) => c.id === comment.id)) return false;
+          if (value.comments.length >= MAX_COMMENTS)
+            throw domainError(
+              "too_many_comments",
+              `Up to ${MAX_COMMENTS} review comments`,
+            );
           value.comments.push(comment);
-          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+          return true;
         }, ctx);
         return null;
       },
       updateComment: async ({ id, text }, ctx) => {
-        await draft.change((value) => {
+        await edit((value) => {
           const comment = value.comments.find((c) => c.id === id);
-          if (comment) {
-            comment.text = text;
-            value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
-          }
+          if (comment) comment.text = text;
+          return !!comment;
         }, ctx);
         return null;
       },
       removeComment: async ({ id }, ctx) => {
-        await draft.change((value) => {
+        await edit((value) => {
+          const before = value.comments.length;
           value.comments = value.comments.filter((c) => c.id !== id);
-          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+          return value.comments.length !== before;
         }, ctx);
         return null;
       },
       save: async ({ text }, ctx) => {
-        await draft.change((value) => {
+        await edit((value) => {
           value.text = text;
-          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+          return true;
         }, ctx);
         return null;
       },
       clearSent: async ({ text, comments }, ctx) => {
-        await draft.change((value) => {
-          if (value.text === text) value.text = "";
+        await edit((value) => {
+          const before = value.comments.length;
           value.comments = value.comments.filter(
             (c) => !comments.includes(c.id),
           );
-          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+          const cleared = !!value.text && value.text === text;
+          if (cleared) value.text = "";
+          return cleared || value.comments.length !== before;
         }, ctx);
         return null;
       },

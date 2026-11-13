@@ -1,40 +1,56 @@
 import {
   defineFacet,
+  defineState,
   requireOwner,
   ownerMethods,
   domainError,
   followNative,
   query,
+  obj,
+  str,
+  int,
+  nullable,
 } from "@alex/app/v1";
-import { withoutAbortSignal, join, type Context } from "@alex/app/v1/node";
 import {
-  Extensions,
-  workerOf,
-  HarnessNative,
+  withoutAbortSignal,
+  join,
   listFiles,
-} from "@alex/app/v1/worker";
-import {
-  hook,
-  GenerationTask,
-  ToolTask,
-  LiveDoc,
-} from "@earendil-works/pi-durable";
+  type Context,
+} from "@alex/app/v1/node";
+import { Extensions, workerOf, HarnessNative } from "@alex/app/v1/worker";
+import { hook, GenerationTask, ToolTask } from "@earendil-works/pi-durable";
+import type { FileWatcher } from "@earendil-works/pi-durable/env";
 import {
   FilesData,
   ConversationFiles,
   type Repo,
   type FileChange,
-  type Step,
+  type FileDiff,
 } from "./contract.ts";
-import { Steps, StepFiles, Files, Pending } from "./tables.ts";
-import { openSnapshotStore, type Snapshot } from "./store.ts";
-import { countedFiles, changedFiles } from "./attribution.ts";
+import { Counted } from "./tables.ts";
+import {
+  openSnapshotStore,
+  type Snapshot,
+  type SnapshotStore,
+} from "./store.ts";
+import { authoredFiles, changedFiles } from "./attribution.ts";
 import { checkedPath, diskSide } from "./paths.ts";
 import { treeSide } from "./contents.ts";
-import type { FileDiff, ChangesView } from "./contract.ts";
-import type { FileWatcher } from "@earendil-works/pi-durable/env";
 
+const MAX_DIFF_FILES = 50;
+const MAX_DIFF_BYTES = 4 * 1024 * 1024;
+const START_TIMEOUT_MS = 5000;
 const log = (error: unknown) => console.error("files", error);
+/** The open tool round's start snapshot, so a worker restart mid-round still attributes it. */
+const Round = defineState("alex.files-round", {
+  schema: obj({
+    start: nullable(obj({ tree: str(), head: nullable(str()), at: int() })),
+  }),
+  version: 1,
+  persist: true,
+  initial: () => ({ start: null }),
+  checkpointWhen: () => true,
+});
 async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -48,6 +64,16 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
     clearTimeout(timer);
   }
 }
+/**
+ * Where the conversation is between model requests and tool rounds: `armed` once a request starts (its start
+ * snapshot runs while the model answers), `round` from the round's first tool until `afterTools`.
+ */
+type Phase =
+  | { kind: "idle" }
+  | { kind: "armed"; start: Promise<Snapshot | undefined> }
+  | { kind: "round"; start: Promise<Snapshot | undefined> };
+type State = { repo: Repo; revision: number; changes: FileChange[] };
+
 export default defineFacet((host) => {
   host.serve(FilesData, (_, self) => {
     const worker = workerOf(self);
@@ -58,63 +84,157 @@ export default defineFacet((host) => {
       if (!value) throw new Error("Harness is not open");
       return value;
     };
-    const steps = self.table(Steps),
-      stepFiles = self.table(StepFiles),
-      files = self.table(Files),
-      pending = self.table(Pending);
+    const counted = self.table(Counted);
+    const round = self.state(Round);
     const native = self.open(
       async () => {
         const { init } = worker();
-        let store: Awaited<ReturnType<typeof openSnapshotStore>> = null;
-        let state: {
-          repo: Repo;
-          revision: number;
-          changes: FileChange[];
-          steps: Step[];
-        } = {
-          repo: null,
-          revision: 0,
-          changes: [],
-          steps: [],
-        };
+        const cwd = init.meta.cwd;
+        let state: State = { repo: null, revision: 0, changes: [] };
+        let currentTree: string | undefined;
         const listeners = new Set<() => void>();
-        const publish = () => {
-          for (const fn of listeners) fn();
-        };
+        // Snapshots share one private index, so every snapshot runs on this queue.
         let queue: Promise<unknown> = Promise.resolve();
         function serial<T>(fn: () => Promise<T>): Promise<T> {
           const next = queue.then(fn);
           queue = next.catch(log);
           return next;
         }
-        let holders = 0;
+        let store: SnapshotStore | null = null;
+        /** The store, found again if the folder became a repository since. */
+        const ensureStore = () =>
+          serial(async () => {
+            if (store) return store;
+            store = await openSnapshotStore({
+              cwd,
+              home: init.home,
+              id: init.conversation,
+            });
+            if (store) {
+              state = { ...state, repo: await store.repo() };
+              publish();
+            }
+            return store;
+          });
+        const snapshot = () =>
+          ensureStore().then((s) => s && serial(() => s.snapshot()));
+        function publish() {
+          for (const fn of listeners) fn();
+        }
+        async function countedRows(context: Context) {
+          return (await counted.page(query(Counted), 100_000, context)).items;
+        }
+        let refreshes = 0;
+        /** Recomputes `changes` against `tree`, the folder as it is now. Only the newest refresh publishes. */
+        async function refresh(context: Context, tree?: string) {
+          const ticket = ++refreshes;
+          const s = await ensureStore();
+          if (!s) return;
+          const current = tree ?? (await snapshot())?.tree;
+          if (!current) return;
+          const groups = new Map<string, string[]>();
+          for (const row of await countedRows(context))
+            groups.set(row.base_tree, [
+              ...(groups.get(row.base_tree) ?? []),
+              row.path,
+            ]);
+          const changes: FileChange[] = [];
+          for (const [base, paths] of groups)
+            changes.push(...(await changedFiles(s, base, current, paths)));
+          if (ticket !== refreshes) return;
+          state = {
+            repo: await s.repo(),
+            revision: state.revision + (currentTree === current ? 0 : 1),
+            changes,
+          };
+          currentTree = current;
+          publish();
+        }
+
+        let phase: Phase = { kind: "idle" };
+        const tracked = (start: Promise<Snapshot | undefined>) =>
+          start.catch((error) => {
+            log(error);
+            return undefined;
+          });
+        async function beforeTool(context: Context) {
+          if (phase.kind !== "round") {
+            const saved = round.value.start;
+            const start: Promise<Snapshot | undefined> = saved
+              ? Promise.resolve(saved)
+              : phase.kind === "armed"
+                ? phase.start
+                : tracked(snapshot().then((s) => s ?? undefined));
+            phase = {
+              kind: "round",
+              start: within(start, START_TIMEOUT_MS).then(async (value) => {
+                if (value && !saved)
+                  await round.change((r) => {
+                    r.start = value;
+                  }, context);
+                return value;
+              }),
+            };
+          }
+          await phase.start;
+        }
+        async function afterTools(context: Context) {
+          // After a worker restart mid-round, the persisted start stands in for the lost phase.
+          const start =
+            phase.kind === "round"
+              ? await phase.start
+              : (round.value.start ?? undefined);
+          phase = { kind: "idle" };
+          if (!start) return;
+          try {
+            const s = await ensureStore();
+            const end = await snapshot();
+            if (!s || !end) return;
+            const authored = await authoredFiles(s, start, end);
+            const known = new Set(
+              (await countedRows(context)).map((r) => r.path),
+            );
+            const added = authored.filter((f) => !known.has(f.path));
+            if (added.length)
+              await self.tx((tx) => {
+                for (const f of added)
+                  tx.put(counted, { path: f.path, base_tree: start.tree });
+              }, context);
+            await refresh(context, end.tree);
+          } finally {
+            if (round.value.start)
+              await round.change((r) => {
+                r.start = null;
+              }, context);
+          }
+        }
+
+        let watchers = 0;
         let watcher: FileWatcher | undefined;
         let debounce: ReturnType<typeof setTimeout> | undefined;
         let polling: ReturnType<typeof setInterval> | undefined;
         let stopped = false;
-        let round = false;
-        let currentTree: string | undefined;
         async function watch(context: Context) {
-          if (!store || !holders || watcher || stopped) return;
-          const display = () => {
-            if (!round && !stopped && holders)
-              void serial(() => refresh(context)).catch(log);
+          const s = await ensureStore();
+          if (!s || watcher || polling || stopped || !watchers) return;
+          const changed = () => {
+            if (!stopped && watchers) refresh(context).catch(log);
           };
           const fallback = () => {
-            polling ??= setInterval(display, 5000);
+            polling ??= setInterval(changed, 5000);
             polling.unref();
           };
           const result = await harness()
-            .environments.createEnv(init.meta.cwd)
+            .environments.createEnv(cwd)
             .watch(
               [
                 {
-                  path: init.meta.cwd,
+                  path: cwd,
                   recursive: true,
                   exclude: { names: [".git", "node_modules"] },
                 },
-                { path: join(store.gitDir, "HEAD") },
-                { path: join(store.gitDir, "index") },
+                { path: join(s.gitDir, "HEAD") },
+                { path: join(s.gitDir, "index") },
               ],
               (event) => {
                 if (event.kind === "failed") {
@@ -123,7 +243,7 @@ export default defineFacet((host) => {
                   return;
                 }
                 clearTimeout(debounce);
-                debounce = setTimeout(display, 500);
+                debounce = setTimeout(changed, 500);
               },
               withoutAbortSignal(context),
             );
@@ -132,8 +252,9 @@ export default defineFacet((host) => {
             log(result.error);
             fallback();
           }
+          changed();
         }
-        async function stopWatch(context: Context) {
+        async function stopWatching(context: Context) {
           clearTimeout(debounce);
           clearInterval(polling);
           polling = undefined;
@@ -141,187 +262,63 @@ export default defineFacet((host) => {
           watcher = undefined;
           await active?.stop(context);
         }
-        let start: Promise<Snapshot | undefined> | undefined;
-        let ready: Promise<void> | undefined;
-        let token = 0;
-        async function refresh(context: Context, tree?: string) {
-          if (!store) return;
-          const current = tree ?? (await store.snapshot()).tree;
-          const revision = state.revision + (currentTree === current ? 0 : 1);
-          currentTree = current;
-          const rows = (await files.page(query(Files), 100_000, context)).items;
-          const groups = new Map<string, string[]>();
-          for (const row of rows)
-            groups.set(row.base_tree, [
-              ...(groups.get(row.base_tree) ?? []),
-              row.path,
-            ]);
-          const changes: FileChange[] = [];
-          for (const [base, paths] of groups)
-            changes.push(...(await changedFiles(store, base, current, paths)));
-          const all = (
-            await steps.page(
-              query(Steps).orderBy((r) => r.entry),
-              100_000,
-              context,
-            )
-          ).items;
-          const recorded = (
-            await stepFiles.page(query(StepFiles), 100_000, context)
-          ).items;
-          state = {
-            repo: await store.repo(),
-            revision,
-            changes,
-            steps: all
-              .sort((a, b) => Number(a.entry) - Number(b.entry))
-              .map((row) => {
-                const listed = recorded
-                  .filter((f) => f.entry === row.entry)
-                  .map(
-                    (f): FileChange => ({
-                      path: f.path,
-                      status:
-                        f.status === "A"
-                          ? "added"
-                          : f.status === "D"
-                            ? "deleted"
-                            : "modified",
-                      additions: f.additions,
-                      deletions: f.deletions,
-                      binary: f.binary,
-                    }),
-                  );
-                return {
-                  entry: row.entry,
-                  turn: row.turn,
-                  untracked: row.untracked,
-                  files: listed.slice(0, 200),
-                  more: Math.max(0, listed.length - 200),
-                };
-              }),
-          };
-          publish();
-        }
-        const initialized = serial(async () => {
-          store = await openSnapshotStore({
-            cwd: init.meta.cwd,
-            home: init.home,
-            id: init.conversation,
-          });
-          state = { ...state, repo: (await store?.repo()) ?? null };
-          publish();
-        });
-        async function begin(context: Context) {
-          await initialized;
-          if (round) return;
-          if (!store) {
-            store = await openSnapshotStore({
-              cwd: init.meta.cwd,
-              home: init.home,
-              id: init.conversation,
-            });
-            if (!store) return;
-            state = { ...state, repo: await store.repo() };
-            publish();
-            await watch(context);
-          }
-          const saved = await pending.get({ id: "current" }, context);
-          if (saved?.round) return;
-          const current = ++token;
-          start = serial(async () => {
-            const snapshot = await store?.snapshot();
-            if (snapshot && current === token)
-              await self.tx(
-                (tx) =>
-                  tx.put(pending, {
-                    id: "current",
-                    ...snapshot,
-                    head: snapshot.head ?? "",
-                    round: false,
-                  }),
-                context,
-              );
-            return snapshot;
-          }).catch((error) => {
-            log(error);
-            return undefined;
+
+        type Record = { change: FileChange; base: string };
+        async function records(context: Context): Promise<Record[]> {
+          const bases = new Map(
+            (await countedRows(context)).map((r) => [r.path, r.base_tree]),
+          );
+          return state.changes.flatMap((change) => {
+            const base = bases.get(change.path);
+            return base ? [{ change, base }] : [];
           });
         }
-        async function viewFiles(view: ChangesView, context: Context) {
-          if (!store) return [];
-          if (view.kind === "conversation") {
-            const tree = currentTree ?? (await store.snapshot()).tree;
-            const rows = (await files.page(query(Files), 100_000, context))
-              .items;
-            return state.changes.flatMap((change) => {
-              const row = rows.find((r) => r.path === change.path);
-              return row
-                ? [{ change, start: row.base_tree, end: tree, disk: true }]
-                : [];
-            });
-          }
-          const rows = (await steps.page(query(Steps), 100_000, context)).items
-            .filter((s) =>
-              view.kind === "step"
-                ? s.entry === view.entry
-                : s.turn === view.turn,
-            )
-            .sort((a, b) => Number(a.entry) - Number(b.entry));
-          const first = rows[0],
-            last = rows.at(-1);
-          if (!first || !last)
-            throw domainError("step_not_found", "Changes not found");
-          const entries = new Set(rows.map((r) => r.entry));
-          const paths = [
-            ...new Set(
-              (await stepFiles.page(query(StepFiles), 100_000, context)).items
-                .filter((f) => entries.has(f.entry))
-                .map((f) => f.path),
-            ),
-          ];
-          const start = rows.find((r) => r.start_tree)?.start_tree;
-          if (!start) return [];
-          return (await changedFiles(store, start, last.end_tree, paths)).map(
-            (change) => ({ change, start, end: last.end_tree, disk: false }),
-          );
-        }
-        async function diff(
-          path: string,
-          view: ChangesView,
-          context: Context,
-        ): Promise<FileDiff> {
-          await checkedPath(init.meta.cwd, path);
-          const record = (await viewFiles(view, context)).find(
-            (f) => f.change.path === path,
-          );
-          if (!store || !record)
-            throw domainError(
-              "file_not_found",
-              "File not found in these changes",
-            );
+        async function load({ change, base }: Record): Promise<FileDiff> {
+          const s = await ensureStore();
+          if (!s) throw domainError("file_not_found", "File not found");
           const [old, current] = await Promise.all([
-            treeSide(store, record.start, path),
-            record.disk
-              ? diskSide(init.meta.cwd, path)
-              : treeSide(store, record.end, path),
+            treeSide(s, base, change.path),
+            diskSide(cwd, change.path),
           ]);
-          return { path, status: record.change.status, old, new: current };
+          return {
+            path: change.path,
+            status: change.status,
+            old,
+            new: current,
+          };
         }
+
         return {
-          async hold(context: Context) {
-            await initialized;
-            holders++;
-            if (holders === 1) await watch(context);
+          get state() {
+            return state;
           },
-          async release(context: Context) {
-            holders = Math.max(0, holders - 1);
-            if (!holders) await stopWatch(context);
+          subscribe(fn: () => void) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          },
+          refresh: (context: Context) => refresh(context),
+          /** Every request re-arms, so idle edits since the last one never count. */
+          arm() {
+            if (phase.kind === "round") return;
+            phase = {
+              kind: "armed",
+              start: tracked(snapshot().then((s) => s ?? undefined)),
+            };
+          },
+          beforeTool,
+          afterTools,
+          async watch(context: Context) {
+            watchers++;
+            await watch(context);
+          },
+          async unwatch(context: Context) {
+            watchers = Math.max(0, watchers - 1);
+            if (!watchers) await stopWatching(context);
           },
           async files() {
             const listing = await listFiles(
-              harness().environments.createEnv(init.meta.cwd),
-              init.meta.cwd,
+              harness().environments.createEnv(cwd),
+              cwd,
             );
             return {
               paths: listing.entries
@@ -331,167 +328,57 @@ export default defineFacet((host) => {
             };
           },
           async read(path: string) {
-            const side = await diskSide(init.meta.cwd, path);
+            const side = await diskSide(cwd, path);
             if (side.kind === "missing")
               throw domainError("file_not_found", "File not found");
             return side;
           },
-          diff: (path: string, view: ChangesView, context: Context) =>
-            serial(() => diff(path, view, context)),
-          diffs: (view: ChangesView, context: Context) =>
-            serial(async () => {
-              const candidates = await viewFiles(view, context);
-              const result: FileDiff[] = [];
-              const more: string[] = [];
-              let bytes = 0;
-              for (let i = 0; i < candidates.length; i += 4) {
-                const batch = candidates.slice(i, i + 4);
-                if (result.length >= 50 || bytes >= 4 * 1024 * 1024) {
-                  more.push(...batch.map((f) => f.change.path));
-                  continue;
-                }
-                const loaded = await Promise.all(
-                  batch.map((f) => diff(f.change.path, view, context)),
+          async diff(path: string, context: Context) {
+            await checkedPath(cwd, path);
+            const record = (await records(context)).find(
+              (r) => r.change.path === path,
+            );
+            if (!record)
+              throw domainError(
+                "file_not_found",
+                "File not found in this conversation's changes",
+              );
+            return load(record);
+          },
+          async diffs(context: Context) {
+            const all = await records(context);
+            const files: FileDiff[] = [];
+            const more: string[] = [];
+            let bytes = 0,
+              next = 0;
+            while (
+              next < all.length &&
+              files.length < MAX_DIFF_FILES &&
+              bytes < MAX_DIFF_BYTES
+            ) {
+              const batch = all.slice(next, next + 4);
+              next += batch.length;
+              for (const file of await Promise.all(batch.map(load))) {
+                const size = [file.old, file.new].reduce(
+                  (n, s) =>
+                    n + (s.kind === "text" ? Buffer.byteLength(s.text) : 0),
+                  0,
                 );
-                for (const file of loaded) {
-                  const size = [file.old, file.new].reduce(
-                    (n, s) =>
-                      n + (s.kind === "text" ? Buffer.byteLength(s.text) : 0),
-                    0,
-                  );
-                  if (result.length >= 50 || bytes + size > 4 * 1024 * 1024)
-                    more.push(file.path);
-                  else {
-                    bytes += size;
-                    result.push(file);
-                  }
-                }
+                if (
+                  files.length < MAX_DIFF_FILES &&
+                  bytes + size <= MAX_DIFF_BYTES
+                ) {
+                  bytes += size;
+                  files.push(file);
+                } else more.push(file.path);
               }
-              return {
-                files: result,
-                more,
-                changes: candidates.map((f) => f.change),
-              };
-            }),
-          get state() {
-            return state;
-          },
-          subscribe(fn: () => void) {
-            listeners.add(fn);
-            return () => listeners.delete(fn);
-          },
-          begin,
-          initialize(context: Context) {
-            return serial(() => refresh(context));
-          },
-          async beforeTool(context: Context) {
-            await initialized;
-            if (!store) return;
-            if (round) {
-              await ready;
-              return;
             }
-            round = true;
-            ready = (async () => {
-              const saved = await pending.get({ id: "current" }, context);
-              if (saved && (saved.round || !start)) {
-                start = Promise.resolve({
-                  tree: saved.tree,
-                  head: saved.head || null,
-                  at: saved.at,
-                });
-                if (saved.round) return;
-              }
-              start ??= serial(async () => store?.snapshot()).catch((error) => {
-                log(error);
-                return undefined;
-              });
-              const snapshot = await within(start, 5000);
-              ++token;
-              start = Promise.resolve(snapshot);
-              await self.tx(
-                (tx) =>
-                  snapshot
-                    ? tx.put(pending, {
-                        id: "current",
-                        ...snapshot,
-                        head: snapshot.head ?? "",
-                        round: true,
-                      })
-                    : tx.delete(pending, { id: "current" }),
-                context,
-              );
-            })().catch(log);
-            await ready;
-          },
-          async afterTools(entry: string, turn: string, context: Context) {
-            if (!store) return;
-            try {
-              await ready;
-              const s = await start;
-              await serial(async () => {
-                if (!store) return;
-                const e = await store.snapshot();
-                const changes = s ? await countedFiles(store, s, e) : [];
-                if (!s || changes.length) {
-                  const repo = await store.repo();
-                  await self.tx(async (tx) => {
-                    tx.put(steps, {
-                      entry,
-                      turn,
-                      root: repo.root,
-                      branch: repo.branch ?? "",
-                      start_tree: s?.tree ?? "",
-                      start_head: s?.head ?? "",
-                      end_tree: e.tree,
-                      end_head: e.head ?? "",
-                      untracked: !s,
-                      at: s?.at ?? e.at,
-                    });
-                    for (const change of changes) {
-                      tx.put(stepFiles, {
-                        entry,
-                        ...change,
-                        status:
-                          change.status === "added"
-                            ? "A"
-                            : change.status === "deleted"
-                              ? "D"
-                              : "M",
-                      });
-                      const previous = await tx.get(files, {
-                        path: change.path,
-                      });
-                      tx.put(files, {
-                        path: change.path,
-                        base_tree: previous?.base_tree ?? s?.tree ?? e.tree,
-                        first_entry: previous?.first_entry ?? entry,
-                        last_entry: entry,
-                      });
-                    }
-                  }, context);
-                  await store.retain(s ? [s, e] : [e]);
-                }
-                await refresh(context, e.tree);
-                await store.maintain();
-              });
-            } catch (error) {
-              log(error);
-            } finally {
-              ++token;
-              start = undefined;
-              ready = undefined;
-              round = false;
-              await self.tx(
-                (tx) => tx.delete(pending, { id: "current" }),
-                context,
-              );
-            }
+            more.push(...all.slice(next).map((r) => r.change.path));
+            return { files, more };
           },
           async close(context: Context) {
             stopped = true;
-            ++token;
-            await stopWatch(context);
+            await stopWatching(context);
             await queue;
           },
         };
@@ -503,25 +390,12 @@ export default defineFacet((host) => {
         name: "alex.files",
         hooks: [
           hook(GenerationTask, {
-            beforeRequest: async (_request, _api, ctx) => {
-              await native.value.begin(withoutAbortSignal(ctx)).catch(log);
+            beforeRequest: () => {
+              native.value.arm();
               return undefined;
             },
-            afterTools: async (assistant, _results, api, ctx) => {
-              try {
-                const live = await api.snapshot(
-                  LiveDoc,
-                  api.conversationId,
-                  ctx,
-                );
-                await native.value.afterTools(
-                  String(assistant),
-                  String(live?.run?.first ?? assistant),
-                  withoutAbortSignal(ctx),
-                );
-              } catch (error) {
-                log(error);
-              }
+            afterTools: async (_assistant, _results, _api, ctx) => {
+              await native.value.afterTools(withoutAbortSignal(ctx)).catch(log);
             },
           }),
           hook(ToolTask, {
@@ -536,7 +410,7 @@ export default defineFacet((host) => {
         ],
       },
     });
-    self.onLive((ctx) => native.value.initialize(ctx));
+    self.onLive((ctx) => native.value.refresh(ctx));
     const state = followNative(
       self,
       (changed) => native.value.subscribe(changed),
@@ -546,40 +420,39 @@ export default defineFacet((host) => {
       repo: self.derive([state], ([s]) => s.repo),
       revision: self.derive([state], ([s]) => s.revision),
       changes: self.derive([state], ([s]) => s.changes),
-      steps: self.derive([state], ([s]) => s.steps),
       files: async () => native.value.files(),
       read: async ({ path }) => native.value.read(path),
-      diff: async ({ path, view }, ctx) => native.value.diff(path, view, ctx),
-      diffs: async ({ view }, ctx) => native.value.diffs(view, ctx),
-      hold: async (_, ctx) => {
-        await native.value.hold(withoutAbortSignal(ctx));
+      diff: async ({ path }, ctx) => native.value.diff(path, ctx),
+      diffs: async (_, ctx) => native.value.diffs(ctx),
+      watch: async (_, ctx) => {
+        await native.value.watch(withoutAbortSignal(ctx));
         return null;
       },
-      releaseHolder: async (_, ctx) => {
-        await native.value.release(ctx);
+      unwatch: async (_, ctx) => {
+        await native.value.unwatch(ctx);
         return null;
       },
     };
   });
-  host.serve(ConversationFiles, (_, principal, self) => {
+  host.serve(ConversationFiles, ({ watch }, principal, self) => {
     requireOwner(principal);
     const data = self.get(FilesData, {});
-    self.open(
-      async (ctx) => {
-        await data.hold({}, withoutAbortSignal(ctx));
-        return null;
-      },
-      async (_, _reason, ctx) => {
-        await data.releaseHolder({}, ctx);
-      },
-    );
+    if (watch)
+      self.open(
+        async (ctx) => {
+          await data.watch({}, withoutAbortSignal(ctx));
+          return null;
+        },
+        async (_, _reason, ctx) => {
+          await data.unwatch({}, ctx);
+        },
+      );
     return {
       variant: "owner",
       members: {
         repo: data.repo,
         revision: data.revision,
         changes: data.changes,
-        steps: data.steps,
         ...ownerMethods(data, ["files", "read", "diff", "diffs"]),
       },
     };

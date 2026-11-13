@@ -2,16 +2,11 @@ import { useMemo, useRef } from "react";
 import { Link } from "wouter";
 import { CodeView } from "@pierre/diffs/react";
 import { parseDiffFromFile, type CodeViewItem } from "@pierre/diffs";
-import type {
-  FileDiff,
-  FileChange,
-  Side,
-  ChangesView,
-} from "@plugins/files/contract";
+import type { FileDiff, FileChange, Side } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { PierreProvider, useDiffOptions } from "./pierre";
 import { useReviewSurface, type ReviewMark } from "./review-surface";
-import { filePath, viewQuery } from "./routes";
+import { filePath } from "./routes";
 export function sideNote(side: Side): string {
   switch (side.kind) {
     case "text":
@@ -29,20 +24,16 @@ export default function DiffList({
   files,
   changes,
   id,
-  view,
-  split = false,
-  more = [],
+  more,
   load,
 }: {
   files: FileDiff[];
   changes: FileChange[];
   id: string;
-  view: ChangesView;
-  split?: boolean;
-  more?: string[];
-  load?: (path: string) => void;
+  more: string[];
+  load: (path: string) => void;
 }) {
-  const options = useDiffOptions(split);
+  const options = useDiffOptions();
   const { annotations, renderAnnotation, select, bar, enabled } =
     useReviewSurface();
   const versions = useRef(new Map<string, number>());
@@ -110,7 +101,7 @@ export default function DiffList({
             return (
               <Link
                 className="flex min-h-14 items-center justify-between gap-3 border-b bg-background px-3 py-2"
-                href={filePath(id, item.id) + viewQuery(view)}
+                href={filePath(id, item.id)}
                 title={item.id}
               >
                 <span className="min-w-0">
@@ -143,7 +134,7 @@ export default function DiffList({
                 <span className="truncate" title={path}>
                   {path}
                 </span>
-                <Button variant="outline" onClick={() => load?.(path)}>
+                <Button variant="outline" onClick={() => load(path)}>
                   Load
                 </Button>
               </div>

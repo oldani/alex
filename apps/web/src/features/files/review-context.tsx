@@ -3,7 +3,6 @@ import {
   useCallback,
   useContext,
   useState,
-  useEffect,
   type ReactNode,
 } from "react";
 import type { ReviewComment } from "@plugins/chat/contract";
@@ -12,8 +11,6 @@ import type { ActiveConversation } from "@/features/conversations/use-active-con
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { useOptimisticCall } from "@/lib/optimistic";
 import { errorMessage } from "@/lib/api";
-import type { ConversationFilesState } from "./use-conversation-files";
-import { outdated } from "./review";
 type Edit =
   | { kind: "add"; comment: ReviewComment }
   | { kind: "update"; id: string; text: string }
@@ -33,70 +30,12 @@ function apply(comments: ReviewComment[], edit: Edit) {
       return comments.filter((c) => c.id !== edit.id);
   }
 }
-function useComments(
-  active: ActiveConversation,
-  files: ConversationFilesState,
-) {
+function useComments(active: ActiveConversation) {
   const saved =
     useReplicaState(active.replica, (s) => s.draft?.comments) ?? empty;
   const [error, setError] = useState("");
   const fail = useCallback((e: unknown) => setError(errorMessage(e)), []);
   const [comments, guess, pending] = useOptimisticCall(saved, apply, fail);
-  const [outdatedIds, setOutdatedIds] = useState<ReadonlySet<string>>(
-    new Set(),
-  );
-  const check = JSON.stringify({ comments, revision: files.revision });
-  useEffect(() => {
-    let current = true;
-    const input: { comments: ReviewComment[] } = JSON.parse(check);
-    const unique = [...new Set(input.comments.map((c) => c.path))];
-    void (async () => {
-      const texts = new Map<
-        string,
-        { old: string | undefined; new: string | undefined }
-      >();
-      for (const path of unique) {
-        if (!current) return;
-        const oldNeeded = input.comments.some(
-          (c) => c.path === path && c.side === "deletions",
-        );
-        const [read, diff] = await Promise.allSettled([
-          files.read(path),
-          oldNeeded
-            ? files.diff(path, { kind: "conversation" })
-            : Promise.resolve(undefined),
-        ]);
-        texts.set(path, {
-          new:
-            read.status === "fulfilled" && read.value.kind === "text"
-              ? read.value.text
-              : undefined,
-          old:
-            diff.status === "fulfilled" && diff.value?.old.kind === "text"
-              ? diff.value.old.text
-              : undefined,
-        });
-      }
-      if (current)
-        setOutdatedIds(
-          new Set(
-            input.comments
-              .filter((c) =>
-                outdated(
-                  c,
-                  c.side === "deletions"
-                    ? texts.get(c.path)?.old
-                    : texts.get(c.path)?.new,
-                ),
-              )
-              .map((c) => c.id),
-          ),
-        );
-    })().catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [check, files.read, files.diff]);
   function current() {
     const chat = active.replica?.chat;
     if (chat?.variant !== "owner")
@@ -107,7 +46,6 @@ function useComments(
     comments: comments.filter((c) => !active.pendingCommentIds.has(c.id)),
     error,
     pending,
-    outdatedIds,
     add(comment: ReviewComment) {
       setError("");
       guess({ kind: "add", comment }, () => current().addComment(comment, ctx));
@@ -129,14 +67,12 @@ const ReviewContext = createContext<ReturnType<typeof useComments> | undefined>(
 );
 export function ReviewProvider({
   active,
-  files,
   children,
 }: {
   active: ActiveConversation;
-  files: ConversationFilesState;
   children: ReactNode;
 }) {
-  const review = useComments(active, files);
+  const review = useComments(active);
   return (
     <ReviewContext.Provider value={review}>{children}</ReviewContext.Provider>
   );

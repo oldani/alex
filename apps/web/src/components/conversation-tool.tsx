@@ -352,10 +352,11 @@ function StandardTool({ item, expanded }: ToolProps) {
   const path = typeof args.path === "string" ? args.path : "";
   const command = typeof args.command === "string" ? args.command : "";
   const content = typeof args.content === "string" ? args.content : "";
+  const counts = info.patch ? patchCounts(info.patch) : undefined;
   const title =
     item.call.name === "bash"
       ? `$ ${command}`
-      : `${item.call.name}${path ? ` · ${path}` : ""}${info.patch ? ` +${patchCounts(info.patch).additions} −${patchCounts(info.patch).deletions}` : ""}`;
+      : `${item.call.name}${path ? ` · ${path}` : ""}${counts ? ` +${counts.additions} −${counts.deletions}` : ""}`;
   return (
     <Trace>
       {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}

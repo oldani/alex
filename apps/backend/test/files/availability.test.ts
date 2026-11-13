@@ -26,17 +26,13 @@ test("a project-pruned blob is unavailable, not an error for the entire diff", {
   const { conversationId } = await f.create("Edit a", { projectId: p.id });
   const files = await f.client.get(
     ConversationFiles,
-    { conversation: conversationId },
+    { conversation: conversationId, watch: false },
     ctx,
   );
   if (files.variant !== "owner") throw Error("Owner required");
-  const [step] = await until(files.steps, (s) => s.length === 1, ctx);
-  assert.ok(step);
+  await until(files.changes, (c) => c.length === 1, ctx);
   await rm(join(repo.path, ".git/objects", blob.slice(0, 2), blob.slice(2)));
-  const diff = await files.diff(
-    { path: "a.txt", view: { kind: "step", entry: step.entry } },
-    ctx,
-  );
+  const diff = await files.diff({ path: "a.txt" }, ctx);
   assert.equal(diff.old.kind, "unavailable");
   assert.deepEqual(diff.new, { kind: "text", text: "a\nchanged" });
 });
