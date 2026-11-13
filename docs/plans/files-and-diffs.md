@@ -5,7 +5,9 @@ external snapshot store, attribution, worker tables, and model-step tracking.
 Step 2 implemented: bounded file APIs, historical diffs, path boundaries, and
 holder-scoped live watching. Step 3 implemented: lazy Pierre tool cards,
 completed-step diffs, and turn summaries. Step 4 implemented: routed, responsive
-files panel, searchable tree, and single-file views. Step 5 remains in progress.
+files panel, searchable tree, and single-file views. Step 5 implemented: shared
+draft comments, optimistic annotations and chips, and review messages delivered
+through the normal outbox. All five implementation steps are complete.
 
 Contract additions found necessary during integration: `revision: number` changes
 when the display tree changes (same-count edits must refresh contents), and
@@ -790,6 +792,17 @@ project that is a git repository. In DevTools device emulation, check at
 5. Repeat in dark mode.
 
 Record the commit, browser, sizes, and result in the commit message.
+
+Implementation verification used headless Chrome 157.0.8103.51 through CDP,
+with device metrics and touch emulation at 390×844 and desktop metrics at
+1440×1000, in light and dark modes. An earlier panel pass also used 768×1024;
+remaining checks were limited to phone and desktop at the owner’s request. An isolated owner-authenticated build on
+port 3301 used the real backend/plugins and faux model responses (the owner’s
+existing dev servers were left untouched). Verified bash tracking, step/turn
+placement, counts, tree search, file/diff views, range and single-line comments,
+annotations, chips, outdated detection after a disk edit, and comments-only
+sending. A 200-line diff confirmed wrapping, scrolling, and sticky headers on
+the phone; desktop checks covered split diffs and persisted keyboard resizing. A physical phone remains an owner check.
 
 ## Commits
 

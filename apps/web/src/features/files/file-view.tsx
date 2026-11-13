@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { SelectedLineRange } from "@pierre/diffs";
+import { useReviewSurface, type ReviewMark } from "./review-surface";
 import { File, MultiFileDiff } from "@pierre/diffs/react";
 import type { ChangesView, FileDiff, Side } from "@plugins/files/contract";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -21,6 +23,10 @@ export default function FileView({
   line?: number;
   split?: boolean;
 }) {
+  const surface = useReviewSurface();
+  const [selectedLines, setSelectedLines] = useState<SelectedLineRange | null>(
+    line ? { start: line, end: line, side: "additions" } : null,
+  );
   const [loaded, setLoaded] = useState<{
     diff: FileDiff | undefined;
     side: Side;
@@ -61,6 +67,25 @@ export default function FileView({
   const scrolled = useRef("");
   const fileOptions = {
     ...options,
+    enableLineSelection: surface.enabled,
+    onLineSelectionChange: setSelectedLines,
+    onLineSelectionEnd: (range: SelectedLineRange | null) => {
+      setSelectedLines(range);
+      const diff = mode === "diff" && loaded?.diff;
+      surface.select(
+        path,
+        diff ? "diff" : "file",
+        range,
+        diff && diff.old.kind === "text" ? diff.old.text : undefined,
+        diff
+          ? diff.new.kind === "text"
+            ? diff.new.text
+            : undefined
+          : loaded?.side.kind === "text"
+            ? loaded.side.text
+            : undefined,
+      );
+    },
     onPostRender: (node: HTMLElement) => {
       const targetKey = `${path}:${line}`;
       if (line && scrolled.current !== targetKey) {
@@ -133,7 +158,14 @@ export default function FileView({
           {note ? (
             <p className="p-4 text-sm text-muted-foreground">{note}</p>
           ) : diff ? (
-            <MultiFileDiff
+            <MultiFileDiff<ReviewMark>
+              lineAnnotations={surface.annotations(
+                path,
+                "diff",
+                oldFile?.contents,
+                newFile?.contents,
+              )}
+              renderAnnotation={surface.renderAnnotation}
               {...(oldFile
                 ? { oldFile, newFile }
                 : {
@@ -141,18 +173,24 @@ export default function FileView({
                     newFile: newFile ?? { name: path, contents: "" },
                   })}
               options={fileOptions}
-              selectedLines={
-                line ? { start: line, end: line, side: "additions" } : null
-              }
+              selectedLines={selectedLines}
             />
           ) : (
-            <File
+            <File<ReviewMark>
+              lineAnnotations={surface.annotations(
+                path,
+                "file",
+                undefined,
+                file.contents,
+              )}
+              renderAnnotation={surface.renderAnnotation}
               file={file}
               options={fileOptions}
-              selectedLines={line ? { start: line, end: line } : null}
+              selectedLines={selectedLines}
             />
           )}
         </div>
+        {surface.bar}
       </div>
     </PierreProvider>
   );

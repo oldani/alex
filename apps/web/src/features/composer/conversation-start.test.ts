@@ -9,6 +9,7 @@ const start = (id: string): Start => ({
   message: {
     id: `request-${id}`,
     text: `text ${id}`,
+    draft: { text: `text ${id}`, comments: [] },
     whenBusy: "steer",
     item: { kind: "user", key: `outgoing:${id}`, content: `text ${id}` },
   },

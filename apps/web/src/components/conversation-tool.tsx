@@ -395,11 +395,21 @@ function StandardTool({ item, expanded }: ToolProps) {
           ) : (
             item.call.name !== "bash" &&
             item.call.name !== "read" && (
-              <pre className="tool-output">{JSON.stringify(args, null, 2)}</pre>
+              <CodeBlock size="sm">
+                <CodeBlockContent wrap className="max-h-96">
+                  {JSON.stringify(args, null, 2)}
+                </CodeBlockContent>
+              </CodeBlock>
             )
           )}
           {item.nested && <NestedCalls calls={item.nested} expanded />}
-          {output && <pre className="tool-output">{output}</pre>}
+          {output && (
+            <CodeBlock size="sm" variant={error ? "destructive" : "default"}>
+              <CodeBlockContent wrap className="max-h-96">
+                {output}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
           {info.structuredOutput && (
             <div className="mt-2 flex flex-wrap gap-2">
               {info.structuredOutput.exitCode !== 0 && (

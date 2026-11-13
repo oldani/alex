@@ -14,16 +14,40 @@ export async function changedFiles(
     ? paths.map((p) => `:(literal,top)${store.prefix}${p}`)
     : [store.pathspec];
   const args = ["diff-tree", "-r", "-z", "--no-renames"];
-  const names = (
-    await store.checked([...args, "--name-status", start, end, "--", ...scope])
-  )
-    .toString()
-    .split("\0");
-  const counts = (
-    await store.checked([...args, "--numstat", start, end, "--", ...scope])
-  )
-    .toString()
-    .split("\0");
+  const missingObject =
+    /bad tree object|not a tree object|unable to read|invalid object|bad object/;
+  const named = await store.git([
+    ...args,
+    "--name-status",
+    start,
+    end,
+    "--",
+    ...scope,
+  ]);
+  if (named.code) {
+    if (!paths || !missingObject.test(named.stderr))
+      throw new Error(named.stderr);
+    // A retained tree may still depend on project objects that its own GC pruned.
+    return paths.map((path) => ({
+      path,
+      status: "modified",
+      additions: 0,
+      deletions: 0,
+      binary: false,
+    }));
+  }
+  const names = named.stdout.toString().split("\0");
+  const counted = await store.git([
+    ...args,
+    "--numstat",
+    start,
+    end,
+    "--",
+    ...scope,
+  ]);
+  if (counted.code && !missingObject.test(counted.stderr))
+    throw new Error(counted.stderr);
+  const counts = counted.code ? [] : counted.stdout.toString().split("\0");
   const stats = new Map<
     string,
     { additions: number; deletions: number; binary: boolean }

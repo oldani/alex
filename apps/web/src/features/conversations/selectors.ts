@@ -131,7 +131,7 @@ function nestedCalls(
 }
 
 /** `entryId`: the committed entry an item shows (none for a streaming answer), to scroll to a search hit. */
-type Base = { key: string; entryId?: number };
+type Base = { key: string; entryId?: number; endsTurn?: boolean };
 export type RenderItem =
   | (Base & {
       kind: "user";
@@ -209,6 +209,13 @@ export function toItems(transcript?: Transcript): RenderItem[] {
         }
       }
     });
+    if (
+      entryId !== undefined &&
+      (message.stopReason === "stop" || message.stopReason === "length")
+    ) {
+      const last = items.at(-1);
+      if (last?.entryId === entryId) last.endsTurn = true;
+    }
     if (message.stopReason === "error" || message.stopReason === "aborted")
       items.push({
         kind: "error",

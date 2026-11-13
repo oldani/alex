@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import { PluginError } from "@alex/app/v1";
+import type { SentDraft } from "@plugins/chat/contract";
 import type { ConfigureChange } from "@plugins/chat/contract";
 import { errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
@@ -143,7 +144,7 @@ export function useActiveConversation(
         // What the outbox has not sent comes back to the composer, as the server's queued inputs do.
         restoreComposerText(
           id,
-          outbox.takeUnsent().map((message) => message.text),
+          outbox.takeUnsent().map((message) => message.draft.text),
         );
         const { restored } = await commands.stop(id);
         restoreComposerText(id, restored);
@@ -153,12 +154,13 @@ export function useActiveConversation(
       run((id) => commands.withdraw(id, submissionId)),
     remove: () => run(commands.deleteConversation),
     /** Queues `text` in the outbox: it shows at once and is sent whenever the conversation is connected. */
-    submit: (text: string, mode: commands.SendMode) => {
+    submit: (text: string, mode: commands.SendMode, draft: SentDraft) => {
       setError("");
-      outbox.add(text, mode);
+      outbox.add(text, mode, draft);
     },
     pending: start ? startMessage : outbox.pending,
     pendingSubmissions: outbox.pendingSubmissions,
+    pendingCommentIds: outbox.pendingCommentIds,
   };
 }
 export type ActiveConversation = ReturnType<typeof useActiveConversation>;

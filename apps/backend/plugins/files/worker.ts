@@ -6,14 +6,13 @@ import {
   followNative,
   query,
 } from "@alex/app/v1";
-import { withoutAbortSignal, join } from "@alex/app/v1/node";
+import { withoutAbortSignal, join, type Context } from "@alex/app/v1/node";
 import {
   Extensions,
   workerOf,
-  harnessOf,
+  HarnessNative,
   listFiles,
 } from "@alex/app/v1/worker";
-import type { Context } from "@earendil-works/chord/context";
 import {
   hook,
   GenerationTask,
@@ -51,8 +50,14 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 export default defineFacet((host) => {
   host.serve(FilesData, (_, self) => {
-    const worker = workerOf(self),
-      harness = harnessOf(self);
+    const worker = workerOf(self);
+    // Do not depend on HarnessHost readiness: that would publish our hooks after a fast first request.
+    const harnessNative = self.registry(HarnessNative);
+    const harness = () => {
+      const value = harnessNative.value;
+      if (!value) throw new Error("Harness is not open");
+      return value;
+    };
     const steps = self.table(Steps),
       stepFiles = self.table(StepFiles),
       files = self.table(Files),
@@ -389,13 +394,13 @@ export default defineFacet((host) => {
             round = true;
             ready = (async () => {
               const saved = await pending.get({ id: "current" }, context);
-              if (saved?.round) {
+              if (saved && (saved.round || !start)) {
                 start = Promise.resolve({
                   tree: saved.tree,
                   head: saved.head || null,
                   at: saved.at,
                 });
-                return;
+                if (saved.round) return;
               }
               start ??= serial(async () => store?.snapshot()).catch((error) => {
                 log(error);
@@ -552,18 +557,6 @@ export default defineFacet((host) => {
       },
       releaseHolder: async (_, ctx) => {
         await native.value.release(ctx);
-        return null;
-      },
-      begin: async (_, ctx) => {
-        await native.value.begin(withoutAbortSignal(ctx));
-        return null;
-      },
-      beforeTool: async (_, ctx) => {
-        await native.value.beforeTool(withoutAbortSignal(ctx));
-        return null;
-      },
-      afterTools: async ({ entry, turn }, ctx) => {
-        await native.value.afterTools(entry, turn, withoutAbortSignal(ctx));
         return null;
       },
     };

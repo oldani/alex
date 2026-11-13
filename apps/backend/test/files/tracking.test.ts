@@ -19,7 +19,7 @@ test("snapshots count bash and nested codemode writes, without touching the proj
   const f = await workerFixture({
     tokensPerSecond: 1000,
     responses: `[
-    fauxAssistantMessage(fauxToolCall("bash",{command:"printf 'x\\n' >> a.txt"}),{stopReason:"toolUse"}),
+    fauxAssistantMessage(fauxToolCall("bash",{command:"sleep 0.2; printf 'x\\n' >> a.txt"}),{stopReason:"toolUse"}),
     fauxAssistantMessage(fauxToolCall("codemode",{code:${JSON.stringify(code)}}),{stopReason:"toolUse"}),
     fauxAssistantMessage("Done"),fauxAssistantMessage("Files title")
   ]`,
@@ -33,6 +33,26 @@ test("snapshots count bash and nested codemode writes, without touching the proj
   const { chat, conversationId } = await f.create("Edit files", {
     projectId: project.id,
   });
+  await until(
+    chat.view,
+    (v) =>
+      v.entries.some((e) =>
+        e.model?.some(
+          (m) =>
+            m.role === "assistant" &&
+            m.content.some((p) => p.type === "toolCall" && p.name === "bash"),
+        ),
+      ),
+    ctx,
+  );
+  await chat.send(
+    {
+      content: "Keep both edits in this run",
+      requestId: "steer-files",
+      whenBusy: "steer",
+    },
+    ctx,
+  );
   const files = await f.client.get(
     ConversationFiles,
     { conversation: conversationId },

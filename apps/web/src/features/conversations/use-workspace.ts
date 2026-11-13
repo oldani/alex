@@ -9,6 +9,7 @@ import { outgoingMessage } from "@/features/composer/use-outbox";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
 import { useModelChoice } from "./use-model-choice";
+import type { SentDraft } from "@plugins/chat/contract";
 import type * as commands from "./commands";
 import {
   resourceSource,
@@ -52,11 +53,11 @@ export function useWorkspace() {
     const only = list.filter.length === 1 ? list.filter[0] : undefined;
     goToDraft(only === undefined ? projectId : only === "none" ? null : only);
   }
-  async function send(text: string, mode: commands.SendMode) {
+  async function send(text: string, mode: commands.SendMode, draft: SentDraft) {
     const { model } = choice;
     if (!model || !choice.selectedModel || !choice.thinking) return false;
     if (active.id) {
-      active.submit(text, mode);
+      active.submit(text, mode, draft);
       return true;
     }
     setCreateError("");
@@ -67,7 +68,7 @@ export function useWorkspace() {
       projectId,
       model,
       thinking: choice.thinking,
-      message: outgoingMessage(uuidv7(), text, mode),
+      message: outgoingMessage(uuidv7(), text, mode, draft),
     });
     select(id);
     return true;

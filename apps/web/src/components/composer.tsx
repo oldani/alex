@@ -1,3 +1,8 @@
+import { useLocation } from "wouter";
+import type { SentDraft } from "@plugins/chat/contract";
+import { useReview } from "@/features/files/review-context";
+import { reviewMessage, commentLocation } from "@/features/files/review";
+import { filePath } from "@/features/files/routes";
 import { useRef, useState, type RefObject } from "react";
 import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
 import {
@@ -45,12 +50,15 @@ export function Composer({
   choice: ModelChoice;
   projectId: string | null;
   disabledReason: string;
-  send: (text: string, mode: SendMode) => Promise<boolean>;
+  send: (text: string, mode: SendMode, draft: SentDraft) => Promise<boolean>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
   source: ResourceSource;
   resources: ResourcesState;
 }) {
+  const review = useReview();
+  const comments = review?.comments ?? [];
+  const [, navigate] = useLocation();
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
   useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
@@ -72,12 +80,22 @@ export function Composer({
       : 0,
   };
   async function send(mode: SendMode = "steer") {
-    if (!draft.trim() || sending.current || disabledReason) return;
+    if (
+      (!draft.trim() && !comments.length) ||
+      sending.current ||
+      disabledReason
+    )
+      return;
     sending.current = true;
     setPending(true);
     try {
       // Templates and skills expand on the backend; the transcript shows the expanded message.
-      if (await submit(draft, mode)) {
+      if (
+        await submit(reviewMessage(draft, comments), mode, {
+          text: draft,
+          comments: comments.map((c) => c.id),
+        })
+      ) {
         if (active.id) sentDraft(active.id);
         setDraft("");
       }
@@ -142,6 +160,46 @@ export function Composer({
             </Button>
           )}
         </div>
+      )}
+      {review?.error && (
+        <p role="alert" className="mb-3 text-sm text-destructive">
+          {review.error}
+        </p>
+      )}
+      {comments.length > 0 && (
+        <ul aria-label="Review comments" className="mb-3 flex flex-wrap gap-2">
+          {comments.map((comment) => (
+            <li
+              key={comment.id}
+              className="flex min-w-0 items-center rounded-md border"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 min-w-0"
+                title={comment.text}
+                onClick={() => {
+                  if (active.id)
+                    navigate(filePath(active.id, comment.path, comment.start));
+                }}
+              >
+                <span className="truncate">{commentLocation(comment)}</span>
+                {review?.outdatedIds.has(comment.id) && (
+                  <Badge variant="secondary">Outdated</Badge>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 min-w-11"
+                aria-label={`Remove comment on ${commentLocation(comment)}`}
+                onClick={() => review?.remove(comment.id)}
+              >
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
       )}
       <form
         onSubmit={(event) => {
@@ -208,7 +266,11 @@ export function Composer({
                     size="icon-sm"
                     className="rounded-full"
                     aria-label={running ? "Steer" : "Send"}
-                    disabled={!draft.trim() || pending || !!disabledReason}
+                    disabled={
+                      (!draft.trim() && !comments.length) ||
+                      pending ||
+                      !!disabledReason
+                    }
                     aria-busy={pending}
                   >
                     {pending ? <Spinner /> : <ArrowUp />}

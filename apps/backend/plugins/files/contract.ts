@@ -84,9 +84,6 @@ export const FilesData = local("alex.files-data", {
     ...methods,
     hold: method(obj({})),
     releaseHolder: method(obj({})),
-    begin: method(obj({})),
-    beforeTool: method(obj({})),
-    afterTools: method(obj({ entry, turn: entry })),
   },
 });
 export const ConversationFiles = remote("alex.conversation-files", {

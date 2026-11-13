@@ -10,6 +10,7 @@
  * go out once their conversation is open again.
  */
 import { isChordError, PluginError } from "@earendil-works/chord";
+import type { SentDraft } from "@plugins/chat/contract";
 import type { RenderItem } from "@/features/conversations/selectors";
 
 /** Plugin error codes that refuse a message for good: retrying cannot help. */
@@ -24,6 +25,7 @@ export type Outgoing = {
   /** The request ID (a UUIDv7): a retry of this message is admitted once. */
   readonly id: string;
   readonly text: string;
+  readonly draft: SentDraft;
   readonly whenBusy: "steer" | "followUp";
   /** The message as the transcript will show it, shown until it does. */
   readonly item: Extract<RenderItem, { kind: "user" }>;

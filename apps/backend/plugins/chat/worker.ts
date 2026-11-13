@@ -15,6 +15,7 @@ import {
   requireOwner,
   ownerMethods,
   domainError,
+  invalid,
   inVariant,
   textOf,
   type AlexPrincipal,
@@ -49,9 +50,9 @@ const USER_ENTRY = "alex.user";
 /** The composer's text, persisted in the worker's store. */
 const Draft = defineState("alex.draft", {
   schema: draftSchema,
-  version: 1,
+  version: 2,
   persist: true,
-  initial: () => ({ text: "", updatedAt: 0 }),
+  initial: () => ({ text: "", comments: [], updatedAt: 0 }),
   checkpointWhen: () => true,
 });
 const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
@@ -156,6 +157,9 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     stats: self.derive([stats], ([value]) => value),
     draft: drafts.draft,
     saveDraft: (input, ctx) => drafts.save(input, ctx),
+    addComment: (input, ctx) => drafts.addComment(input, ctx),
+    updateComment: (input, ctx) => drafts.updateComment(input, ctx),
+    removeComment: (input, ctx) => drafts.removeComment(input, ctx),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
@@ -195,7 +199,11 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         }, ctx);
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
-        if (fresh) await drafts.clearSent({ text: textOf(input.content) }, ctx);
+        if (fresh)
+          await drafts.clearSent(
+            input.draft ?? { text: textOf(input.content), comments: [] },
+            ctx,
+          );
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -289,18 +297,54 @@ export default defineFacet((host) => {
     const draft = self.state(Draft);
     return {
       draft,
-      save: async ({ text }, ctx) => {
+      addComment: async (comment, ctx) => {
+        if (
+          comment.end < comment.start ||
+          comment.end - comment.start >= 20 ||
+          comment.quote.split("\n").length > 20 ||
+          (comment.view === "file" && comment.side === "deletions")
+        )
+          throw invalid("args", "Select up to 20 lines on one side");
         await draft.change((value) => {
-          value.text = text;
-          value.updatedAt = Date.now();
+          if (value.comments.some((c) => c.id === comment.id)) return;
+          if (value.comments.length >= 100)
+            throw domainError("too_many_comments", "Up to 100 review comments");
+          value.comments.push(comment);
+          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
         }, ctx);
         return null;
       },
-      clearSent: async ({ text }, ctx) => {
+      updateComment: async ({ id, text }, ctx) => {
         await draft.change((value) => {
-          if (!value.text || value.text !== text) return;
-          value.text = "";
-          value.updatedAt = Date.now();
+          const comment = value.comments.find((c) => c.id === id);
+          if (comment) {
+            comment.text = text;
+            value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+          }
+        }, ctx);
+        return null;
+      },
+      removeComment: async ({ id }, ctx) => {
+        await draft.change((value) => {
+          value.comments = value.comments.filter((c) => c.id !== id);
+          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+        }, ctx);
+        return null;
+      },
+      save: async ({ text }, ctx) => {
+        await draft.change((value) => {
+          value.text = text;
+          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
+        }, ctx);
+        return null;
+      },
+      clearSent: async ({ text, comments }, ctx) => {
+        await draft.change((value) => {
+          if (value.text === text) value.text = "";
+          value.comments = value.comments.filter(
+            (c) => !comments.includes(c.id),
+          );
+          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
         }, ctx);
         return null;
       },

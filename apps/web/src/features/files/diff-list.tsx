@@ -10,6 +10,7 @@ import type {
 } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { PierreProvider, useDiffOptions } from "./pierre";
+import { useReviewSurface, type ReviewMark } from "./review-surface";
 import { filePath, viewQuery } from "./routes";
 export function sideNote(side: Side): string {
   switch (side.kind) {
@@ -42,18 +43,14 @@ export default function DiffList({
   load?: (path: string) => void;
 }) {
   const options = useDiffOptions(split);
-  const versions = useRef(
-    new Map<string, { file: FileDiff; version: number }>(),
-  );
+  const { annotations, renderAnnotation, select, bar, enabled } =
+    useReviewSurface();
+  const versions = useRef(new Map<string, number>());
   const items = useMemo(
     () =>
-      files.map((file): CodeViewItem<undefined> => {
-        const previous = versions.current.get(file.path);
-        const version =
-          previous?.file === file
-            ? previous.version
-            : (previous?.version ?? 0) + 1;
-        versions.current.set(file.path, { file, version });
+      files.map((file): CodeViewItem<ReviewMark> => {
+        const version = (versions.current.get(file.path) ?? 0) + 1;
+        versions.current.set(file.path, version);
         const note = sideNote(file.old) || sideNote(file.new);
         if (note)
           return {
@@ -65,6 +62,12 @@ export default function DiffList({
         return {
           id: file.path,
           type: "diff",
+          annotations: annotations(
+            file.path,
+            "diff",
+            file.old.kind === "text" ? file.old.text : undefined,
+            file.new.kind === "text" ? file.new.text : undefined,
+          ),
           fileDiff: parseDiffFromFile(
             file.old.kind === "text"
               ? { name: file.path, contents: file.old.text }
@@ -76,60 +79,79 @@ export default function DiffList({
           version,
         };
       }),
-    [files],
+    [files, annotations],
   );
   return (
     <PierreProvider>
-      <CodeView
-        items={items}
-        className="h-full min-h-48 overscroll-contain"
-        options={{ ...options, stickyHeaders: true }}
-        renderCustomHeader={(item) => {
-          const change = changes.find((c) => c.path === item.id),
-            segments = item.id.split("/");
-          return (
-            <Link
-              className="flex min-h-14 items-center justify-between gap-3 border-b bg-background px-3 py-2"
-              href={filePath(id, item.id) + viewQuery(view)}
-              title={item.id}
-            >
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium underline">
-                  {segments.at(-1)}
+      <div className="flex h-full min-h-0 flex-col">
+        <CodeView<ReviewMark>
+          items={items}
+          className="min-h-0 flex-1 overflow-auto overscroll-contain"
+          renderAnnotation={(...args) => renderAnnotation(args[0])}
+          options={{
+            ...options,
+            stickyHeaders: true,
+            enableLineSelection: enabled,
+            onLineSelectionEnd: (range, context) => {
+              const file = files.find((f) => f.path === context.item.id);
+              if (file)
+                select(
+                  file.path,
+                  "diff",
+                  range,
+                  file.old.kind === "text" ? file.old.text : undefined,
+                  file.new.kind === "text" ? file.new.text : undefined,
+                );
+            },
+          }}
+          renderCustomHeader={(item) => {
+            const change = changes.find((c) => c.path === item.id),
+              segments = item.id.split("/");
+            return (
+              <Link
+                className="flex min-h-14 items-center justify-between gap-3 border-b bg-background px-3 py-2"
+                href={filePath(id, item.id) + viewQuery(view)}
+                title={item.id}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium underline">
+                    {segments.at(-1)}
+                  </span>
+                  {segments.length > 1 && (
+                    <span
+                      className="block truncate text-xs text-muted-foreground"
+                      dir="rtl"
+                    >
+                      {segments.slice(0, -1).join("/")}
+                    </span>
+                  )}
                 </span>
-                {segments.length > 1 && (
-                  <span
-                    className="block truncate text-xs text-muted-foreground"
-                    dir="rtl"
-                  >
-                    {segments.slice(0, -1).join("/")}
+                {change && (
+                  <span className="shrink-0 font-mono text-xs">
+                    +{change.additions} −{change.deletions}
                   </span>
                 )}
-              </span>
-              {change && (
-                <span className="shrink-0 font-mono text-xs">
-                  +{change.additions} −{change.deletions}
+              </Link>
+            );
+          }}
+          renderCodeViewFooter={() =>
+            more.map((path) => (
+              <div
+                key={path}
+                className="flex min-h-11 items-center justify-between gap-2 border-t px-3"
+              >
+                <span className="truncate" title={path}>
+                  {path}
                 </span>
-              )}
-            </Link>
-          );
-        }}
-        renderCodeViewFooter={() =>
-          more.map((path) => (
-            <div
-              key={path}
-              className="flex min-h-11 items-center justify-between gap-2 border-t px-3"
-            >
-              <span className="truncate" title={path}>
-                {path}
-              </span>
-              <Button variant="outline" onClick={() => load?.(path)}>
-                Load
-              </Button>
-            </div>
-          ))
-        }
-      />
+                <Button variant="outline" onClick={() => load?.(path)}>
+                  Load
+                </Button>
+              </div>
+            ))
+          }
+        />
+        {bar}
+      </div>
     </PierreProvider>
   );
 }

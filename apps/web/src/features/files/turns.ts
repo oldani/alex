@@ -21,15 +21,27 @@ export function changesAfter(
   const turnRows = new Map<string, string>();
   for (const [index, turn] of turns.entries()) {
     const next = turns[index + 1];
-    if (!next && busy) continue;
-    const last = items
-      .filter(
-        (i) =>
-          i.entryId !== undefined &&
-          i.entryId >= Number(turn) &&
-          (!next || i.entryId < Number(next)),
-      )
-      .at(-1);
+    const lastStep = Math.max(
+      ...steps.filter((s) => s.turn === turn).map((s) => Number(s.entry)),
+    );
+    const terminal = items.find(
+      (i) =>
+        i.endsTurn &&
+        i.entryId !== undefined &&
+        i.entryId >= lastStep &&
+        (!next || i.entryId < Number(next)),
+    );
+    if (!next && busy && !terminal) continue;
+    const last =
+      terminal ??
+      items
+        .filter(
+          (i) =>
+            i.entryId !== undefined &&
+            i.entryId >= Number(turn) &&
+            (!next || i.entryId < Number(next)),
+        )
+        .at(-1);
     if (last) turnRows.set(last.key, turn);
   }
   return { stepRows, turnRows };

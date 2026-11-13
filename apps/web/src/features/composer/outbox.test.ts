@@ -11,6 +11,7 @@ import {
 const message = (id: string): Outgoing => ({
   id,
   text: `text ${id}`,
+  draft: { text: `text ${id}`, comments: [] },
   whenBusy: "steer",
   item: { kind: "user", key: `outgoing:${id}`, content: `text ${id}` },
 });

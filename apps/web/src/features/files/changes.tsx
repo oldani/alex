@@ -84,33 +84,51 @@ export function ChangeDiffs({
       </div>
     );
   if (!result) return <LoadingFiles />;
+  const untracked =
+    view.kind === "turn" &&
+    data.steps.some((s) => s.turn === view.turn && s.untracked);
   if (!result.files.length && !result.more.length)
-    return <p className="p-4 text-sm text-muted-foreground">No changes yet.</p>;
+    return (
+      <p className="p-4 text-sm text-muted-foreground">
+        {untracked
+          ? "Some changes in this turn weren’t tracked."
+          : "No changes yet."}
+      </p>
+    );
   return (
-    <Suspense fallback={<LoadingFiles />}>
-      <DiffList
-        files={result.files}
-        changes={result.changes}
-        more={result.more}
-        id={id}
-        view={view}
-        split={split}
-        load={(path) => {
-          void data.diff(path, view).then(
-            (file) =>
-              setResult(
-                (r) =>
-                  r && {
-                    changes: r.changes,
-                    files: [...r.files, file],
-                    more: r.more.filter((p) => p !== path),
-                  },
-              ),
-            (e) => setError(errorMessage(e)),
-          );
-        }}
-      />
-    </Suspense>
+    <div className="flex h-full min-h-0 flex-col">
+      {untracked && (
+        <p className="shrink-0 p-3 text-sm">
+          Some changes in this turn weren’t tracked.
+        </p>
+      )}
+      <div className="min-h-0 flex-1">
+        <Suspense fallback={<LoadingFiles />}>
+          <DiffList
+            files={result.files}
+            changes={result.changes}
+            more={result.more}
+            id={id}
+            view={view}
+            split={split}
+            load={(path) => {
+              void data.diff(path, view).then(
+                (file) =>
+                  setResult(
+                    (r) =>
+                      r && {
+                        changes: r.changes,
+                        files: [...r.files, file],
+                        more: r.more.filter((p) => p !== path),
+                      },
+                  ),
+                (e) => setError(errorMessage(e)),
+              );
+            }}
+          />
+        </Suspense>
+      </div>
+    </div>
   );
 }
 export function StepChanges({

@@ -12,11 +12,12 @@ import type { FileChange } from "@plugins/files/contract";
 import type { ConversationFilesState } from "./use-conversation-files";
 import { type FilesRoute, filesPath, viewQuery } from "./routes";
 import { ChangeDiffs, LoadingFiles } from "./changes";
+import { useReview } from "./review-context";
 import { useWideDiff } from "./media";
 const AllFiles = lazy(() => import("./file-tree"));
 const FileView = lazy(() => import("./file-view"));
 const clamp = (value: number) =>
-  Math.min(Math.max(320, value), window.innerWidth * 0.7);
+  Math.max(320, Math.min(value, window.innerWidth * 0.7));
 export default function FilesPanel({
   id,
   data,
@@ -29,19 +30,22 @@ export default function FilesPanel({
   const [, navigate] = useLocation(),
     mobile = useIsMobile();
   const wide = useWideDiff();
+  const review = useReview();
   const { setOpen } = useSidebar();
   useEffect(() => {
     // At tablet widths, make room for chat plus files instead of squeezing chat behind the sidebar.
     if (!mobile && window.innerWidth < 1024) setOpen(false);
   }, [mobile, setOpen]);
-  const [width, setWidth] = useState(() => {
+  const [width, setWidth] = useState<number | undefined>(() => {
     try {
       const saved = Number(localStorage.getItem("alex.files.width"));
-      return clamp(saved || window.innerWidth * 0.45);
+      return saved > 0 ? clamp(saved) : undefined;
     } catch {
-      return clamp(window.innerWidth * 0.45);
+      return undefined;
     }
   });
+  const shownWidth =
+    width === undefined ? window.innerWidth * 0.45 : clamp(width);
   const [turn, setTurn] = useState(""),
     [split, setSplit] = useState(false);
   const turns = [...new Set(data.steps.map((s) => s.turn))].reverse();
@@ -88,22 +92,22 @@ export default function FilesPanel({
   return (
     <aside
       aria-label="Project files"
-      className="safe-top safe-bottom fixed inset-0 z-40 flex min-h-0 flex-col overscroll-contain border-s bg-background max-md:w-full! max-md:max-w-none! md:relative md:inset-auto md:z-auto md:shrink-0 md:pt-0"
-      style={{ width, maxWidth: "70vw" }}
+      className="safe-top safe-bottom fixed inset-0 z-40 flex min-h-0 flex-col overscroll-contain border-s bg-background max-md:w-full! max-md:max-w-none! md:relative md:inset-auto md:z-auto md:shrink-0 md:min-w-80 md:pt-0"
+      style={{ width: width ?? "45vw", maxWidth: "70vw" }}
     >
       <Separator
         orientation="vertical"
         aria-label="Resize files panel"
         aria-orientation="vertical"
-        aria-valuenow={Math.round(width)}
+        aria-valuenow={Math.round(shownWidth)}
         aria-valuemin={320}
         aria-valuemax={Math.round(window.innerWidth * 0.7)}
         tabIndex={0}
-        className="absolute inset-y-0 -start-1 hidden w-2 cursor-col-resize touch-none focus-visible:bg-ring md:block"
+        className="absolute inset-y-0 -start-1 hidden cursor-col-resize touch-none opacity-0 hover:opacity-100 focus-visible:opacity-100 data-vertical:w-2 md:block"
         onKeyDown={(e) => {
           if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
             e.preventDefault();
-            resize(width + (e.key === "ArrowLeft" ? 24 : -24));
+            resize(shownWidth + (e.key === "ArrowLeft" ? 24 : -24));
           }
         }}
         onPointerDown={(e) => {
@@ -222,6 +226,11 @@ export default function FilesPanel({
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
+      {review?.error && (
+        <p role="alert" className="p-3 text-sm text-destructive">
+          {review.error}
+        </p>
+      )}
       <div className="min-h-0 flex-1">
         <Suspense fallback={<LoadingFiles />}>
           {data.error ? (
@@ -262,6 +271,17 @@ export default function FilesPanel({
           )}
         </Suspense>
       </div>
+      {!!review?.comments.length && (
+        <div className="shrink-0 border-t bg-background p-2">
+          <Button
+            className="min-h-11 w-full"
+            variant="outline"
+            onClick={() => navigate(`/c/${id}`)}
+          >
+            Comments ({review.comments.length}) · Back to chat
+          </Button>
+        </div>
+      )}
     </aside>
   );
 }

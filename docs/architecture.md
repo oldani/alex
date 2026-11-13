@@ -107,7 +107,9 @@ conversations’ refs and prunes only objects older than an hour.
 
 The files native opens immediately, publishing the extension before the first
 model request; repository discovery runs on its internal promise queue. This
-avoids a fast first tool round racing native activation.
+avoids a fast first tool round racing native activation. It reads the live
+harness registry for file environments without depending on `HarnessHost`
+readiness, so opening the harness cannot delay publication of the tracking hooks.
 
 ## File review surfaces
 
@@ -139,9 +141,15 @@ messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
 idempotent, so a retry after a dropped connection never sends twice. A refusal,
 or six failed tries, returns the text to the composer.
 
-Drafts live in the worker as the `alex.draft` document, so a draft follows the
-owner between devices. An accepted send clears the draft only if the draft text
-still matches.
+Drafts live in the worker as version 2 of `alex.draft`, with text and up to 100
+review comments, so a draft follows the owner between devices. Line/range
+comments preserve the quoted side and mark changed quotes as outdated. Adds,
+edits, and deletes are optimistic; text-only draft saves preserve comments.
+The composer sends formatted review comments through the normal outbox,
+including steer/follow-up while busy. Each outgoing message captures the raw
+text and comment IDs it used. Acceptance clears matching draft text and only
+those IDs; later comments survive. Pending messages hide their chips immediately,
+and refusal restores the raw text without duplicating comments.
 
 ## Search index
 

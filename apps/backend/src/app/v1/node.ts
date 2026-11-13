@@ -15,6 +15,7 @@ export { conversationDirectory } from "../../hosts/store.ts";
 export {
   withoutAbortSignal,
   withAbortSignal,
+  type Context,
 } from "@earendil-works/chord/context";
 export {
   readdir,
