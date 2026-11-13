@@ -41,11 +41,15 @@ names to `ALEX_ALLOWED_HOSTS`.
 
 ## Use environment credentials
 
-Set `ANTHROPIC_API_KEY` before you start Alex.
-Credentials saved in **Settings → Providers** take precedence.
+Set `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`,
+`XAI_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`, or `AI_GATEWAY_API_KEY`
+before you start Alex. `OPENCODE_API_KEY` connects both OpenCode Zen and Go;
+each validates the key separately. Credentials saved in **Settings → Providers**
+take precedence.
 
-If a subscription login cannot reach its localhost callback, paste the code or
-the final redirect address into the login dialog.
+OpenRouter, Anthropic, and OpenAI Codex sign-in accept a pasted code or final
+redirect address if the localhost callback cannot be reached, such as on a phone.
+xAI and Meta sign-in show a device code and a verification link.
 If **Providers** reports an invalid external edit, fix `<ALEX_HOME>/auth.json`.
 Alex keeps using the last good credentials until you do.
 

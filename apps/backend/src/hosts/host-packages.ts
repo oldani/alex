@@ -1,8 +1,7 @@
 // Adapted from pi/apps/p2/src/hosts/host-packages.ts (MIT).
 import * as faux from "@earendil-works/pi-ai/providers/faux";
 import * as piAi from "@earendil-works/pi-ai";
-import * as anthropic from "@earendil-works/pi-ai/providers/anthropic";
-import * as openaiCodex from "@earendil-works/pi-ai/providers/openai-codex";
+import * as allProviders from "@earendil-works/pi-ai/providers/all";
 import * as models from "@earendil-works/pi-ai/models";
 import * as durable from "@earendil-works/pi-durable";
 import * as durableImages from "@earendil-works/pi-durable/images/node";
@@ -20,8 +19,7 @@ import * as apiNode from "@alex/app/v1/node";
 import * as apiServer from "@alex/app/v1/server";
 import * as apiWorker from "@alex/app/v1/worker";
 const shared = {
-  "@earendil-works/pi-ai/providers/anthropic": anthropic,
-  "@earendil-works/pi-ai/providers/openai-codex": openaiCodex,
+  "@earendil-works/pi-ai/providers/all": allProviders,
   // Tests run the providers plugin with faux as its only provider.
   "@earendil-works/pi-ai/providers/faux": faux,
   "@earendil-works/pi-ai": piAi,

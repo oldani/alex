@@ -7,7 +7,7 @@ import {
   fauxProvider,
   fauxAssistantMessage,
 } from "@earendil-works/pi-ai/providers/faux";
-import type { Provider } from "@earendil-works/pi-ai/models";
+import { createProvider } from "@earendil-works/pi-ai/models";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { until } from "@alex/app/v1";
 import { SERVER_PACKAGES } from "../../src/hosts/host-packages.ts";
@@ -18,8 +18,16 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   const faux = fauxProvider({ tokensPerSecond: 100000 });
   faux.setResponses([fauxAssistantMessage("ok")]);
   let unsafe = false;
-  const provider: Provider = {
-    ...faux.provider,
+  const provider = createProvider({
+    id: "anthropic",
+    name: "Anthropic",
+    models: faux.provider
+      .getModels()
+      .map((m) => ({ ...m, provider: "anthropic" })),
+    api: {
+      stream: faux.provider.stream,
+      streamSimple: faux.provider.streamSimple,
+    },
     auth: {
       apiKey: {
         name: "Fixture key",
@@ -71,16 +79,12 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
         toAuth: async (credential) => ({ apiKey: credential.access }),
       },
     },
-  };
+  });
   const modules = {
     ...SERVER_PACKAGES,
-    "@earendil-works/pi-ai/providers/anthropic": {
-      ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/anthropic"],
-      anthropicProvider: () => provider,
-    },
-    "@earendil-works/pi-ai/providers/openai-codex": {
-      ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/openai-codex"],
-      openaiCodexProvider: () => provider,
+    "@earendil-works/pi-ai/providers/all": {
+      ...SERVER_PACKAGES["@earendil-works/pi-ai/providers/all"],
+      builtinProviders: () => [provider],
     },
   };
   const f = await pluginFixture("providers", { modules });
@@ -89,7 +93,10 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   t.after(() => a.client.close(ctx));
   const providers = await a.client.get(Providers, {}, ctx);
   assert.equal(providers.statuses.value[0]?.active, undefined);
-  await providers.setApiKey({ provider: "faux", key: "literal-secret" }, ctx);
+  await providers.setApiKey(
+    { provider: "anthropic", key: "literal-secret" },
+    ctx,
+  );
   assert.equal(providers.statuses.value[0]?.stored, "api_key");
   assert.ok(providers.models.value.length);
   assert.ok(!JSON.stringify(providers.statuses.value).includes("secret"));
@@ -107,10 +114,10 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
     (error) => error === "",
     withAbortSignal(AbortSignal.timeout(4000), ctx),
   );
-  await providers.logout({ provider: "faux" }, ctx);
+  await providers.logout({ provider: "anthropic" }, ctx);
   assert.equal(providers.statuses.value[0]?.stored, undefined);
   async function start() {
-    const { id } = await providers.startLogin({ provider: "faux" }, ctx);
+    const { id } = await providers.startLogin({ provider: "anthropic" }, ctx);
     return a.client.get(Login, { id }, ctx);
   }
   const login = await start();
@@ -170,7 +177,7 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
     (s) => s.status === "failed",
     withAbortSignal(AbortSignal.timeout(4000), ctx),
   );
-  await providers.logout({ provider: "faux" }, ctx);
+  await providers.logout({ provider: "anthropic" }, ctx);
   assert.deepEqual(
     JSON.parse(await readFile(join(f.home, "auth.json"), "utf8")),
     {},

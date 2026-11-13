@@ -32,8 +32,7 @@ npm run owner-link -- http://localhost:5173
 
 ## Send a message
 
-Open **Settings → Providers** and connect Anthropic with an API key or a subscription, or OpenAI Codex with
-your ChatGPT subscription. Respect your provider's terms.
+Connect a provider in **Settings → Providers**. Respect your provider's terms.
 
 Choose a model and send a message. The conversation opens and shows the answer.
 Without a project, Alex uses a private scratch folder.

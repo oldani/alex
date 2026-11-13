@@ -1,3 +1,16 @@
-import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
-import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
-export const PROVIDERS = [anthropicProvider(), openaiCodexProvider()];
+import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+
+/** The providers Alex offers, in display order. */
+const IDS = [
+  "openai-codex",
+  "anthropic",
+  "opencode",
+  "opencode-go",
+  "openrouter",
+  "xai",
+  "deepseek",
+  "meta",
+  "vercel-ai-gateway",
+];
+const all = builtinProviders();
+export const PROVIDERS = IDS.flatMap((id) => all.filter((p) => p.id === id));

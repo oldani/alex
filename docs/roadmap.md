@@ -81,7 +81,8 @@ Durable examples live in `../pi/packages/durable/test/examples/`.
 Automated tests cover the backend and web logic. These checks have never run:
 
 - A physical phone: keyboard, safe areas, touch, and installed mode.
-- Real Anthropic and OpenAI accounts, including a pasted OAuth redirect.
+- Real accounts for each provider, including OpenRouter's pasted redirect and
+  the xAI and Meta device codes.
 - A real HTTPS proxy such as Tailscale Serve.
 
 When you run one, note the commit, browser, device, and result in the commit

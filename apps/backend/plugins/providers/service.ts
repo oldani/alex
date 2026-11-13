@@ -153,11 +153,13 @@ export function createProviderService(options: {
     return describe(p, stored);
   }
   async function available() {
+    const order = models.getProviders().map((p) => p.id);
     return (await models.getAvailable())
       .map(modelInfo)
       .sort(
         (a, b) =>
-          a.provider.localeCompare(b.provider) || a.name.localeCompare(b.name),
+          order.indexOf(a.provider) - order.indexOf(b.provider) ||
+          a.name.localeCompare(b.name),
       );
   }
   function refresh() {
@@ -210,9 +212,11 @@ export function createProviderService(options: {
       const p = provider(id);
       if (!p.auth.apiKey)
         throw invalid("args", "This provider does not support API keys");
-      const model = [...p.getModels()].sort(
-        (a, b) => a.cost.input - b.cost.input,
-      )[0];
+      const candidates = p.getModels();
+      const model =
+        candidates
+          .filter((m) => m.cost.input > 0)
+          .sort((a, b) => a.cost.input - b.cost.input)[0] ?? candidates[0];
       if (!model) return "unreachable";
       let httpStatus: number | undefined;
       try {
