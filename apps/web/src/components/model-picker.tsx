@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import { defaultFilter } from "cmdk";
-import { useProviders } from "@/features/providers/use-providers";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -23,6 +22,7 @@ import type {
 } from "../../../backend/plugins/settings/contract";
 import {
   capitalize,
+  findModel,
   modelKey,
   selection,
 } from "@/features/providers/model-selection";
@@ -34,6 +34,16 @@ import {
   SelectGroup,
   SelectItem,
 } from "@/components/ui/select";
+/** Groups models by provider, keeping the server's order (registry order, then name). */
+function byProvider(models: readonly ModelInfo[]) {
+  const groups = new Map<string, ModelInfo[]>();
+  for (const model of models)
+    groups.set(model.provider, [...(groups.get(model.provider) ?? []), model]);
+  return [...groups.values()];
+}
+// Matches but never reorders, so groups keep registry order while searching.
+const keepOrder = (value: string, search: string, keywords?: string[]) =>
+  defaultFilter(value, search, keywords) > 0 ? 1 : 0;
 export function ModelPicker({
   models,
   value,
@@ -42,25 +52,16 @@ export function ModelPicker({
   disabled = false,
   placeholder = "Model",
 }: {
-  models: ModelInfo[];
+  models: readonly ModelInfo[];
   value: ModelSelection | null;
-  onChange: (model: ModelSelection | null) => void;
+  onChange: (model: ModelSelection) => void;
   label?: string;
   disabled?: boolean;
   placeholder?: string;
 }) {
-  const { providers } = useProviders();
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const byKey = new Map(models.map((m) => [modelKey(selection(m)), m]));
   const selectedKey = value ? modelKey(value) : undefined;
-  const selected = selectedKey ? byKey.get(selectedKey) : undefined;
-  const groups = (providers ?? [])
-    .map((provider) => ({
-      ...provider,
-      models: models.filter((model) => model.provider === provider.id),
-    }))
-    .filter((group) => group.models.length > 0);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -77,7 +78,9 @@ export function ModelPicker({
         aria-expanded={open}
         disabled={disabled}
       >
-        <span className="truncate">{selected?.name ?? placeholder}</span>
+        <span className="truncate">
+          {findModel(models, value)?.name ?? placeholder}
+        </span>
         <ChevronsUpDown data-icon="inline-end" />
       </PopoverTrigger>
       <PopoverContent
@@ -85,13 +88,7 @@ export function ModelPicker({
         initialFocus={input}
         className="w-96 max-w-[calc(100vw-2rem)] p-0"
       >
-        <Command
-          label={label}
-          // Keep registry order even when multiple groups match a fuzzy search.
-          filter={(value, search, keywords) =>
-            defaultFilter(value, search, keywords) > 0 ? 1 : 0
-          }
-        >
+        <Command label={label} filter={keepOrder}>
           <CommandInput
             ref={input}
             placeholder="Search models"
@@ -99,29 +96,32 @@ export function ModelPicker({
           />
           <CommandList className="max-h-[min(18rem,calc(var(--available-height)-3rem))]">
             <CommandEmpty>No models found. Try another search.</CommandEmpty>
-            {groups.map((group) => (
-              <CommandGroup key={group.id} heading={group.name}>
-                {group.models.map((model) => {
-                  const key = modelKey(selection(model));
-                  return (
-                    <CommandItem
-                      key={key}
-                      value={`${group.name} ${model.name} ${model.id}`}
-                      data-checked={selectedKey === key}
-                      onSelect={() => {
-                        const next = byKey.get(key);
-                        if (next) {
-                          onChange(selection(next));
+            {open &&
+              byProvider(models).map((group) => (
+                <CommandGroup
+                  key={group[0]?.provider}
+                  heading={group[0]?.providerName}
+                >
+                  {group.map((model) => {
+                    const key = modelKey(selection(model));
+                    return (
+                      <CommandItem
+                        key={key}
+                        value={`${model.providerName} ${model.name} ${model.id}`}
+                        data-checked={selectedKey === key}
+                        onSelect={() => {
+                          onChange(selection(model));
                           setOpen(false);
-                        }
-                      }}
-                    >
-                      <span className="min-w-0 break-words">{model.name}</span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ))}
+                        }}
+                      >
+                        <span className="min-w-0 break-words">
+                          {model.name}
+                        </span>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ))}
           </CommandList>
         </Command>
       </PopoverContent>

@@ -3,10 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  fauxProvider,
-  fauxAssistantMessage,
-} from "@earendil-works/pi-ai/providers/faux";
+import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { until } from "@alex/app/v1";
@@ -15,9 +12,9 @@ import { pluginFixture, clientOf, ctx } from "../support/chord.ts";
 import { Providers, Login } from "../../plugins/providers/contract.ts";
 
 test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer refusal, cancellation and logout", async (t) => {
-  const faux = fauxProvider({ tokensPerSecond: 100000 });
-  faux.setResponses([fauxAssistantMessage("ok")]);
+  const faux = fauxProvider();
   let unsafe = false;
+  // The registry keeps only offered IDs, so the fixture stands in for Anthropic.
   const provider = createProvider({
     id: "anthropic",
     name: "Anthropic",
@@ -92,7 +89,7 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   const a = await clientOf(f.host);
   t.after(() => a.client.close(ctx));
   const providers = await a.client.get(Providers, {}, ctx);
-  assert.equal(providers.statuses.value[0]?.active, undefined);
+  assert.equal(providers.statuses.value[0]?.stored, undefined);
   await providers.setApiKey(
     { provider: "anthropic", key: "literal-secret" },
     ctx,

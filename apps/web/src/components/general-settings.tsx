@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useProviders } from "@/features/providers/use-providers";
 import { THINKING_LEVELS } from "../../../backend/plugins/providers/contract";
@@ -11,6 +12,32 @@ import {
 } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+/** A picker with a button that returns it to blank. */
+function Clearable({
+  label,
+  onClear,
+  children,
+}: {
+  label: string;
+  onClear?: (() => void) | false;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {children}
+      {onClear && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={label}
+          onClick={onClear}
+        >
+          <X />
+        </Button>
+      )}
+    </div>
+  );
+}
 export function GeneralSettings() {
   const {
     models,
@@ -46,7 +73,12 @@ export function GeneralSettings() {
     <FieldGroup className="mt-6 max-w-2xl">
       <Field>
         <FieldLabel>Default model</FieldLabel>
-        <div className="flex min-w-0 items-center gap-2">
+        <Clearable
+          label="Clear default model"
+          onClear={
+            !!settings.defaultModel && (() => save({ defaultModel: null }))
+          }
+        >
           <ModelPicker
             label="Default model"
             models={models}
@@ -64,17 +96,7 @@ export function GeneralSettings() {
               })
             }
           />
-          {settings.defaultModel && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Clear default model"
-              onClick={() => save({ defaultModel: null })}
-            >
-              <X />
-            </Button>
-          )}
-        </div>
+        </Clearable>
         <FieldDescription>
           Used for new conversations. Leave blank to choose for each
           conversation.
@@ -88,7 +110,13 @@ export function GeneralSettings() {
       </Field>
       <Field>
         <FieldLabel>Default thinking</FieldLabel>
-        <div className="flex min-w-0 items-center gap-2">
+        <Clearable
+          label="Clear default thinking"
+          onClear={
+            settings.defaultThinking !== null &&
+            (() => save({ defaultThinking: null }))
+          }
+        >
           <ThinkingPicker
             label="Default thinking"
             levels={levels}
@@ -99,17 +127,7 @@ export function GeneralSettings() {
             }
             onChange={(value) => save({ defaultThinking: value })}
           />
-          {settings.defaultThinking !== null && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Clear default thinking"
-              onClick={() => save({ defaultThinking: null })}
-            >
-              <X />
-            </Button>
-          )}
-        </div>
+        </Clearable>
       </Field>
       <Field>
         <FieldLabel>Thinking blocks</FieldLabel>

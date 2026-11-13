@@ -6,17 +6,11 @@ import type { ModelInfo } from "@plugins/providers/contract";
 import { ModelPicker } from "./model-picker";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-vi.mock("@/features/providers/use-providers", () => ({
-  useProviders: () => ({
-    providers: [
-      { id: "zen", name: "OpenCode Zen" },
-      { id: "router", name: "OpenRouter" },
-    ],
-  }),
-}));
+// In the server's order: provider registry order, then name.
 const models: ModelInfo[] = [
   {
-    provider: "router",
+    provider: "zen",
+    providerName: "OpenCode Zen",
     id: "shared",
     name: "Alpha",
     reasoning: false,
@@ -26,19 +20,21 @@ const models: ModelInfo[] = [
   },
   {
     provider: "zen",
-    id: "shared",
-    name: "Alpha",
-    reasoning: false,
-    thinkingLevels: ["off"],
-    contextWindow: 1000,
-    input: ["text"],
-  },
-  {
-    provider: "zen",
+    providerName: "OpenCode Zen",
     id: "beta-code",
     name: "Beta",
     reasoning: true,
     thinkingLevels: ["off", "high"],
+    contextWindow: 1000,
+    input: ["text"],
+  },
+  {
+    provider: "router",
+    providerName: "OpenRouter",
+    id: "shared",
+    name: "Alpha",
+    reasoning: false,
+    thinkingLevels: ["off"],
     contextWindow: 1000,
     input: ["text"],
   },

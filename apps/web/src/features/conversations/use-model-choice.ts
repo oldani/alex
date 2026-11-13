@@ -3,6 +3,8 @@ import type { ModelSelection } from "@plugins/settings/contract";
 import type { ThinkingLevel } from "@plugins/settings/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import {
+  clampThinking,
+  findModel,
   resolveChoice,
   nextItem,
   selection,
@@ -16,9 +18,10 @@ import type { ActiveConversation } from "./use-active-conversation";
  * settings; an existing one shows its own and changes it with `PATCH` (applying from the next request).
  */
 export function useModelChoice(active: ActiveConversation) {
-  const { models, settings, providersError, reload } = useProviders();
+  const { providers, models, settings, providersError, reload } =
+    useProviders();
   const [chosen, setChosen] = useState<ModelSelection>();
-  const [chosenThinking, setChosenThinking] = useState<ThinkingLevel | null>();
+  const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
   const existing = active.id !== undefined;
   // The conversation's model and thinking, with this page's change shown while its configure call runs.
   const [current, guess] = useOptimisticCall(
@@ -40,19 +43,16 @@ export function useModelChoice(active: ActiveConversation) {
   } = resolveChoice({ models, requested, thinking: requestedThinking });
   const model = selectedModel ? selection(selectedModel) : null;
   function setModel(next: ModelSelection) {
+    // Keep the chosen level, clamped to the new model; a blank level stays blank.
     const level =
       requestedThinking == null
-        ? null
-        : resolveChoice({
-            models,
-            requested: next,
-            thinking: requestedThinking,
-          }).thinking;
+        ? undefined
+        : clampThinking(
+            findModel(models, next)?.thinkingLevels ?? [],
+            requestedThinking,
+          );
     if (existing) {
-      const change = {
-        model: next,
-        ...(level !== null ? { thinking: level } : {}),
-      };
+      const change = { model: next, ...(level ? { thinking: level } : {}) };
       guess(change, () => active.configure(change));
     } else {
       setChosen(next);
@@ -71,7 +71,13 @@ export function useModelChoice(active: ActiveConversation) {
     reloadModels: reload,
     model,
     selectedModel,
-    missing,
+    /** The unavailable requested model, named for the owner. */
+    missing: missing && {
+      providerName:
+        providers?.find((p) => p.id === missing.provider)?.name ??
+        missing.provider,
+      modelId: missing.modelId,
+    },
     setModel,
     cycleModel() {
       const next =

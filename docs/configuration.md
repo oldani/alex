@@ -27,18 +27,11 @@ startup, with local overrides in `apps/backend/.env`.
 | `ALEX_PUBLIC_URL`    | Unset           | HTTPS origin for device links. Its host is allowed                 |
 | `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, optional port, no scheme      |
 | `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                            |
-| `ANTHROPIC_API_KEY`  | Unset           | Anthropic API key                                                  |
-| `OPENCODE_API_KEY`   | Unset           | OpenCode Zen and Go API key; each validates it separately          |
-| `OPENROUTER_API_KEY` | Unset           | OpenRouter API key                                                 |
-| `XAI_API_KEY`        | Unset           | xAI API key                                                        |
-| `DEEPSEEK_API_KEY`   | Unset           | DeepSeek API key                                                   |
-| `META_API_KEY`       | Unset           | Meta API key                                                       |
-| `AI_GATEWAY_API_KEY` | Unset           | Vercel AI Gateway API key                                          |
 
 Relative `ALEX_HOME` and `ALEX_WEB_DIST` values resolve from the backend
-process's working directory. Saved credentials take precedence. Alex reads only
-these credential variables and Anthropic's auth-token, OAuth-token, and workload
-identity variables, not pi's credentials or settings.
+process's working directory. Alex ignores provider environment variables such
+as `ANTHROPIC_API_KEY`, and pi's credentials and settings. Connect providers in
+**Settings → Providers**.
 
 ## Files in `ALEX_HOME`
 

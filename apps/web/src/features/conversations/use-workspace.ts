@@ -72,23 +72,19 @@ export function useWorkspace() {
     select(id);
     return true;
   }
-  const disabledReason = choice.modelsLoading
-    ? "Loading models…"
-    : choice.models.length === 0
-      ? "Connect a provider to start."
-      : choice.missing
-        ? `${choice.missing.provider}/${choice.missing.modelId} isn't available. Choose another model.`
-        : !choice.selectedModel
-          ? "Choose a model."
-          : !choice.thinking
-            ? "Choose a thinking level."
-            : project?.missing ||
-                (!active.id &&
-                  projectId &&
-                  !project &&
-                  !projects.projectsLoading)
-              ? "Project folder not found. Choose another project."
-              : "";
+  function disabledReason() {
+    if (choice.modelsLoading) return "Loading models…";
+    if (choice.models.length === 0) return "Connect a provider to start.";
+    if (choice.missing)
+      return `${choice.missing.providerName} ${choice.missing.modelId} isn't available. Choose another model.`;
+    if (!choice.selectedModel) return "Choose a model.";
+    if (!choice.thinking) return "Choose a thinking level.";
+    const projectGone =
+      project?.missing ||
+      (!active.id && projectId && !project && !projects.projectsLoading);
+    if (projectGone) return "Project folder not found. Choose another project.";
+    return "";
+  }
   return {
     projects,
     list,
@@ -100,7 +96,7 @@ export function useWorkspace() {
     source,
     resources,
     composerKey: active.id ?? `draft-${draftId}`,
-    disabledReason,
+    disabledReason: disabledReason(),
     error: createError || active.error || list.error,
     select,
     newChat,

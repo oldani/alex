@@ -6,7 +6,6 @@ import {
   defineTable,
   str,
   followNative,
-  domainError,
   keyedRegistry,
   serveKeyed,
 } from "@alex/app/v1";
@@ -62,14 +61,7 @@ export default defineFacet((host) => {
       models: self.derive([snapshot], ([value]) => value.models),
       error: self.derive([snapshot], ([value]) => value.error),
       setApiKey: async ({ provider, key }) => {
-        const result = await service.value.saveApiKey(provider, key.trim());
-        if (result !== "saved")
-          throw domainError(
-            result === "invalid" ? "invalid_key" : "provider_unreachable",
-            result === "invalid"
-              ? "Invalid API key"
-              : "Provider is unreachable",
-          );
+        await service.value.saveApiKey(provider, key.trim());
         return null;
       },
       logout: async ({ provider }) => {

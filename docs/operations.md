@@ -41,32 +41,24 @@ names to `ALEX_ALLOWED_HOSTS`.
 
 ## Connect providers
 
-Open **Settings → Providers**. Connected providers appear first, including saved
-credentials that need reconnecting. Under **Available**, choose **Add API key**
-to open the inline key form, or use the provider's sign-in action.
-The muted variable name is an alternative way to connect at startup.
+Open **Settings → Providers**. Under **Available**, choose **Add API key** or
+the provider's sign-in action. A saved API key or sign-in is the only way to
+connect: Alex ignores environment variables. Alex saves a key without checking
+it, so a wrong key shows as an error on the first message that uses it.
+Connected providers appear first, including sign-ins that need reconnecting.
 
 Alex offers OpenAI Codex, Anthropic, OpenCode Zen, OpenCode Go, OpenRouter,
 xAI, DeepSeek, Meta, and Vercel AI Gateway, in that order within each section.
-OpenCode Zen and Go keep separate saved credentials. Saving an API key verifies
-it with a one-token request to the provider's cheapest paid input model (or its
-first model if none are paid), avoiding free-model rate limits and routers.
-
-Before starting a conversation, choose a model and thinking level, or save defaults
-in **Settings → General**. The model picker searches provider names, model names,
-and model IDs. An unavailable default never switches to another model.
-
-## Use environment credentials
-
-Set `ANTHROPIC_API_KEY`, `OPENCODE_API_KEY`, `OPENROUTER_API_KEY`,
-`XAI_API_KEY`, `DEEPSEEK_API_KEY`, `META_API_KEY`, or `AI_GATEWAY_API_KEY`
-before you start Alex. `OPENCODE_API_KEY` connects both OpenCode Zen and Go;
-each validates the key separately. Credentials saved in **Settings → Providers**
-take precedence.
+OpenCode Zen and Go keep separate saved credentials.
 
 OpenRouter, Anthropic, and OpenAI Codex sign-in accept a pasted code or final
 redirect address if the localhost callback cannot be reached, such as on a phone.
 xAI and Meta sign-in show a device code and a verification link.
+
+Before starting a conversation, choose a model and thinking level, or save
+defaults in **Settings → General**. See
+[Model choice](../apps/web/README.md#model-choice).
+
 If **Providers** reports an invalid external edit, fix `<ALEX_HOME>/auth.json`.
 Alex keeps using the last good credentials until you do.
 

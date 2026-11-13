@@ -27,12 +27,13 @@ export const provider = obj({
       loginLabel: opt(str()),
     }),
   ),
-  active: opt(obj({ type: oneOf(["api_key", "oauth"]), source: str() })),
+  /** The saved credential, the only way a provider connects. */
   stored: opt(oneOf(["api_key", "oauth"])),
   error: opt(obj({ code: oneOf(["oauth", "auth"]), message: str() })),
 });
 export const model = obj({
   provider: str(),
+  providerName: str(),
   id: str(),
   name: str(),
   contextWindow: num(),

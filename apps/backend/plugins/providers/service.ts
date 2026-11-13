@@ -6,12 +6,7 @@ import {
   ModelsError,
   type Provider,
 } from "@earendil-works/pi-ai/models";
-import type {
-  Api,
-  AuthContext,
-  Credential,
-  Model,
-} from "@earendil-works/pi-ai";
+import type { Api, Credential, Model } from "@earendil-works/pi-ai";
 import type {
   ModelInfo,
   ProviderStatus,
@@ -21,11 +16,10 @@ import { PluginError, invalid } from "@alex/app/v1";
 import { FileCredentials } from "@alex/app/v1/node";
 import { PROVIDERS } from "./registry.js";
 
-const VALIDATION_TIMEOUT_MS = 15_000;
-
-export function modelInfo(model: Model<Api>): ModelInfo {
+export function modelInfo(model: Model<Api>, providerName: string): ModelInfo {
   return {
     provider: model.provider,
+    providerName,
     id: model.id,
     name: model.name,
     contextWindow: model.contextWindow,
@@ -66,7 +60,6 @@ type Listener = (snapshot: ProvidersSnapshot) => void;
 export function createProviderService(options: {
   path: string;
   providers?: readonly Provider[];
-  authContext?: AuthContext;
 }) {
   const failures = new Map<string, NonNullable<ProviderStatus["error"]>>();
   const listeners = new Set<Listener>();
@@ -88,7 +81,11 @@ export function createProviderService(options: {
   watcher.unref();
   const models = createModels({
     credentials,
-    ...(options.authContext ? { authContext: options.authContext } : {}),
+    // Saved credentials are the only source: no environment variables or credential files.
+    authContext: {
+      env: async () => undefined,
+      fileExists: async () => false,
+    },
     identity: { attribution: { name: "alex", url: "http://localhost:3000" } },
   });
   for (const p of options.providers ?? PROVIDERS) models.setProvider(p);
@@ -110,20 +107,9 @@ export function createProviderService(options: {
       ...(stored ? { stored } : {}),
     };
     try {
-      const active = await models.checkAuth(p.id);
+      await models.checkAuth(p.id);
       const failure = stored === "oauth" ? failures.get(p.id) : undefined;
-      return {
-        ...base,
-        ...(active
-          ? {
-              active: {
-                type: active.type,
-                source: active.source ?? "stored credential",
-              },
-            }
-          : {}),
-        ...(failure ? { error: failure } : {}),
-      };
+      return { ...base, ...(failure ? { error: failure } : {}) };
     } catch (error) {
       return {
         ...base,
@@ -152,15 +138,15 @@ export function createProviderService(options: {
     )?.type;
     return describe(p, stored);
   }
+  /** Connected models, grouped by provider in registry order, then by name. */
   async function available() {
-    const order = models.getProviders().map((p) => p.id);
+    const providers = models.getProviders();
+    const order = new Map(providers.map((p, index) => [p.id, index]));
+    const names = new Map(providers.map((p) => [p.id, p.name]));
+    const rank = (model: ModelInfo) => order.get(model.provider) ?? 0;
     return (await models.getAvailable())
-      .map(modelInfo)
-      .sort(
-        (a, b) =>
-          order.indexOf(a.provider) - order.indexOf(b.provider) ||
-          a.name.localeCompare(b.name),
-      );
+      .map((m) => modelInfo(m, names.get(m.provider) ?? m.provider))
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }
   function refresh() {
     const previous = latest ?? Promise.resolve();
@@ -201,54 +187,13 @@ export function createProviderService(options: {
     status,
     statuses,
     available,
-    /**
-     * Checks the key with a one-token request, then stores it. Any HTTP
-     * answer other than 401/403 or 5xx means the provider accepted the key.
-     */
-    async saveApiKey(
-      id: string,
-      key: string,
-    ): Promise<"saved" | "invalid" | "unreachable"> {
-      const p = provider(id);
-      if (!p.auth.apiKey)
+    /** Stores the key unchecked; a bad key fails the first request that uses it. */
+    async saveApiKey(id: string, key: string) {
+      if (!provider(id).auth.apiKey)
         throw invalid("args", "This provider does not support API keys");
-      const candidates = p.getModels();
-      const model =
-        candidates
-          .filter((m) => m.cost.input > 0)
-          .sort((a, b) => a.cost.input - b.cost.input)[0] ?? candidates[0];
-      if (!model) return "unreachable";
-      let httpStatus: number | undefined;
-      try {
-        const result = await models.completeSimple(
-          model,
-          {
-            messages: [{ role: "user", content: "hi", timestamp: Date.now() }],
-          },
-          {
-            apiKey: key,
-            maxTokens: 1,
-            maxRetries: 0,
-            signal: AbortSignal.timeout(VALIDATION_TIMEOUT_MS),
-            // SDK errors can surface before onResponse; read the status from the transport.
-            fetch: async (input, init) => {
-              const response = await fetch(input, init);
-              httpStatus = response.status;
-              return response;
-            },
-          },
-        );
-        if (result.stopReason !== "error" && result.stopReason !== "aborted")
-          httpStatus ??= 200;
-      } catch {
-        // Classified by the HTTP status below; the error may echo the key.
-      }
-      if (httpStatus === 401 || httpStatus === 403) return "invalid";
-      if (httpStatus === undefined || httpStatus >= 500) return "unreachable";
       await credentials.modify(id, async () => ({ type: "api_key", key }));
       failures.delete(id);
       await refresh();
-      return "saved";
     },
     async logout(id: string) {
       provider(id);

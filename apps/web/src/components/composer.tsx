@@ -181,9 +181,7 @@ export function Composer({
                   <ModelPicker
                     models={choice.models}
                     value={choice.model}
-                    onChange={(next) => {
-                      if (next) choice.setModel(next);
-                    }}
+                    onChange={choice.setModel}
                   />
                   {(!choice.selectedModel ||
                     choice.thinkingLevels.some((level) => level !== "off")) && (

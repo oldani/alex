@@ -118,7 +118,9 @@ raw FTS5 syntax never reaches SQLite.
 
 ## Credentials
 
-`auth.json` holds provider credentials. `FileCredentials.modify` holds a
+`auth.json` holds provider credentials, and it is the only credential source:
+the providers plugin gives pi-ai an auth context without environment variables
+or credential files. `FileCredentials.modify` holds a
 cross-process file lock across the whole callback, including OAuth refresh, so
 two processes never refresh the same token at once. Provider login flows stay in
 a server native. Credentials never cross a Chord link.

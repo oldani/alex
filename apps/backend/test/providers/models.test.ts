@@ -10,7 +10,7 @@ import {
   modelInfo,
 } from "../../plugins/providers/service.ts";
 
-test("model metadata, stored precedence and failed OAuth refresh never fall back to an environment key", async (t) => {
+test("environment keys are ignored, saved keys connect, and failed OAuth refresh reports an error", async (t) => {
   const temp = await temporaryHome();
   const faux = fauxProvider();
   const provider = createProvider({
@@ -26,32 +26,24 @@ test("model metadata, stored precedence and failed OAuth refresh never fall back
   const service = createProviderService({
     path: join(temp.home, "auth.json"),
     providers: [provider],
-    authContext: {
-      env: async () => "env-secret",
-      fileExists: async () => false,
-    },
   });
   t.after(async () => {
     await service.close();
     await temp.close();
   });
+  process.env.FAKE_KEY = "env-secret";
+  t.after(() => {
+    delete process.env.FAKE_KEY;
+  });
   await service.refresh();
-  assert.equal((await service.status("fake")).active?.source, "FAKE_KEY");
-  await service.credentials.modify("fake", async () => ({
-    type: "api_key",
-    key: "stored-secret",
-  }));
-  await service.refresh();
+  assert.deepEqual(await service.available(), []);
+  await service.saveApiKey("fake", "stored-secret");
   assert.equal(service.snapshot.providers[0]?.stored, "api_key");
-  assert.equal(
-    service.snapshot.providers[0]?.active?.source,
-    "stored credential",
-  );
   assert.deepEqual(
-    await service.available(),
+    service.snapshot.models,
     provider
       .getModels()
-      .map(modelInfo)
+      .map((m) => modelInfo(m, "Fake"))
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
   provider.auth.oauth = {
@@ -76,7 +68,7 @@ test("model metadata, stored precedence and failed OAuth refresh never fall back
   await assert.rejects(service.models.getAuth("fake"));
   await service.refresh();
   assert.equal(service.snapshot.providers[0]?.error?.code, "oauth");
-  assert.equal(service.snapshot.providers[0]?.active?.type, "oauth");
+  assert.equal(service.snapshot.providers[0]?.stored, "oauth");
   assert.ok(!JSON.stringify(service.snapshot).includes("secret"));
   assert.ok(!JSON.stringify(service.snapshot).includes("private"));
   await service.logout("fake");

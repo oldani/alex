@@ -9,6 +9,7 @@ import {
 import type { ModelInfo } from "@plugins/providers/contract";
 const model: ModelInfo = {
   provider: "test",
+  providerName: "Test",
   id: "reasoner",
   name: "Reasoner",
   contextWindow: 1000,

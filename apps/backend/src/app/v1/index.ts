@@ -119,8 +119,6 @@ export type ErrorCode =
   | "conversation_deleted"
   | "model_unavailable"
   | "submission_not_found"
-  | "invalid_key"
-  | "provider_unreachable"
   | "provider_not_found"
   | "login_not_found"
   | "prompt_not_found"
