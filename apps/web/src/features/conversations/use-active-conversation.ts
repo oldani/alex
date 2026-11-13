@@ -20,7 +20,7 @@ export function useActiveConversation(
   list: ConversationList,
   projects: ProjectsData,
 ) {
-  const [, params] = useRoute("/c/:conversationId");
+  const [, params] = useRoute("/c/:conversationId/*?");
   const id = params?.conversationId;
   const replica = useReplica(id);
   const meta = useReplicaState(replica, (s) => s.meta);

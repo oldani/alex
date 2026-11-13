@@ -120,6 +120,15 @@ code is split out of the initial application bundle. ESM workers split Shiki
 grammars into lazy chunks. The service worker caches scripts on demand rather
 than precaching every grammar at startup.
 
+`/c/<id>/files` keeps chat mounted beneath a full-page phone view and beside a
+resizable desktop panel. The panel switches between conversation/turn changes,
+a searchable Pierre tree, and whole-file/diff views. Tablet widths close the
+sidebar to leave room for both panes. Direct file URLs pass through the same
+owner-gated HTML route, even when the filename has an extension. A snapshot
+revision invalidates contents even when an edit leaves its line counts unchanged.
+Batch diffs include metadata for every path so turn counts remain exact beyond
+the content batch limit.
+
 ## Message delivery
 
 A new conversation needs an explicit model and thinking level (or saved defaults).

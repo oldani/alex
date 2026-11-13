@@ -4,7 +4,13 @@ Status: approved by the owner for implementation. Step 1 implemented: host git r
 external snapshot store, attribution, worker tables, and model-step tracking.
 Step 2 implemented: bounded file APIs, historical diffs, path boundaries, and
 holder-scoped live watching. Step 3 implemented: lazy Pierre tool cards,
-completed-step diffs, and turn summaries. Steps 4–5 remain in progress.
+completed-step diffs, and turn summaries. Step 4 implemented: routed, responsive
+files panel, searchable tree, and single-file views. Step 5 remains in progress.
+
+Contract additions found necessary during integration: `revision: number` changes
+when the display tree changes (same-count edits must refresh contents), and
+`diffs` returns `changes: FileChange[]` for all paths, including content batches
+not loaded yet. Direct file URLs are admitted by the owner-gated host HTML route.
 
 Implementation note: Chord 1.5.2 reserves `release` on all references. The local
 watcher-release method is therefore named `releaseHolder`; its behavior is the

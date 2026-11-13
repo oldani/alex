@@ -184,7 +184,7 @@ export function Layout() {
               onConnect={connectProvider}
             />
           </Route>
-          <Route path="/c/:conversationId">
+          <Route path="/c/:conversationId/*?">
             <ConversationPage
               showThinking={showThinking}
               expandedTools={expandedTools}

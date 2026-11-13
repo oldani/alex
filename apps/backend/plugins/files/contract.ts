@@ -51,6 +51,12 @@ export const fileDiff = obj({
   old: side,
   new: side,
 });
+export const diffBatch = obj({
+  files: arr(fileDiff),
+  more: arr(str()),
+  changes: arr(fileChange),
+});
+export type DiffBatch = Static<typeof diffBatch>;
 export type Side = Static<typeof side>;
 export type FileDiff = Static<typeof fileDiff>;
 const path = str({ min: 1, max: 4096 });
@@ -58,16 +64,18 @@ const methods = {
   files: method(obj({}), obj({ paths: arr(str()), truncated: bool() })),
   read: method(obj({ path }), side),
   diff: method(obj({ path, view: changesView }), fileDiff),
-  diffs: method(
-    obj({ view: changesView }),
-    obj({ files: arr(fileDiff), more: arr(str()) }),
-  ),
+  diffs: method(obj({ view: changesView }), diffBatch),
 };
 export type FileChange = Static<typeof fileChange>;
 export type Step = Static<typeof step>;
 export type Repo = Static<typeof repo>;
 export type ChangesView = Static<typeof changesView>;
-const state = { repo, changes: arr(fileChange), steps: arr(step) };
+const state = {
+  repo,
+  revision: int(),
+  changes: arr(fileChange),
+  steps: arr(step),
+};
 export const FilesData = local("alex.files-data", {
   version: 1,
   params: {},

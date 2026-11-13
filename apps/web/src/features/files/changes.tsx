@@ -1,5 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import type { ChangesView, FileDiff, Step } from "@plugins/files/contract";
+import { Link } from "wouter";
+import { filePath, viewQuery } from "./routes";
+import type {
+  ChangesView,
+  DiffBatch,
+  FileChange,
+  Step,
+} from "@plugins/files/contract";
 import {
   Trace,
   TraceCollapsible,
@@ -13,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
 import type { ConversationFilesState } from "./use-conversation-files";
 const DiffList = lazy(() => import("./diff-list"));
-const TurnSummary = lazy(() => import("./turn-summary"));
 export function LoadingFiles() {
   return (
     <div
@@ -32,17 +38,23 @@ export function ChangeDiffs({
   id,
   view,
   split = false,
+  onSummary,
 }: {
   data: ConversationFilesState;
   id: string;
   view: ChangesView;
   split?: boolean;
+  onSummary?: (changes: FileChange[]) => void;
 }) {
-  const [result, setResult] = useState<{ files: FileDiff[]; more: string[] }>();
+  const [result, setResult] = useState<DiffBatch>();
+  useEffect(() => {
+    if (result) onSummary?.(result.changes);
+  }, [onSummary, result]);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify({
     view,
+    revision: data.revision,
     changes: data.changes,
     steps: data.steps,
     retry,
@@ -78,6 +90,7 @@ export function ChangeDiffs({
     <Suspense fallback={<LoadingFiles />}>
       <DiffList
         files={result.files}
+        changes={result.changes}
         more={result.more}
         id={id}
         view={view}
@@ -88,6 +101,7 @@ export function ChangeDiffs({
               setResult(
                 (r) =>
                   r && {
+                    changes: r.changes,
                     files: [...r.files, file],
                     more: r.more.filter((p) => p !== path),
                   },
@@ -149,9 +163,10 @@ export function TurnChanges({
 }) {
   const steps = data.steps.filter((s) => s.turn === turn);
   // A summary links to the exact turn view; contents/counts are fetched from its immutable snapshot pair.
-  const [result, setResult] = useState<{ files: FileDiff[]; more: string[] }>({
+  const [result, setResult] = useState<DiffBatch>({
     files: [],
     more: [],
+    changes: [],
   });
   useEffect(() => {
     let current = true;
@@ -173,9 +188,20 @@ export function TurnChanges({
       {steps.some((s) => s.untracked) && (
         <p>Some changes in this turn weren't tracked.</p>
       )}
-      <Suspense fallback={<LoadingFiles />}>
-        <TurnSummary {...result} id={id} turn={turn} />
-      </Suspense>
+      {result.changes.map((file) => (
+        <Link
+          key={file.path}
+          className="flex min-h-11 items-center justify-between gap-3"
+          href={filePath(id, file.path) + viewQuery({ kind: "turn", turn })}
+        >
+          <span className="truncate underline" title={file.path}>
+            {file.path}
+          </span>
+          <span className="shrink-0 font-mono text-xs">
+            +{file.additions} −{file.deletions}
+          </span>
+        </Link>
+      ))}
     </section>
   );
 }

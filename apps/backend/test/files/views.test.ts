@@ -63,6 +63,14 @@ test("conversation diffs follow disk, historical diffs stay frozen, and idle edi
       .new,
     { kind: "text", text: "a\nstep\nowner\n" },
   );
+  const revision = files.revision.value;
+  await writeFile(join(repo.path, "a.txt"), "a\nstep\nreplacement\n");
+  await until(files.revision, (value) => value > revision, ctx);
+  assert.deepEqual(
+    (await files.diff({ path: "a.txt", view: { kind: "conversation" } }, ctx))
+      .new,
+    { kind: "text", text: "a\nstep\nreplacement\n" },
+  );
   const frozen = await files.diff(
     { path: "a.txt", view: { kind: "turn", turn: step.turn } },
     ctx,

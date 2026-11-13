@@ -19,6 +19,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
+import { FilesButton } from "@/features/files/files-button";
 import { ShortcutKbd } from "@/features/shortcuts/shortcuts";
 
 export function ConversationHeader({
@@ -107,6 +108,7 @@ export function ConversationHeader({
           </span>
         )}
       </div>
+      <FilesButton id={active.conversation.id} />
       <Button
         size="sm"
         variant="outline"

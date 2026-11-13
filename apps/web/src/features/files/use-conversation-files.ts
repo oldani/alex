@@ -12,6 +12,7 @@ const emptyChanges: FileChange[] = [];
 const emptySteps: Step[] = [];
 export function useConversationFiles(id: string) {
   const { ref, error } = useContract(ConversationFiles, { conversation: id });
+  const revision = useWatch(ref?.revision) ?? 0;
   const repo = useWatch(ref?.repo),
     changes = useWatch(ref?.changes),
     steps = useWatch(ref?.steps);
@@ -21,6 +22,7 @@ export function useConversationFiles(id: string) {
   }, [ref]);
   return {
     repo,
+    revision,
     changes: changes ?? emptyChanges,
     steps: steps ?? emptySteps,
     loading: repo === undefined,

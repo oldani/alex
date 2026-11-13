@@ -61,8 +61,14 @@ export default defineFacet((host) => {
       async () => {
         const { init } = worker();
         let store: Awaited<ReturnType<typeof openSnapshotStore>> = null;
-        let state: { repo: Repo; changes: FileChange[]; steps: Step[] } = {
+        let state: {
+          repo: Repo;
+          revision: number;
+          changes: FileChange[];
+          steps: Step[];
+        } = {
           repo: null,
+          revision: 0,
           changes: [],
           steps: [],
         };
@@ -136,6 +142,7 @@ export default defineFacet((host) => {
         async function refresh(context: Context, tree?: string) {
           if (!store) return;
           const current = tree ?? (await store.snapshot()).tree;
+          const revision = state.revision + (currentTree === current ? 0 : 1);
           currentTree = current;
           const rows = (await files.page(query(Files), 100_000, context)).items;
           const groups = new Map<string, string[]>();
@@ -159,6 +166,7 @@ export default defineFacet((host) => {
           ).items;
           state = {
             repo: await store.repo(),
+            revision,
             changes,
             steps: all
               .sort((a, b) => Number(a.entry) - Number(b.entry))
@@ -354,7 +362,11 @@ export default defineFacet((host) => {
                   }
                 }
               }
-              return { files: result, more };
+              return {
+                files: result,
+                more,
+                changes: candidates.map((f) => f.change),
+              };
             }),
           get state() {
             return state;
@@ -527,6 +539,7 @@ export default defineFacet((host) => {
     );
     return {
       repo: self.derive([state], ([s]) => s.repo),
+      revision: self.derive([state], ([s]) => s.revision),
       changes: self.derive([state], ([s]) => s.changes),
       steps: self.derive([state], ([s]) => s.steps),
       files: async () => native.value.files(),
@@ -571,6 +584,7 @@ export default defineFacet((host) => {
       variant: "owner",
       members: {
         repo: data.repo,
+        revision: data.revision,
         changes: data.changes,
         steps: data.steps,
         ...ownerMethods(data, ["files", "read", "diff", "diffs"]),

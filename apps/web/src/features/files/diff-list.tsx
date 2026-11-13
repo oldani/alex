@@ -2,7 +2,12 @@ import { useMemo, useRef } from "react";
 import { Link } from "wouter";
 import { CodeView } from "@pierre/diffs/react";
 import { parseDiffFromFile, type CodeViewItem } from "@pierre/diffs";
-import type { FileDiff, Side, ChangesView } from "@plugins/files/contract";
+import type {
+  FileDiff,
+  FileChange,
+  Side,
+  ChangesView,
+} from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { PierreProvider, useDiffOptions } from "./pierre";
 import { filePath, viewQuery } from "./routes";
@@ -21,6 +26,7 @@ export function sideNote(side: Side): string {
 }
 export default function DiffList({
   files,
+  changes,
   id,
   view,
   split = false,
@@ -28,6 +34,7 @@ export default function DiffList({
   load,
 }: {
   files: FileDiff[];
+  changes: FileChange[];
   id: string;
   view: ChangesView;
   split?: boolean;
@@ -77,14 +84,36 @@ export default function DiffList({
         items={items}
         className="h-full min-h-48 overscroll-contain"
         options={{ ...options, stickyHeaders: true }}
-        renderHeaderMetadata={(item) => (
-          <Link
-            className="inline-flex min-h-11 items-center px-2 text-xs underline"
-            href={filePath(id, item.id) + viewQuery(view)}
-          >
-            Open file
-          </Link>
-        )}
+        renderCustomHeader={(item) => {
+          const change = changes.find((c) => c.path === item.id),
+            segments = item.id.split("/");
+          return (
+            <Link
+              className="flex min-h-14 items-center justify-between gap-3 border-b bg-background px-3 py-2"
+              href={filePath(id, item.id) + viewQuery(view)}
+              title={item.id}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium underline">
+                  {segments.at(-1)}
+                </span>
+                {segments.length > 1 && (
+                  <span
+                    className="block truncate text-xs text-muted-foreground"
+                    dir="rtl"
+                  >
+                    {segments.slice(0, -1).join("/")}
+                  </span>
+                )}
+              </span>
+              {change && (
+                <span className="shrink-0 font-mono text-xs">
+                  +{change.additions} −{change.deletions}
+                </span>
+              )}
+            </Link>
+          );
+        }}
         renderCodeViewFooter={() =>
           more.map((path) => (
             <div
