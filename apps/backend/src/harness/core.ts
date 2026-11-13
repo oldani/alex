@@ -27,7 +27,7 @@ export function workerCore(
 ) {
   return defineFacet((host, facet) => {
     serveKeyed(host, Extensions);
-    serveKeyed(host, HarnessConfig);
+    host.serve(HarnessConfig, { compose: (table) => table[0]?.value });
     serveKeyed(host, InputGates);
     serveKeyed(host, InputExpansions);
     host.serve(WorkerProcess, { compose: (table) => table[0]?.value });
@@ -42,13 +42,15 @@ export function workerCore(
       );
       const durable = self.open(
         async (ctx) => {
-          // Provider natives and their remote settings can still be opening after
-          // plugin load's first-outcome barrier. Do not expose a harness yet.
-          await until(config, (value) => value.has("default"), ctx);
+          // Plugin load does not wait for the server's `Settings`, which the providers
+          // plugin depends on, so its configuration can arrive after load. This wait
+          // covers startup only; after a reload, `configured()` checks at each use.
+          // Chord's `readyTimeout` bounds it.
+          await until(config, (value) => value !== undefined, ctx);
           const configured = () => {
-            const entry = config.value.get("default");
-            if (!entry) throw new Error("No model configuration installed");
-            return entry;
+            const value = config.value;
+            if (!value) throw new Error("No model configuration installed");
+            return value;
           };
           const harness = await Harness.open(
             await StoreStorage.open(store, "alex.durable", ctx),

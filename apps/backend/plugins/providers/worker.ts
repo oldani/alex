@@ -25,15 +25,13 @@ export default defineFacet((host) => {
     const values = () =>
       inVariant(settings, "worker")?.values.value ?? defaults;
     self.contribute(HarnessConfig, {
-      default: {
-        models: () => service.value.models,
-        settings: () => ({
-          retry: values().retry,
-          toolExecution: values().toolExecution,
-          steeringMode: values().steeringMode,
-          followUpMode: values().followUpMode,
-        }),
-      },
+      models: () => service.value.models,
+      settings: () => ({
+        retry: values().retry,
+        toolExecution: values().toolExecution,
+        steeringMode: values().steeringMode,
+        followUpMode: values().followUpMode,
+      }),
     });
     return {};
   });

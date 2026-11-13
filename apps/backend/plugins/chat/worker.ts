@@ -123,11 +123,16 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   // A change the previous worker committed but could not report (it crashed in between).
   self.onLive((ctx) => report(ctx, false));
   async function requireModel(model: ChatMeta["model"]) {
-    const available = config.value.get("default")?.models();
-    if (
-      !available?.getModel(model.provider, model.modelId) ||
-      !(await available.checkAuth(model.provider).catch(() => undefined))
-    )
+    // A missing configuration is a startup bug, not something the owner can fix in Settings.
+    const value = config.value;
+    if (!value) throw new Error("No model configuration installed");
+    const models = value.models();
+    if (!models.getModel(model.provider, model.modelId))
+      throw domainError(
+        "model_unavailable",
+        "This model is no longer available. Choose another model.",
+      );
+    if (!(await models.checkAuth(model.provider).catch(() => undefined)))
       throw domainError(
         "model_unavailable",
         "Connect this model's provider in Settings",

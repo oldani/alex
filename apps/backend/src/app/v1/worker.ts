@@ -29,10 +29,15 @@ export type WorkerInit = {
   meta: ChatMeta;
 };
 export const Extensions = keyedRegistry<Extension>("alex.extensions");
-export const HarnessConfig = keyedRegistry<{
+/** Model access and harness settings, read at each use. The providers plugin contributes the one value. */
+export type ModelConfig = {
   models: () => Models;
   settings: () => HarnessSettings;
-}>("alex.harness-config");
+};
+export const HarnessConfig = defineRegistry<
+  ModelConfig,
+  ModelConfig | undefined
+>("alex.harness-config", { version: 1 });
 export const InputGates =
   keyedRegistry<(ctx: Ctx) => Promise<void>>("alex.input-gates");
 export const HarnessHost = local("alex.harness-host", {
