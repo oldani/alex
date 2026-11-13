@@ -106,7 +106,10 @@ a worker, and losing the index loses no conversation data.
 
 Each worker feeds its entries to the server in pages of 200, and the server keeps
 a cursor per conversation. Durable commits entries in ID order, so an interrupted
-scan resumes without gaps. The index holds user and assistant text only, not tool
+scan resumes without gaps. Indexing runs automatically when a worker starts and
+after each entry commit; there is no manual rebuild action. After an index reset,
+inactive conversations catch up when their workers next start.
+The index holds user and assistant text only, not tool
 results, thinking, or compaction summaries. `ftsQuery` quotes each query word, so
 raw FTS5 syntax never reaches SQLite.
 

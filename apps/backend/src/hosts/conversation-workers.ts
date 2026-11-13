@@ -29,8 +29,6 @@ const PREFIX = "conversation|";
 const LOG_LIMIT = 1024 * 1024;
 const CRASH_RESTARTS = 5;
 const CRASH_WINDOW_MS = 60_000;
-/** The idle timeout while background work starts workers in turn. */
-const BRIEF_IDLE_MS = 2_000;
 /** One conversation's log: an append stream, rotated to `<path>.1` past `LOG_LIMIT` bytes. */
 function logWriter(path: string) {
   let size = 0;
@@ -75,8 +73,6 @@ export function conversationWorkers(
   const writers = new Map<string, ReturnType<typeof logWriter>>();
   const generation = (id: string) => generations.get(id) ?? 0;
   let closed = false;
-  /** Background work asking for a brief idle timeout (`whileBriefIdle`). */
-  let brief = 0;
   let running = new Set<string>();
   const writer = (id: string) => {
     let value = writers.get(id);
@@ -152,10 +148,7 @@ export function conversationWorkers(
         return init;
       },
       lock: (address) => `alex:${realHome}:worker:${address.params.id}`,
-      idleMs: () =>
-        brief > 0
-          ? Math.min(BRIEF_IDLE_MS, options.idleMs ?? 300_000)
-          : (options.idleMs ?? 300_000),
+      idleMs: () => options.idleMs ?? 300_000,
       plugins,
       onOutput: (address, _stream, chunk) =>
         writer(address.params.id).write(chunk),
@@ -185,18 +178,6 @@ export function conversationWorkers(
     async retry(id: string, ctx: Context) {
       crashes.delete(id);
       await workers.retry(Conversation({ id }), ctx);
-    },
-    /**
-     * Runs `fn` (background work that starts workers one after another, a search rebuild) with a brief idle timeout:
-     * Chord's own idle check stops each worker once nothing holds it and nothing runs in it, never one in use.
-     */
-    async whileBriefIdle<T>(fn: () => Promise<T>) {
-      brief++;
-      try {
-        return await fn();
-      } finally {
-        brief--;
-      }
     },
     /** Stops a deleted conversation's worker and drops what this component kept for it. */
     async forget(id: string, ctx: Context) {

@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { SearchIndexSettings } from "@/components/search-index-settings";
 export function GeneralSettings() {
   const {
     models,
@@ -96,7 +95,6 @@ export function GeneralSettings() {
           Toggle all thinking blocks with ⌘⇧H (Ctrl+Shift+H on Windows/Linux).
         </FieldDescription>
       </Field>
-      <SearchIndexSettings />
       <p role="status" className="text-sm text-muted-foreground">
         {pending ? "Saving…" : ""}
       </p>

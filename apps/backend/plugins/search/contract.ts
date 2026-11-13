@@ -12,7 +12,6 @@ import {
   opt,
   oneOf,
   serverHost,
-  conversationHost,
   type Static,
 } from "@alex/app/v1";
 
@@ -54,10 +53,6 @@ export const searchResultsSchema = obj({
 });
 export type SearchResults = Static<typeof searchResultsSchema>;
 
-/** A running rebuild: conversations scanned out of all. */
-export const rebuildSchema = nullable(obj({ done: int(), total: int() }));
-export type RebuildProgress = Static<typeof rebuildSchema>;
-
 /**
  * The cursor a worker catches up from: entries up to `through` are indexed. `epoch` changes when the index is cleared:
  * a batch from an older epoch is refused, so an interrupted catch-up never moves a fresh cursor past missing entries.
@@ -80,7 +75,6 @@ export const SearchIndex = local("alex.search-index", {
   version: 1,
   params: {},
   members: {
-    rebuild: rebuildSchema,
     cursor: method(obj({ conversation: str() }), cursorSchema),
     index: method(obj({ conversation: str(), ...batch }), accepted),
     /** Drops a deleted conversation's messages and cursor. */
@@ -95,8 +89,6 @@ export const SearchIndex = local("alex.search-index", {
       }),
       obj({ hits: arr(messageHitSchema), more: bool() }),
     ),
-    /** Clears the index and re-indexes every conversation, one worker at a time (a persisted job). */
-    startRebuild: method(obj({})),
   },
 });
 
@@ -122,7 +114,6 @@ export const Search = remote("alex.search", {
   hostAddress: serverHost,
   variants: {
     owner: {
-      state: { rebuilding: rebuildSchema },
       methods: {
         search: method(
           obj({
@@ -133,23 +124,6 @@ export const Search = remote("alex.search", {
           }),
           searchResultsSchema,
         ),
-        /** Starts a rebuild (answers once started); `rebuild` shows its progress. */
-        rebuild: method(obj({})),
-      },
-    },
-  },
-});
-
-/** A conversation worker's indexer, as the server's rebuild drives it (server principal only). */
-export const IndexScan = remote("alex.search-scan", {
-  version: 1,
-  params: { conversation: str() },
-  hostAddress: conversationHost,
-  variants: {
-    server: {
-      methods: {
-        /** Catches up from the server's cursor now; resolves once that scan committed. */
-        scan: method(obj({})),
       },
     },
   },

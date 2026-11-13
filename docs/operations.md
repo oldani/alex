@@ -56,14 +56,3 @@ Its connection closes at once. Other browsers stay signed in.
 
 **Sign out all devices** also signs out your current browser.
 To sign in again, run `npm run owner-link` on the computer.
-
-## Rebuild the search index
-
-Don't delete SQLite files while Alex runs. Deleting the database alone does not
-rebuild the index.
-
-1. Open **Settings → General**.
-2. Click **Rebuild search index** and wait for the progress to finish.
-
-The rebuild scans every conversation, including stopped ones, and resumes after
-a server restart. Alex skips a conversation whose worker cannot start.

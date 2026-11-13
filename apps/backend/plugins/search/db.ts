@@ -136,16 +136,6 @@ export class SearchDb {
     });
   }
 
-  /** Drops everything: every conversation re-indexes from the start. */
-  clear() {
-    this.#transaction(() => {
-      this.#db.exec("DELETE FROM messages; DELETE FROM cursors;");
-      this.#db
-        .prepare("UPDATE meta SET value=? WHERE key='epoch'")
-        .run(randomUUID());
-    });
-  }
-
   /**
    * Best matches of `match` (an `ftsQuery` expression, never raw input) among `conversations` by bm25, newest first on
    * ties: the scope applies before ranking and the limit. At most `limit`, with `more` when there were further matches. Snippets mark matches with `MARK_START`/`MARK_END`.

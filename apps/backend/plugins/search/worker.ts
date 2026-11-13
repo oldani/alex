@@ -14,16 +14,13 @@ import {
 } from "@earendil-works/pi-durable";
 import {
   defineFacet,
-  forbidden,
   inVariant,
   local,
-  method,
-  obj,
   signalOf,
   type Ctx,
 } from "@alex/app/v1";
 import { harnessOf } from "@alex/app/v1/worker";
-import { type IndexedMessage, IndexScan, SearchFeed } from "./contract.ts";
+import { type IndexedMessage, SearchFeed } from "./contract.ts";
 
 const PAGE = 200;
 /** The entry kind a sent message is placed as (the chat plugin's). */
@@ -32,7 +29,7 @@ const USER_ENTRY = "alex.user";
 const Indexer = local("alex.search-indexer", {
   version: 1,
   params: {},
-  members: { scan: method(obj({})) },
+  members: {},
 });
 
 /** Wakes the catch-up loop after entry commits. Subscribed before the first scan, so no commit is missed. */
@@ -182,20 +179,13 @@ export default defineFacet((host) => {
       },
       () => {},
     );
-    /** One scan at a time: the loop's and the server's (a rebuild) share it. */
-    let running: Promise<void> = Promise.resolve();
-    const scan = (ctx: Ctx) => {
-      const next = running.then(() => catchUp(root.value, feed(), ctx));
-      running = next.catch(() => {});
-      return next;
-    };
     // A watch is not an audit log: scan history at start and after every entry commit, so crashes lose nothing.
     self.onLive(async (ctx) => {
       const signal = signalOf(ctx);
       while (!signal.aborted) {
         const seen = commits.value.version;
         try {
-          await scan(ctx);
+          await catchUp(root.value, feed(), ctx);
         } catch (error) {
           if (signal.aborted) return;
           // The server was unreachable or reloading: ask for its cursor again and retry the range.
@@ -206,20 +196,6 @@ export default defineFacet((host) => {
         await commits.value.next(seen, signal).catch(() => {});
       }
     });
-    return {
-      scan: async (_args, ctx) => {
-        await scan(ctx);
-        return null;
-      },
-    };
-  });
-
-  host.serve(IndexScan, (_, principal, self) => {
-    if (principal.kind !== "server") throw forbidden("Server only");
-    const indexer = self.get(Indexer, {});
-    return {
-      variant: "server",
-      members: { scan: (args, ctx) => indexer.scan(args, ctx) },
-    };
+    return {};
   });
 });

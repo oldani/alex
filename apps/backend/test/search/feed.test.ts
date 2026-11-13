@@ -44,7 +44,7 @@ async function fixture(t: test.TestContext) {
         ctx,
       );
   };
-  return { f, ref, search, found, answered, stopAll };
+  return { f, search, found, answered, stopAll };
 }
 
 test("a word in one answer finds that conversation only; search answers with every worker stopped; delete removes hits", {
@@ -91,10 +91,10 @@ test("a word in one answer finds that conversation only; search answers with eve
   assert.deepEqual(after.conversations, []);
 });
 
-test("a killed worker re-indexes from its cursor without duplicates; a rebuild re-indexes a stopped conversation and never stops one in use", {
+test("a killed worker catches up automatically without duplicate search hits", {
   timeout: 60000,
 }, async (t) => {
-  const { f, ref, search, found, answered, stopAll } = await fixture(t);
+  const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
   await answered(one.chat);
   await found("walrus migrates");
@@ -120,41 +120,4 @@ test("a killed worker re-indexes from its cursor without duplicates; a rebuild r
   assert.equal((await search("walruses")).messages.length, 1);
   one.chat.release();
   await stopAll();
-  // A conversation held open through the rebuild keeps its worker.
-  const two = await f.create("And penguins?");
-  await answered(two.chat);
-  const held = `conversation|${two.conversationId}`;
-  const before = f.server.workers.workers.state.value[held];
-  assert.ok(before && before.status === "running");
-  // Rebuild: the index is cleared and the stopped conversation's worker scans again, then stops.
-  const seen: unknown[] = [];
-  const watch = await ref.rebuilding.watch(ctx);
-  watch.start(async (call) => {
-    if (call.kind === "value") seen.push(call.value);
-  });
-  await ref.rebuild({}, ctx);
-  await until(ref.rebuilding, (value) => value === null, ctx);
-  await watch.stop();
-  // Progress was shown: the total, then each conversation done.
-  assert.ok(
-    seen.some(
-      (value) =>
-        value !== null &&
-        typeof value === "object" &&
-        "total" in value &&
-        value.total === 2,
-    ),
-    JSON.stringify(seen),
-  );
-  const rebuilt = await search("walrus");
-  assert.equal(rebuilt.messages.length, 2);
-  // The worker the rebuild started stops through the idle check (brief while rebuilding), not by force.
-  await until(
-    f.server.workers.workers.state,
-    (s) => s[`conversation|${id}`] === undefined,
-    ctx,
-  );
-  const after = f.server.workers.workers.state.value[held];
-  assert.ok(after && after.status === "running" && after.pid === before.pid);
-  assert.equal((await found("southern ice")).messages.length, 1);
 });

@@ -35,26 +35,21 @@ async function open(t: test.TestContext) {
   return { db, path, close };
 }
 
-test("a batch of an older epoch is refused after a clear", async (t) => {
-  const { db } = await open(t);
-  const old = db.epoch;
-  db.index("a", old, [message(1, "walrus")], 1);
-  db.clear();
-  assert.notEqual(db.epoch, old);
-  assert.equal(db.index("a", old, [message(2, "walrus")], 9), false);
-  assert.equal(db.cursor("a"), 0);
-  assert.equal(db.messages(match("walrus"), ALL).hits.length, 0);
-});
-
 test("a schema version change drops the index", async (t) => {
   const { db, path, close } = await open(t);
-  db.index("a", db.epoch, [message(1, "walrus")], 1);
+  const oldEpoch = db.epoch;
+  db.index("a", oldEpoch, [message(1, "walrus")], 1);
   close();
   const raw = new DatabaseSync(path);
   raw.exec(`PRAGMA user_version=${SCHEMA_VERSION + 1}`);
   raw.close();
   const reopened = new SearchDb(path);
   try {
+    assert.notEqual(reopened.epoch, oldEpoch);
+    assert.equal(
+      reopened.index("a", oldEpoch, [message(2, "walrus")], 9),
+      false,
+    );
     assert.equal(reopened.cursor("a"), 0);
     assert.equal(reopened.messages(match("walrus"), ALL).hits.length, 0);
   } finally {
