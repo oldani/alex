@@ -114,6 +114,9 @@ export {
 } from "./refs.ts";
 /** Alex domain error codes, safe to expose over links. */
 export type ErrorCode =
+  | "file_not_found"
+  | "step_not_found"
+  | "too_many_comments"
   | "conversation_not_found"
   | "conversation_busy"
   | "conversation_deleted"

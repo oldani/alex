@@ -1,6 +1,8 @@
 # Plan: project files, conversation changes, and review
 
-Status: draft, waiting for owner approval.
+Status: approved by the owner for implementation. Step 1 implemented: host git runner,
+external snapshot store, attribution, worker tables, and model-step tracking.
+Steps 2–5 remain in progress.
 
 The owner browses the conversation's folder and sees what the conversation
 changed, as diffs. The owner comments on lines and sends the comments together
@@ -80,6 +82,7 @@ runGit(
     env?: Record<string, string>; // merged over process.env
     timeoutMs?: number;            // default 30_000
     maxBytes?: number;             // stdout limit, default 64 MiB
+    input?: string;                // stdin, for atomic update-ref batches
   },
 ): Promise<{ code: number; stdout: Buffer; stderr: string }>;
 ```

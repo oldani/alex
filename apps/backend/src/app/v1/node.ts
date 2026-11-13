@@ -1,5 +1,14 @@
-export { join, basename } from "node:path";
-export { randomUUID } from "node:crypto";
+export {
+  join,
+  basename,
+  dirname,
+  relative,
+  resolve,
+  isAbsolute,
+  sep,
+} from "node:path";
+export { randomUUID, createHash } from "node:crypto";
+export { runGit } from "./node/git-process.ts";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
 export { conversationDirectory } from "../../hosts/store.ts";
@@ -7,7 +16,20 @@ export {
   withoutAbortSignal,
   withAbortSignal,
 } from "@earendil-works/chord/context";
-export { readdir, rm, mkdir, realpath, stat } from "node:fs/promises";
+export {
+  readdir,
+  rm,
+  mkdir,
+  realpath,
+  stat,
+  lstat,
+  readFile,
+  writeFile,
+  copyFile,
+  rename,
+  mkdtemp,
+  open,
+} from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
 export { createGit } from "../../projects/git.ts";

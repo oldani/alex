@@ -43,19 +43,21 @@ as `ANTHROPIC_API_KEY`, and pi's credentials and settings. Connect providers in
 Directories have mode 0700. Databases and secrets have mode 0600. One server
 can use a home at a time.
 
-| Path                                     | Contents                                               |
-| ---------------------------------------- | ------------------------------------------------------ |
-| `owner-key`                              | HMAC signing key                                       |
-| `owner-revoked.json`                     | Revoked session IDs                                    |
-| `devices.json`                           | Device labels and usage times                          |
-| `owner-token.txt`                        | Newest startup invitation                              |
-| `auth.json`                              | Plaintext provider API keys and OAuth tokens           |
-| `server/store.sqlite`                    | Catalog, projects, settings, and provider state        |
-| `server/search.sqlite`                   | Full-text index. Rebuildable, not conversation storage |
-| `workers/conversation/<id>/store.sqlite` | One conversation's Durable records and documents       |
-| `scratch/<id>/`                          | Working directory for a conversation without a project |
-| `cache/`                                 | Worker base and Node compile cache, rebuilt at startup |
-| `logs/conversation-<id>.log`             | Worker output, rotated at 1 MiB with one previous file |
+| Path                                       | Contents                                                        |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| `owner-key`                                | HMAC signing key                                                |
+| `owner-revoked.json`                       | Revoked session IDs                                             |
+| `devices.json`                             | Device labels and usage times                                   |
+| `owner-token.txt`                          | Newest startup invitation                                       |
+| `auth.json`                                | Plaintext provider API keys and OAuth tokens                    |
+| `server/store.sqlite`                      | Catalog, projects, settings, and provider state                 |
+| `server/search.sqlite`                     | Full-text index. Rebuildable, not conversation storage          |
+| `workers/conversation/<id>/store.sqlite`   | One conversation's Durable records and documents                |
+| `snapshots/<repository-key>/`              | External git trees and refs; shared across repository worktrees |
+| `workers/conversation/<id>/snapshot.index` | Private git index for snapshots                                 |
+| `scratch/<id>/`                            | Working directory for a conversation without a project          |
+| `cache/`                                   | Worker base and Node compile cache, rebuilt at startup          |
+| `logs/conversation-<id>.log`               | Worker output, rotated at 1 MiB with one previous file          |
 
 Alex reads API keys in `auth.json` literally. It does not run `!commands` or
 expand `$ENV` values. Alex reloads the file after external edits. An invalid file

@@ -87,6 +87,22 @@ A worker stops after five minutes with no holds, calls, or Durable tasks. A
 crashed worker restarts for its holders up to five times in 60 seconds. After
 that, the page shows **Retry**.
 
+## Conversation file snapshots
+
+The `files` worker plugin snapshots each model tool round into a separate bare
+repository under `snapshots/`, sharing project objects through alternates. Its
+per-conversation index lives beside the worker database. Snapshot commands never
+write the project index, config, refs, or objects. Files are attributed from git
+trees, including bash and nested codemode writes; moving HEAD alone does not
+count as authoring. Recorded steps retain start/end tree refs and a common turn
+key. Once counted, a file’s conversation changes include later disk edits.
+Untracked files over 2 MiB are excluded. Periodic maintenance removes deleted
+conversations’ refs and prunes only objects older than an hour.
+
+The files native opens immediately, publishing the extension before the first
+model request; repository discovery runs on its internal promise queue. This
+avoids a fast first tool round racing native activation.
+
 ## Message delivery
 
 A new conversation needs an explicit model and thinking level (or saved defaults).

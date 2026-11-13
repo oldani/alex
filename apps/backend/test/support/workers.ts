@@ -47,11 +47,11 @@ export const PROVIDERS=[faux.provider];
     client,
     list,
     root,
-    async create(content = "Hello") {
+    async create(content = "Hello", options: { projectId?: string } = {}) {
       const result = await list.create(
         {
           id: uuidv7(),
-          projectId: null,
+          projectId: options.projectId ?? null,
           model: { provider: "faux", modelId: "faux-1" },
           thinking: "off",
           content,
