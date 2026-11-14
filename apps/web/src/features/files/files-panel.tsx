@@ -10,7 +10,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useConversationFiles } from "./use-conversation-files";
 import { type FilesRoute, filesPath } from "./routes";
 import { ChangeDiffs, LoadingFiles } from "./changes";
-import { useReview } from "./review-context";
 const AllFiles = lazy(() => import("./file-tree"));
 const FileView = lazy(() => import("./file-view"));
 const WIDTH_KEY = "alex.files.width";
@@ -27,7 +26,6 @@ export default function FilesPanel({
   const data = useConversationFiles(id, true);
   const [, navigate] = useLocation(),
     mobile = useIsMobile();
-  const review = useReview();
   const { setOpen } = useSidebar();
   useEffect(() => {
     // At tablet widths, make room for chat plus files instead of squeezing chat behind the sidebar.
@@ -135,11 +133,6 @@ export default function FilesPanel({
           )
         )}
       </div>
-      {review?.error && (
-        <p role="alert" className="p-3 text-sm text-destructive">
-          {review.error}
-        </p>
-      )}
       <div className="min-h-0 flex-1">
         <Suspense fallback={<LoadingFiles />}>
           {data.error ? (
@@ -150,12 +143,7 @@ export default function FilesPanel({
               </Button>
             </div>
           ) : route.path ? (
-            <FileView
-              key={route.path}
-              path={route.path}
-              data={data}
-              {...(route.line ? { line: route.line } : {})}
-            />
+            <FileView key={route.path} path={route.path} data={data} />
           ) : route.tab === "all" ? (
             <AllFiles data={data} id={id} />
           ) : data.loading ? (
@@ -171,17 +159,6 @@ export default function FilesPanel({
           )}
         </Suspense>
       </div>
-      {!!review?.comments.length && (
-        <div className="shrink-0 border-t bg-background p-2">
-          <Button
-            className="min-h-11 w-full"
-            variant="outline"
-            onClick={() => navigate(`/c/${id}`)}
-          >
-            Comments ({review.comments.length}) · Back to chat
-          </Button>
-        </div>
-      )}
     </aside>
   );
 }

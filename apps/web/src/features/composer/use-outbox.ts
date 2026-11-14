@@ -69,7 +69,6 @@ export function useOutbox(
             content: message.text,
             requestId: message.id,
             whenBusy: message.whenBusy,
-            draft: message.draft,
           },
           BACKGROUND_CONTEXT,
         );
@@ -77,7 +76,7 @@ export function useOutbox(
       },
       refused,
       restore: (message, error) => {
-        restoreComposerText(id, [message.draft.text]);
+        restoreComposerText(id, [message.text]);
         onErrorRef.current(errorMessage(error));
       },
     });
@@ -100,10 +99,6 @@ export function useOutbox(
   );
   return {
     pending,
-    pendingCommentIds: useMemo(
-      () => new Set(outgoing.flatMap((m) => m.draft.comments)),
-      [outgoing],
-    ),
     /** Submissions still shown as outgoing messages; the queue list leaves them out. */
     pendingSubmissions: useMemo(
       () =>
@@ -114,14 +109,10 @@ export function useOutbox(
         ),
       [pending],
     ),
-    add(
-      text: string,
-      whenBusy: Outgoing["whenBusy"],
-      draft: Outgoing["draft"],
-    ) {
+    add(text: string, whenBusy: Outgoing["whenBusy"]) {
       if (!outbox) return;
       const requestId = uuidv7();
-      outbox.add(outgoingMessage(requestId, text, whenBusy, draft));
+      outbox.add(outgoingMessage(requestId, text, whenBusy));
     },
     takeUnsent: () => outbox?.takeUnsent() ?? [],
   };
@@ -130,12 +121,10 @@ export function outgoingMessage(
   id: string,
   text: string,
   whenBusy: Outgoing["whenBusy"],
-  draft: Outgoing["draft"],
 ): Outgoing {
   return {
     id,
     text,
-    draft,
     whenBusy,
     item: { kind: "user", key: `outgoing:${id}`, content: text },
   };

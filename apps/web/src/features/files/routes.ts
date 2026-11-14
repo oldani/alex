@@ -1,9 +1,9 @@
 export const filesPath = (id: string) => `/c/${encodeURIComponent(id)}/files`;
-export const filePath = (id: string, path: string, line?: number) =>
-  `${filesPath(id)}/${path.split("/").map(encodeURIComponent).join("/")}${line ? `?line=${line}` : ""}`;
+export const filePath = (id: string, path: string) =>
+  `${filesPath(id)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 export type FilesRoute =
   | { panel: false }
-  | { panel: true; tab: "changes" | "all"; path?: string; line?: number };
+  | { panel: true; tab: "changes" | "all"; path?: string };
 export function parseFilesRoute(location: string): FilesRoute {
   const url = new URL(location, "http://alex.local");
   const match = /^\/c\/[^/]+\/files(?:\/(.*))?$/.exec(url.pathname);
@@ -16,11 +16,9 @@ export function parseFilesRoute(location: string): FilesRoute {
   } catch {
     return { panel: false };
   }
-  const line = Number(url.searchParams.get("line"));
   return {
     panel: true,
     tab: url.searchParams.get("tab") === "all" ? "all" : "changes",
     ...(path ? { path } : {}),
-    ...(Number.isSafeInteger(line) && line > 0 ? { line } : {}),
   };
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 // index.html owns the storage key and colors so its pre-paint script agrees.
 const meta = document.querySelector<HTMLMetaElement>(
@@ -18,16 +18,6 @@ export function useTheme() {
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
   );
-  useEffect(() => {
-    const observer = new MutationObserver(() =>
-      setDark(document.documentElement.classList.contains("dark")),
-    );
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     const media = matchMedia("(prefers-color-scheme: dark)");
     function followSystem() {
@@ -52,4 +42,27 @@ export function useTheme() {
     setDark(next);
   }
   return { dark, toggle };
+}
+
+const darkListeners = new Set<() => void>();
+let darkObserver: MutationObserver | undefined;
+function subscribeDark(listener: () => void) {
+  darkListeners.add(listener);
+  darkObserver ??= new MutationObserver(() => {
+    for (const fn of darkListeners) fn();
+  });
+  if (darkListeners.size === 1)
+    darkObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  return () => {
+    darkListeners.delete(listener);
+    if (!darkListeners.size) darkObserver?.disconnect();
+  };
+}
+const isDark = () => document.documentElement.classList.contains("dark");
+/** Whether the page shows dark, following `useTheme`'s owner through one shared observer. */
+export function useIsDark() {
+  return useSyncExternalStore(subscribeDark, isDark);
 }

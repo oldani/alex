@@ -104,6 +104,10 @@ cleanup job.
   round. From then on, its diff is that base against the file on disk. Moving
   HEAD alone (checkout, pull, reset) is not authoring. Commits made during a
   round are.
+- A run's first request takes the start snapshot; each later round in the run
+  starts from the previous round's end, so a run with several rounds costs one
+  snapshot per round. A request after an aborted round drops it, so its start
+  can't claim idle edits.
 - Edits made while the conversation is idle never count. While the files panel
   is open, its view watches the folder and git HEAD/index, so counted files
   show later edits. Watcher failures fall back to five-second refreshes.
@@ -117,7 +121,7 @@ Its `watch` param says whether the holder keeps the folder watched. The files
 native opens immediately and reads the live harness registry without waiting
 for `HarnessHost`, so its hooks are published before the first model request.
 
-## File review surfaces
+## File views
 
 `edit` and `write` tool cards render their patch or file with Pierre, loaded
 only when expanded. Pierre uses a two-worker highlighter pool, wrapped unified
@@ -143,16 +147,9 @@ messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
 idempotent, so a retry after a dropped connection never sends twice. A refusal,
 or six failed tries, returns the text to the composer.
 
-Drafts live in the worker as version 2 of `alex.draft`, with text and up to 100
-review comments, so a draft follows the owner between devices. A comment quotes
-up to 20 lines from one side of a conversation diff or file, and an annotation
-is marked outdated when the quoted lines no longer match. Adds, edits, and
-deletes are optimistic; text-only draft saves preserve comments.
-The composer sends formatted review comments through the normal outbox,
-including steer/follow-up while busy. Each outgoing message captures the raw
-text and comment IDs it used. Acceptance clears matching draft text and only
-those IDs; later comments survive. Pending messages hide their chips immediately,
-and refusal restores the raw text without duplicating comments.
+Drafts live in the worker as the `alex.draft` document, so a draft follows the
+owner between devices. An accepted send clears the draft only if the draft text
+still matches.
 
 ## Search index
 

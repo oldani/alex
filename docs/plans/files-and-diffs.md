@@ -15,7 +15,8 @@ Revisions after implementation:
 - **Unified diffs only.** There is no split layout.
 - **Watching is opt-in.** `ConversationFiles` takes a `watch` param; only the
   open files panel watches the folder.
-- Comments have no outdated chip in the composer; annotations still show it.
+- **No review comments.** Files are read-only views; the composer and draft
+  are unchanged.
 
 The owner browses the conversation's folder and sees what the conversation
 changed, as diffs. The owner comments on lines and sends the comments together

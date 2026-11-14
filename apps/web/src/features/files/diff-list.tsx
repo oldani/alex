@@ -5,7 +5,6 @@ import { parseDiffFromFile, type CodeViewItem } from "@pierre/diffs";
 import type { FileDiff, FileChange, Side } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { PierreProvider, useDiffOptions } from "./pierre";
-import { useReviewSurface, type ReviewMark } from "./review-surface";
 import { filePath } from "./routes";
 export function sideNote(side: Side): string {
   switch (side.kind) {
@@ -19,6 +18,44 @@ export function sideNote(side: Side): string {
     case "unavailable":
       return "No longer available";
   }
+}
+/** Parses each diff once per contents: a re-render with the same files reuses the parsed diff. */
+function useItems(files: FileDiff[]): CodeViewItem<undefined>[] {
+  const cache = useRef(new WeakMap<FileDiff, CodeViewItem<undefined>>());
+  const versions = useRef(new Map<string, number>());
+  return useMemo(
+    () =>
+      files.map((file) => {
+        const cached = cache.current.get(file);
+        if (cached) return cached;
+        const version = (versions.current.get(file.path) ?? 0) + 1;
+        versions.current.set(file.path, version);
+        const note = sideNote(file.old) || sideNote(file.new);
+        const item: CodeViewItem<undefined> = note
+          ? {
+              id: file.path,
+              type: "file",
+              file: { name: file.path, contents: note },
+              version,
+            }
+          : {
+              id: file.path,
+              type: "diff",
+              fileDiff: parseDiffFromFile(
+                file.old.kind === "text"
+                  ? { name: file.path, contents: file.old.text }
+                  : null,
+                file.new.kind === "text"
+                  ? { name: file.path, contents: file.new.text }
+                  : null,
+              ),
+              version,
+            };
+        cache.current.set(file, item);
+        return item;
+      }),
+    [files],
+  );
 }
 export default function DiffList({
   files,
@@ -34,67 +71,14 @@ export default function DiffList({
   load: (path: string) => void;
 }) {
   const options = useDiffOptions();
-  const { annotations, renderAnnotation, select, bar, enabled } =
-    useReviewSurface();
-  const versions = useRef(new Map<string, number>());
-  const items = useMemo(
-    () =>
-      files.map((file): CodeViewItem<ReviewMark> => {
-        const version = (versions.current.get(file.path) ?? 0) + 1;
-        versions.current.set(file.path, version);
-        const note = sideNote(file.old) || sideNote(file.new);
-        if (note)
-          return {
-            id: file.path,
-            type: "file",
-            file: { name: file.path, contents: note },
-            version,
-          };
-        return {
-          id: file.path,
-          type: "diff",
-          annotations: annotations(
-            file.path,
-            "diff",
-            file.old.kind === "text" ? file.old.text : undefined,
-            file.new.kind === "text" ? file.new.text : undefined,
-          ),
-          fileDiff: parseDiffFromFile(
-            file.old.kind === "text"
-              ? { name: file.path, contents: file.old.text }
-              : null,
-            file.new.kind === "text"
-              ? { name: file.path, contents: file.new.text }
-              : null,
-          ),
-          version,
-        };
-      }),
-    [files, annotations],
-  );
+  const items = useItems(files);
   return (
     <PierreProvider>
       <div className="flex h-full min-h-0 flex-col">
-        <CodeView<ReviewMark>
+        <CodeView
           items={items}
           className="min-h-0 flex-1 overflow-auto overscroll-contain"
-          renderAnnotation={(...args) => renderAnnotation(args[0])}
-          options={{
-            ...options,
-            stickyHeaders: true,
-            enableLineSelection: enabled,
-            onLineSelectionEnd: (range, context) => {
-              const file = files.find((f) => f.path === context.item.id);
-              if (file)
-                select(
-                  file.path,
-                  "diff",
-                  range,
-                  file.old.kind === "text" ? file.old.text : undefined,
-                  file.new.kind === "text" ? file.new.text : undefined,
-                );
-            },
-          }}
+          options={{ ...options, stickyHeaders: true }}
           renderCustomHeader={(item) => {
             const change = changes.find((c) => c.path === item.id),
               segments = item.id.split("/");
@@ -141,7 +125,6 @@ export default function DiffList({
             ))
           }
         />
-        {bar}
       </div>
     </PierreProvider>
   );

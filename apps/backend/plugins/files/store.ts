@@ -57,9 +57,12 @@ export async function openSnapshotStore(options: {
   const conversation = conversationDirectory(home, id);
   const directory = join(conversation, "snapshots.git");
   const index = join(conversation, "snapshot.index");
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const init = await runGit(["init", "--bare", "-q", directory], { cwd });
-  if (init.code) throw new Error(init.stderr);
+  if (!(await exists(join(directory, "HEAD")))) {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const init = await runGit(["init", "--bare", "-q", directory], { cwd });
+    if (init.code) throw new Error(init.stderr);
+  }
+  // Rewritten at each open: the project may have moved since.
   await writeFile(
     join(directory, "objects/info/alternates"),
     `${common}/objects\n`,
@@ -108,6 +111,7 @@ export async function openSnapshotStore(options: {
   }
   const pathspec = `:(top)${prefix}`;
   const exclude = (path: string) => `:(exclude,literal,top)${path}`;
+  let excludes: Buffer | undefined;
   return {
     root,
     gitDir,
@@ -125,10 +129,14 @@ export async function openSnapshotStore(options: {
     },
     async snapshot(): Promise<Snapshot> {
       const at = Date.now();
-      const excludes = await readFile(join(common, "info/exclude")).catch(() =>
+      // The project's own excludes apply to snapshots too; copy them only when they change.
+      const current = await readFile(join(common, "info/exclude")).catch(() =>
         Buffer.alloc(0),
       );
-      await writeFile(join(directory, "info/exclude"), excludes);
+      if (!excludes?.equals(current)) {
+        await writeFile(join(directory, "info/exclude"), current);
+        excludes = current;
+      }
       const untracked = (
         await checked([
           "ls-files",

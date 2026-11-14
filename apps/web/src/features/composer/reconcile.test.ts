@@ -9,7 +9,6 @@ const message = (
 ): Outgoing => ({
   id,
   text: `text ${id}`,
-  draft: { text: `text ${id}`, comments: [] },
   whenBusy,
   item: { kind: "user", key: `outgoing:${id}`, content: `text ${id}` },
   ...(sent ? { sent: { submissionId: sent } } : {}),

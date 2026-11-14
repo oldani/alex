@@ -15,7 +15,6 @@ import {
   requireOwner,
   ownerMethods,
   domainError,
-  invalid,
   inVariant,
   textOf,
   type AlexPrincipal,
@@ -38,9 +37,6 @@ import {
   DraftData,
   draftSchema,
   CHAT_METHODS,
-  MAX_COMMENT_LINES,
-  MAX_COMMENTS,
-  type ChatDraft,
   type ConfigureChange,
 } from "./contract.ts";
 import {
@@ -53,9 +49,9 @@ const USER_ENTRY = "alex.user";
 /** The composer's text, persisted in the worker's store. */
 const Draft = defineState("alex.draft", {
   schema: draftSchema,
-  version: 2,
+  version: 1,
   persist: true,
-  initial: () => ({ text: "", comments: [], updatedAt: 0 }),
+  initial: () => ({ text: "", updatedAt: 0 }),
   checkpointWhen: () => true,
 });
 const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
@@ -160,9 +156,6 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     stats: self.derive([stats], ([value]) => value),
     draft: drafts.draft,
     saveDraft: (input, ctx) => drafts.save(input, ctx),
-    addComment: (input, ctx) => drafts.addComment(input, ctx),
-    updateComment: (input, ctx) => drafts.updateComment(input, ctx),
-    removeComment: (input, ctx) => drafts.removeComment(input, ctx),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
@@ -202,11 +195,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         }, ctx);
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
-        if (fresh)
-          await drafts.clearSent(
-            input.draft ?? { text: textOf(input.content), comments: [] },
-            ctx,
-          );
+        if (fresh) await drafts.clearSent({ text: textOf(input.content) }, ctx);
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -298,69 +287,20 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
 export default defineFacet((host) => {
   host.serve(DraftData, (_, self) => {
     const draft = self.state(Draft);
-    /** Changes the draft; a change that edits something is stamped so every device picks it up. */
-    const edit = (fn: (value: ChatDraft) => boolean, ctx: Ctx) =>
-      draft.change((value) => {
-        if (fn(value))
-          value.updatedAt = Math.max(Date.now(), value.updatedAt + 1);
-      }, ctx);
     return {
       draft,
-      addComment: async (comment, ctx) => {
-        if (
-          comment.end < comment.start ||
-          comment.end - comment.start >= MAX_COMMENT_LINES ||
-          comment.quote.split("\n").length > MAX_COMMENT_LINES ||
-          (comment.view === "file" && comment.side === "deletions")
-        )
-          throw invalid(
-            "args",
-            `Select up to ${MAX_COMMENT_LINES} lines on one side`,
-          );
-        await edit((value) => {
-          if (value.comments.some((c) => c.id === comment.id)) return false;
-          if (value.comments.length >= MAX_COMMENTS)
-            throw domainError(
-              "too_many_comments",
-              `Up to ${MAX_COMMENTS} review comments`,
-            );
-          value.comments.push(comment);
-          return true;
-        }, ctx);
-        return null;
-      },
-      updateComment: async ({ id, text }, ctx) => {
-        await edit((value) => {
-          const comment = value.comments.find((c) => c.id === id);
-          if (comment) comment.text = text;
-          return !!comment;
-        }, ctx);
-        return null;
-      },
-      removeComment: async ({ id }, ctx) => {
-        await edit((value) => {
-          const before = value.comments.length;
-          value.comments = value.comments.filter((c) => c.id !== id);
-          return value.comments.length !== before;
-        }, ctx);
-        return null;
-      },
       save: async ({ text }, ctx) => {
-        await edit((value) => {
+        await draft.change((value) => {
           value.text = text;
-          return true;
+          value.updatedAt = Date.now();
         }, ctx);
         return null;
       },
-      clearSent: async ({ text, comments }, ctx) => {
-        await edit((value) => {
-          const before = value.comments.length;
-          value.comments = value.comments.filter(
-            (c) => !comments.includes(c.id),
-          );
-          const cleared = !!value.text && value.text === text;
-          if (cleared) value.text = "";
-          return cleared || value.comments.length !== before;
+      clearSent: async ({ text }, ctx) => {
+        await draft.change((value) => {
+          if (!value.text || value.text !== text) return;
+          value.text = "";
+          value.updatedAt = Date.now();
         }, ctx);
         return null;
       },

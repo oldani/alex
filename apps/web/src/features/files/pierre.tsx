@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { WorkerPoolContextProvider } from "@pierre/diffs/react";
-import { useTheme } from "@/features/settings/use-theme";
+import { useIsDark } from "@/features/settings/use-theme";
 const theme = { light: "pierre-light", dark: "pierre-dark" };
 const poolOptions = {
   poolSize: 2,
@@ -21,7 +21,7 @@ export function PierreProvider({ children }: { children: ReactNode }) {
   );
 }
 export function useDiffOptions() {
-  const { dark } = useTheme();
+  const dark = useIsDark();
   return useMemo(
     () => ({
       theme,

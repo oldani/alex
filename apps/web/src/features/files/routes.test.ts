@@ -1,14 +1,11 @@
 import { expect, it } from "vitest";
 import { filePath, filesPath, parseFilesRoute } from "./routes";
 it("encodes each file segment and decodes spaces and hashes", () => {
-  expect(filePath("id", "src/a #.ts", 12)).toBe(
-    "/c/id/files/src/a%20%23.ts?line=12",
-  );
-  expect(parseFilesRoute(filePath("id", "src/a #.ts", 12))).toEqual({
+  expect(filePath("id", "src/a #.ts")).toBe("/c/id/files/src/a%20%23.ts");
+  expect(parseFilesRoute(filePath("id", "src/a #.ts"))).toEqual({
     panel: true,
     tab: "changes",
     path: "src/a #.ts",
-    line: 12,
   });
 });
 it("parses panel tabs and ordinary chat routes", () => {
@@ -18,7 +15,7 @@ it("parses panel tabs and ordinary chat routes", () => {
     panel: true,
     tab: "all",
   });
-  expect(parseFilesRoute("/c/id/files/a?line=-1")).toEqual({
+  expect(parseFilesRoute("/c/id/files/a")).toEqual({
     panel: true,
     tab: "changes",
     path: "a",

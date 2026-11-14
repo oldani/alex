@@ -1,6 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { SelectedLineRange } from "@pierre/diffs";
-import { useReviewSurface, type ReviewMark } from "./review-surface";
+import { useEffect, useMemo, useState } from "react";
 import { File, MultiFileDiff } from "@pierre/diffs/react";
 import type { FileDiff, Side } from "@plugins/files/contract";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -10,23 +8,16 @@ import type { ConversationFilesState } from "./use-conversation-files";
 import { PierreProvider, useDiffOptions } from "./pierre";
 import { LoadingFiles } from "./changes";
 import { sideNote } from "./diff-list";
+type Loaded = { diff: FileDiff | undefined; side: Side };
+/** A changed file, as its diff or as the file itself; any other file as itself. */
 export default function FileView({
   path,
   data,
-  line,
 }: {
   path: string;
   data: ConversationFilesState;
-  line?: number;
 }) {
-  const surface = useReviewSurface();
-  const [selectedLines, setSelectedLines] = useState<SelectedLineRange | null>(
-    line ? { start: line, end: line, side: "additions" } : null,
-  );
-  const [loaded, setLoaded] = useState<{
-    diff: FileDiff | undefined;
-    side: Side;
-  }>();
+  const [loaded, setLoaded] = useState<Loaded>();
   const [mode, setMode] = useState("diff"),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
@@ -36,65 +27,26 @@ export default function FileView({
     void retry;
     void revision;
     setError("");
-    // A file outside the conversation's changes has no diff: it reads as a plain file.
-    void Promise.allSettled([loadDiff(path), loadRead(path)]).then(
-      ([diff, read]) => {
-        if (!current) return;
-        if (diff.status === "rejected" && read.status === "rejected") {
-          setError(errorMessage(read.reason));
-          return;
-        }
-        setLoaded({
-          diff: diff.status === "fulfilled" ? diff.value : undefined,
-          side:
-            read.status === "fulfilled"
-              ? read.value
-              : diff.status === "fulfilled"
-                ? diff.value.new
-                : { kind: "missing" },
-        });
-      },
-    );
+    // A changed file's diff carries its disk contents; anything else is read as a plain file.
+    loadDiff(path)
+      .then(
+        (diff): Promise<Loaded> | Loaded => ({ diff, side: diff.new }),
+        () => loadRead(path).then((side) => ({ diff: undefined, side })),
+      )
+      .then(
+        (value) => {
+          if (current) setLoaded(value);
+        },
+        (e) => {
+          if (current) setError(errorMessage(e));
+        },
+      );
     return () => {
       current = false;
     };
   }, [loadDiff, loadRead, path, revision, retry]);
+  const text = loaded?.side.kind === "text" ? loaded.side.text : undefined;
   const options = useDiffOptions();
-  const scrolled = useRef("");
-  const fileOptions = {
-    ...options,
-    enableLineSelection: surface.enabled,
-    onLineSelectionChange: setSelectedLines,
-    onLineSelectionEnd: (range: SelectedLineRange | null) => {
-      setSelectedLines(range);
-      const diff = mode === "diff" && loaded?.diff;
-      surface.select(
-        path,
-        diff ? "diff" : "file",
-        range,
-        diff && diff.old.kind === "text" ? diff.old.text : undefined,
-        diff
-          ? diff.new.kind === "text"
-            ? diff.new.text
-            : undefined
-          : loaded?.side.kind === "text"
-            ? loaded.side.text
-            : undefined,
-      );
-    },
-    onPostRender: (node: HTMLElement) => {
-      const targetKey = `${path}:${line}`;
-      if (line && scrolled.current !== targetKey) {
-        const element = (node.shadowRoot ?? node).querySelector(
-          `[data-line="${line}"]`,
-        );
-        if (element) {
-          element.scrollIntoView({ block: "center" });
-          scrolled.current = targetKey;
-        }
-      }
-    },
-  };
   const oldFile = useMemo(
     () =>
       loaded?.diff?.old.kind === "text"
@@ -102,19 +54,9 @@ export default function FileView({
         : null,
     [loaded, path],
   );
-  const newFile = useMemo(
-    () =>
-      loaded?.diff?.new.kind === "text"
-        ? { name: path, contents: loaded.diff.new.text }
-        : null,
-    [loaded, path],
-  );
   const file = useMemo(
-    () => ({
-      name: path,
-      contents: loaded?.side.kind === "text" ? loaded.side.text : "",
-    }),
-    [loaded, path],
+    () => ({ name: path, contents: text ?? "" }),
+    [path, text],
   );
   if (error)
     return (
@@ -126,7 +68,7 @@ export default function FileView({
       </div>
     );
   if (!loaded) return <LoadingFiles />;
-  const diff = mode === "diff" && loaded.diff;
+  const diff = mode === "diff" ? loaded.diff : undefined;
   const note = diff
     ? sideNote(diff.old) || sideNote(diff.new)
     : sideNote(loaded.side) ||
@@ -154,39 +96,11 @@ export default function FileView({
           {note ? (
             <p className="p-4 text-sm text-muted-foreground">{note}</p>
           ) : diff ? (
-            <MultiFileDiff<ReviewMark>
-              lineAnnotations={surface.annotations(
-                path,
-                "diff",
-                oldFile?.contents,
-                newFile?.contents,
-              )}
-              renderAnnotation={surface.renderAnnotation}
-              {...(oldFile
-                ? { oldFile, newFile }
-                : {
-                    oldFile: null,
-                    newFile: newFile ?? { name: path, contents: "" },
-                  })}
-              options={fileOptions}
-              selectedLines={selectedLines}
-            />
+            <MultiFileDiff oldFile={oldFile} newFile={file} options={options} />
           ) : (
-            <File<ReviewMark>
-              lineAnnotations={surface.annotations(
-                path,
-                "file",
-                undefined,
-                file.contents,
-              )}
-              renderAnnotation={surface.renderAnnotation}
-              file={file}
-              options={fileOptions}
-              selectedLines={selectedLines}
-            />
+            <File file={file} options={options} />
           )}
         </div>
-        {surface.bar}
       </div>
     </PierreProvider>
   );

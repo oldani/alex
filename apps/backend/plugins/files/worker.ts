@@ -66,7 +66,8 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
 }
 /**
  * Where the conversation is between model requests and tool rounds: `armed` once a request starts (its start
- * snapshot runs while the model answers), `round` from the round's first tool until `afterTools`.
+ * snapshot runs while the model answers), `round` from the round's first tool until `afterTools`. Within a run, a
+ * round's end snapshot is the next round's start, so only a run's first request takes a fresh one.
  */
 type Phase =
   | { kind: "idle" }
@@ -152,6 +153,8 @@ export default defineFacet((host) => {
         }
 
         let phase: Phase = { kind: "idle" };
+        /** The last round's end, while its run goes on. */
+        let last: Snapshot | undefined;
         const tracked = (start: Promise<Snapshot | undefined>) =>
           start.catch((error) => {
             log(error);
@@ -190,6 +193,7 @@ export default defineFacet((host) => {
             const s = await ensureStore();
             const end = await snapshot();
             if (!s || !end) return;
+            last = end;
             const authored = await authoredFiles(s, start, end);
             const known = new Set(
               (await countedRows(context)).map((r) => r.path),
@@ -297,13 +301,28 @@ export default defineFacet((host) => {
             return () => listeners.delete(fn);
           },
           refresh: (context: Context) => refresh(context),
-          /** Every request re-arms, so idle edits since the last one never count. */
-          arm() {
-            if (phase.kind === "round") return;
+          /**
+           * A request never overlaps a tool round, so a round still open here never reached `afterTools` (an abort or
+           * a crash): it is dropped, so its start can't claim idle edits.
+           */
+          async request(context: Context) {
+            if (phase.kind === "armed") return;
             phase = {
               kind: "armed",
-              start: tracked(snapshot().then((s) => s ?? undefined)),
+              start: last
+                ? Promise.resolve(last)
+                : tracked(snapshot().then((s) => s ?? undefined)),
             };
+            if (round.value.start)
+              await round.change((r) => {
+                r.start = null;
+              }, context);
+          },
+          /** A response without tool calls ends the run: the next one starts from a fresh snapshot. */
+          responded(toolUse: boolean) {
+            if (toolUse) return;
+            last = undefined;
+            phase = { kind: "idle" };
           },
           beforeTool,
           afterTools,
@@ -390,9 +409,12 @@ export default defineFacet((host) => {
         name: "alex.files",
         hooks: [
           hook(GenerationTask, {
-            beforeRequest: () => {
-              native.value.arm();
+            beforeRequest: async (_request, _api, ctx) => {
+              await native.value.request(withoutAbortSignal(ctx)).catch(log);
               return undefined;
+            },
+            afterResponse: (message) => {
+              native.value.responded(message.stopReason === "toolUse");
             },
             afterTools: async (_assistant, _results, _api, ctx) => {
               await native.value.afterTools(withoutAbortSignal(ctx)).catch(log);
