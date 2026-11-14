@@ -24,7 +24,6 @@ import {
   findModel,
   modelKey,
   selection,
-  capitalize,
 } from "@/features/providers/model-selection";
 import {
   Select,
@@ -143,7 +142,6 @@ export function ThinkingPicker({
 }) {
   return (
     <Select
-      items={levels.map((value) => ({ value, label: capitalize(value) }))}
       value={value}
       disabled={disabled}
       onValueChange={(v) => {
@@ -152,13 +150,13 @@ export function ThinkingPicker({
       }}
     >
       <SelectTrigger aria-label={label} size="sm">
-        <SelectValue placeholder="Thinking" />
+        <SelectValue placeholder="Thinking" className="capitalize" />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
           {levels.map((level) => (
-            <SelectItem key={level} value={level}>
-              {capitalize(level)}
+            <SelectItem key={level} value={level} className="capitalize">
+              {level}
             </SelectItem>
           ))}
         </SelectGroup>

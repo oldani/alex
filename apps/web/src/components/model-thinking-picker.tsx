@@ -26,11 +26,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { ModelInfo } from "@plugins/providers/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
-import {
-  modelKey,
-  selection,
-  capitalize,
-} from "@/features/providers/model-selection";
+import { modelKey, selection } from "@/features/providers/model-selection";
 
 const thinks = (model: ModelInfo) =>
   model.thinkingLevels.some((level) => level !== "off");
@@ -119,14 +115,19 @@ export function ModelThinkingPicker({
   );
   const shown = value && thinks(value) && thinking;
   const triggerLabel = value
-    ? `${label}: ${value.name}${shown ? `, ${capitalize(thinking)}` : ""}`
+    ? `${label}: ${value.name}${shown ? `, ${thinking}` : ""}`
     : label;
   const triggerContent = (
     <>
       <span className="truncate">{value?.name ?? "Model"}</span>
       {shown && (
-        <span className="text-muted-foreground">
-          {thinking === "off" ? "No thinking" : capitalize(thinking)}
+        <span
+          className={cn(
+            "text-muted-foreground",
+            thinking !== "off" && "capitalize",
+          )}
+        >
+          {thinking === "off" ? "No thinking" : thinking}
         </span>
       )}
       <ChevronsUpDown
@@ -184,11 +185,11 @@ export function ModelThinkingPicker({
                     <span className="flex items-end gap-2">
                       <span
                         className={cn(
-                          "text-[11px] leading-none",
+                          "text-[11px] leading-none capitalize",
                           !active && "text-muted-foreground",
                         )}
                       >
-                        {capitalize(level)}
+                        {level}
                       </span>
                       <Meter
                         model={model}
@@ -248,9 +249,9 @@ export function ModelThinkingPicker({
                     <ToggleGroupItem
                       key={l}
                       value={l}
-                      className="h-10 flex-1 text-xs"
+                      className="h-10 flex-1 text-xs capitalize"
                     >
-                      {capitalize(l)}
+                      {l}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
@@ -266,7 +267,12 @@ export function ModelThinkingPicker({
                 onClick={() => commit(current)}
               >
                 {current.name}
-                {thinks(current) && level && ` · ${capitalize(level)}`}
+                {thinks(current) && level && (
+                  <>
+                    {" · "}
+                    <span className="capitalize">{level}</span>
+                  </>
+                )}
               </Button>
             </div>
           )}
@@ -329,8 +335,8 @@ function Meter({
           key={l}
           type="button"
           tabIndex={-1}
-          title={capitalize(l)}
-          aria-label={`${model.name}, ${capitalize(l)}`}
+          title={l}
+          aria-label={`${model.name}, ${l}`}
           disabled={!onPick}
           onClick={(e) => {
             e.stopPropagation();

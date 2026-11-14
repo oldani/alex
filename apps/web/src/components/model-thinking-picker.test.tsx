@@ -49,7 +49,7 @@ it("walks models with ↑↓, sets only the highlighted model's thinking with �
     ),
   );
   const trigger = container.querySelector("button");
-  expect(trigger?.textContent).toBe("OpusHigh");
+  expect(trigger?.textContent).toBe("Opushigh");
   await act(async () => trigger?.click());
   const input = document.querySelector<HTMLInputElement>(
     'input[placeholder="Search models"]',
@@ -61,10 +61,10 @@ it("walks models with ↑↓, sets only the highlighted model's thinking with �
     });
   const rows = () =>
     [...document.querySelectorAll("[cmdk-item]")].map((el) => el.textContent);
-  expect(rows()).toEqual(["OpusHigh", "SonnetLow", "MiniNo thinking"]);
+  expect(rows()).toEqual(["Opushigh", "Sonnetlow", "MiniNo thinking"]);
   await press("ArrowDown");
   await press("ArrowRight");
-  expect(rows()).toEqual(["OpusHigh", "SonnetMedium", "MiniNo thinking"]);
+  expect(rows()).toEqual(["Opushigh", "Sonnetmedium", "MiniNo thinking"]);
   await press("Enter");
   expect(onChange).toHaveBeenCalledExactlyOnceWith(
     { provider: "zen", modelId: "Sonnet" },

@@ -4,8 +4,6 @@ import type {
   ThinkingLevel,
 } from "../../../../backend/plugins/settings/contract";
 import { THINKING_LEVELS } from "../../../../backend/plugins/providers/contract";
-export const capitalize = (value: string) =>
-  value.charAt(0).toUpperCase() + value.slice(1);
 export function modelKey(model: ModelSelection) {
   return JSON.stringify([model.provider, model.modelId]);
 }
