@@ -147,6 +147,13 @@ unchanged.
 A new conversation needs an explicit model and thinking level (or saved defaults).
 Alex never picks a model on its own or substitutes one when a choice is unavailable.
 
+The composer picks both in one control. On a desktop, ↑↓ moves through models, ←→
+sets the highlighted model's thinking level, and ↵ uses both; clicking a meter bar
+does the same with a mouse. On a phone, the picker is a bottom sheet: tap a model,
+tap a level, then confirm. Each model keeps the level it was last used with in the
+`thinkingByModel` setting, so changing one model's thinking leaves the others
+alone.
+
 The browser outbox shows a message before the server accepts it, then sends
 messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
 idempotent, so a retry after a dropped connection never sends twice. A refusal,

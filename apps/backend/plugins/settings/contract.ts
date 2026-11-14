@@ -1,6 +1,7 @@
 import {
   remote,
   local,
+  arr,
   method,
   obj,
   str,
@@ -25,6 +26,14 @@ export const settingFields = {
     obj({ provider: str({ min: 1 }), modelId: str({ min: 1 }) }),
   ),
   defaultThinking: nullable(thinkingSchema),
+  /** The level each model was last used with, so changing one model's thinking leaves the others. */
+  thinkingByModel: arr(
+    obj({
+      provider: str({ min: 1 }),
+      modelId: str({ min: 1 }),
+      thinking: thinkingSchema,
+    }),
+  ),
   retry: obj({
     maxRetries: int({ min: 0 }),
     baseDelayMs: num({ min: 0 }),
@@ -39,7 +48,7 @@ export const valuesSchema = obj(settingFields);
 export type SettingsValues = Static<typeof valuesSchema>;
 export type UserSettings = Pick<
   SettingsValues,
-  "showThinking" | "defaultModel" | "defaultThinking"
+  "showThinking" | "defaultModel" | "defaultThinking" | "thinkingByModel"
 >;
 export type ModelSelection = NonNullable<SettingsValues["defaultModel"]>;
 export type ThinkingLevel = Static<typeof thinkingSchema>;
@@ -47,6 +56,7 @@ export const defaults: SettingsValues = {
   showThinking: false,
   defaultModel: null,
   defaultThinking: null,
+  thinkingByModel: [],
   retry: { maxRetries: 3, baseDelayMs: 2000, maxAgentDelayMs: 60000 },
   toolExecution: "parallel",
   steeringMode: "one-at-a-time",

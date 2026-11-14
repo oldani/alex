@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { ModelSelection } from "@plugins/settings/contract";
-import type { ThinkingLevel } from "@plugins/settings/contract";
+import type { ModelInfo } from "@plugins/providers/contract";
+import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import {
   clampThinking,
@@ -18,7 +18,7 @@ import type { ActiveConversation } from "./use-active-conversation";
  * settings; an existing one shows its own and changes it with `PATCH` (applying from the next request).
  */
 export function useModelChoice(active: ActiveConversation) {
-  const { providers, models, settings, providersError, reload } =
+  const { providers, models, settings, patchSettings, providersError, reload } =
     useProviders();
   const [chosen, setChosen] = useState<ModelSelection>();
   const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
@@ -42,27 +42,48 @@ export function useModelChoice(active: ActiveConversation) {
     levels: thinkingLevels,
   } = resolveChoice({ models, requested, thinking: requestedThinking });
   const model = selectedModel ? selection(selectedModel) : null;
-  function setModel(next: ModelSelection) {
-    // Keep the chosen level, clamped to the new model; a blank level stays blank.
-    const level =
-      requestedThinking == null
-        ? undefined
-        : clampThinking(
-            findModel(models, next)?.thinkingLevels ?? [],
-            requestedThinking,
-          );
+  const memory = settings?.thinkingByModel ?? [];
+  /** The model's last-used level, else the current level clamped to it; blank stays blank. */
+  function thinkingFor(info: ModelInfo): ThinkingLevel | null {
+    const levels = info.thinkingLevels;
+    if (!levels.some((level) => level !== "off")) return "off";
+    const saved = memory.find(
+      (m) => m.provider === info.provider && m.modelId === info.id,
+    )?.thinking;
+    const wanted = saved ?? requestedThinking;
+    return wanted == null ? null : clampThinking(levels, wanted);
+  }
+  function remember(info: ModelInfo | undefined, level: ThinkingLevel) {
+    if (!info?.thinkingLevels.some((l) => l !== "off")) return;
+    const others = memory.filter(
+      (m) => m.provider !== info.provider || m.modelId !== info.id,
+    );
+    if (others.length < memory.length && thinkingFor(info) === level) return;
+    patchSettings({
+      thinkingByModel: [
+        ...others,
+        { provider: info.provider, modelId: info.id, thinking: level },
+      ],
+    });
+  }
+  /** Picks a model with its remembered level, or with `level` when the picker set one. */
+  function choose(next: ModelSelection, level?: ThinkingLevel) {
+    const info = findModel(models, next);
+    const thinking = level ?? (info ? thinkingFor(info) : null);
     if (existing) {
-      const change = { model: next, ...(level ? { thinking: level } : {}) };
+      const change = { model: next, ...(thinking ? { thinking } : {}) };
       guess(change, () => active.configure(change));
     } else {
       setChosen(next);
-      setChosenThinking(level);
+      setChosenThinking(thinking ?? undefined);
     }
+    if (thinking) remember(info, thinking);
   }
   function setThinking(next: ThinkingLevel) {
     if (existing)
       guess({ thinking: next }, () => active.configure({ thinking: next }));
     else setChosenThinking(next);
+    remember(selectedModel, next);
   }
   return {
     models: models ?? [],
@@ -78,11 +99,12 @@ export function useModelChoice(active: ActiveConversation) {
         missing.provider,
       modelId: missing.modelId,
     },
-    setModel,
+    choose,
+    thinkingFor,
     cycleModel() {
       const next =
         models && (selectedModel ? nextItem(models, selectedModel) : models[0]);
-      if (next) setModel(selection(next));
+      if (next) choose(selection(next));
     },
     thinking,
     thinkingLevels,

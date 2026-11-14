@@ -21,10 +21,10 @@ import type {
   ThinkingLevel,
 } from "../../../backend/plugins/settings/contract";
 import {
-  capitalize,
   findModel,
   modelKey,
   selection,
+  thinkingLabel,
 } from "@/features/providers/model-selection";
 import {
   Select,
@@ -143,7 +143,7 @@ export function ThinkingPicker({
 }) {
   return (
     <Select
-      items={levels.map((value) => ({ value, label: capitalize(value) }))}
+      items={levels.map((value) => ({ value, label: thinkingLabel(value) }))}
       value={value}
       disabled={disabled}
       onValueChange={(v) => {
@@ -158,7 +158,7 @@ export function ThinkingPicker({
         <SelectGroup>
           {levels.map((level) => (
             <SelectItem key={level} value={level}>
-              {capitalize(level)}
+              {thinkingLabel(level)}
             </SelectItem>
           ))}
         </SelectGroup>

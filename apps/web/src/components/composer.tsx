@@ -14,7 +14,7 @@ import type { SendMode } from "@/features/conversations/commands";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { queue, textOf, usageTotals } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
-import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
+import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -178,20 +178,14 @@ export function Composer({
               />
               <InputGroupAddon align="block-end" className="flex-wrap gap-2">
                 <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-                  <ModelPicker
+                  <ModelThinkingPicker
                     models={choice.models}
-                    value={choice.model}
-                    onChange={choice.setModel}
+                    value={choice.selectedModel}
+                    thinking={choice.thinking}
+                    thinkingFor={choice.thinkingFor}
+                    onChange={choice.choose}
+                    returnFocus={inputRef}
                   />
-                  {(!choice.selectedModel ||
-                    choice.thinkingLevels.some((level) => level !== "off")) && (
-                    <ThinkingPicker
-                      value={choice.thinking}
-                      levels={choice.thinkingLevels}
-                      disabled={!choice.selectedModel}
-                      onChange={choice.setThinking}
-                    />
-                  )}
                   {running && (
                     <Button
                       type="button"
