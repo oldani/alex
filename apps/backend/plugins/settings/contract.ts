@@ -72,12 +72,12 @@ export const settingChange = union(
   ),
 ) as Schema<unknown> as Schema<Change>;
 export const SettingsData = local("alex.settings-data", {
-  version: 1,
+  version: 2,
   params: {},
   members: { values: valuesSchema, set: method(settingChange) },
 });
 export const Settings = remote("alex.settings", {
-  version: 1,
+  version: 2,
   params: {},
   hostAddress: serverHost,
   variants: {
