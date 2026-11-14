@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import type { ModelInfo } from "@plugins/providers/contract";
 import { useProviders } from "@/features/providers/use-providers";
-import { THINKING_LEVELS } from "../../../backend/plugins/providers/contract";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
-import { ModelPicker, ThinkingPicker } from "@/components/model-picker";
+import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import {
   Field,
   FieldGroup,
@@ -68,32 +68,32 @@ export function GeneralSettings() {
     );
   const save = patchSettings;
   const selected = findModel(models, settings.defaultModel);
-  const levels = selected?.thinkingLevels ?? THINKING_LEVELS;
+  // Switching the default model carries the default level over, clamped to what the model supports.
+  const levelFor = (model: ModelInfo) =>
+    clampThinking(model.thinkingLevels, settings.defaultThinking ?? "medium");
   return (
     <FieldGroup className="mt-6 max-w-2xl">
       <Field>
-        <FieldLabel>Default model</FieldLabel>
+        <FieldLabel>Default model and thinking</FieldLabel>
         <Clearable
-          label="Clear default model"
+          label="Clear default model and thinking"
           onClear={
-            !!settings.defaultModel && (() => save({ defaultModel: null }))
+            !!(settings.defaultModel || settings.defaultThinking) &&
+            (() => save({ defaultModel: null, defaultThinking: null }))
           }
         >
-          <ModelPicker
-            label="Default model"
+          <ModelThinkingPicker
+            label="Default model and thinking"
+            placeholder="Choose for each conversation"
+            variant="outline"
+            side="bottom"
+            align="start"
             models={models}
-            value={settings.defaultModel}
-            onChange={(next) =>
-              save({
-                defaultModel: next,
-                defaultThinking:
-                  settings.defaultThinking === null
-                    ? null
-                    : clampThinking(
-                        findModel(models, next)?.thinkingLevels ?? levels,
-                        settings.defaultThinking,
-                      ),
-              })
+            value={selected}
+            thinking={selected ? levelFor(selected) : null}
+            thinkingFor={levelFor}
+            onChange={(next, level) =>
+              save({ defaultModel: next, defaultThinking: level ?? null })
             }
           />
         </Clearable>
@@ -107,27 +107,6 @@ export function GeneralSettings() {
             choose another model.
           </FieldDescription>
         )}
-      </Field>
-      <Field>
-        <FieldLabel>Default thinking</FieldLabel>
-        <Clearable
-          label="Clear default thinking"
-          onClear={
-            settings.defaultThinking !== null &&
-            (() => save({ defaultThinking: null }))
-          }
-        >
-          <ThinkingPicker
-            label="Default thinking"
-            levels={levels}
-            value={
-              settings.defaultThinking === null
-                ? null
-                : clampThinking(levels, settings.defaultThinking)
-            }
-            onChange={(value) => save({ defaultThinking: value })}
-          />
-        </Clearable>
       </Field>
       <Field>
         <FieldLabel>Thinking blocks</FieldLabel>

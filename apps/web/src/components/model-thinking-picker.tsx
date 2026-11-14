@@ -61,6 +61,10 @@ export function ModelThinkingPicker({
   onChange,
   returnFocus,
   label = "Model and thinking",
+  placeholder = "Model",
+  variant = "ghost",
+  side = "top",
+  align = "end",
 }: {
   models: readonly ModelInfo[];
   value: ModelInfo | undefined;
@@ -69,6 +73,10 @@ export function ModelThinkingPicker({
   onChange: (model: ModelSelection, thinking?: ThinkingLevel) => void;
   returnFocus?: RefObject<HTMLElement | null>;
   label?: string;
+  placeholder?: string;
+  variant?: "ghost" | "outline";
+  side?: "top" | "bottom";
+  align?: "start" | "end";
 }) {
   const mobile = useIsMobile();
   const input = useRef<HTMLInputElement>(null);
@@ -108,7 +116,7 @@ export function ModelThinkingPicker({
   const trigger = (
     <Button
       type="button"
-      variant="ghost"
+      variant={variant}
       size="sm"
       className="min-w-0 max-w-full justify-between gap-1.5"
     />
@@ -119,7 +127,7 @@ export function ModelThinkingPicker({
     : label;
   const triggerContent = (
     <>
-      <span className="truncate">{value?.name ?? "Model"}</span>
+      <span className="truncate">{value?.name ?? placeholder}</span>
       {shown && (
         <span
           className={cn(
@@ -287,8 +295,8 @@ export function ModelThinkingPicker({
         {triggerContent}
       </PopoverTrigger>
       <PopoverContent
-        side="top"
-        align="end"
+        side={side}
+        align={align}
         // A touch open (a tablet) shouldn't raise the on-screen keyboard over the list.
         initialFocus={(type) => (type === "touch" ? false : input.current)}
         {...(returnFocus ? { finalFocus: returnFocus } : {})}

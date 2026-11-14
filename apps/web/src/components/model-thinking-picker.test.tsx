@@ -7,11 +7,16 @@ import type { ThinkingLevel } from "@plugins/settings/contract";
 import { ModelThinkingPicker } from "./model-thinking-picker";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-const model = (id: string, thinkingLevels: ThinkingLevel[]): ModelInfo => ({
-  provider: "zen",
-  providerName: "OpenCode Zen",
+const model = (
+  id: string,
+  thinkingLevels: ThinkingLevel[],
+  provider = "zen",
+  name = id,
+): ModelInfo => ({
+  provider,
+  providerName: provider === "zen" ? "OpenCode Zen" : "OpenRouter",
   id,
-  name: id,
+  name,
   reasoning: thinkingLevels.length > 1,
   thinkingLevels,
   contextWindow: 1000,
@@ -32,43 +37,92 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
 });
-
-it("walks models with ↑↓, sets only the highlighted model's thinking with ←→, and uses both with ↵", async () => {
+async function open(props: {
+  models: ModelInfo[];
+  value?: ModelInfo | undefined;
+  onChange: (...args: unknown[]) => void;
+}) {
   document.body.append(container);
   root = createRoot(container);
-  const onChange = vi.fn();
   await act(async () =>
     root.render(
       <ModelThinkingPicker
-        models={models}
-        value={models[0]}
-        thinking="high"
+        models={props.models}
+        value={props.value}
+        thinking={props.value ? "high" : null}
         thinkingFor={(m) => remembered[m.id] ?? "off"}
-        onChange={onChange}
+        onChange={props.onChange}
       />,
     ),
   );
   const trigger = container.querySelector("button");
-  expect(trigger?.textContent).toBe("Opushigh");
   await act(async () => trigger?.click());
   const input = document.querySelector<HTMLInputElement>(
     'input[placeholder="Search models"]',
   );
-  if (!input) throw new Error("Search input did not open");
-  const press = (key: string) =>
-    act(async () => {
-      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
-    });
-  const rows = () =>
-    [...document.querySelectorAll("[cmdk-item]")].map((el) => el.textContent);
+  if (!trigger || !input) throw new Error("Picker did not open");
+  return { trigger, input };
+}
+const press = (input: HTMLInputElement, key: string) =>
+  act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+const rows = () =>
+  [...document.querySelectorAll("[cmdk-item]")].map((el) => el.textContent);
+
+it("walks models with ↑↓, sets only the highlighted model's thinking with ←→, and uses both with ↵", async () => {
+  const onChange = vi.fn();
+  const { trigger, input } = await open({
+    models,
+    value: models[0],
+    onChange,
+  });
+  expect(trigger.textContent).toBe("Opushigh");
   expect(rows()).toEqual(["Opushigh", "Sonnetlow", "MiniNo thinking"]);
-  await press("ArrowDown");
-  await press("ArrowRight");
+  await press(input, "ArrowDown");
+  await press(input, "ArrowRight");
   expect(rows()).toEqual(["Opushigh", "Sonnetmedium", "MiniNo thinking"]);
-  await press("Enter");
+  await press(input, "Enter");
   expect(onChange).toHaveBeenCalledExactlyOnceWith(
     { provider: "zen", modelId: "Sonnet" },
     "medium",
   );
   expect(document.querySelector("[cmdk-item]")).toBeNull();
+});
+
+it("searches provider names and model IDs, then returns the exact model selection", async () => {
+  const onChange = vi.fn();
+  const { input } = await open({
+    models: [
+      model("shared", ["off"], "zen", "Alpha"),
+      model("beta-code", ["off", "high"], "zen", "Beta"),
+      model("shared", ["off"], "router", "Alpha"),
+    ],
+    onChange,
+  });
+  const setValue = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value",
+  )?.set;
+  async function search(value: string) {
+    await act(async () => {
+      setValue?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  const headings = () =>
+    [...document.querySelectorAll("[cmdk-group-heading]")].map(
+      (el) => el.textContent,
+    );
+  await search("alpha");
+  expect(headings()).toEqual(["OpenCode Zen", "OpenRouter"]);
+  await search("openrouter");
+  expect(rows()).toEqual(["AlphaNo thinking"]);
+  await search("beta-code");
+  expect(rows()).toEqual(["Betaoff"]);
+  await press(input, "Enter");
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(
+    { provider: "zen", modelId: "beta-code" },
+    "off",
+  );
 });

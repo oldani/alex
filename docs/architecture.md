@@ -154,6 +154,8 @@ tap a level, then confirm. Each model keeps the level it was last used with in t
 `thinkingByModel` setting, so changing one model's thinking leaves the others
 alone. A model without one uses the current level (which starts from the default
 thinking setting), else medium, clamped to the levels the model supports.
+Settings uses the same picker for the default model and thinking; clearing it
+blanks both, so each new conversation starts unchosen.
 
 The browser outbox shows a message before the server accepts it, then sends
 messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
