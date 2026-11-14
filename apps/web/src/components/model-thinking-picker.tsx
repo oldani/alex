@@ -29,7 +29,7 @@ import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import {
   modelKey,
   selection,
-  thinkingLabel,
+  capitalize,
 } from "@/features/providers/model-selection";
 
 const thinks = (model: ModelInfo) =>
@@ -69,7 +69,7 @@ export function ModelThinkingPicker({
   models: readonly ModelInfo[];
   value: ModelInfo | undefined;
   thinking: ThinkingLevel | null;
-  thinkingFor: (model: ModelInfo) => ThinkingLevel | null;
+  thinkingFor: (model: ModelInfo) => ThinkingLevel;
   onChange: (model: ModelSelection, thinking?: ThinkingLevel) => void;
   returnFocus?: RefObject<HTMLElement | null>;
   label?: string;
@@ -100,18 +100,11 @@ export function ModelThinkingPicker({
     setDrafts((d) => ({ ...d, [keyOf(model)]: level }));
   }
   function step(model: ModelInfo, delta: 1 | -1) {
-    if (!thinks(model)) return;
     const levels = model.thinkingLevels;
-    const level = levelOf(model);
-    const next =
-      level === null
-        ? delta > 0
-          ? levels.find((l) => l !== "off")
-          : levels[0]
-        : levels[levels.indexOf(level) + delta];
-    if (next) setLevel(model, next);
+    const next = levels[levels.indexOf(levelOf(model)) + delta];
+    if (next && thinks(model)) setLevel(model, next);
   }
-  function commit(model: ModelInfo, level = levelOf(model) ?? undefined) {
+  function commit(model: ModelInfo, level = levelOf(model)) {
     onChange(selection(model), level);
     setOpen(false);
   }
@@ -126,14 +119,14 @@ export function ModelThinkingPicker({
   );
   const shown = value && thinks(value) && thinking;
   const triggerLabel = value
-    ? `${label}: ${value.name}${shown ? `, ${thinkingLabel(thinking)}` : ""}`
+    ? `${label}: ${value.name}${shown ? `, ${capitalize(thinking)}` : ""}`
     : label;
   const triggerContent = (
     <>
       <span className="truncate">{value?.name ?? "Model"}</span>
       {shown && (
         <span className="text-muted-foreground">
-          {thinking === "off" ? "No thinking" : thinkingLabel(thinking)}
+          {thinking === "off" ? "No thinking" : capitalize(thinking)}
         </span>
       )}
       <ChevronsUpDown
@@ -187,14 +180,15 @@ export function ModelThinkingPicker({
                 >
                   <span className="min-w-0 flex-1 truncate">{model.name}</span>
                   {thinks(model) ? (
-                    <>
+                    // The text sits on the bars' baseline, so label and meter read as one unit.
+                    <span className="flex items-end gap-2">
                       <span
                         className={cn(
-                          "text-[11px]",
+                          "text-[11px] leading-none",
                           !active && "text-muted-foreground",
                         )}
                       >
-                        {level ? thinkingLabel(level) : "Choose thinking"}
+                        {capitalize(level)}
                       </span>
                       <Meter
                         model={model}
@@ -202,7 +196,7 @@ export function ModelThinkingPicker({
                         active={active}
                         onPick={mobile ? undefined : (l) => commit(model, l)}
                       />
-                    </>
+                    </span>
                   ) : (
                     <span className="text-[11px] text-muted-foreground">
                       No thinking
@@ -256,7 +250,7 @@ export function ModelThinkingPicker({
                       value={l}
                       className="h-10 flex-1 text-xs"
                     >
-                      {thinkingLabel(l)}
+                      {capitalize(l)}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>
@@ -269,12 +263,10 @@ export function ModelThinkingPicker({
                 type="button"
                 size="lg"
                 className="h-11 w-full text-sm"
-                disabled={thinks(current) && !level}
                 onClick={() => commit(current)}
               >
                 {current.name}
-                {thinks(current) &&
-                  ` · ${level ? thinkingLabel(level) : "Choose thinking"}`}
+                {thinks(current) && level && ` · ${capitalize(level)}`}
               </Button>
             </div>
           )}
@@ -325,11 +317,11 @@ function Meter({
   onPick,
 }: {
   model: ModelInfo;
-  level: ThinkingLevel | null;
+  level: ThinkingLevel;
   active: boolean;
   onPick: ((level: ThinkingLevel) => void) | undefined;
 }) {
-  const at = level ? model.thinkingLevels.indexOf(level) : -1;
+  const at = model.thinkingLevels.indexOf(level);
   return (
     <span className="flex items-end">
       {model.thinkingLevels.map((l, i) => (
@@ -337,14 +329,14 @@ function Meter({
           key={l}
           type="button"
           tabIndex={-1}
-          title={thinkingLabel(l)}
-          aria-label={`${model.name}, ${thinkingLabel(l)}`}
+          title={capitalize(l)}
+          aria-label={`${model.name}, ${capitalize(l)}`}
           disabled={!onPick}
           onClick={(e) => {
             e.stopPropagation();
             onPick?.(l);
           }}
-          className="group/bar flex h-5 w-1.5 items-end justify-center disabled:pointer-events-none"
+          className="group/bar flex w-1.5 items-end justify-center disabled:pointer-events-none"
         >
           <span
             style={{ height: 5 + i * 2.5 }}

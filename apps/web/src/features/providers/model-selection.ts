@@ -6,9 +6,6 @@ import type {
 import { THINKING_LEVELS } from "../../../../backend/plugins/providers/contract";
 export const capitalize = (value: string) =>
   value.charAt(0).toUpperCase() + value.slice(1);
-/** How a thinking level reads in the UI. */
-export const thinkingLabel = (level: ThinkingLevel) =>
-  level === "xhigh" ? "Extra high" : capitalize(level);
 export function modelKey(model: ModelSelection) {
   return JSON.stringify([model.provider, model.modelId]);
 }

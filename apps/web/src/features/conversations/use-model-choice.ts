@@ -43,16 +43,19 @@ export function useModelChoice(active: ActiveConversation) {
   } = resolveChoice({ models, requested, thinking: requestedThinking });
   const model = selectedModel ? selection(selectedModel) : null;
   const memory = settings?.thinkingByModel ?? [];
-  /** The model's last-used level, else the current level clamped to it; blank stays blank. */
-  function thinkingFor(info: ModelInfo): ThinkingLevel | null {
-    const levels = info.thinkingLevels;
-    if (!levels.some((level) => level !== "off")) return "off";
+  /** The model's last-used level, else the current one (seeded from the default), else medium; clamped. */
+  function thinkingFor(info: ModelInfo): ThinkingLevel {
     const saved = memory.find(
       (m) => m.provider === info.provider && m.modelId === info.id,
     )?.thinking;
-    const wanted = saved ?? requestedThinking;
-    return wanted == null ? null : clampThinking(levels, wanted);
+    return clampThinking(
+      info.thinkingLevels,
+      saved ?? requestedThinking ?? "medium",
+    );
   }
+  // Unset only until a model is known; the picker always shows a level for one.
+  const shownThinking =
+    thinking ?? (selectedModel ? thinkingFor(selectedModel) : null);
   function remember(info: ModelInfo | undefined, level: ThinkingLevel) {
     if (!info?.thinkingLevels.some((l) => l !== "off")) return;
     const others = memory.filter(
@@ -69,13 +72,13 @@ export function useModelChoice(active: ActiveConversation) {
   /** Picks a model with its remembered level, or with `level` when the picker set one. */
   function choose(next: ModelSelection, level?: ThinkingLevel) {
     const info = findModel(models, next);
-    const thinking = level ?? (info ? thinkingFor(info) : null);
+    const thinking = level ?? (info ? thinkingFor(info) : undefined);
     if (existing) {
       const change = { model: next, ...(thinking ? { thinking } : {}) };
       guess(change, () => active.configure(change));
     } else {
       setChosen(next);
-      setChosenThinking(thinking ?? undefined);
+      setChosenThinking(thinking);
     }
     if (thinking) remember(info, thinking);
   }
@@ -106,14 +109,14 @@ export function useModelChoice(active: ActiveConversation) {
         models && (selectedModel ? nextItem(models, selectedModel) : models[0]);
       if (next) choose(selection(next));
     },
-    thinking,
+    thinking: shownThinking,
     thinkingLevels,
     setThinking,
     cycleThinking() {
       const next =
-        thinking === null
+        shownThinking === null
           ? thinkingLevels.find((level) => level !== "off")
-          : nextItem(thinkingLevels, thinking);
+          : nextItem(thinkingLevels, shownThinking);
       if (next) setThinking(next);
     },
     /** Forget the local choice, for a fresh draft. */
