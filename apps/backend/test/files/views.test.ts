@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { writeFile, appendFile, symlink } from "node:fs/promises";
-import { workerFixture } from "../support/workers.ts";
-import { gitRepo } from "../support/git.ts";
-import { ctx } from "../support/chord.ts";
+import { workerFixture } from "#support/workers.ts";
+import { gitRepo } from "#support/git.ts";
+import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-import { Projects } from "../../plugins/projects/contract.ts";
-import { ConversationFiles } from "../../plugins/files/contract.ts";
+import { Projects } from "#plugins/projects/contract.ts";
+import { ConversationFiles } from "#plugins/files/contract.ts";
 
 test("conversation diffs follow disk while watched, and idle edits are not attributed", {
   timeout: 25000,

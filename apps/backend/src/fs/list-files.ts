@@ -3,7 +3,7 @@ import { opendir } from "node:fs/promises";
 import { join } from "node:path";
 import ignore from "ignore";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { ExecutionEnv } from "../harness/execution-env.ts";
+import type { ExecutionEnv } from "#src/harness/execution-env.ts";
 
 export type ListedFile = { path: string; kind: "file" | "directory" };
 export type Listing = { entries: ListedFile[]; truncated: boolean };

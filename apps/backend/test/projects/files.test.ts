@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { NodeExecutionEnv } from "@alex/app/v1/node";
-import { createFileSearch, rankFiles } from "../../plugins/projects/files.ts";
+import { createFileSearch, rankFiles } from "#plugins/projects/files.ts";
 
 const file = (path: string) => ({ path, kind: "file" as const });
 const dir = (path: string) => ({ path, kind: "directory" as const });

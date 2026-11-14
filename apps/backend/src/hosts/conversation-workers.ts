@@ -23,8 +23,8 @@ import {
   Conversation,
   type AlexPrincipal,
   type ChatMeta,
-} from "../app/v1/index.ts";
-import type { WorkerInit } from "../app/v1/worker.ts";
+} from "#src/app/v1/index.ts";
+import type { WorkerInit } from "#src/app/v1/worker.ts";
 const PREFIX = "conversation|";
 const LOG_LIMIT = 1024 * 1024;
 const CRASH_RESTARTS = 5;

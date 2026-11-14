@@ -1,12 +1,12 @@
 import { uuidv7 } from "@earendil-works/pi-ai";
 import { cp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { openPlugins, PLUGINS_DIRECTORY } from "../../src/hosts/plugins.ts";
-import { createServer } from "../../src/server.ts";
-import { readConfig } from "../../src/config.ts";
+import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
+import { createServer } from "#src/server.ts";
+import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
-import { Conversations } from "../../plugins/conversations/contract.ts";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { Conversations } from "#plugins/conversations/contract.ts";
+import { Chat } from "#plugins/chat/contract.ts";
 export async function workerFixture(
   options: {
     responses?: string;

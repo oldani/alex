@@ -4,8 +4,8 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import type {
   DirectoryEntry,
   DirectoryListing,
-} from "../../plugins/projects/contract.ts";
-import { domainError } from "../app/v1/index.ts";
+} from "#plugins/projects/contract.ts";
+import { domainError } from "#src/app/v1/index.ts";
 
 // Host-only filesystem access: canonicalization and following directory symlinks
 // need Node stat (ExecutionEnv.fileInfo deliberately reports symlinks themselves).

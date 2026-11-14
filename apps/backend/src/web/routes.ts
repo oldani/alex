@@ -7,7 +7,7 @@ import {
   type HttpResponse,
 } from "@earendil-works/chord/http";
 import type { Ctx } from "@earendil-works/chord";
-import type { OwnerAccess } from "../auth/owner-access.ts";
+import type { OwnerAccess } from "#src/auth/owner-access.ts";
 const MIME: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",

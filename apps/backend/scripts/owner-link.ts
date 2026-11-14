@@ -2,8 +2,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compile, obj, str } from "@earendil-works/pi-schema";
-import { readConfig, localOrigin, linkOrigin } from "../src/config.ts";
-import { localOwnerProof } from "../src/auth/owner-access.ts";
+import { readConfig, localOrigin, linkOrigin } from "#src/config.ts";
+import { localOwnerProof } from "#src/auth/owner-access.ts";
 const config = readConfig(process.env);
 const local = new URL(localOrigin(config));
 const origin = linkOrigin(process.argv[2] ?? config.publicUrl ?? local.origin);

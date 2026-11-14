@@ -9,7 +9,7 @@ import { chmod, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compile, map, num, obj, str } from "@earendil-works/pi-schema";
 import type { HttpRequest } from "@earendil-works/chord/http";
-import { domainError } from "../app/v1/index.ts";
+import { domainError } from "#src/app/v1/index.ts";
 
 export const TOKEN_LIFETIME = 10 * 60_000;
 const CHALLENGE_LIFETIME = 60_000;

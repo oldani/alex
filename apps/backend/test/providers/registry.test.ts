@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PROVIDERS } from "../../plugins/providers/registry.ts";
+import { PROVIDERS } from "#plugins/providers/registry.ts";
 
 test("every offered provider exists and has chat models", () => {
   assert.equal(PROVIDERS.length, 9);

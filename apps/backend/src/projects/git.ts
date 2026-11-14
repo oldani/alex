@@ -1,11 +1,8 @@
 import { realpath } from "node:fs/promises";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type {
-  GitStatus,
-  ProjectBranches,
-} from "../../plugins/projects/contract.ts";
-import type { ExecutionEnv } from "../harness/execution-env.ts";
-import { domainError } from "../app/v1/index.ts";
+import type { GitStatus, ProjectBranches } from "#plugins/projects/contract.ts";
+import type { ExecutionEnv } from "#src/harness/execution-env.ts";
+import { domainError } from "#src/app/v1/index.ts";
 
 const HEADS = "refs/heads/";
 const REMOTES = "refs/remotes/";

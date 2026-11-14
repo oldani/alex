@@ -1,5 +1,5 @@
 import { defineDoc } from "@earendil-works/pi-durable";
-import type { ChatMeta } from "../app/v1/input.ts";
+import type { ChatMeta } from "#src/app/v1/input.ts";
 export type ConversationMeta = ChatMeta & { titleAttempted?: boolean };
 /** Written from `WorkerInit.meta` when the root conversation is created; `initial` is never read before that. */
 export const ConversationDoc = defineDoc<ConversationMeta>({

@@ -3,7 +3,7 @@ import type { Store } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Harness } from "@earendil-works/pi-durable";
 import { StoreStorage } from "@earendil-works/pi-durable/storage/store";
-import { defineFacet, serveKeyed, until } from "../app/v1/index.ts";
+import { defineFacet, serveKeyed, until } from "#src/app/v1/index.ts";
 import {
   Extensions,
   HarnessConfig,
@@ -14,7 +14,7 @@ import {
   WorkerProcess,
   type WorkerInit,
   type WorkerParts,
-} from "../app/v1/worker.ts";
+} from "#src/app/v1/worker.ts";
 import { ConversationDoc } from "./conversation-doc.ts";
 import { durableRegistry } from "./registry.ts";
 import { createEnvironments } from "./environments.ts";

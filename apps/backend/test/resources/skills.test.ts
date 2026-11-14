@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { loadSkillsFromDir } from "../../plugins/resources/skills.ts";
+import { loadSkillsFromDir } from "#plugins/resources/skills.ts";
 
 function writeSkill(dir: string, frontmatter: string) {
   mkdirSync(dir, { recursive: true });

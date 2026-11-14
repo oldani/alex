@@ -3,12 +3,12 @@ import test from "node:test";
 import { mkdir, writeFile, symlink, stat } from "node:fs/promises";
 import { join } from "node:path";
 import WebSocket from "ws";
-import { createServer } from "../../src/server.ts";
-import { temporaryHome, clientOf, ctx } from "../support/chord.ts";
-import { Settings } from "../../plugins/settings/contract.ts";
-import { Devices } from "../../plugins/devices/contract.ts";
-import { Projects } from "../../plugins/projects/contract.ts";
-import { localOwnerProof } from "../../src/auth/owner-access.ts";
+import { createServer } from "#src/server.ts";
+import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
+import { Settings } from "#plugins/settings/contract.ts";
+import { Devices } from "#plugins/devices/contract.ts";
+import { Projects } from "#plugins/projects/contract.ts";
+import { localOwnerProof } from "#src/auth/owner-access.ts";
 import { readFile } from "node:fs/promises";
 
 test("Chord HTTP: owner gate, public install files, tokens, origin/host admission, nonced pages and safe static files", async (t) => {

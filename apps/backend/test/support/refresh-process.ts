@@ -2,7 +2,7 @@ import { appendFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
-import { FileCredentials } from "../../src/app/v1/node/credentials.ts";
+import { FileCredentials } from "#src/app/v1/node/credentials.ts";
 const [path, countPath] = process.argv.slice(2);
 if (!path || !countPath) throw new Error("Missing paths");
 const credentials = new FileCredentials(path);

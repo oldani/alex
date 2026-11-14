@@ -15,9 +15,9 @@ import { createRegistry } from "@earendil-works/pi-durable";
 import { createCodingTools } from "@earendil-works/pi-durable/tools";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
-import { createAlexCore } from "../../plugins/resources/prompt.ts";
-import { createResourceLoader } from "../../plugins/resources/loader.ts";
-import { NodeExecutionEnv } from "../../src/harness/execution-env.ts";
+import { createAlexCore } from "#plugins/resources/prompt.ts";
+import { createResourceLoader } from "#plugins/resources/loader.ts";
+import { NodeExecutionEnv } from "#src/harness/execution-env.ts";
 
 test("Alex prompt is deterministic, lists model-invocable skills, and follows the offered tools", async (t) => {
   const alexHome = mkdtempSync(join(tmpdir(), "alex-prompt-"));

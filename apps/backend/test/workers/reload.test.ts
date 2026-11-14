@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
-import { until } from "../../src/app/v1/index.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
+import { until } from "#src/app/v1/index.ts";
 test("explicit titles rollout keeps the worker and running stream, next title uses new code", {
   timeout: 20000,
 }, async (t) => {

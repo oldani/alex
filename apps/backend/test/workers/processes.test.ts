@@ -9,9 +9,9 @@ import {
   Server,
   conversationHost,
   until,
-} from "../../src/app/v1/index.ts";
-import { conversationWorkers } from "../../src/hosts/conversation-workers.ts";
-import { temporaryHome, clientOf, ctx } from "../support/chord.ts";
+} from "#src/app/v1/index.ts";
+import { conversationWorkers } from "#src/hosts/conversation-workers.ts";
+import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
 const Probe = remote("alex.test-probe", {
   version: 1,
   params: { conversation: str() },

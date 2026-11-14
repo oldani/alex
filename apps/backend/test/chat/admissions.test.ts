@@ -4,11 +4,11 @@ import test from "node:test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { InboxState, LiveState } from "@earendil-works/pi-durable";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-import { Projects } from "../../plugins/projects/contract.ts";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { Projects } from "#plugins/projects/contract.ts";
+import { Chat } from "#plugins/chat/contract.ts";
 test("send, follow-up, withdraw, steer, abort and continue use Durable admissions", {
   timeout: 20000,
 }, async (t) => {

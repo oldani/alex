@@ -14,10 +14,10 @@ import {
   defineFacet,
   Server,
   type AlexPrincipal,
-} from "../../src/app/v1/index.ts";
-import { ServerInfo } from "../../src/app/v1/server.ts";
-import { SERVER_PACKAGES } from "../../src/hosts/host-packages.ts";
-import { PLUGINS_DIRECTORY } from "../../src/hosts/plugins.ts";
+} from "#src/app/v1/index.ts";
+import { ServerInfo } from "#src/app/v1/server.ts";
+import { SERVER_PACKAGES } from "#src/hosts/host-packages.ts";
+import { PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 export const ctx = BACKGROUND_CONTEXT;
 export async function temporaryHome() {
   const home = await realpath(await mkdtemp(join(tmpdir(), "alex-v2-test-")));

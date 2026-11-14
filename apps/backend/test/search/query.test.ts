@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ftsQuery } from "../../plugins/search/query.ts";
+import { ftsQuery } from "#plugins/search/query.ts";
 
 test("ftsQuery never passes FTS operators or quotes through", () => {
   assert.equal(ftsQuery("cats OR dogs"), '"cats" AND "OR" AND "dogs"*');

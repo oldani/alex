@@ -4,8 +4,8 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
-import { FileCredentials } from "../../src/app/v1/node/credentials.ts";
-import { temporaryHome } from "../support/chord.ts";
+import { FileCredentials } from "#src/app/v1/node/credentials.ts";
+import { temporaryHome } from "#support/chord.ts";
 test("auth.json: cross-process OAuth refresh holds its file lock across the callback and refreshes exactly once", async (t) => {
   const temp = await temporaryHome();
   t.after(() => temp.close());

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { LiveState } from "@earendil-works/pi-durable";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 test("the live window trims while entries pages retain the entire worker history", {
   timeout: 30000,

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { OwnerAccess, localOwnerProof } from "../../src/auth/owner-access.ts";
-import { temporaryHome } from "../support/chord.ts";
+import { OwnerAccess, localOwnerProof } from "#src/auth/owner-access.ts";
+import { temporaryHome } from "#support/chord.ts";
 const request = (cookie: string) => ({ headers: new Headers({ cookie }) });
 test("owner invitations are bounded; cookies are signed, private and port-bound", async (t) => {
   const temp = await temporaryHome();

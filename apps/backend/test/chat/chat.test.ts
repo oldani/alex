@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { workerFixture } from "../support/workers.ts";
-import { clientOf, ctx } from "../support/chord.ts";
+import { workerFixture } from "#support/workers.ts";
+import { clientOf, ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { Chat } from "#plugins/chat/contract.ts";
 test("Chat over a relayed memory link: send, configure, paging, late join, delete", {
   timeout: 30000,
 }, async (t) => {

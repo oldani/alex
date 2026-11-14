@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
-import { until } from "../../src/app/v1/index.ts";
-import { ConversationStatus } from "../../plugins/status/contract.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
+import { until } from "#src/app/v1/index.ts";
+import { ConversationStatus } from "#plugins/status/contract.ts";
 test("a busy worker stays alive with no viewers past its idle timeout", {
   timeout: 15000,
 }, async (t) => {

@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, rm, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { runGit } from "../../src/app/v1/node/git-process.ts";
+import { runGit } from "#src/app/v1/node/git-process.ts";
 export async function gitRepo() {
   const path = await mkdtemp(join(tmpdir(), "alex-git-"));
   const git = async (...args: string[]) => {

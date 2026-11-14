@@ -33,6 +33,11 @@ Plugins import the versioned API `@alex/app/v1`. The `/node`, `/server`, and
 `apps/backend/src/app/v1`, because Node package exports cannot point outside
 the package with `../`.
 
+Backend host code, scripts, and tests use the subpath imports in
+`apps/backend/package.json` (`#src/*`, `#plugins/*`, and `#support/*` for
+`test/support/`) instead of `../` paths. Plugins can't use them: a Biome rule in
+`biome.json` rejects `#` imports under `apps/backend/plugins/`.
+
 Chord's watcher marks changed plugins but nothing applies them yet. Base-code
 changes need a server restart, because the worker base is built once per server
 start. [Hot reload](roadmap.md#hot-reload) is the next planned work.

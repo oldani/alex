@@ -13,11 +13,11 @@ import {
   type Self,
   type Ctx,
 } from "./index.ts";
-import type { Liveness } from "../../harness/liveness.ts";
-import type { Environments } from "../../harness/environments.ts";
-export { createFileSearch } from "../../../plugins/projects/files.ts";
-export { ContextTally } from "../../harness/conversation-stats.ts";
-export { ConversationDoc } from "../../harness/conversation-doc.ts";
+import type { Liveness } from "#src/harness/liveness.ts";
+import type { Environments } from "#src/harness/environments.ts";
+export { createFileSearch } from "#plugins/projects/files.ts";
+export { ContextTally } from "#src/harness/conversation-stats.ts";
+export { ConversationDoc } from "#src/harness/conversation-doc.ts";
 export const InputExpansions = keyedRegistry<(text: string) => string>(
   "alex.input-expansions",
 );

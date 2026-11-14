@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { temporaryHome } from "../support/chord.ts";
-import { SCHEMA_VERSION, SearchDb } from "../../plugins/search/db.ts";
-import { ftsQuery } from "../../plugins/search/query.ts";
+import { temporaryHome } from "#support/chord.ts";
+import { SCHEMA_VERSION, SearchDb } from "#plugins/search/db.ts";
+import { ftsQuery } from "#plugins/search/query.ts";
 
 const message = (
   entryId: number,

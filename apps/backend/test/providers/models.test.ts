@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { envApiKeyAuth } from "@earendil-works/pi-ai";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
-import { temporaryHome } from "../support/chord.ts";
+import { temporaryHome } from "#support/chord.ts";
 import {
   createProviderService,
   modelInfo,
-} from "../../plugins/providers/service.ts";
+} from "#plugins/providers/service.ts";
 
 test("environment keys are ignored, saved keys connect, and failed OAuth refresh reports an error", async (t) => {
   const temp = await temporaryHome();

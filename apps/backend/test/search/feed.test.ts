@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Conversation, until } from "@alex/app/v1";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
-import { Search, SearchIndex } from "../../plugins/search/contract.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
+import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
 /** Each worker has its own faux provider: answers follow the question (title requests get a plain title). */
 const ANSWERS = `Array.from({length:20},()=>(context)=>{

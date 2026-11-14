@@ -4,8 +4,8 @@ import { mkdir, writeFile, symlink } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
-import { pluginFixture, clientOf, ctx } from "../support/chord.ts";
-import { Projects } from "../../plugins/projects/contract.ts";
+import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
+import { Projects } from "#plugins/projects/contract.ts";
 const exec = promisify(execFile);
 test("projects plugin: canonical folders, concurrent duplicates, git/branches and removal", async (t) => {
   const f = await pluginFixture("projects");

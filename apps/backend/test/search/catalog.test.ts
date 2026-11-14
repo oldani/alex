@@ -2,13 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defineFacet, constant, serveKeyed } from "@alex/app/v1";
 import { ConversationWorkers } from "@alex/app/v1/server";
-import {
-  Catalog,
-  type CatalogRow,
-} from "../../plugins/conversations/contract.ts";
-import { ProjectData } from "../../plugins/projects/contract.ts";
-import { pluginFixture, clientOf, ctx } from "../support/chord.ts";
-import { Search, SearchIndex } from "../../plugins/search/contract.ts";
+import { Catalog, type CatalogRow } from "#plugins/conversations/contract.ts";
+import { ProjectData } from "#plugins/projects/contract.ts";
+import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
+import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
 const unused = async () => {
   throw new Error("unused stub method");

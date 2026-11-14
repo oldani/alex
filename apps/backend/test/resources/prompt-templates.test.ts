@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { loadTemplatesFromDir } from "../../plugins/resources/prompt-templates.ts";
+import { loadTemplatesFromDir } from "#plugins/resources/prompt-templates.ts";
 
 test("templates read description and argument-hint, fall back to the first line, and skip non-markdown", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "alex-prompts-"));

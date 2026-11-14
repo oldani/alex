@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServer } from "../../src/server.ts";
-import { readConfig } from "../../src/config.ts";
-import { temporaryHome, clientOf, ctx } from "../support/chord.ts";
-import { Conversations } from "../../plugins/conversations/contract.ts";
-import { ConversationStatus } from "../../plugins/status/contract.ts";
+import { createServer } from "#src/server.ts";
+import { readConfig } from "#src/config.ts";
+import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
+import { Conversations } from "#plugins/conversations/contract.ts";
+import { ConversationStatus } from "#plugins/status/contract.ts";
 import { until } from "@alex/app/v1";
 import { uuidv7 } from "@earendil-works/pi-ai";
-import { workerFixture } from "../support/workers.ts";
-import { Chat } from "../../plugins/chat/contract.ts";
+import { workerFixture } from "#support/workers.ts";
+import { Chat } from "#plugins/chat/contract.ts";
 test("catalog and status reads do not start workers", async (t) => {
   const temp = await temporaryHome();
   const server = await createServer(readConfig({ ALEX_HOME: temp.home }), {

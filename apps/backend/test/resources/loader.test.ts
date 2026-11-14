@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { createResourceLoader } from "../../plugins/resources/loader.ts";
+import { createResourceLoader } from "#plugins/resources/loader.ts";
 
 function setup(t: { after: (fn: () => void) => void }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "alex-resources-")));

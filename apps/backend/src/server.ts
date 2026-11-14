@@ -21,7 +21,7 @@ import {
 } from "@earendil-works/chord/http";
 import { processLock } from "@earendil-works/chord/workers";
 import { createHost, defineFacet, Server, serveKeyed } from "./app/v1/index.ts";
-import { Catalog } from "../plugins/conversations/contract.ts";
+import { Catalog } from "#plugins/conversations/contract.ts";
 import { conversationWorkers } from "./hosts/conversation-workers.ts";
 import {
   ServerInfo,

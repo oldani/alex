@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 test("codemode executes nested coding tools through Chat", {
   timeout: 20000,

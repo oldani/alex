@@ -7,9 +7,9 @@ import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { until } from "@alex/app/v1";
-import { SERVER_PACKAGES } from "../../src/hosts/host-packages.ts";
-import { pluginFixture, clientOf, ctx } from "../support/chord.ts";
-import { Providers, Login } from "../../plugins/providers/contract.ts";
+import { SERVER_PACKAGES } from "#src/hosts/host-packages.ts";
+import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
+import { Providers, Login } from "#plugins/providers/contract.ts";
 
 test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer refusal, cancellation and logout", async (t) => {
   const faux = fauxProvider();

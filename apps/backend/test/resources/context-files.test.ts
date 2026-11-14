@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { loadContextFiles } from "../../plugins/resources/context-files.ts";
+import { loadContextFiles } from "#plugins/resources/context-files.ts";
 
 function setup(t: { after: (fn: () => void) => void }) {
   // realpath: macOS /var is a symlink to /private/var.

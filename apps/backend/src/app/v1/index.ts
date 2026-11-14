@@ -15,8 +15,8 @@ import {
   isOwner,
   type AlexPrincipal,
   type Revocation,
-} from "../../hosts/identities.ts";
-export * from "../../hosts/identities.ts";
+} from "#src/hosts/identities.ts";
+export * from "#src/hosts/identities.ts";
 export {
   modelSchema,
   contentSchema,

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
-import { gitRepo } from "../support/git.ts";
-import { workerFixture } from "../support/workers.ts";
-import { ctx } from "../support/chord.ts";
+import { gitRepo } from "#support/git.ts";
+import { workerFixture } from "#support/workers.ts";
+import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-import { runGit } from "../../src/app/v1/node/git-process.ts";
-import { Projects } from "../../plugins/projects/contract.ts";
-import { ConversationFiles } from "../../plugins/files/contract.ts";
+import { runGit } from "#src/app/v1/node/git-process.ts";
+import { Projects } from "#plugins/projects/contract.ts";
+import { ConversationFiles } from "#plugins/files/contract.ts";
 
 test("moving HEAD does not count, but a commit authored during a step does", {
   timeout: 20000,

@@ -48,6 +48,26 @@
   },
   "overrides": [
     {
+      "includes": ["apps/backend/plugins/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["#*", "#*/**"],
+                    "message": "Plugins import only @alex/app/v1, their declared host packages, and their own files."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/*.css"],
       "linter": {
         "rules": {

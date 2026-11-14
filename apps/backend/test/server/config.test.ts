@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readConfig, linkOrigin } from "../../src/config.ts";
+import { readConfig, linkOrigin } from "#src/config.ts";
 test("config admits only loopback listening and explicit HTTPS public origins/hosts", () => {
   assert.equal(readConfig({}).host, "127.0.0.1");
   assert.deepEqual(

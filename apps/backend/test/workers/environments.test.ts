@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Connection, LocalExecutionEnv } from "@earendil-works/pi-env";
-import { createEnvironments } from "../../src/harness/environments.ts";
+import { createEnvironments } from "#src/harness/environments.ts";
 
 test("daemon startup failure warns once and falls back without listFiles", async (t) => {
   t.mock.method(Connection.prototype, "info", async () => {
