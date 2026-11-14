@@ -437,8 +437,7 @@ export function ConversationSidebar({
         )}
       </SidebarContent>
       <SidebarFooter className="safe-bottom">
-        <div className="flex items-center justify-between gap-2">
-          <Badge variant="outline">Local environment</Badge>
+        <div className="flex justify-end">
           <Button
             variant="ghost"
             size="icon"
