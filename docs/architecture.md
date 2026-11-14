@@ -48,6 +48,11 @@ Host-lifetime `local` objects own the shared tables and natives. Owner-only
 `remote` views expose them to browsers, through live queries for tables and
 `self.follow` for native state.
 
+Settings keeps its original v1 table definition and evolves its JSON value column
+to v2 for `thinkingByModel`. Existing values are unchanged; the new setting starts
+with its default empty list. RPC contract versions are independent of persisted
+table and JSON-column versions: changing a contract alone cannot migrate storage.
+
 Each browser's views use the principal key `owner:<device>`, not one shared
 `owner` key. In Chord 1.5.2, `host.revoke` ends an object through the principal
 that created it. With a shared key, signing out one phone would close every
@@ -164,7 +169,9 @@ or six failed tries, returns the text to the composer.
 
 Drafts live in the worker as the `alex.draft` document, so a draft follows the
 owner between devices. An accepted send clears the draft only if the draft text
-still matches.
+still matches. Its persisted schema is v3: v1 text-only and v2 review-comment
+drafts migrate by preserving text and timestamp and dropping the removed review
+comments. Persisted versions must advance, never reset when a feature is removed.
 
 ## Search index
 

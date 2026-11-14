@@ -1,8 +1,5 @@
 import {
   defineFacet,
-  defineTable,
-  str,
-  json,
   query,
   compile,
   requireOwner,
@@ -11,16 +8,11 @@ import {
 import {
   Settings,
   SettingsData,
-  settingChange,
   defaults,
   settingFields,
   type SettingsValues,
 } from "./contract.ts";
-const Rows = defineTable("settings", {
-  version: 1,
-  columns: { key: str(), value: json(settingChange, { version: 1 }) },
-  key: ["key"],
-});
+import { Rows } from "./storage.ts";
 const checks: Record<string, { check(value: unknown): boolean }> =
   Object.fromEntries(
     Object.entries(settingFields).map(([key, schema]) => [

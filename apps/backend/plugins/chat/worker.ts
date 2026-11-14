@@ -12,6 +12,7 @@ import {
 import {
   defineFacet,
   defineState,
+  compile,
   requireOwner,
   ownerMethods,
   domainError,
@@ -47,9 +48,17 @@ import { StatusReport } from "../status/contract.ts";
 /** The entry kind a sent message is placed as (`pi.user`'s message, with `{ requestId }` data). */
 const USER_ENTRY = "alex.user";
 /** The composer's text, persisted in the worker's store. */
+const draftCheck = compile(draftSchema);
 const Draft = defineState("alex.draft", {
   schema: draftSchema,
-  version: 1,
+  version: 3,
+  migrate: (old, from) => {
+    // v2 added review comments; v3 returns to text-only without downgrading the document.
+    const draft = { text: old.text, updatedAt: old.updatedAt };
+    if ((from !== 1 && from !== 2) || !draftCheck.check(draft))
+      throw new Error(`Cannot migrate draft from version ${from}`);
+    return draft;
+  },
   persist: true,
   initial: () => ({ text: "", updatedAt: 0 }),
   checkpointWhen: () => true,
