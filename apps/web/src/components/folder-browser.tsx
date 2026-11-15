@@ -30,6 +30,17 @@ import {
   modKey,
 } from "@/features/shortcuts/shortcuts";
 
+type Navigation =
+  | { kind: "loading" }
+  | { kind: "ready"; listing: DirectoryListing }
+  | { kind: "failed"; message: string };
+
+type Addition =
+  | { kind: "idle" }
+  | { kind: "saving" }
+  | { kind: "failed"; message: string }
+  | { kind: "duplicate"; message: string; projectId: string };
+
 export function FolderBrowser({
   addProject,
   selectProject,
@@ -43,33 +54,35 @@ export function FolderBrowser({
 }) {
   const listings = useRef(new Map<string | undefined, DirectoryListing>());
   const [path, setPath] = useState("");
-  const [listing, setListing] = useState<DirectoryListing>();
-  const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
+  const [navigation, setNavigation] = useState<Navigation>({ kind: "loading" });
+  const [addition, setAddition] = useState<Addition>({ kind: "idle" });
   const [highlighted, setHighlighted] = useState("");
-  const [error, setError] = useState("");
-  const [existing, setExisting] = useState<string>();
+  const listing = navigation.kind === "ready" ? navigation.listing : undefined;
+  const loading = navigation.kind === "loading";
+  const adding = addition.kind === "saving";
+  const error =
+    navigation.kind === "failed"
+      ? navigation.message
+      : addition.kind === "failed" || addition.kind === "duplicate"
+        ? addition.message
+        : "";
   const { directory, query } = browserInput(path);
   const visible = visibleDirectories(listing, query);
   useEffect(() => {
     if (!open) {
       listings.current.clear();
       setPath("");
-      setListing(undefined);
-      setLoading(true);
-      setError("");
-      setExisting(undefined);
+      setNavigation({ kind: "loading" });
+      setAddition({ kind: "idle" });
+      setHighlighted("");
     }
   }, [open]);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setError("");
-    setExisting(undefined);
     function show(next: DirectoryListing) {
-      setListing(next);
+      setNavigation({ kind: "ready", listing: next });
       setHighlighted("");
-      setLoading(false);
       // Canonical, server-provided display path; retain the typed filter.
       setPath(
         (current) =>
@@ -81,7 +94,7 @@ export function FolderBrowser({
       show(cached);
       return;
     }
-    setLoading(true);
+    setNavigation({ kind: "loading" });
     void listDirectories(directory, controller.signal)
       .then((next) => {
         if (controller.signal.aborted) return;
@@ -93,17 +106,16 @@ export function FolderBrowser({
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
-          setListing(undefined);
-          setError(errorMessage(reason));
-          setLoading(false);
+          setNavigation({ kind: "failed", message: errorMessage(reason) });
         }
       });
     return () => controller.abort();
   }, [directory, open]);
   function changePath(next: string) {
     setPath(next);
-    setError("");
-    setExisting(undefined);
+    setAddition((current) =>
+      current.kind === "saving" ? current : { kind: "idle" },
+    );
   }
   function up() {
     if (!loading && listing?.parent) changePath(directoryInput(listing.parent));
@@ -112,21 +124,26 @@ export function FolderBrowser({
     if (adding || loading || !listing) return;
     const target =
       !currentOnly && listing.entries.find((entry) => entry.name === query);
-    setAdding(true);
-    setError("");
+    setAddition({ kind: "saving" });
     try {
       await addProject(target ? target.path : listing.path);
+      setAddition({ kind: "idle" });
       setOpen(false);
     } catch (reason) {
-      setError(errorMessage(reason));
+      const message = errorMessage(reason);
       if (
         reason instanceof PluginError &&
         reason.code === "project_exists" &&
         existingDetails.check(reason.details)
-      )
-        setExisting(reason.details.projectId);
-    } finally {
-      setAdding(false);
+      ) {
+        setAddition({
+          kind: "duplicate",
+          message,
+          projectId: reason.details.projectId,
+        });
+      } else {
+        setAddition({ kind: "failed", message });
+      }
     }
   }
   return (
@@ -226,12 +243,12 @@ export function FolderBrowser({
             className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
           >
             <span>{error}</span>
-            {existing && (
+            {addition.kind === "duplicate" && (
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  selectProject(existing);
+                  selectProject(addition.projectId);
                   setOpen(false);
                 }}
               >

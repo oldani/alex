@@ -90,7 +90,8 @@ folder listings. Navigation is represented as loading, ready (with its listing),
 or failed. Adding a project separately tracks idle, saving, failure, or an
 existing-project result; the duplicate project's ID belongs to that result, not
 to independent UI state. Changing the path clears add feedback without clearing
-an in-flight save.
+an in-flight save. The typed path and keyboard highlight remain independent of
+these request states.
 
 ## Conversation workers
 

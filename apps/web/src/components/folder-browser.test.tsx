@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, type ComponentProps } from "react";
+import { PluginError } from "@alex/app/v1";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DirectoryListing } from "@plugins/projects/contract";
@@ -34,7 +35,10 @@ afterEach(async () => {
   container.remove();
   vi.resetAllMocks();
 });
-async function render(open: boolean) {
+async function render(
+  open: boolean,
+  props: Partial<ComponentProps<typeof FolderBrowser>> = {},
+) {
   await act(async () =>
     root.render(
       <FolderBrowser
@@ -42,6 +46,7 @@ async function render(open: boolean) {
         setOpen={() => {}}
         addProject={async () => {}}
         selectProject={() => {}}
+        {...props}
       />,
     ),
   );
@@ -72,4 +77,65 @@ it("loads immediately, reuses canonical listings until closed, then starts fresh
   await render(true);
   expect(listDirectories).toHaveBeenCalledTimes(3);
   expect(vi.mocked(listDirectories).mock.calls[2]?.[0]).toBeUndefined();
+});
+
+it("clears duplicate feedback on navigation and allows retrying a failed add", async () => {
+  vi.mocked(listDirectories).mockImplementation(async (path) =>
+    path === "/home/me/repo/" ? repo : home,
+  );
+  const addProject = vi
+    .fn()
+    .mockRejectedValueOnce(
+      new PluginError("project_exists", "Already added", {
+        projectId: "existing",
+      }),
+    )
+    .mockRejectedValueOnce(new Error("Could not add project"))
+    .mockResolvedValueOnce(undefined);
+  const setOpen = vi.fn();
+  document.body.append(container);
+  root = createRoot(container);
+  await render(true, { addProject, setOpen });
+  const addButton = [...document.querySelectorAll("button")].find((button) =>
+    button.textContent?.startsWith("Add "),
+  );
+  if (!addButton) throw new Error("Missing Add button");
+  await act(async () => addButton.click());
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    "Select existing project",
+  );
+  await click('[cmdk-item][data-value="/home/me/repo"]');
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  await act(async () => addButton.click());
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "Could not add project",
+  );
+  expect(addButton.disabled).toBe(false);
+  await act(async () => addButton.click());
+  expect(addProject).toHaveBeenLastCalledWith("/home/me/repo");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(setOpen).toHaveBeenCalledWith(false);
+});
+
+it("shows a listing failure without enabling Add, then recovers on reopening", async () => {
+  vi.mocked(listDirectories)
+    .mockRejectedValueOnce(new Error("Permission denied"))
+    .mockResolvedValueOnce(home);
+  document.body.append(container);
+  root = createRoot(container);
+  await render(true);
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "Permission denied",
+  );
+  expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  const addButton = [...document.querySelectorAll("button")].find((button) =>
+    button.textContent?.startsWith("Add "),
+  );
+  expect(addButton?.disabled).toBe(true);
+  await render(false);
+  await render(true);
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(
+    document.querySelector('[cmdk-item][data-value="/home/me/repo"]'),
+  ).not.toBeNull();
 });
