@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, Plus } from "lucide-react";
 import QRCode from "qrcode";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -9,12 +9,7 @@ import { errorMessage } from "@/lib/api";
 import { useOptimisticCall } from "@/lib/optimistic";
 import { secondsRemaining, countdownText } from "@/features/devices/countdown";
 import { useSettingsNav } from "@/features/settings/navigation";
-import {
-  AddButton,
-  itemButton,
-  SettingsGroup,
-  timeAgo,
-} from "@/components/settings-section";
+import { SettingsGroup, timeAgo } from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -56,43 +51,6 @@ function useDeviceAction() {
   return { pending, error, setError, run };
 }
 
-/** A row that is a destructive or primary action of its own. */
-function ActionRow({
-  label,
-  tone,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  tone: "destructive" | "primary";
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Item
-      className={itemButton}
-      render={<button type="button" disabled={disabled} onClick={onClick} />}
-    >
-      <ItemContent>
-        <ItemTitle
-          className={
-            tone === "destructive"
-              ? "text-destructive"
-              : "font-medium! text-primary dark:text-chart-2"
-          }
-        >
-          {label}
-        </ItemTitle>
-      </ItemContent>
-      {tone === "primary" && disabled && (
-        <ItemActions>
-          <Spinner />
-        </ItemActions>
-      )}
-    </Item>
-  );
-}
-
 export function DevicesSettings() {
   const nav = useSettingsNav();
   const { ref, error: loadError } = useContract(Devices, {});
@@ -110,29 +68,31 @@ export function DevicesSettings() {
       <SettingsGroup
         title="Signed in"
         action={
-          <AddButton
-            label="Add a device"
+          <Button
+            variant="link"
+            size="sm"
             disabled={!ref}
             onClick={() => nav.open({ kind: "add-device" }, "Add a device")}
-          />
+          >
+            <Plus data-icon="inline-start" />
+            Add
+          </Button>
         }
         description="Tap a device to rename it."
       >
         {!devices && !loadError ? (
-          <Item>
-            <ItemDescription className="flex items-center gap-2">
-              <Spinner /> Loading devices…
-            </ItemDescription>
-          </Item>
+          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+            <Spinner /> Loading devices…
+          </p>
         ) : (
           devices?.map((device) => (
-            <Item key={device.id} className="py-0! pr-2!">
+            <Item key={device.id}>
               <button
                 type="button"
                 onClick={() =>
                   nav.open({ kind: "device", id: device.id }, device.label)
                 }
-                className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 self-stretch py-2.5 text-left outline-none"
+                className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
               >
                 <ItemTitle>{device.label}</ItemTitle>
                 <ItemDescription>
@@ -145,7 +105,7 @@ export function DevicesSettings() {
                 <ItemActions>
                   <Button
                     variant="ghost"
-                    size="icon-lg"
+                    size="icon-sm"
                     aria-label={`Sign out ${device.label}`}
                     disabled={pending || !ref}
                     className="rounded-full text-muted-foreground hover:text-destructive"
@@ -165,12 +125,14 @@ export function DevicesSettings() {
         )}
       </SettingsGroup>
       <SettingsGroup description="Includes this browser. You’ll need a new owner link from your computer to sign in again.">
-        <ActionRow
-          label="Sign out all devices"
-          tone="destructive"
+        <Button
+          variant="ghost"
+          className="text-destructive"
           disabled={pending || !ref}
           onClick={() => setConfirm(true)}
-        />
+        >
+          Sign out all devices
+        </Button>
       </SettingsGroup>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
@@ -281,9 +243,9 @@ export function DevicePage({ id }: { id: string }) {
       </SettingsGroup>
       {id !== current && (
         <SettingsGroup>
-          <ActionRow
-            label="Sign out this device"
-            tone="destructive"
+          <Button
+            variant="ghost"
+            className="text-destructive"
             disabled={!ref}
             onClick={() => {
               if (ref)
@@ -293,7 +255,9 @@ export function DevicePage({ id }: { id: string }) {
                   },
                 );
             }}
-          />
+          >
+            Sign out this device
+          </Button>
         </SettingsGroup>
       )}
     </>
@@ -399,11 +363,9 @@ export function AddDevicePage() {
       {live && (
         <SettingsGroup title="One-time sign-in link">
           <Item>
-            <ItemContent className="min-w-0">
-              <ItemTitle className="block! w-full truncate font-mono text-xs!">
-                {link.url}
-              </ItemTitle>
-            </ItemContent>
+            <p className="min-w-0 flex-1 truncate font-mono text-xs">
+              {link.url}
+            </p>
             <ItemActions>
               <Button variant="secondary" size="sm" onClick={() => void copy()}>
                 {copied || "Copy"}
@@ -413,12 +375,15 @@ export function AddDevicePage() {
         </SettingsGroup>
       )}
       <SettingsGroup>
-        <ActionRow
-          label="Create new link"
-          tone="primary"
+        <Button
+          variant="ghost"
+          className="font-medium text-primary"
           disabled={pending || !ref}
           onClick={create}
-        />
+        >
+          {pending && <Spinner data-icon="inline-start" />}
+          Create new link
+        </Button>
       </SettingsGroup>
     </>
   );

@@ -7,7 +7,7 @@ import { useContract } from "@/lib/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useProviders } from "@/features/providers/use-providers";
 import { useSettingsNav } from "@/features/settings/navigation";
-import { itemButton, SettingsGroup } from "@/components/settings-section";
+import { SettingsGroup } from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -70,7 +70,7 @@ export function ProviderAvatar({
           role="img"
           aria-label={provider.error ? "Needs attention" : "Connected"}
           className={cn(
-            "-right-0.5 -bottom-0.5 size-3! ring-background dark:ring-card",
+            "ring-background dark:ring-card",
             provider.error && "bg-destructive",
           )}
         />
@@ -102,7 +102,6 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
         : `${on} of ${own.length}`;
   return (
     <Item
-      className={itemButton}
       render={
         <button
           type="button"
@@ -369,38 +368,23 @@ export function ProviderPage({ id }: { id: string }) {
               : "Opens the provider’s sign-in page. On your phone, paste the code or page address back here."
           }
         >
-          <Item
-            className={itemButton}
-            render={
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() =>
-                  void run(async (r) => {
-                    const { id: loginId } = await r.startLogin(
-                      { provider: id },
-                      BACKGROUND_CONTEXT,
-                    );
-                    nav.open(
-                      { kind: "sign-in", provider: id, loginId },
-                      "Sign in",
-                    );
-                  })
-                }
-              />
+          <Button
+            variant="ghost"
+            className="font-medium text-primary"
+            disabled={pending}
+            onClick={() =>
+              void run(async (r) => {
+                const { id: loginId } = await r.startLogin(
+                  { provider: id },
+                  BACKGROUND_CONTEXT,
+                );
+                nav.open({ kind: "sign-in", provider: id, loginId }, "Sign in");
+              })
             }
           >
-            <ItemContent>
-              <ItemTitle className="font-medium! text-primary dark:text-chart-2">
-                {oauth.loginLabel ?? "Sign in"}
-              </ItemTitle>
-            </ItemContent>
-            {pending && (
-              <ItemActions>
-                <Spinner />
-              </ItemActions>
-            )}
-          </Item>
+            {pending && <Spinner data-icon="inline-start" />}
+            {oauth.loginLabel ?? "Sign in"}
+          </Button>
         </SettingsGroup>
       )}
       {takesKey(provider) && (
@@ -440,22 +424,14 @@ export function ProviderPage({ id }: { id: string }) {
       {stored && !provider.error && <ProviderModels provider={provider} />}
       {stored && (
         <SettingsGroup>
-          <Item
-            className={itemButton}
-            render={
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => setConfirm("disconnect")}
-              />
-            }
+          <Button
+            variant="ghost"
+            className="text-destructive"
+            disabled={pending}
+            onClick={() => setConfirm("disconnect")}
           >
-            <ItemContent>
-              <ItemTitle className="text-destructive">
-                {stored === "oauth" ? "Log out" : "Remove key"}
-              </ItemTitle>
-            </ItemContent>
-          </Item>
+            {stored === "oauth" ? "Log out" : "Remove key"}
+          </Button>
         </SettingsGroup>
       )}
       <Confirm

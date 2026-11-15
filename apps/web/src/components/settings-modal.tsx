@@ -31,7 +31,7 @@ import {
   DevicePage,
   DevicesSettings,
 } from "@/components/devices-settings";
-import { itemButton, SettingsGroup } from "@/components/settings-section";
+import { SettingsGroup } from "@/components/settings-section";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -210,7 +210,7 @@ function SettingsBody({
                   onClick={goBack}
                   className="max-w-[40%] min-w-0 gap-0.5 px-1 text-[15px] font-normal text-primary hover:text-primary dark:text-chart-2"
                 >
-                  <ChevronLeft data-icon="inline-start" className="size-6!" />
+                  <ChevronLeft data-icon="inline-start" />
                   <span className="truncate">{backLabel}</span>
                 </Button>
               )}
@@ -311,7 +311,6 @@ function SectionList({
       {sections.map(({ id, label, Icon }) => (
         <Item
           key={id}
-          className={itemButton}
           render={<button type="button" onClick={() => onOpen(id)} />}
         >
           <ItemMedia

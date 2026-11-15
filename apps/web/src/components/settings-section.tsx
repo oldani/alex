@@ -1,12 +1,9 @@
-import { Children, Fragment, isValidElement, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { ItemGroup, ItemSeparator } from "@/components/ui/item";
 
 /**
- * A titled card of `Item` rows: small header with an optional action, compact rows, and a
- * footnote. The card sets the rows' size and type, so pages compose plain `Item`s.
+ * A titled card of rows with a small header and footnote. It sizes its direct `Item` and
+ * `Button` children as compact rows, so pages compose plain shadcn components.
  */
 export function SettingsGroup({
   title,
@@ -21,7 +18,6 @@ export function SettingsGroup({
   className?: string;
   children: ReactNode;
 }) {
-  const rows = Children.toArray(children);
   return (
     <section className="flex flex-col gap-1.5">
       {(title || action) && (
@@ -30,21 +26,18 @@ export function SettingsGroup({
           {action}
         </div>
       )}
-      <ItemGroup
+      <div
         className={cn(
-          "gap-0 overflow-hidden rounded-2xl bg-background ring-1 ring-border/60 dark:bg-card dark:ring-0",
-          "*:data-[slot=item]:min-h-11 *:data-[slot=item]:gap-3 *:data-[slot=item]:rounded-none *:data-[slot=item]:border-0 *:data-[slot=item]:px-4 *:data-[slot=item]:py-2.5",
+          "flex flex-col overflow-hidden rounded-2xl bg-background ring-1 ring-border/60 dark:bg-card dark:ring-0",
+          "*:data-[slot=item]:min-h-11 *:data-[slot=item]:gap-3 *:data-[slot=item]:rounded-none *:data-[slot=item]:px-4 *:data-[slot=item]:py-2.5",
           "**:data-[slot=item-title]:text-[15px] **:data-[slot=item-title]:font-normal **:data-[slot=item-description]:text-xs",
+          "*:not-first:border-t-border/70 [&>button]:text-left [&>button]:hover:bg-muted/60 [&>button]:active:bg-muted",
+          "*:data-[slot=button]:h-11 *:data-[slot=button]:justify-start *:data-[slot=button]:rounded-none *:data-[slot=button]:px-4 *:data-[slot=button]:text-[15px] *:data-[slot=button]:font-normal",
           className,
         )}
       >
-        {rows.map((row, i) => (
-          <Fragment key={isValidElement(row) ? row.key : i}>
-            {i > 0 && <ItemSeparator className="my-0 bg-border/70" />}
-            {row}
-          </Fragment>
-        ))}
-      </ItemGroup>
+        {children}
+      </div>
       {description && (
         <div className="px-4 text-xs leading-relaxed text-muted-foreground">
           {description}
@@ -53,10 +46,6 @@ export function SettingsGroup({
     </section>
   );
 }
-
-/** Classes for an `Item` rendered as a button: full-row tap target with a pressed state. */
-export const itemButton =
-  "w-full text-left outline-none transition-colors duration-100 ease-out focus-visible:bg-muted active:bg-muted disabled:opacity-50 [@media(hover:hover)]:hover:bg-muted/60";
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 /** "2 hours ago", "yesterday": when something was last used. */
@@ -72,29 +61,4 @@ export function timeAgo(time: number, now = Date.now()) {
   if (seconds > -86400 * 365)
     return relative.format(Math.round(seconds / (86400 * 30)), "month");
   return relative.format(Math.round(seconds / (86400 * 365)), "year");
-}
-
-/** The header's add button: small, so adding never costs a full row. */
-export function AddButton({
-  label,
-  onClick,
-  disabled,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="-mr-2 -mb-1 text-primary hover:text-primary dark:text-chart-2"
-    >
-      <Plus data-icon="inline-start" />
-      Add
-    </Button>
-  );
 }

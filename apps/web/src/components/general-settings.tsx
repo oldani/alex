@@ -35,14 +35,14 @@ function Choice<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <Item className="gap-y-2!">
+    <Item>
       <ItemContent>
         <ItemTitle>{label}</ItemTitle>
         <ItemDescription>{hint}</ItemDescription>
       </ItemContent>
       <ItemFooter>
         <ToggleGroup
-          spacing={0}
+          spacing={0.5}
           size="sm"
           aria-label={label}
           value={[value]}
@@ -55,7 +55,7 @@ function Choice<T extends string>({
             <ToggleGroupItem
               key={option}
               value={option}
-              className="h-7 rounded-full! px-3! text-[13px] font-normal text-muted-foreground hover:bg-transparent aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary"
+              className="px-3 text-[13px] font-normal text-muted-foreground aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary"
             >
               {text}
             </ToggleGroupItem>

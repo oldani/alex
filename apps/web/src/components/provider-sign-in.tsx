@@ -34,13 +34,6 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 
@@ -155,8 +148,8 @@ function DeviceCode({
     return () => clearInterval(timer);
   }, [event.expiresInSeconds]);
   return (
-    <Item className="flex-col items-center py-6! text-center">
-      <ItemDescription className="text-sm!">Enter this code</ItemDescription>
+    <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+      <p className="text-sm text-muted-foreground">Enter this code</p>
       <p className="font-mono text-3xl font-semibold tracking-widest select-text">
         {event.userCode}
       </p>
@@ -178,13 +171,13 @@ function DeviceCode({
         </Button>
       </div>
       {left !== undefined && (
-        <ItemDescription className="tabular-nums">
+        <p className="text-xs text-muted-foreground tabular-nums">
           {left
             ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
             : "Code expired. Go back and sign in again."}
-        </ItemDescription>
+        </p>
       )}
-    </Item>
+    </div>
   );
 }
 
@@ -201,20 +194,18 @@ function Step({
   children: React.ReactNode;
 }) {
   return (
-    <Item className="items-start">
-      <ItemMedia>
-        <Badge
-          variant={done ? "default" : "secondary"}
-          className="size-6 rounded-full p-0"
-        >
-          {done ? <Check /> : n}
-        </Badge>
-      </ItemMedia>
-      <ItemContent className="min-w-0 gap-2.5">
-        <ItemTitle className="font-medium!">{title}</ItemTitle>
+    <li className="flex gap-3 px-4 py-3.5">
+      <Badge
+        variant={done ? "default" : "secondary"}
+        className="size-6 rounded-full p-0"
+      >
+        {done ? <Check /> : n}
+      </Badge>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <p className="text-[15px] font-medium">{title}</p>
         {children}
-      </ItemContent>
-    </Item>
+      </div>
+    </li>
   );
 }
 
@@ -368,46 +359,48 @@ export function ProviderSignIn({
       {header}
       {auth ? (
         <SettingsGroup description="Signing in on this phone works too: the page opens in a new tab, and you come back here to paste.">
-          <Step n={1} done={opened} title={`Sign in to ${name}`}>
-            {auth.instructions && (
-              <ItemDescription>{auth.instructions}</ItemDescription>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant={opened ? "outline" : "default"}
-                onClick={() => {
-                  setOpened(true);
-                  window.open(auth.url, "_blank", "noopener");
-                }}
-              >
-                {opened ? "Open again" : "Open sign-in page"}
-                <ExternalLink data-icon="inline-end" />
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => void copy("address", auth.url)}
-              >
-                {copied === "address" ? "Copied" : "Copy address"}
-              </Button>
-            </div>
-          </Step>
-          <Step
-            n={2}
-            title={state.prompt ? "Paste it here" : "Finish signing in"}
-          >
-            {prompt ?? status}
-          </Step>
+          <ol className="divide-y divide-border/70 border-0">
+            <Step n={1} done={opened} title={`Sign in to ${name}`}>
+              {auth.instructions && (
+                <p className="text-xs text-muted-foreground">
+                  {auth.instructions}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant={opened ? "outline" : "default"}
+                  onClick={() => {
+                    setOpened(true);
+                    window.open(auth.url, "_blank", "noopener");
+                  }}
+                >
+                  {opened ? "Open again" : "Open sign-in page"}
+                  <ExternalLink data-icon="inline-end" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => void copy("address", auth.url)}
+                >
+                  {copied === "address" ? "Copied" : "Copy address"}
+                </Button>
+              </div>
+            </Step>
+            <Step
+              n={2}
+              title={state.prompt ? "Paste it here" : "Finish signing in"}
+            >
+              {prompt ?? status}
+            </Step>
+          </ol>
         </SettingsGroup>
       ) : device ? (
         <SettingsGroup description="Alex finishes on its own once you approve. Keep this page open.">
           <DeviceCode event={device} />
-          <Item>{status}</Item>
+          <div className="px-4 py-3">{status}</div>
         </SettingsGroup>
       ) : prompt ? (
         <SettingsGroup>
-          <Item>
-            <ItemContent>{prompt}</ItemContent>
-          </Item>
+          <div className="p-4">{prompt}</div>
         </SettingsGroup>
       ) : (
         <div className="px-1">{status}</div>
