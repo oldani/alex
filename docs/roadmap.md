@@ -47,9 +47,9 @@ Durable examples live in `../pi/packages/durable/test/examples/`.
    defaults. Add `/compact [instructions]`, a cancel action, a divider in the
    transcript, a **Summarizing…** state, and a failure banner with **Retry**.
    See example `24-compaction.ts`.
-2. **General settings.** Expose retries, tool execution, steering and follow-up
-   modes, compaction, and `maxTurns` in **Settings → General**. Move the theme
-   to a server setting, and keep the `localStorage` copy to avoid a flash.
+2. **General settings.** Expose retries and `maxTurns` in **Settings →
+   General**. Move the theme to a server setting, and keep the `localStorage`
+   copy to avoid a flash.
 3. **Fork and reset.** Fork copies a conversation up to an entry into a new
    conversation and worker, with its own scratch folder if it has no project.
    `/reset [handoff]` clears context. See `../pi/apps/p2/plugins/sessions/`.

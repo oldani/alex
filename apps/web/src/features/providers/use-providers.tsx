@@ -11,7 +11,10 @@ import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Providers } from "../../../../backend/plugins/providers/contract";
 import { Settings } from "../../../../backend/plugins/settings/contract";
-import type { UserSettings } from "../../../../backend/plugins/settings/contract";
+import type {
+  SettingChange,
+  UserSettings,
+} from "../../../../backend/plugins/settings/contract";
 import { useContract } from "@/lib/chord";
 function useProviderData() {
   const providers = useContract(Providers, {});
@@ -34,21 +37,9 @@ function useProviderData() {
   async function save(patch: Partial<UserSettings>) {
     const ref = settings.ref;
     if (ref?.variant !== "owner") throw new Error("Settings are still loading");
-    if (patch.showThinking !== undefined)
-      await ref.set(
-        { key: "showThinking", value: patch.showThinking },
-        BACKGROUND_CONTEXT,
-      );
-    if (patch.defaultModel !== undefined)
-      await ref.set(
-        { key: "defaultModel", value: patch.defaultModel },
-        BACKGROUND_CONTEXT,
-      );
-    if (patch.defaultThinking !== undefined)
-      await ref.set(
-        { key: "defaultThinking", value: patch.defaultThinking },
-        BACKGROUND_CONTEXT,
-      );
+    for (const [key, value] of Object.entries(patch))
+      if (value !== undefined)
+        await ref.set({ key, value } as SettingChange, BACKGROUND_CONTEXT);
   }
   return {
     providers: statuses,

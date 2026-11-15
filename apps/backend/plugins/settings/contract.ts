@@ -42,13 +42,27 @@ export const settingFields = {
   toolExecution: oneOf(["parallel", "sequential"]),
   steeringMode: queueMode,
   followUpMode: queueMode,
+  /** Durable's automatic compaction policy; manual compaction ignores `enabled`. */
+  compaction: obj({
+    enabled: bool(),
+    reserveTokens: int({ min: 0 }),
+    keepRecentTokens: int({ min: 0 }),
+    backgroundTokens: int({ min: 0 }),
+  }),
 };
 type Fields = typeof settingFields;
 export const valuesSchema = obj(settingFields);
 export type SettingsValues = Static<typeof valuesSchema>;
 export type UserSettings = Pick<
   SettingsValues,
-  "showThinking" | "defaultModel" | "defaultThinking" | "thinkingByModel"
+  | "showThinking"
+  | "defaultModel"
+  | "defaultThinking"
+  | "thinkingByModel"
+  | "toolExecution"
+  | "steeringMode"
+  | "followUpMode"
+  | "compaction"
 >;
 export type ModelSelection = NonNullable<SettingsValues["defaultModel"]>;
 export type ThinkingLevel = Static<typeof thinkingSchema>;
@@ -61,8 +75,15 @@ export const defaults: SettingsValues = {
   toolExecution: "parallel",
   steeringMode: "one-at-a-time",
   followUpMode: "one-at-a-time",
+  // Durable's built-in compaction defaults.
+  compaction: {
+    enabled: true,
+    reserveTokens: 16384,
+    keepRecentTokens: 20000,
+    backgroundTokens: 32768,
+  },
 };
-type Change = {
+export type SettingChange = {
   [K in keyof Fields]: { key: K; value: Static<Fields[K]> };
 }[keyof Fields];
 // The union's static type is lost in `Object.entries`; `Change` restores it from the same fields.
@@ -70,14 +91,14 @@ export const settingChange = union(
   Object.entries(settingFields).map(([key, value]) =>
     obj({ key: lit(key), value }),
   ),
-) as Schema<unknown> as Schema<Change>;
+) as Schema<unknown> as Schema<SettingChange>;
 export const SettingsData = local("alex.settings-data", {
-  version: 2,
+  version: 3,
   params: {},
   members: { values: valuesSchema, set: method(settingChange) },
 });
 export const Settings = remote("alex.settings", {
-  version: 2,
+  version: 3,
   params: {},
   hostAddress: serverHost,
   variants: {

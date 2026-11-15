@@ -307,6 +307,13 @@ test("the host store and owner sessions survive a restart", async (t) => {
   const settings = await first.client.get(Settings, {}, ctx);
   if (settings.variant !== "owner") throw new Error("Expected owner");
   await settings.set({ key: "showThinking", value: true }, ctx);
+  const compaction = {
+    enabled: false,
+    reserveTokens: 8192,
+    keepRecentTokens: 10000,
+    backgroundTokens: 0,
+  };
+  await settings.set({ key: "compaction", value: compaction }, ctx);
   const projects = await first.client.get(Projects, {}, ctx);
   const added = await projects.add(
     { path: temp.home, name: "Persisted project" },
@@ -318,10 +325,9 @@ test("the host store and owner sessions survive a restart", async (t) => {
   const second = await clientOf(server.host, session.id);
   t.after(() => second.client.close(ctx));
   assert.ok(server.access.session({ headers: new Headers({ cookie }) }, 3000));
-  assert.equal(
-    (await second.client.get(Settings, {}, ctx)).values.value.showThinking,
-    true,
-  );
+  const stored = (await second.client.get(Settings, {}, ctx)).values.value;
+  assert.equal(stored.showThinking, true);
+  assert.deepEqual(stored.compaction, compaction);
   assert.equal(
     (await second.client.get(Projects, {}, ctx)).projects.value[0]?.id,
     added.id,

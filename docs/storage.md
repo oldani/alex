@@ -36,7 +36,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 
 | Data                                                     | Kind                     | Defined in                                 |
 | -------------------------------------------------------- | ------------------------ | ------------------------------------------ |
-| `alex.settings-data` table `settings` (v2), `value` (v2) | Chord table, JSON column | `plugins/settings/storage.ts`              |
+| `alex.settings-data` table `settings` (v3), `value` (v3) | Chord table, JSON column | `plugins/settings/storage.ts`              |
 | `alex.catalog` table `conversations` (v2), `model` (v1)  | Chord table, JSON column | `plugins/conversations/server.ts`          |
 | `alex.project-data` table `projects` (v1)                | Chord table              | `plugins/projects/server.ts`               |
 | `alex.provider-data` table `provider_meta` (v1)          | Chord table              | `plugins/providers/server.ts`              |
