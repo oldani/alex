@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LogOut, Pencil, Plus } from "lucide-react";
+import { LogOut } from "lucide-react";
 import QRCode from "qrcode";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -9,7 +9,12 @@ import { errorMessage } from "@/lib/api";
 import { useOptimisticCall } from "@/lib/optimistic";
 import { secondsRemaining, countdownText } from "@/features/devices/countdown";
 import { useSettingsNav } from "@/features/settings/navigation";
-import { SettingsSection } from "@/components/settings-section";
+import {
+  AddButton,
+  itemButton,
+  SettingsGroup,
+  timeAgo,
+} from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -21,18 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -51,13 +45,52 @@ function useDeviceAction() {
     setError("");
     try {
       await call();
+      return true;
     } catch (reason) {
       setError(errorMessage(reason));
+      return false;
     } finally {
       setPending(false);
     }
   }, []);
   return { pending, error, setError, run };
+}
+
+/** A row that is a destructive or primary action of its own. */
+function ActionRow({
+  label,
+  tone,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  tone: "destructive" | "primary";
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Item
+      className={itemButton}
+      render={<button type="button" disabled={disabled} onClick={onClick} />}
+    >
+      <ItemContent>
+        <ItemTitle
+          className={
+            tone === "destructive"
+              ? "text-destructive"
+              : "font-medium! text-primary dark:text-chart-2"
+          }
+        >
+          {label}
+        </ItemTitle>
+      </ItemContent>
+      {tone === "primary" && disabled && (
+        <ItemActions>
+          <Spinner />
+        </ItemActions>
+      )}
+    </Item>
+  );
 }
 
 export function DevicesSettings() {
@@ -74,56 +107,48 @@ export function DevicesSettings() {
           <AlertDescription>{error || loadError}</AlertDescription>
         </Alert>
       )}
-      {!devices && !loadError ? (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <Spinner /> Loading devices…
-        </p>
-      ) : (
-        <SettingsSection
-          title="Signed in"
-          action={
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!ref}
-              onClick={() => nav.open({ kind: "add-device" }, "Add a device")}
-            >
-              <Plus data-icon="inline-start" />
-              Add
-            </Button>
-          }
-          description="These browsers can access everything in Alex."
-        >
-          {devices?.map((device) => (
-            <Item key={device.id} size="sm">
-              <ItemContent className="min-w-0">
-                <ItemTitle>
-                  {device.label}
-                  {device.id === current && (
-                    <Badge variant="secondary">This device</Badge>
-                  )}
-                </ItemTitle>
+      <SettingsGroup
+        title="Signed in"
+        action={
+          <AddButton
+            label="Add a device"
+            disabled={!ref}
+            onClick={() => nav.open({ kind: "add-device" }, "Add a device")}
+          />
+        }
+        description="Tap a device to rename it."
+      >
+        {!devices && !loadError ? (
+          <Item>
+            <ItemDescription className="flex items-center gap-2">
+              <Spinner /> Loading devices…
+            </ItemDescription>
+          </Item>
+        ) : (
+          devices?.map((device) => (
+            <Item key={device.id} className="py-0! pr-2!">
+              <button
+                type="button"
+                onClick={() =>
+                  nav.open({ kind: "device", id: device.id }, device.label)
+                }
+                className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 self-stretch py-2.5 text-left outline-none"
+              >
+                <ItemTitle>{device.label}</ItemTitle>
                 <ItemDescription>
-                  Last used {new Date(device.lastUsed).toLocaleString()}
+                  {device.id === current
+                    ? "This device"
+                    : `Last used ${timeAgo(device.lastUsed)}`}
                 </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Rename ${device.label}`}
-                  onClick={() =>
-                    nav.open({ kind: "device", id: device.id }, device.label)
-                  }
-                >
-                  <Pencil />
-                </Button>
-                {device.id !== current && (
+              </button>
+              {device.id !== current && (
+                <ItemActions>
                   <Button
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon-lg"
                     aria-label={`Sign out ${device.label}`}
                     disabled={pending || !ref}
+                    className="rounded-full text-muted-foreground hover:text-destructive"
                     onClick={() => {
                       if (ref)
                         void run(() =>
@@ -133,20 +158,20 @@ export function DevicesSettings() {
                   >
                     <LogOut />
                   </Button>
-                )}
-              </ItemActions>
+                </ItemActions>
+              )}
             </Item>
-          ))}
-        </SettingsSection>
-      )}
-      <Button
-        variant="destructive"
-        className="self-start"
-        disabled={pending || !ref}
-        onClick={() => setConfirm(true)}
-      >
-        Sign out all devices
-      </Button>
+          ))
+        )}
+      </SettingsGroup>
+      <SettingsGroup description="Includes this browser. You’ll need a new owner link from your computer to sign in again.">
+        <ActionRow
+          label="Sign out all devices"
+          tone="destructive"
+          disabled={pending || !ref}
+          onClick={() => setConfirm(true)}
+        />
+      </SettingsGroup>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -175,14 +200,14 @@ export function DevicesSettings() {
   );
 }
 
-/** Renames one device. */
+/** One device: its name, when it was added and used, and signing it out. */
 export function DevicePage({ id }: { id: string }) {
   const nav = useSettingsNav();
   const { ref } = useContract(Devices, {});
-  const [error, setError] = useState("");
+  const { error, setError, run } = useDeviceAction();
   const fail = useCallback(
     (reason: unknown) => setError(errorMessage(reason)),
-    [],
+    [setError],
   );
   const [devices, guessName] = useOptimisticCall(
     useWatch(ref?.devices),
@@ -190,47 +215,88 @@ export function DevicePage({ id }: { id: string }) {
       list?.map((d) => (d.id === edit.id ? { ...d, label: edit.label } : d)),
     fail,
   );
+  const current = useWatch(ref?.current);
   const device = devices?.find((d) => d.id === id);
+  // The draft while editing; undefined shows the saved name.
   const [name, setName] = useState<string>();
   if (!device) return null;
-  const label = (name ?? device.label).trim();
+  function save() {
+    const label = (name ?? "").trim();
+    setName(undefined);
+    if (!ref || !label || label === device?.label) return;
+    setError("");
+    // Shown at once; the call awaits the devices file, a failure rolls back.
+    guessName({ id, label }, () =>
+      ref.rename({ id, label }, BACKGROUND_CONTEXT),
+    );
+  }
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!ref || !label) return;
-        setError("");
-        // Shown at once; the call awaits the devices file, a failure rolls back.
-        guessName({ id, label }, () =>
-          ref.rename({ id, label }, BACKGROUND_CONTEXT),
-        );
-        nav.back();
-      }}
-    >
-      <Field data-invalid={!!error || undefined}>
-        <FieldLabel htmlFor="device-name">Device name</FieldLabel>
-        <Input
-          id="device-name"
-          value={name ?? device.label}
-          maxLength={160}
-          required
-          enterKeyHint="done"
-          aria-invalid={!!error || undefined}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <FieldDescription>
-          {error || "Choose a name you’ll recognize later."}
-        </FieldDescription>
-      </Field>
-      <Button
-        type="submit"
-        className="self-start"
-        disabled={!label || label === device.label}
+    <>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <SettingsGroup
+        title="Name"
+        description="Choose a name you’ll recognize later."
       >
-        Save name
-      </Button>
-    </form>
+        <form
+          className="px-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+            (document.activeElement as HTMLElement | null)?.blur();
+          }}
+        >
+          <input
+            aria-label="Device name"
+            value={name ?? device.label}
+            maxLength={160}
+            required
+            enterKeyHint="done"
+            onChange={(event) => setName(event.target.value)}
+            onBlur={save}
+            className="h-11 w-full bg-transparent text-[15px] outline-none"
+          />
+        </form>
+      </SettingsGroup>
+      <SettingsGroup>
+        <Item>
+          <ItemContent>
+            <ItemTitle>Added</ItemTitle>
+          </ItemContent>
+          <ItemActions className="text-sm text-muted-foreground">
+            {new Date(device.created).toLocaleDateString()}
+          </ItemActions>
+        </Item>
+        <Item>
+          <ItemContent>
+            <ItemTitle>Last used</ItemTitle>
+          </ItemContent>
+          <ItemActions className="text-sm text-muted-foreground">
+            {id === current ? "Now" : timeAgo(device.lastUsed)}
+          </ItemActions>
+        </Item>
+      </SettingsGroup>
+      {id !== current && (
+        <SettingsGroup>
+          <ActionRow
+            label="Sign out this device"
+            tone="destructive"
+            disabled={!ref}
+            onClick={() => {
+              if (ref)
+                void run(() => ref.signOut({ id }, BACKGROUND_CONTEXT)).then(
+                  (ok) => {
+                    if (ok) nav.back();
+                  },
+                );
+            }}
+          />
+        </SettingsGroup>
+      )}
+    </>
   );
 }
 
@@ -296,75 +362,64 @@ export function AddDevicePage() {
   const live = link && remaining > 0;
   return (
     <>
+      <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+        Scan the code or open the link on your other device. It works once, for
+        10 minutes. Anyone with it can sign in.
+      </p>
       {localOnly && (
-        <Alert>
-          <AlertDescription>
-            This link only works from this machine. Set ALEX_PUBLIC_URL to your
-            HTTPS address to add a phone.
-          </AlertDescription>
-        </Alert>
+        <p className="px-1 text-sm text-muted-foreground">
+          This link only works from this machine. Set ALEX_PUBLIC_URL to your
+          HTTPS address to add a phone.
+        </p>
       )}
       {error && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Card>
-        <CardHeader>
-          <CardTitle>Scan on your other device</CardTitle>
-          <CardDescription>
-            {live
-              ? `The link works once and expires in ${countdownText(remaining)}. Anyone with it can sign in.`
-              : link
-                ? "Link expired. Create a new one."
-                : "Creating a one-time sign-in link…"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-center">
-          <div className="flex size-52 items-center justify-center rounded-xl bg-white p-2">
-            {live && qr ? (
-              <img
-                src={qr}
-                width={192}
-                height={192}
-                alt="Scan to sign in to Alex on another device"
-              />
-            ) : (
-              !link && <Spinner />
-            )}
-          </div>
-        </CardContent>
-        {live && (
-          <CardContent>
-            <Field>
-              <FieldLabel htmlFor="device-link">
-                One-time sign-in link
-              </FieldLabel>
-              <Input
-                id="device-link"
-                value={link.url}
-                readOnly
-                onFocus={(event) => event.currentTarget.select()}
-              />
-            </Field>
-          </CardContent>
-        )}
-        <CardFooter className="flex flex-wrap gap-2">
-          {live && (
-            <Button variant="outline" onClick={() => void copy()}>
-              {copied || "Copy link"}
-            </Button>
+      <div className="flex flex-col items-center gap-3 self-center rounded-2xl bg-white p-4 ring-1 ring-border/60">
+        <div className="flex size-52 items-center justify-center">
+          {live && qr ? (
+            <img
+              src={qr}
+              width={208}
+              height={208}
+              alt="Scan to sign in to Alex on another device"
+            />
+          ) : link && !live ? (
+            <p className="text-sm text-neutral-500">Link expired.</p>
+          ) : (
+            <Spinner className="text-neutral-400" />
           )}
-          <Button
-            variant={live ? "ghost" : "default"}
-            disabled={pending || !ref}
-            onClick={create}
-          >
-            {pending && <Spinner data-icon="inline-start" />}
-            New link
-          </Button>
-        </CardFooter>
-      </Card>
+        </div>
+        <p className="text-sm text-neutral-500 tabular-nums">
+          {live ? `Expires in ${countdownText(remaining)}` : "\u00a0"}
+        </p>
+      </div>
+      {live && (
+        <SettingsGroup title="One-time sign-in link">
+          <Item>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="block! w-full truncate font-mono text-xs!">
+                {link.url}
+              </ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <Button variant="secondary" size="sm" onClick={() => void copy()}>
+                {copied || "Copy"}
+              </Button>
+            </ItemActions>
+          </Item>
+        </SettingsGroup>
+      )}
+      <SettingsGroup>
+        <ActionRow
+          label="Create new link"
+          tone="primary"
+          disabled={pending || !ref}
+          onClick={create}
+        />
+      </SettingsGroup>
     </>
   );
 }

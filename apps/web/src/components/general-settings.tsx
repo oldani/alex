@@ -1,92 +1,93 @@
-import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ModelInfo } from "@plugins/providers/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSeparator,
-  FieldSet,
-} from "@/components/ui/field";
+import { SettingsGroup } from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const queueModes = { "one-at-a-time": "One at a time", all: "All at once" };
 
-/** One of a few labeled options; the selection can't be cleared. */
+/** A setting with a few options: its name and hint, then pills with the active one filled. */
 function Choice<T extends string>({
   label,
-  description,
+  hint,
   value,
   options,
   onChange,
 }: {
   label: string;
-  description: ReactNode;
+  hint: string;
   value: T;
   options: Record<T, string>;
   onChange: (value: T) => void;
 }) {
   return (
-    <Field orientation="responsive">
-      <FieldContent>
-        <FieldLabel>{label}</FieldLabel>
-        <FieldDescription>{description}</FieldDescription>
-      </FieldContent>
-      <ToggleGroup
-        variant="outline"
-        size="sm"
-        spacing={0}
-        aria-label={label}
-        value={[value]}
-        onValueChange={(next) => {
-          if (next[0] && next[0] !== value) onChange(next[0] as T);
-        }}
-      >
-        {(Object.entries(options) as [T, string][]).map(([option, text]) => (
-          <ToggleGroupItem
-            key={option}
-            value={option}
-            className="aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-          >
-            {text}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </Field>
+    <Item className="gap-y-2!">
+      <ItemContent>
+        <ItemTitle>{label}</ItemTitle>
+        <ItemDescription>{hint}</ItemDescription>
+      </ItemContent>
+      <ItemFooter>
+        <ToggleGroup
+          spacing={0}
+          size="sm"
+          aria-label={label}
+          value={[value]}
+          onValueChange={(next) => {
+            if (next[0] && next[0] !== value) onChange(next[0] as T);
+          }}
+          className="rounded-full border bg-background p-0.5 dark:bg-input/30"
+        >
+          {(Object.entries(options) as [T, string][]).map(([option, text]) => (
+            <ToggleGroupItem
+              key={option}
+              value={option}
+              className="h-7 rounded-full! px-3! text-[13px] font-normal text-muted-foreground hover:bg-transparent aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary"
+            >
+              {text}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </ItemFooter>
+    </Item>
   );
 }
 
 function Toggle({
-  id,
   label,
-  description,
   checked,
   onChange,
 }: {
-  id: string;
   label: string;
-  description: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <Field orientation="horizontal">
-      <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        <FieldDescription>{description}</FieldDescription>
-      </FieldContent>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} />
-    </Field>
+    <Item>
+      <ItemContent>
+        <ItemTitle>{label}</ItemTitle>
+      </ItemContent>
+      <ItemActions>
+        <Switch
+          aria-label={label}
+          checked={checked}
+          onCheckedChange={onChange}
+        />
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -114,7 +115,10 @@ export function GeneralSettings() {
     );
   if (!settings || !models)
     return (
-      <p role="status" className="flex items-center gap-2 text-sm">
+      <p
+        role="status"
+        className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+      >
         <Spinner />
         Loading defaults…
       </p>
@@ -124,23 +128,30 @@ export function GeneralSettings() {
   const levelFor = (model: ModelInfo) =>
     clampThinking(model.thinkingLevels, settings.defaultThinking ?? "medium");
   return (
-    <FieldGroup>
+    <>
       {saveError && (
         <Alert variant="destructive">
           <AlertDescription>{saveError}</AlertDescription>
         </Alert>
       )}
-      <FieldSet>
-        <FieldLegend>New conversations</FieldLegend>
-        <Field>
-          <FieldLabel>Default model and thinking</FieldLabel>
-          <div className="flex min-w-0 items-center gap-2">
+      <SettingsGroup
+        title="New conversations"
+        description={
+          settings.defaultModel && !selected
+            ? "The saved default is unavailable. Connect its provider or choose another model."
+            : "Leave the model blank to choose one for each conversation."
+        }
+      >
+        <Item>
+          <ItemContent>
+            <ItemTitle>Model</ItemTitle>
+          </ItemContent>
+          <ItemActions className="min-w-0 gap-0 [&_button]:font-normal [&_button]:text-muted-foreground">
             <ModelThinkingPicker
               label="Default model and thinking"
               placeholder="Choose for each conversation"
-              variant="outline"
               side="bottom"
-              align="start"
+              align="end"
               models={models}
               value={selected}
               thinking={selected ? levelFor(selected) : null}
@@ -161,69 +172,56 @@ export function GeneralSettings() {
                 <X />
               </Button>
             )}
-          </div>
-          <FieldDescription>
-            {settings.defaultModel && !selected
-              ? "The saved default is unavailable. Connect its provider or choose another model."
-              : "Used for new conversations. Leave blank to choose for each conversation."}
-          </FieldDescription>
-        </Field>
-      </FieldSet>
-      <FieldSeparator />
-      <FieldSet>
-        <FieldLegend>While the agent works</FieldLegend>
-        <FieldGroup>
-          <Choice
-            label="Tool execution"
-            description="How it runs several tool calls from one answer. Applies from the next turn."
-            value={settings.toolExecution}
-            options={{ parallel: "Parallel", sequential: "Sequential" }}
-            onChange={(toolExecution) => save({ toolExecution })}
-          />
-          <Choice
-            label="Steering messages"
-            description="Sent while it works. They arrive after its current tool calls."
-            value={settings.steeringMode}
-            options={queueModes}
-            onChange={(steeringMode) => save({ steeringMode })}
-          />
-          <Choice
-            label="Follow-up messages"
-            description="Queued with Alt+Enter. They arrive after it finishes."
-            value={settings.followUpMode}
-            options={queueModes}
-            onChange={(followUpMode) => save({ followUpMode })}
-          />
-        </FieldGroup>
-      </FieldSet>
-      <FieldSeparator />
-      <FieldSet>
-        <FieldLegend>Conversations</FieldLegend>
-        <FieldGroup>
-          <Toggle
-            id="settings-show-thinking"
-            label="Expand thinking blocks"
-            description={
-              <>
-                Show each answer’s reasoning open.
-                <span data-key-hints>
-                  {" "}
-                  Toggle all with ⌘⇧H (Ctrl+Shift+H on Windows/Linux).
-                </span>
-              </>
-            }
-            checked={settings.showThinking}
-            onChange={(showThinking) => save({ showThinking })}
-          />
-          <Toggle
-            id="settings-compaction"
-            label="Automatic compaction"
-            description="Summarizes older messages when a conversation nears its model’s context window. When off, a long conversation can outgrow the window."
-            checked={settings.compaction}
-            onChange={(compaction) => save({ compaction })}
-          />
-        </FieldGroup>
-      </FieldSet>
-    </FieldGroup>
+          </ItemActions>
+        </Item>
+      </SettingsGroup>
+      <SettingsGroup title="While the agent works">
+        <Choice
+          label="Tool execution"
+          hint="Several tool calls from one answer. Applies from the next turn."
+          value={settings.toolExecution}
+          options={{ parallel: "Parallel", sequential: "Sequential" }}
+          onChange={(toolExecution) => save({ toolExecution })}
+        />
+        <Choice
+          label="Steering messages"
+          hint="Sent while it works. They arrive after its current tool calls."
+          value={settings.steeringMode}
+          options={queueModes}
+          onChange={(steeringMode) => save({ steeringMode })}
+        />
+        <Choice
+          label="Follow-up messages"
+          hint="Queued with Alt+Enter. They arrive after it finishes."
+          value={settings.followUpMode}
+          options={queueModes}
+          onChange={(followUpMode) => save({ followUpMode })}
+        />
+      </SettingsGroup>
+      <SettingsGroup
+        description={
+          <>
+            Compaction summarizes older messages near the model’s context
+            window. When off, a long conversation can outgrow it.
+            <span data-key-hints>
+              {" "}
+              Toggle all thinking blocks with ⌘⇧H (Ctrl+Shift+H on
+              Windows/Linux).
+            </span>
+          </>
+        }
+      >
+        <Toggle
+          label="Expand thinking blocks"
+          checked={settings.showThinking}
+          onChange={(showThinking) => save({ showThinking })}
+        />
+        <Toggle
+          label="Automatic compaction"
+          checked={settings.compaction}
+          onChange={(compaction) => save({ compaction })}
+        />
+      </SettingsGroup>
+    </>
   );
 }

@@ -9,7 +9,12 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "cn";
+import { useWatch } from "@earendil-works/chord/react";
+import { Devices } from "@plugins/devices/contract";
+import { useContract } from "@/lib/chord";
 import type { ProjectsData } from "@/features/projects/use-projects";
+import { useProviders } from "@/features/providers/use-providers";
+import { clampThinking, findModel } from "@/features/providers/model-selection";
 import {
   SettingsNavContext,
   type SettingsDetail,
@@ -26,7 +31,7 @@ import {
   DevicePage,
   DevicesSettings,
 } from "@/components/devices-settings";
-import { SettingsSection as Section } from "@/components/settings-section";
+import { itemButton, SettingsGroup } from "@/components/settings-section";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -38,6 +43,7 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -47,6 +53,7 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -91,7 +98,7 @@ export function SettingsModal({ open, setOpen, ...props }: Props) {
     >
       <DialogContent
         showCloseButton={false}
-        className="flex gap-0 overflow-hidden p-0 max-md:inset-0 max-md:h-dvh max-md:max-w-none max-md:translate-0 max-md:rounded-none sm:max-w-none md:h-[min(640px,calc(100dvh-4rem))] md:max-w-[min(880px,calc(100vw-4rem))]"
+        className="flex gap-0 overflow-hidden bg-muted p-0 dark:bg-background max-md:inset-0 max-md:h-dvh max-md:max-w-none max-md:translate-0 max-md:rounded-none sm:max-w-none md:h-[min(640px,calc(100dvh-4rem))] md:max-w-[min(880px,calc(100vw-4rem))]"
       >
         <DialogTitle className="sr-only">Settings</DialogTitle>
         <SettingsBody {...props} back={back} />
@@ -116,6 +123,7 @@ function SettingsBody({
   >([]);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const shown = section ?? (isMobile ? null : "general");
+  const missing = projects.projects.filter((p) => p.missing).length;
 
   function goBack() {
     if (details.length) setDetails((d) => d.slice(0, -1));
@@ -161,8 +169,10 @@ function SettingsBody({
       <SidebarProvider className="min-h-0">
         <Sidebar collapsible="none" className="hidden w-56 border-r md:flex">
           <SidebarContent>
-            <SidebarGroup>
-              <p className="px-2 pt-3 pb-2 text-base font-semibold">Settings</p>
+            <SidebarGroup className="gap-1 p-3">
+              <p className="px-2.5 pt-3 pb-2 text-base font-semibold">
+                Settings
+              </p>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {sections.map(({ id, label, Icon }) => (
@@ -170,10 +180,20 @@ function SettingsBody({
                       <SidebarMenuButton
                         isActive={id === shown}
                         onClick={() => openSection(id)}
+                        className="h-9 rounded-lg text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-border/70 data-active:[&>svg]:text-primary dark:data-active:bg-accent dark:data-active:ring-0 dark:data-active:[&>svg]:text-chart-2"
                       >
                         <Icon />
                         <span>{label}</span>
                       </SidebarMenuButton>
+                      {id === "projects" && missing > 0 && (
+                        <SidebarMenuBadge>
+                          <span
+                            role="img"
+                            aria-label="A project folder is missing"
+                            className="size-1.5 rounded-full bg-destructive"
+                          />
+                        </SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -183,19 +203,28 @@ function SettingsBody({
         </Sidebar>
         <main className="flex min-w-0 flex-1 flex-col">
           <header className="safe-top shrink-0">
-            <div className="flex h-14 items-center gap-2 px-2">
+            <div className="relative flex h-12 items-center px-2">
               {backLabel && (
-                <Button variant="ghost" onClick={goBack} className="min-w-0">
-                  <ChevronLeft data-icon="inline-start" />
+                <Button
+                  variant="ghost"
+                  onClick={goBack}
+                  className="max-w-[40%] min-w-0 gap-0.5 px-1 text-[15px] font-normal text-primary hover:text-primary dark:text-chart-2"
+                >
+                  <ChevronLeft data-icon="inline-start" className="size-6!" />
                   <span className="truncate">{backLabel}</span>
                 </Button>
+              )}
+              {shown && (
+                <h2 className="pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[45%] truncate text-center text-[15px] font-semibold">
+                  {title}
+                </h2>
               )}
               <DialogClose
                 render={
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="ml-auto"
+                    size="icon-lg"
+                    className="ml-auto rounded-full"
                     aria-label="Close settings"
                   />
                 }
@@ -208,13 +237,12 @@ function SettingsBody({
             <div
               key={`${shown}/${details.length}/${top?.title ?? ""}`}
               className={cn(
-                "safe-bottom flex flex-col gap-6 px-4 pt-2 pb-6 duration-200 ease-out animate-in fade-in-0 md:px-6",
+                "safe-bottom flex flex-col gap-5 px-4 pt-1 pb-8 duration-200 ease-out animate-in fade-in-0 md:px-5 md:pb-6",
                 direction === "forward"
                   ? "slide-in-from-right-4"
                   : "slide-in-from-left-4",
               )}
             >
-              <h2 className="text-xl font-semibold">{title}</h2>
               {top ? (
                 <Detail detail={top.detail} />
               ) : shown === "general" ? (
@@ -229,37 +257,82 @@ function SettingsBody({
               ) : shown === "devices" ? (
                 <DevicesSettings />
               ) : (
-                <Section>
-                  {sections.map(({ id, label, Icon }) => (
-                    <Item
-                      key={id}
-                      size="sm"
-                      className="rounded-none text-left hover:bg-muted"
-                      render={
-                        <button type="button" onClick={() => openSection(id)} />
-                      }
-                    >
-                      <ItemMedia variant="icon">
-                        <Icon />
-                      </ItemMedia>
-                      <ItemContent>
-                        <ItemTitle>{label}</ItemTitle>
-                      </ItemContent>
-                      <ItemActions>
-                        <ChevronRight
-                          aria-hidden="true"
-                          className="text-muted-foreground"
-                        />
-                      </ItemActions>
-                    </Item>
-                  ))}
-                </Section>
+                <>
+                  <h2 className="-mb-1 px-1 text-3xl font-bold tracking-tight">
+                    Settings
+                  </h2>
+                  <SectionList projects={projects} onOpen={openSection} />
+                </>
               )}
             </div>
           </div>
         </main>
       </SidebarProvider>
     </SettingsNavContext>
+  );
+}
+
+/** A phone's first page: every section with a one-line summary of what's in it. */
+function SectionList({
+  projects,
+  onOpen,
+}: {
+  projects: ProjectsData;
+  onOpen: (id: SettingsSection) => void;
+}) {
+  const { settings, models, providers } = useProviders();
+  const devices = useWatch(useContract(Devices, {}).ref?.devices);
+  const model = findModel(models, settings?.defaultModel);
+  const level =
+    model &&
+    clampThinking(model.thinkingLevels, settings?.defaultThinking ?? "medium");
+  const connected = providers?.filter((p) => p.stored).length;
+  const count = projects.projects.length;
+  const missing = projects.projects.filter((p) => p.missing).length;
+  const summary: Record<SettingsSection, string | undefined> = {
+    general:
+      settings &&
+      (model
+        ? `${model.name}${level && level !== "off" ? ` · ${level[0]?.toUpperCase()}${level.slice(1)}` : ""}`
+        : "Choose a model for each conversation"),
+    providers:
+      connected === undefined
+        ? undefined
+        : connected
+          ? `${connected} connected`
+          : "None connected",
+    projects: projects.projectsLoading
+      ? undefined
+      : `${count} ${count === 1 ? "project" : "projects"}${missing ? ` · ${missing} missing` : ""}`,
+    devices: devices && `${devices.length} signed in`,
+  };
+  return (
+    <SettingsGroup>
+      {sections.map(({ id, label, Icon }) => (
+        <Item
+          key={id}
+          className={itemButton}
+          render={<button type="button" onClick={() => onOpen(id)} />}
+        >
+          <ItemMedia
+            variant="icon"
+            className="size-8 rounded-lg bg-muted text-foreground"
+          >
+            <Icon />
+          </ItemMedia>
+          <ItemContent className="min-w-0">
+            <ItemTitle>{label}</ItemTitle>
+            {summary[id] && <ItemDescription>{summary[id]}</ItemDescription>}
+          </ItemContent>
+          <ItemActions>
+            <ChevronRight
+              aria-hidden="true"
+              className="text-muted-foreground/60"
+            />
+          </ItemActions>
+        </Item>
+      ))}
+    </SettingsGroup>
   );
 }
 

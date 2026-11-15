@@ -1,15 +1,15 @@
-import { Folder, FolderGit2, Plus, Trash2 } from "lucide-react";
+import { Folder, FolderGit2, Trash2 } from "lucide-react";
+import { cn } from "cn";
 import type { ProjectsData } from "@/features/projects/use-projects";
-import { SettingsSection } from "@/components/settings-section";
+import {
+  AddButton,
+  itemButton,
+  SettingsGroup,
+  timeAgo,
+} from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import {
   Item,
   ItemActions,
@@ -42,24 +42,26 @@ export function ProjectSettings({
           </AlertDescription>
         </Alert>
       )}
-      {projects.projectsLoading && !projects.projectsError ? (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <Spinner /> Loading projects…
-        </p>
-      ) : list.length ? (
-        <SettingsSection
-          title="Projects"
-          action={
-            <Button variant="ghost" size="sm" onClick={onAddProject}>
-              <Plus data-icon="inline-start" />
-              Add
-            </Button>
-          }
-          description="Folders Alex can work in. Removing one leaves its files on disk and its conversations in the sidebar."
-        >
-          {list.map((project) => (
-            <Item key={project.id} size="sm">
-              <ItemMedia variant="icon">
+      <SettingsGroup
+        title="Projects"
+        action={<AddButton label="Add project" onClick={onAddProject} />}
+        description="Folders Alex can work in. Removing one leaves its files on disk and its conversations in the sidebar."
+      >
+        {projects.projectsLoading && !projects.projectsError ? (
+          <Item>
+            <ItemDescription className="flex items-center gap-2">
+              <Spinner /> Loading projects…
+            </ItemDescription>
+          </Item>
+        ) : list.length ? (
+          list.map((project) => (
+            <Item key={project.id}>
+              <ItemMedia
+                className={cn(
+                  "text-muted-foreground",
+                  project.missing && "text-destructive",
+                )}
+              >
                 {project.kind === "git" ? <FolderGit2 /> : <Folder />}
               </ItemMedia>
               <ItemContent className="min-w-0">
@@ -72,47 +74,52 @@ export function ProjectSettings({
                 <ItemDescription className="truncate" title={project.path}>
                   {project.displayPath} ·{" "}
                   {project.lastUsedAt
-                    ? `Last used ${new Date(project.lastUsedAt).toLocaleString()}`
-                    : "Not used yet"}
+                    ? `used ${timeAgo(project.lastUsedAt)}`
+                    : "not used yet"}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon-lg"
                   aria-label={`Remove ${project.name}`}
+                  className="-mr-2 rounded-full text-muted-foreground hover:text-destructive"
                   onClick={() => projects.removeProject(project.id)}
                 >
                   <Trash2 />
                 </Button>
               </ItemActions>
             </Item>
-          ))}
-        </SettingsSection>
-      ) : (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>No projects yet</EmptyTitle>
-            <EmptyDescription>
-              Add a folder to start conversations in it.
-            </EmptyDescription>
-          </EmptyHeader>
-          <Button variant="outline" onClick={onAddProject}>
-            <Plus data-icon="inline-start" />
-            Add project
-          </Button>
-        </Empty>
-      )}
+          ))
+        ) : (
+          <Item className="justify-center py-5!">
+            <ItemDescription className="text-center text-sm!">
+              No projects yet. Add a folder to start conversations in it.
+            </ItemDescription>
+          </Item>
+        )}
+      </SettingsGroup>
       {missing.length > 1 && (
-        <Button
-          variant="destructive"
-          className="self-start"
-          onClick={() => {
-            for (const project of missing) projects.removeProject(project.id);
-          }}
-        >
-          Remove all missing ({missing.length})
-        </Button>
+        <SettingsGroup>
+          <Item
+            className={itemButton}
+            render={
+              <button
+                type="button"
+                onClick={() => {
+                  for (const project of missing)
+                    projects.removeProject(project.id);
+                }}
+              />
+            }
+          >
+            <ItemContent>
+              <ItemTitle className="text-destructive">
+                Remove all missing ({missing.length})
+              </ItemTitle>
+            </ItemContent>
+          </Item>
+        </SettingsGroup>
       )}
     </>
   );

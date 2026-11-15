@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleCheck, ExternalLink } from "lucide-react";
+import { Check, CircleCheck, Copy, ExternalLink } from "lucide-react";
 import {
   Login,
   Providers,
@@ -13,16 +13,10 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useProviders } from "@/features/providers/use-providers";
 import { useSettingsNav } from "@/features/settings/navigation";
 import { ProviderAvatar } from "@/components/provider-settings";
+import { SettingsGroup } from "@/components/settings-section";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Empty,
   EmptyContent,
@@ -42,9 +36,9 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -161,27 +155,17 @@ function DeviceCode({
     return () => clearInterval(timer);
   }, [event.expiresInSeconds]);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Enter this code</CardTitle>
-        <CardDescription>
-          {left === undefined
-            ? "Approve the sign-in on the verification page."
-            : left
-              ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
-              : "Code expired. Go back and sign in again."}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <p className="font-mono text-3xl font-semibold tracking-widest select-text">
-          {event.userCode}
-        </p>
-      </CardContent>
-      <CardFooter className="flex flex-wrap gap-2">
+    <Item className="flex-col items-center py-6! text-center">
+      <ItemDescription className="text-sm!">Enter this code</ItemDescription>
+      <p className="font-mono text-3xl font-semibold tracking-widest select-text">
+        {event.userCode}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
         <Button
           variant="outline"
           onClick={() => void copy("code", event.userCode)}
         >
+          <Copy data-icon="inline-start" />
           {copied === "code" ? "Copied" : "Copy code"}
         </Button>
         <Button
@@ -192,8 +176,45 @@ function DeviceCode({
           Open verification page
           <ExternalLink data-icon="inline-end" />
         </Button>
-      </CardFooter>
-    </Card>
+      </div>
+      {left !== undefined && (
+        <ItemDescription className="tabular-nums">
+          {left
+            ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`
+            : "Code expired. Go back and sign in again."}
+        </ItemDescription>
+      )}
+    </Item>
+  );
+}
+
+/** A numbered step: the badge turns into a check once it is done. */
+function Step({
+  n,
+  done,
+  title,
+  children,
+}: {
+  n: number;
+  done?: boolean;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Item className="items-start">
+      <ItemMedia>
+        <Badge
+          variant={done ? "default" : "secondary"}
+          className="size-6 rounded-full p-0"
+        >
+          {done ? <Check /> : n}
+        </Badge>
+      </ItemMedia>
+      <ItemContent className="min-w-0 gap-2.5">
+        <ItemTitle className="font-medium!">{title}</ItemTitle>
+        {children}
+      </ItemContent>
+    </Item>
   );
 }
 
@@ -215,6 +236,7 @@ export function ProviderSignIn({
   const { ref, error } = useContract(Login, { id: loginId });
   const state = useWatch(ref?.value);
   const [restartError, setRestartError] = useState("");
+  const [opened, setOpened] = useState(false);
   const { copied, copy } = useCopy();
   const provider = providers?.find((p) => p.id === providerId);
 
@@ -248,6 +270,7 @@ export function ProviderSignIn({
         { provider: providerId },
         BACKGROUND_CONTEXT,
       );
+      setOpened(false);
       nav.replace({ kind: "sign-in", provider: providerId, loginId: id });
     } catch (reason) {
       setRestartError(errorMessage(reason));
@@ -257,10 +280,10 @@ export function ProviderSignIn({
   const name = provider?.name ?? "the provider";
   if (state?.status === "done")
     return (
-      <Empty>
+      <Empty className="p-6">
         <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <CircleCheck />
+          <EmptyMedia>
+            <CircleCheck className="size-12 text-primary dark:text-chart-2" />
           </EmptyMedia>
           <EmptyTitle>Connected to {name}</EmptyTitle>
           <EmptyDescription>
@@ -269,19 +292,28 @@ export function ProviderSignIn({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button onClick={nav.back}>Done</Button>
+          <Button size="lg" className="min-w-32" onClick={nav.back}>
+            Done
+          </Button>
         </EmptyContent>
       </Empty>
     );
 
   const header = provider && (
-    <div className="flex items-center gap-3">
-      <ProviderAvatar provider={provider} size="lg" />
-      <p className="text-sm text-muted-foreground">
-        {provider.methods.find((m) => m.type === "oauth")?.loginLabel ??
-          `Sign in to ${name}`}
-        . Uses your subscription instead of an API key.
-      </p>
+    <div className="flex items-center gap-3 px-1">
+      <ProviderAvatar
+        provider={provider}
+        className="size-10 rounded-xl *:data-[slot=avatar-fallback]:bg-background dark:*:data-[slot=avatar-fallback]:bg-card"
+      />
+      <div className="flex min-w-0 flex-col">
+        <p className="text-[15px] font-medium">
+          {provider.methods.find((m) => m.type === "oauth")?.loginLabel ??
+            `Sign in to ${name}`}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Uses your {name} subscription instead of an API key.
+        </p>
+      </div>
     </div>
   );
 
@@ -319,43 +351,66 @@ export function ProviderSignIn({
   const links = notes.flatMap((e) =>
     e.type === "info" ? (e.links ?? []) : [],
   );
+  const status = (
+    <p
+      role="status"
+      className="flex items-center gap-2 text-sm text-muted-foreground"
+    >
+      <Spinner />
+      {notes.at(-1)?.message ?? "Waiting for sign-in…"}
+    </p>
+  );
+  const prompt = state.prompt && (
+    <PromptForm key={state.prompt.id} prompt={state.prompt} loginId={loginId} />
+  );
   return (
     <>
       {header}
-      {auth && (
-        <Item variant="outline">
-          <ItemContent>
-            <ItemTitle>Sign in to {name}</ItemTitle>
+      {auth ? (
+        <SettingsGroup description="Signing in on this phone works too: the page opens in a new tab, and you come back here to paste.">
+          <Step n={1} done={opened} title={`Sign in to ${name}`}>
             {auth.instructions && (
               <ItemDescription>{auth.instructions}</ItemDescription>
             )}
-          </ItemContent>
-          <ItemActions className="flex-wrap">
-            <Button
-              variant="ghost"
-              onClick={() => void copy("address", auth.url)}
-            >
-              {copied === "address" ? "Copied" : "Copy address"}
-            </Button>
-            <Button onClick={() => window.open(auth.url, "_blank", "noopener")}>
-              Open sign-in page
-              <ExternalLink data-icon="inline-end" />
-            </Button>
-          </ItemActions>
-        </Item>
-      )}
-      {device && <DeviceCode event={device} />}
-      {state.prompt ? (
-        <PromptForm
-          key={state.prompt.id}
-          prompt={state.prompt}
-          loginId={loginId}
-        />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant={opened ? "outline" : "default"}
+                onClick={() => {
+                  setOpened(true);
+                  window.open(auth.url, "_blank", "noopener");
+                }}
+              >
+                {opened ? "Open again" : "Open sign-in page"}
+                <ExternalLink data-icon="inline-end" />
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => void copy("address", auth.url)}
+              >
+                {copied === "address" ? "Copied" : "Copy address"}
+              </Button>
+            </div>
+          </Step>
+          <Step
+            n={2}
+            title={state.prompt ? "Paste it here" : "Finish signing in"}
+          >
+            {prompt ?? status}
+          </Step>
+        </SettingsGroup>
+      ) : device ? (
+        <SettingsGroup description="Alex finishes on its own once you approve. Keep this page open.">
+          <DeviceCode event={device} />
+          <Item>{status}</Item>
+        </SettingsGroup>
+      ) : prompt ? (
+        <SettingsGroup>
+          <Item>
+            <ItemContent>{prompt}</ItemContent>
+          </Item>
+        </SettingsGroup>
       ) : (
-        <p role="status" className="flex items-center gap-2 text-sm">
-          <Spinner />
-          {notes.at(-1)?.message ?? "Waiting for sign-in…"}
-        </p>
+        <div className="px-1">{status}</div>
       )}
       {links.map((link) => (
         <a

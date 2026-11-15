@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { cn } from "cn";
 import { Providers, type ProviderStatus } from "@plugins/providers/contract";
 import { errorMessage } from "@/lib/api";
 import { useContract } from "@/lib/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useProviders } from "@/features/providers/use-providers";
 import { useSettingsNav } from "@/features/settings/navigation";
-import { SettingsSection } from "@/components/settings-section";
+import { itemButton, SettingsGroup } from "@/components/settings-section";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -20,13 +21,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarBadge, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-  FieldSet,
-  FieldLegend,
-} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Item,
@@ -48,13 +42,13 @@ const oauthOf = (provider: ProviderStatus) =>
 const takesKey = (provider: ProviderStatus) =>
   provider.methods.some((m) => m.type === "api_key");
 
-/** A provider's initials, with a badge while it is connected (destructive when it needs attention). */
+/** A provider's monogram, with a dot while it is connected (destructive when it needs attention). */
 export function ProviderAvatar({
   provider,
-  size = "default",
+  className,
 }: {
   provider: ProviderStatus;
-  size?: "default" | "lg";
+  className?: string;
 }) {
   const words = provider.name.split(/\s+/);
   const initials =
@@ -62,13 +56,23 @@ export function ProviderAvatar({
       ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
       : provider.name.slice(0, 1);
   return (
-    <Avatar size={size}>
-      <AvatarFallback>{initials.toUpperCase()}</AvatarFallback>
+    <Avatar
+      className={cn(
+        "rounded-lg after:rounded-[inherit] after:border-0",
+        className,
+      )}
+    >
+      <AvatarFallback className="rounded-[inherit] text-xs font-semibold text-foreground/80">
+        {initials.toUpperCase()}
+      </AvatarFallback>
       {provider.stored && (
         <AvatarBadge
           role="img"
           aria-label={provider.error ? "Needs attention" : "Connected"}
-          className={provider.error ? "bg-destructive" : undefined}
+          className={cn(
+            "-right-0.5 -bottom-0.5 size-3! ring-background dark:ring-card",
+            provider.error && "bg-destructive",
+          )}
         />
       )}
     </Avatar>
@@ -86,15 +90,19 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
         .join(" or ")
     : provider.error
       ? "Needs reconnecting"
-      : `${provider.stored === "oauth" ? "Signed in" : "API key"}${
-          own.length
-            ? ` · ${on === own.length ? "all models" : `${on} of ${own.length} models`}`
-            : ""
-        }`;
+      : provider.stored === "oauth"
+        ? "Signed in with subscription"
+        : "API key";
+  const value = !provider.stored
+    ? "Connect"
+    : provider.error || !own.length
+      ? undefined
+      : on === own.length
+        ? "All models"
+        : `${on} of ${own.length}`;
   return (
     <Item
-      size="sm"
-      className="rounded-none text-left hover:bg-muted"
+      className={itemButton}
       render={
         <button
           type="button"
@@ -107,12 +115,13 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
       <ItemMedia>
         <ProviderAvatar provider={provider} />
       </ItemMedia>
-      <ItemContent>
+      <ItemContent className="min-w-0">
         <ItemTitle>{provider.name}</ItemTitle>
         <ItemDescription>{detail}</ItemDescription>
       </ItemContent>
-      <ItemActions>
-        <ChevronRight aria-hidden="true" className="text-muted-foreground" />
+      <ItemActions className="text-sm text-muted-foreground">
+        {value}
+        <ChevronRight aria-hidden="true" className="text-muted-foreground/60" />
       </ItemActions>
     </Item>
   );
@@ -135,23 +144,26 @@ export function ProviderSettings() {
         </Alert>
       )}
       {!providers && !providersError && (
-        <p role="status" className="flex items-center gap-2 text-sm">
+        <p
+          role="status"
+          className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+        >
           <Spinner />
           Loading providers…
         </p>
       )}
       {connected.length > 0 && (
-        <SettingsSection
+        <SettingsGroup
           title="Connected"
           description="Credentials stay on your computer."
         >
           {connected.map((provider) => (
             <ProviderRow key={provider.id} provider={provider} />
           ))}
-        </SettingsSection>
+        </SettingsGroup>
       )}
       {available.length > 0 && (
-        <SettingsSection
+        <SettingsGroup
           title="Available"
           description={
             connected.length
@@ -162,7 +174,7 @@ export function ProviderSettings() {
           {available.map((provider) => (
             <ProviderRow key={provider.id} provider={provider} />
           ))}
-        </SettingsSection>
+        </SettingsGroup>
       )}
     </>
   );
@@ -191,62 +203,63 @@ function ProviderModels({ provider }: { provider: ProviderStatus }) {
   const error =
     enabledError?.provider === provider.id ? enabledError.message : "";
   return (
-    <>
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      {own.length > SEARCH_AFTER && (
-        <Input
-          type="search"
-          placeholder="Search models"
-          aria-label={`Search ${provider.name} models`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      )}
-      <SettingsSection
-        title="Models"
-        description="The model picker lists only enabled models."
-      >
-        <Item size="sm">
-          <ItemContent>
-            <ItemTitle>All models</ItemTitle>
-          </ItemContent>
-          <ItemActions>
-            <Switch
-              aria-label="All models"
-              checked={enabled.length === own.length}
-              onCheckedChange={(on) => set(on ? null : [])}
-            />
-          </ItemActions>
-        </Item>
-        {shown.length ? (
-          shown.map((m) => (
-            <Item key={m.id} size="sm">
-              <ItemContent>
-                <ItemTitle>{m.name}</ItemTitle>
-                <ItemDescription>
-                  {contextLabel(m.contextWindow)}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Switch
-                  aria-label={m.name}
-                  checked={m.enabled}
-                  onCheckedChange={(on) => toggle(m.id, on)}
-                />
-              </ItemActions>
-            </Item>
-          ))
+    <SettingsGroup
+      title="Models"
+      description={
+        error ? (
+          <span role="alert" className="text-destructive">
+            {error}
+          </span>
         ) : (
-          <Item size="sm">
-            <ItemDescription>No models match “{query.trim()}”.</ItemDescription>
+          "The model picker lists only enabled models."
+        )
+      }
+    >
+      {own.length > SEARCH_AFTER && (
+        <div className="p-2">
+          <Input
+            type="search"
+            placeholder="Search models"
+            aria-label={`Search ${provider.name} models`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+      )}
+      <Item>
+        <ItemContent>
+          <ItemTitle>All models</ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <Switch
+            aria-label="All models"
+            checked={enabled.length === own.length}
+            onCheckedChange={(on) => set(on ? null : [])}
+          />
+        </ItemActions>
+      </Item>
+      {shown.length ? (
+        shown.map((m) => (
+          <Item key={m.id}>
+            <ItemContent className="min-w-0">
+              <ItemTitle>{m.name}</ItemTitle>
+              <ItemDescription>{contextLabel(m.contextWindow)}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Switch
+                aria-label={m.name}
+                checked={m.enabled}
+                onCheckedChange={(on) => toggle(m.id, on)}
+              />
+            </ItemActions>
           </Item>
-        )}
-      </SettingsSection>
-    </>
+        ))
+      ) : (
+        <Item>
+          <ItemDescription>No models match “{query.trim()}”.</ItemDescription>
+        </Item>
+      )}
+    </SettingsGroup>
   );
 }
 
@@ -325,14 +338,17 @@ export function ProviderPage({ id }: { id: string }) {
   const stored = provider.stored;
   return (
     <>
-      <div className="flex items-center gap-3">
-        <ProviderAvatar provider={provider} size="lg" />
+      <div className="flex flex-col items-center gap-2 pt-1 text-center">
+        <ProviderAvatar
+          provider={provider}
+          className="size-14 rounded-2xl *:data-[slot=avatar-fallback]:bg-background *:data-[slot=avatar-fallback]:text-lg dark:*:data-[slot=avatar-fallback]:bg-card"
+        />
         <p className="text-sm text-muted-foreground">
           {stored === "oauth"
-            ? "Signed in with your subscription."
+            ? "Signed in with your subscription"
             : stored === "api_key"
-              ? "Connected with an API key."
-              : "Not connected."}
+              ? "Connected with an API key"
+              : "Not connected"}
         </p>
       </div>
       {provider.error && (
@@ -346,77 +362,101 @@ export function ProviderPage({ id }: { id: string }) {
         </Alert>
       )}
       {oauth && (stored !== "oauth" || provider.error) && (
-        <FieldSet>
-          <FieldLegend variant="label">Subscription</FieldLegend>
-          <FieldDescription>
-            {stored === "api_key"
+        <SettingsGroup
+          description={
+            stored === "api_key"
               ? "Signing in replaces the saved API key."
-              : "Opens the provider’s sign-in page. On your phone, paste the code or page address back here."}
-          </FieldDescription>
-          <Button
-            variant="outline"
-            className="self-start"
-            disabled={pending}
-            onClick={() =>
-              void run(async (r) => {
-                const { id: loginId } = await r.startLogin(
-                  { provider: id },
-                  BACKGROUND_CONTEXT,
-                );
-                nav.open({ kind: "sign-in", provider: id, loginId }, "Sign in");
-              })
+              : "Opens the provider’s sign-in page. On your phone, paste the code or page address back here."
+          }
+        >
+          <Item
+            className={itemButton}
+            render={
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  void run(async (r) => {
+                    const { id: loginId } = await r.startLogin(
+                      { provider: id },
+                      BACKGROUND_CONTEXT,
+                    );
+                    nav.open(
+                      { kind: "sign-in", provider: id, loginId },
+                      "Sign in",
+                    );
+                  })
+                }
+              />
             }
           >
-            {pending && <Spinner data-icon="inline-start" />}
-            {oauth.loginLabel ?? "Sign in"}
-          </Button>
-        </FieldSet>
+            <ItemContent>
+              <ItemTitle className="font-medium! text-primary dark:text-chart-2">
+                {oauth.loginLabel ?? "Sign in"}
+              </ItemTitle>
+            </ItemContent>
+            {pending && (
+              <ItemActions>
+                <Spinner />
+              </ItemActions>
+            )}
+          </Item>
+        </SettingsGroup>
       )}
       {takesKey(provider) && (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (stored === "oauth") setConfirm("replace");
-            else void saveKey();
-          }}
+        <SettingsGroup
+          title={stored === "api_key" ? "Replace API key" : "API key"}
+          description={
+            stored === "oauth"
+              ? "Saving a key replaces your subscription sign-in."
+              : undefined
+          }
         >
-          <Field data-invalid={!!error || undefined}>
-            <FieldLabel htmlFor={`key-${id}`}>
-              {stored === "api_key" ? "Replace API key" : "API key"}
-            </FieldLabel>
-            <div className="flex gap-2">
-              <Input
-                id={`key-${id}`}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={key}
-                aria-invalid={!!error || undefined}
-                onChange={(e) => setKey(e.target.value)}
-                className="min-w-0 flex-1"
-              />
-              <Button type="submit" disabled={pending || !key.trim()}>
-                Save
-              </Button>
-            </div>
-            {stored === "oauth" && (
-              <FieldDescription>
-                Saving a key replaces your subscription sign-in.
-              </FieldDescription>
-            )}
-          </Field>
-        </form>
+          <form
+            className="flex gap-2 p-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (stored === "oauth") setConfirm("replace");
+              else void saveKey();
+            }}
+          >
+            <Input
+              type="password"
+              aria-label={`${provider.name} API key`}
+              placeholder="Paste a key"
+              autoComplete="off"
+              spellCheck={false}
+              value={key}
+              aria-invalid={!!error || undefined}
+              onChange={(e) => setKey(e.target.value)}
+              className="min-w-0 flex-1"
+            />
+            <Button type="submit" disabled={pending || !key.trim()}>
+              Save
+            </Button>
+          </form>
+        </SettingsGroup>
       )}
       {stored && !provider.error && <ProviderModels provider={provider} />}
       {stored && (
-        <Button
-          variant="destructive"
-          className="self-start"
-          disabled={pending}
-          onClick={() => setConfirm("disconnect")}
-        >
-          {stored === "oauth" ? "Log out" : "Remove key"}
-        </Button>
+        <SettingsGroup>
+          <Item
+            className={itemButton}
+            render={
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setConfirm("disconnect")}
+              />
+            }
+          >
+            <ItemContent>
+              <ItemTitle className="text-destructive">
+                {stored === "oauth" ? "Log out" : "Remove key"}
+              </ItemTitle>
+            </ItemContent>
+          </Item>
+        </SettingsGroup>
       )}
       <Confirm
         open={confirm === "replace"}

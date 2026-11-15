@@ -51,7 +51,9 @@ returns both to blank.
 
 ## Settings
 
-`settings-modal.tsx` composes shadcn's `Dialog` and `Sidebar`. From 768 px wide
+`settings-modal.tsx` composes shadcn's `Dialog` and `Sidebar`; pages group
+shadcn `Item` rows in `SettingsGroup` cards (`settings-section.tsx`), which set
+the rows' size and type. From 768 px wide
 the sections sit in the sidebar beside the open one, in an 880 × 640 dialog. A
 phone gets the whole screen: the section list, then the section. Section pages
 (`*-settings.tsx`) open detail pages, such as one provider, through
