@@ -4,9 +4,11 @@ import { useSearchTarget } from "@/features/search/use-search-target";
 import { SearchResults } from "@/components/search-results";
 import { cn } from "@/lib/utils";
 import {
+  Check,
   ChevronRight,
   FolderPlus,
   ListFilter,
+  RotateCcw,
   Settings,
   SquarePen,
   X,
@@ -112,37 +114,36 @@ export function ConversationSidebar({
           }}
           className="h-auto min-h-16"
         >
-          <span
-            role="img"
-            aria-label={conversation.status}
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              conversation.status === "working"
-                ? "bg-foreground"
-                : conversation.status === "waiting"
-                  ? "border-2 border-foreground"
-                  : "bg-muted-foreground/40",
-            )}
-          />
-          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
-            <strong>{list.projectName(conversation.projectId)}</strong>
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+            <span className="sr-only">{conversation.status}. </span>
+            <span className="max-w-full truncate pr-20 font-medium text-muted-foreground">
+              {list.projectName(conversation.projectId)}
+            </span>
             <span
               className={cn(
-                "max-w-full truncate",
+                "max-w-full truncate text-sm",
                 unread && "font-semibold text-foreground",
               )}
             >
               {conversation.title}
             </span>
           </span>
-          {unread && (
-            <span
-              role="img"
-              aria-label="Unread answer"
-              className="size-2 shrink-0 rounded-full bg-primary"
-            />
-          )}
+          {unread && <span className="sr-only">Unread answer</span>}
         </SidebarMenuButton>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="absolute right-2 top-2 [@media(hover:hover)]:invisible [@media(hover:hover)]:group-hover/menu-item:visible [@media(hover:hover)]:group-focus-within/menu-item:visible"
+          aria-label={`${conversation.settled ? "Reopen" : "Settle"} ${conversation.title}`}
+          onClick={() => list.settle(conversation.id, !conversation.settled)}
+        >
+          {conversation.settled ? (
+            <RotateCcw data-icon="inline-start" />
+          ) : (
+            <Check data-icon="inline-start" />
+          )}
+          {conversation.settled ? "Reopen" : "Settle"}
+        </Button>
       </SidebarMenuItem>
     );
   }
