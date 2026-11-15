@@ -31,7 +31,7 @@ export default defineFacet((host) => {
         toolExecution: values().toolExecution,
         steeringMode: values().steeringMode,
         followUpMode: values().followUpMode,
-        compaction: values().compaction,
+        compaction: { enabled: values().compaction },
       }),
     });
     return {};

@@ -17,7 +17,7 @@ import {
 } from "@alex/app/v1";
 import { settingChange } from "./contract.ts";
 
-// Persisted v1 and v2 definitions: do not derive them from the current settingFields.
+// Persisted v1–v3 definitions: do not derive them from the current settingFields.
 const showThinkingV1 = obj({ key: lit("showThinking"), value: bool() });
 const defaultModelV1 = obj({
   key: lit("defaultModel"),
@@ -46,7 +46,7 @@ const changeV1 = union([
   defaultThinkingV1,
   ...runPolicyV1,
 ]);
-const changeV2 = union([
+const changeV2Variants = [
   showThinkingV1,
   defaultModelV1,
   defaultThinkingV1,
@@ -61,6 +61,19 @@ const changeV2 = union([
     ),
   }),
   ...runPolicyV1,
+];
+const changeV2 = union(changeV2Variants);
+const changeV3 = union([
+  ...changeV2Variants,
+  obj({
+    key: lit("compaction"),
+    value: obj({
+      enabled: bool(),
+      reserveTokens: int({ min: 0 }),
+      keepRecentTokens: int({ min: 0 }),
+      backgroundTokens: int({ min: 0 }),
+    }),
+  }),
 ]);
 const RowsV1 = defineTable("settings", {
   version: 1,
@@ -69,6 +82,7 @@ const RowsV1 = defineTable("settings", {
 });
 const changes = compile(settingChange);
 const changesV2 = compile(changeV2);
+const changesV3 = compile(changeV3);
 const RowsV2 = evolveTable(RowsV1, (table) =>
   table.json(
     "value",
@@ -83,16 +97,34 @@ const RowsV2 = evolveTable(RowsV1, (table) =>
     }),
   ),
 );
-export const Rows = evolveTable(RowsV2, (table) =>
+const RowsV3 = evolveTable(RowsV2, (table) =>
   table.json(
     "value",
-    json(settingChange, {
+    json(changeV3, {
       version: 3,
       migrate: (old, from) => {
         // Adding compaction changes no existing cell; missing settings use defaults.
-        if ((from !== 1 && from !== 2) || !changes.check(old))
+        if ((from !== 1 && from !== 2) || !changesV3.check(old))
           throw new Error(`Cannot migrate settings value from version ${from}`);
         return old;
+      },
+    }),
+  ),
+);
+export const Rows = evolveTable(RowsV3, (table) =>
+  table.json(
+    "value",
+    json(settingChange, {
+      version: 4,
+      migrate: (old, from) => {
+        // v4 keeps only compaction's on/off switch; the thresholds return to Durable's defaults.
+        const value =
+          from === 3 && changesV3.check(old) && old.key === "compaction"
+            ? { key: "compaction", value: old.value.enabled }
+            : old;
+        if (from < 1 || from > 3 || !changes.check(value))
+          throw new Error(`Cannot migrate settings value from version ${from}`);
+        return value;
       },
     }),
   ),

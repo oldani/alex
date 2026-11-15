@@ -42,13 +42,8 @@ export const settingFields = {
   toolExecution: oneOf(["parallel", "sequential"]),
   steeringMode: queueMode,
   followUpMode: queueMode,
-  /** Durable's automatic compaction policy; manual compaction ignores `enabled`. */
-  compaction: obj({
-    enabled: bool(),
-    reserveTokens: int({ min: 0 }),
-    keepRecentTokens: int({ min: 0 }),
-    backgroundTokens: int({ min: 0 }),
-  }),
+  /** Whether Durable compacts automatically; its thresholds keep their defaults. */
+  compaction: bool(),
 };
 type Fields = typeof settingFields;
 export const valuesSchema = obj(settingFields);
@@ -75,13 +70,7 @@ export const defaults: SettingsValues = {
   toolExecution: "parallel",
   steeringMode: "one-at-a-time",
   followUpMode: "one-at-a-time",
-  // Durable's built-in compaction defaults.
-  compaction: {
-    enabled: true,
-    reserveTokens: 16384,
-    keepRecentTokens: 20000,
-    backgroundTokens: 32768,
-  },
+  compaction: true,
 };
 export type SettingChange = {
   [K in keyof Fields]: { key: K; value: Static<Fields[K]> };
@@ -93,12 +82,12 @@ export const settingChange = union(
   ),
 ) as Schema<unknown> as Schema<SettingChange>;
 export const SettingsData = local("alex.settings-data", {
-  version: 3,
+  version: 4,
   params: {},
   members: { values: valuesSchema, set: method(settingChange) },
 });
 export const Settings = remote("alex.settings", {
-  version: 3,
+  version: 4,
   params: {},
   hostAddress: serverHost,
   variants: {

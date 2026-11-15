@@ -49,12 +49,12 @@ Host-lifetime `local` objects own the shared tables and natives. Owner-only
 `self.follow` for native state.
 
 Settings keeps its original v1 table definition and evolves its JSON value column
-to v2 for `thinkingByModel` and v3 for `compaction`. Existing values are
+to v2 for `thinkingByModel`, v3 for `compaction`, and v4 when `compaction`
+became an on/off switch (a v3 policy keeps its `enabled` value). Other values are
 unchanged; a new setting starts at its default. **Settings → General** sets the
 harness's tool execution (parallel or sequential), its steering and follow-up
-queue modes, and its automatic compaction policy (on or off, reserved tokens,
-recent tokens kept, and the background margin, starting from Durable's
-defaults). Workers read them at each turn. RPC contract versions are independent of persisted
+queue modes, and whether it compacts automatically, with Durable's default
+thresholds. Workers read them at each turn. RPC contract versions are independent of persisted
 table and JSON-column versions: changing a contract alone cannot migrate storage.
 [Storage](storage.md) lists everything Alex stores and how each kind migrates.
 

@@ -1,20 +1,16 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import type { ModelInfo } from "@plugins/providers/contract";
 import { useProviders } from "@/features/providers/use-providers";
 import { clampThinking, findModel } from "@/features/providers/model-selection";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
-import type { UserSettings } from "@plugins/settings/contract";
 import {
   Field,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
   FieldDescription,
-  FieldSet,
 } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Spinner } from "@/components/ui/spinner";
 /** A picker with a button that returns it to blank. */
@@ -72,48 +68,6 @@ function Choice<T extends string>({
     </ToggleGroup>
   );
 }
-/** A token count that saves on blur or Enter; anything but a whole number ≥ 0 reverts. */
-function TokenField({
-  label,
-  description,
-  value,
-  onChange,
-}: {
-  label: string;
-  description: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => {
-    const next = Number(draft);
-    if (draft.trim() === "" || !Number.isInteger(next) || next < 0)
-      setDraft(String(value));
-    else if (next !== value) onChange(next);
-  };
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={0}
-        step={1024}
-        className="max-w-40"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-        }}
-      />
-      <FieldDescription>{description}</FieldDescription>
-    </Field>
-  );
-}
 const queueModes = { "one-at-a-time": "One at a time", all: "All at once" };
 export function GeneralSettings() {
   const {
@@ -144,9 +98,6 @@ export function GeneralSettings() {
       </p>
     );
   const save = patchSettings;
-  const compaction = settings.compaction;
-  const saveCompaction = (patch: Partial<UserSettings["compaction"]>) =>
-    save({ compaction: { ...compaction, ...patch } });
   const selected = findModel(models, settings.defaultModel);
   // Switching the default model carries the default level over, clamped to what the model supports.
   const levelFor = (model: ModelInfo) =>
@@ -242,50 +193,20 @@ export function GeneralSettings() {
           per run or all together.
         </FieldDescription>
       </Field>
-      <FieldSet>
-        <FieldLegend>Compaction</FieldLegend>
-        <Field>
-          <FieldLabel>Automatic compaction</FieldLabel>
-          <Button
-            variant="outline"
-            aria-pressed={compaction.enabled}
-            onClick={() => saveCompaction({ enabled: !compaction.enabled })}
-          >
-            {compaction.enabled ? "On" : "Off"}
-          </Button>
-          <FieldDescription>
-            Summarizes older messages when a conversation nears its model's
-            context window. When off, a long conversation can outgrow the
-            window.
-          </FieldDescription>
-        </Field>
-        {compaction.enabled && (
-          <>
-            <TokenField
-              label="Reserved tokens"
-              description="Room kept free for the answer. Compaction runs before a request once the context passes the window minus this."
-              value={compaction.reserveTokens}
-              onChange={(reserveTokens) => saveCompaction({ reserveTokens })}
-            />
-            <TokenField
-              label="Recent tokens kept"
-              description="About how much of the latest context stays word for word after a summary."
-              value={compaction.keepRecentTokens}
-              onChange={(keepRecentTokens) =>
-                saveCompaction({ keepRecentTokens })
-              }
-            />
-            <TokenField
-              label="Background margin"
-              description="Starts summarizing in the background this many tokens earlier, so the agent rarely waits. 0 turns it off."
-              value={compaction.backgroundTokens}
-              onChange={(backgroundTokens) =>
-                saveCompaction({ backgroundTokens })
-              }
-            />
-          </>
-        )}
-      </FieldSet>
+      <Field>
+        <FieldLabel>Automatic compaction</FieldLabel>
+        <Button
+          variant="outline"
+          aria-pressed={settings.compaction}
+          onClick={() => save({ compaction: !settings.compaction })}
+        >
+          {settings.compaction ? "On" : "Off"}
+        </Button>
+        <FieldDescription>
+          Summarizes older messages when a conversation nears its model's
+          context window. When off, a long conversation can outgrow the window.
+        </FieldDescription>
+      </Field>
       <p role="status" className="text-sm text-muted-foreground">
         {pending ? "Saving…" : ""}
       </p>
