@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import {
   Providers,
   type ProviderStatus,
@@ -11,6 +12,7 @@ import { ProviderLogin } from "@/components/provider-login";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -195,6 +197,119 @@ function AvailableProvider({ provider, actions }: RowProps) {
   );
 }
 
+/** Search appears once a provider has more models than fit at a glance. */
+const SEARCH_AFTER = 10;
+const contextLabel = (tokens: number) =>
+  tokens >= 1_000_000
+    ? `${Math.round(tokens / 100_000) / 10}M context`
+    : `${Math.round(tokens / 1000)}K context`;
+
+/** Which of a provider's models the pickers list; every model until the owner narrows it. */
+function ProviderModels({ provider }: { provider: ProviderStatus }) {
+  const { models, setEnabledModels, enabledError } = useProviders();
+  const [query, setQuery] = useState("");
+  const own = models?.filter((m) => m.provider === provider.id) ?? [];
+  if (!own.length) return null;
+  const enabled = own.filter((m) => m.enabled).map((m) => m.id);
+  const all = enabled.length === own.length;
+  const words = query.trim().toLowerCase().split(/\s+/);
+  const shown = own.filter((m) =>
+    words.every((w) => `${m.name} ${m.id}`.toLowerCase().includes(w)),
+  );
+  const set = (modelIds: string[] | null) =>
+    setEnabledModels({ provider: provider.id, modelIds });
+  const toggle = (id: string, on: boolean) => {
+    const next = on ? [...enabled, id] : enabled.filter((e) => e !== id);
+    set(next.length === own.length ? null : next);
+  };
+  const error =
+    enabledError?.provider === provider.id ? enabledError.message : "";
+  return (
+    <Collapsible render={<div className="flex flex-col gap-3 border-t pt-3" />}>
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="group/models -mx-2 min-h-11 justify-between"
+          />
+        }
+      >
+        <span>Models</span>
+        <span className="flex items-center gap-2 text-muted-foreground">
+          {all ? "All models" : `${enabled.length} of ${own.length} models`}
+          <ChevronDown
+            data-icon="inline-end"
+            className="transition-transform duration-150 ease-out group-data-panel-open/models:rotate-180"
+          />
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-3">
+        <p className="text-sm text-muted-foreground">
+          The model picker lists only enabled models.
+        </p>
+        {own.length > SEARCH_AFTER && (
+          <Input
+            type="search"
+            placeholder="Search models"
+            aria-label={`Search ${provider.name} models`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={all}
+            onClick={() => set(null)}
+          >
+            Enable all
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={enabled.length === 0}
+            onClick={() => set([])}
+          >
+            Disable all
+          </Button>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {shown.length ? (
+          <ul aria-label={`${provider.name} models`} className="flex flex-col">
+            {shown.map((m) => (
+              <li key={m.id} className="flex min-h-11 items-center gap-3">
+                <Checkbox
+                  id={`model-${provider.id}-${m.id}`}
+                  checked={m.enabled}
+                  onCheckedChange={(on) => toggle(m.id, on)}
+                />
+                <label
+                  htmlFor={`model-${provider.id}-${m.id}`}
+                  className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm"
+                >
+                  <span className="min-w-0 flex-1 truncate">{m.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {contextLabel(m.contextWindow)}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            No models match “{query.trim()}”.
+          </p>
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 function ConnectedProvider({ provider, actions }: RowProps) {
   const [confirming, setConfirming] = useState(false);
   const oauth = provider.stored === "oauth";
@@ -239,6 +354,7 @@ function ConnectedProvider({ provider, actions }: RowProps) {
         onConfirm={() => void actions.remove().then(() => setConfirming(false))}
         onCancel={() => setConfirming(false)}
       />
+      {!provider.error && <ProviderModels provider={provider} />}
     </section>
   );
 }

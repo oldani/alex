@@ -85,9 +85,13 @@ export function ModelThinkingPicker({
   const [activeKey, setActiveKey] = useState("");
   // Levels changed while open, by model: dialing one model never changes another.
   const [drafts, setDrafts] = useState<Record<string, ThinkingLevel>>({});
+  // Only enabled models, plus the current choice so a disabled one stays visible.
+  const listed = models.filter(
+    (model) => model.enabled || (value && keyOf(model) === keyOf(value)),
+  );
   const results = query.trim()
-    ? models.filter((model) => matches(model, query.trim()))
-    : models;
+    ? listed.filter((model) => matches(model, query.trim()))
+    : listed;
   const current =
     results.find((model) => keyOf(model) === activeKey) ?? results[0];
   const levelOf = (model: ModelInfo) =>
@@ -167,7 +171,11 @@ export function ModelThinkingPicker({
         }}
       />
       <CommandList className={listClass}>
-        <CommandEmpty>No models found. Try another search.</CommandEmpty>
+        <CommandEmpty>
+          {listed.length
+            ? "No models found. Try another search."
+            : "No models enabled. Choose models in Settings → Providers."}
+        </CommandEmpty>
         {byProvider(results).map((group) => (
           <CommandGroup
             key={group[0]?.provider}

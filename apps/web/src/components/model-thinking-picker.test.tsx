@@ -127,3 +127,25 @@ it("searches provider names and model IDs, then returns the exact model selectio
     "off",
   );
 });
+
+it("lists only enabled models, plus a disabled current choice", async () => {
+  const disabled = (m: ModelInfo) => ({ ...m, enabled: false });
+  const opus = disabled(model("Opus", ["off", "low", "high"]));
+  await open({
+    models: [opus, models[1] as ModelInfo, disabled(model("Mini", ["off"]))],
+    value: opus,
+    onChange: vi.fn(),
+  });
+  expect(rows()).toEqual(["Opushigh", "Sonnetlow"]);
+});
+
+it("points to provider settings when no model is enabled", async () => {
+  await open({
+    models: models.map((m) => ({ ...m, enabled: false })),
+    onChange: vi.fn(),
+  });
+  expect(rows()).toEqual([]);
+  expect(document.querySelector("[cmdk-empty]")?.textContent).toBe(
+    "No models enabled. Choose models in Settings → Providers.",
+  );
+});

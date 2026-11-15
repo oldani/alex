@@ -215,7 +215,10 @@ A list that covers the whole catalog is deleted, so the provider again shows
 models it adds later. Signing out forgets the list. When a connected provider's
 catalog drops a model, Alex prunes its ID, and a list pruned to nothing goes back
 to every model. A provider with a connection error keeps its list, because its
-catalog can be missing until it reconnects.
+catalog can be missing until it reconnects. The owner narrows a provider
+under **Models** on its card in **Settings → Providers**. The pickers list
+only enabled models, plus the current choice even when it is disabled, so
+disabling a model never clears the default or changes a conversation's model.
 
 ## Owner access and HTTP security
 

@@ -1,6 +1,6 @@
 # Plan: enabled models per provider
 
-Status: approved by the owner.
+Status: implemented. `docs/architecture.md` describes what Alex does now.
 
 Signing in to a provider brings every model it offers, but the owner uses only
 a few. The owner picks which models each connected provider shows, and the model
