@@ -112,7 +112,7 @@ export function ConversationSidebar({
             onSelect(conversation.id);
             onNavigate();
           }}
-          className="h-auto min-h-16"
+          className="h-auto min-h-16 rounded-none"
         >
           <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
             <span className="sr-only">{conversation.status}. </span>
@@ -133,7 +133,7 @@ export function ConversationSidebar({
         <Button
           variant="ghost"
           size="sm"
-          className="absolute right-2 top-2 [@media(hover:hover)]:invisible [@media(hover:hover)]:group-hover/menu-item:visible [@media(hover:hover)]:group-focus-within/menu-item:visible"
+          className="absolute right-2 top-2 text-primary/70 transition-opacity duration-75 hover:bg-transparent hover:text-primary dark:hover:bg-transparent [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:group-hover/menu-item:opacity-100 [@media(hover:hover)]:group-hover/menu-item:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]/menu-item:opacity-100 [@media(hover:hover)]:group-has-[:focus-visible]/menu-item:pointer-events-auto"
           aria-label={`${conversation.settled ? "Reopen" : "Settle"} ${conversation.title}`}
           onClick={() => list.settle(conversation.id, !conversation.settled)}
         >
