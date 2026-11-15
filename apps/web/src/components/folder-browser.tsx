@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Folder } from "lucide-react";
 import type { DirectoryListing } from "../../../backend/plugins/projects/contract";
 import { errorMessage } from "@/lib/api";
@@ -41,6 +41,7 @@ export function FolderBrowser({
   open: boolean;
   setOpen: (value: boolean) => void;
 }) {
+  const listings = useRef(new Map<string | undefined, DirectoryListing>());
   const [path, setPath] = useState("");
   const [listing, setListing] = useState<DirectoryListing>();
   const [loading, setLoading] = useState(true);
@@ -51,9 +52,11 @@ export function FolderBrowser({
   const { directory, query } = browserInput(path);
   const visible = visibleDirectories(listing, query);
   useEffect(() => {
-    if (open) {
+    if (!open) {
+      listings.current.clear();
       setPath("");
       setListing(undefined);
+      setLoading(true);
       setError("");
       setExisting(undefined);
     }
@@ -61,35 +64,41 @@ export function FolderBrowser({
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    setLoading(true);
     setError("");
     setExisting(undefined);
-    const timer = setTimeout(() => {
-      void listDirectories(directory, controller.signal)
-        .then((next) => {
-          if (controller.signal.aborted) return;
-          setListing(next);
-          setHighlighted("");
-          // Canonical, server-provided display path; retain the typed filter.
-          setPath(
-            (current) =>
-              directoryInput(next.displayPath) + browserInput(current).query,
-          );
-        })
-        .catch((reason) => {
-          if (!controller.signal.aborted) {
-            setListing(undefined);
-            setError(errorMessage(reason));
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false);
-        });
-    }, 100);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
+    function show(next: DirectoryListing) {
+      setListing(next);
+      setHighlighted("");
+      setLoading(false);
+      // Canonical, server-provided display path; retain the typed filter.
+      setPath(
+        (current) =>
+          directoryInput(next.displayPath) + browserInput(current).query,
+      );
+    }
+    const cached = listings.current.get(directory);
+    if (cached) {
+      show(cached);
+      return;
+    }
+    setLoading(true);
+    void listDirectories(directory, controller.signal)
+      .then((next) => {
+        if (controller.signal.aborted) return;
+        // Remember both the requested path and the server's canonical aliases.
+        listings.current.set(directory, next);
+        listings.current.set(directoryInput(next.path), next);
+        listings.current.set(directoryInput(next.displayPath), next);
+        show(next);
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted) {
+          setListing(undefined);
+          setError(errorMessage(reason));
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
   }, [directory, open]);
   function changePath(next: string) {
     setPath(next);

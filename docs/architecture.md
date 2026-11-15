@@ -81,6 +81,13 @@ folder. Alex never deletes project folders. Removing a project in
 **Settings → Projects** deletes only its row: each conversation keeps the `cwd`
 it was created with, and the sidebar labels its project "Project removed".
 
+The Add project folder browser fetches a folder on its first visit without a
+navigation delay, then reuses that listing for the rest of the picker session.
+Requested and canonical paths share the listing, so going up or revisiting a
+folder needs no server call. Closing the picker discards its in-memory listings;
+reopening starts fresh. There are no timers, background refreshes, or persisted
+folder listings.
+
 ## Conversation workers
 
 Each worker has its own Chord store and one Durable conversation, opened with
