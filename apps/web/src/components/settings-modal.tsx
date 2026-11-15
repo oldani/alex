@@ -30,7 +30,6 @@ export function SettingsModal({
   projects: ProjectsData;
   onAddProject: () => void;
 }) {
-  // Page state from before a section existed falls back to General.
   const current = sections.find((item) => item.id === section) ?? sections[0];
   return (
     <Dialog open={open} onOpenChange={setOpen}>

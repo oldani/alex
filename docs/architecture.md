@@ -74,7 +74,9 @@ The page picks the conversation ID (UUIDv7) before it creates the conversation.
 That lets the page open the conversation at once and hold `Chat` while the create
 call runs. Repeating a create with the same request ID returns the existing row.
 If the first send fails, Alex removes the row, the worker data, and any scratch
-folder. Alex never deletes project folders.
+folder. Alex never deletes project folders. Removing a project in
+**Settings → Projects** deletes only its row: each conversation keeps the `cwd`
+it was created with, and the sidebar labels its project "Project removed".
 
 ## Conversation workers
 
