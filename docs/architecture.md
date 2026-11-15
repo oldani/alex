@@ -160,9 +160,13 @@ for `HarnessHost`, so its hooks are published before the first model request.
 
 `edit` and `write` tool cards render their patch or file with Pierre, loaded
 only when expanded. Pierre uses a two-worker highlighter pool, wrapped unified
-diffs, and light/dark themes. Its code is split out of the initial bundle, and
-ESM workers keep Shiki grammars in lazy chunks. The service worker caches
-scripts on demand instead of precaching every grammar.
+diffs, and light/dark Pierre themes. Files, diffs, and worker pools explicitly
+select the Highlights backend. Codemode scripts lazily load `@pierre/highlights`
+and keep an isolated live tokenizer per mounted script, incrementally updating
+streamed code and disposing it on unmount. Both surfaces use Pierre light/dark
+palettes. Shiki remains a transitive Pierre dependency, not an app highlighter.
+Pierre is split out of the initial bundle; ESM workers keep unused backends lazy.
+The service worker caches scripts on demand instead of precaching every backend.
 
 `/c/<id>/files` keeps chat mounted beneath a full-page phone view and beside a
 resizable desktop panel. The panel switches between the conversation's changes,
@@ -254,7 +258,8 @@ Chord 1.5.2 has no page-401 redirect handler. The app page is therefore a public
 route that redirects anonymous browsers to `/signin` and checks the signed owner
 session before it returns HTML. Data contracts and other routes deny by default.
 
-Responses use a nonce-based CSP, so the service worker never caches HTML: each
+Responses use a nonce-based CSP with `wasm-unsafe-eval` for the Highlights lexer
+(JavaScript `unsafe-eval` stays disabled), so the service worker never caches HTML: each
 navigation needs a fresh nonce and owner check.
 
 ## Tests

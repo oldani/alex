@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  // ESM workers keep Shiki grammars in lazy chunks instead of one multi-megabyte IIFE.
+  // ESM workers keep unused Pierre backends lazy instead of bundling one large IIFE.
   worker: { format: "es" },
   plugins: [
     react(),

@@ -172,6 +172,8 @@ export async function createServer(
         hosts: config.allowedHosts,
         relays: [viteRelay],
         csp: {
+          // Highlights compiles its bundled lexer without enabling JavaScript eval.
+          "script-src": ["'wasm-unsafe-eval'"],
           "style-src": ["'self'", "'unsafe-inline'"],
           "img-src": ["'self'", "data:", "blob:"],
           "font-src": ["'self'", "data:"],

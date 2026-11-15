@@ -126,6 +126,13 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     page.headers.get("content-security-policy") ?? "",
     /worker-src 'self'/,
   );
+  assert.match(
+    page.headers.get("content-security-policy") ?? "",
+    /script-src [^;]*'wasm-unsafe-eval'/,
+  );
+  assert.ok(
+    !page.headers.get("content-security-policy")?.includes("'unsafe-eval'"),
+  );
   const js = await request("/assets/x.js", { headers: { Cookie: cookie } });
   assert.equal(js.status, 200);
   assert.equal(

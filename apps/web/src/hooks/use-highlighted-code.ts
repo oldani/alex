@@ -1,73 +1,41 @@
 import * as React from "react";
 
-import type { loadHighlighter } from "@/lib/highlighter";
+import type { createCodeHighlighter } from "@/lib/highlighter";
 
-/** Shadcn’s incremental highlighter, loaded only when a codemode script is shown. */
+/** Highlights is loaded only when a codemode script is shown. */
 export function useHighlightedCode(value: string) {
   // A trailing newline would render as an extra empty line.
   const code = value.endsWith("\n") ? value.slice(0, -1) : value;
-  const [highlighter, setHighlighter] = React.useState<Awaited<
-    ReturnType<typeof loadHighlighter>
+  const highlighter = React.useRef<ReturnType<
+    typeof createCodeHighlighter
   > | null>(null);
+  const [highlighted, setHighlighted] = React.useState<{
+    code: string;
+    lines: React.ReactNode[];
+  } | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
-
     import("@/lib/highlighter")
-      .then(({ loadHighlighter }) => loadHighlighter())
-      .then((next) => {
-        if (!cancelled) setHighlighter(next);
+      .then(({ createCodeHighlighter }) => {
+        if (cancelled) return;
+        highlighter.current ??= createCodeHighlighter();
+        setHighlighted({ code, lines: highlighter.current.highlight(code) });
       })
       .catch(() => {});
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [code]);
 
-  // The complete lines, highlighted. While the code streams, only the new
-  // lines are tokenized, starting from the grammar state of the last one.
-  const [done, setDone] = React.useState<{
-    highlighter: typeof highlighter;
-    text: string;
-    lines: React.ReactNode[];
-    state?: Parameters<NonNullable<typeof highlighter>["highlight"]>[1];
-  }>({ highlighter: null, text: "", lines: [] });
+  React.useEffect(
+    () => () => {
+      highlighter.current?.dispose();
+      highlighter.current = null;
+    },
+    [],
+  );
 
-  let next = done;
-
-  if (next.highlighter !== highlighter || !code.startsWith(next.text)) {
-    next = { highlighter, text: "", lines: [] };
-  }
-
-  const end = code.lastIndexOf("\n") + 1;
-
-  if (highlighter && end > next.text.length) {
-    const result = highlighter.highlight(
-      code.slice(next.text.length, end - 1),
-      next.state,
-    );
-
-    next = {
-      highlighter,
-      text: code.slice(0, end),
-      lines: [...next.lines, ...result.lines],
-      state: result.state,
-    };
-  }
-
-  if (next !== done) {
-    setDone(next);
-  }
-
-  // The last line is still being written, so it is tokenized on every render.
-  const tail = code.slice(end);
-
-  return React.useMemo(() => {
-    if (!highlighter) {
-      return code.split("\n");
-    }
-
-    return [...next.lines, highlighter.highlight(tail, next.state).lines[0]];
-  }, [code, highlighter, next, tail]);
+  return highlighted?.code === code ? highlighted.lines : code.split("\n");
 }

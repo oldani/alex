@@ -1,42 +1,45 @@
-import type { CSSProperties } from "react";
-import { createHighlighterCore, type GrammarState } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import { LiveTokenizer } from "@pierre/highlights";
+import pierreLight from "@pierre/highlights/themes/pierre-light";
+import pierreDark from "@pierre/highlights/themes/pierre-dark";
 
-// Loaded on demand by useHighlightedCode; only codemode's language is bundled.
-const highlighter = createHighlighterCore({
-  themes: [
-    import("shiki/themes/github-light.mjs"),
-    import("shiki/themes/github-dark.mjs"),
-  ],
-  langs: [import("shiki/langs/javascript.mjs")],
-  engine: createJavaScriptRegexEngine({ forgiving: true }),
-});
+// One isolated lexer per mounted script; live edits also handle preview expansion
+// and replaced code, while append-only streaming retains previous lexer state.
+export function createCodeHighlighter() {
+  const tokenizer = new LiveTokenizer({
+    lang: "javascript",
+    themes: { light: pierreLight, dark: pierreDark },
+    defaultColor: false,
+  });
+  let previous = "";
 
-export async function loadHighlighter() {
-  const shiki = await highlighter;
   return {
-    highlight(code: string, state?: GrammarState) {
-      const { tokens } = shiki.codeToTokens(code, {
-        lang: "javascript",
-        themes: { light: "github-light", dark: "github-dark" },
-        defaultColor: false,
-        ...(state ? { grammarState: state } : {}),
-      });
-      return {
-        lines: tokens.map((line) =>
-          line.map((token, index) => (
-            <span
-              // biome-ignore lint/suspicious/noArrayIndexKey: tokens are stateless spans in source order.
-              key={index}
-              style={token.htmlStyle as CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
-            >
-              {token.content}
-            </span>
-          )),
-        ),
-        state: shiki.getLastGrammarState(tokens),
-      };
+    highlight(code: string) {
+      if (code.startsWith(previous)) {
+        const line = tokenizer.lineCount - 1;
+        const end = { line, character: tokenizer.getLineLength(line) };
+        tokenizer.applyEdits([
+          { range: { start: end, end }, newText: code.slice(previous.length) },
+        ]);
+      } else {
+        tokenizer.reset(code);
+      }
+      previous = code;
+
+      return Array.from({ length: tokenizer.lineCount }, (_, line) =>
+        tokenizer.getLineTokens(line).tokens.map((token, index) => (
+          <span
+            // biome-ignore lint/suspicious/noArrayIndexKey: tokens are stateless spans in source order.
+            key={index}
+            style={{ ...token.htmlStyle }}
+            className="text-(--hls-light) dark:text-(--hls-dark) [font-style:var(--hls-light-font-style,normal)] dark:[font-style:var(--hls-dark-font-style,normal)] [font-weight:var(--hls-light-font-weight,normal)] dark:[font-weight:var(--hls-dark-font-weight,normal)]"
+          >
+            {token.content}
+          </span>
+        )),
+      );
+    },
+    dispose() {
+      tokenizer.dispose();
     },
   };
 }

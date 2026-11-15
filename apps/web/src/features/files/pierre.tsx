@@ -1,4 +1,6 @@
 import { useMemo, type ReactNode } from "react";
+import type { BaseDiffOptions } from "@pierre/diffs";
+import type { WorkerInitializationRenderOptions } from "@pierre/diffs/worker";
 import { WorkerPoolContextProvider } from "@pierre/diffs/react";
 import { useIsDark } from "@/features/settings/use-theme";
 const theme = { light: "pierre-light", dark: "pierre-dark" };
@@ -9,7 +11,10 @@ const poolOptions = {
       type: "module",
     }),
 };
-const highlighterOptions = { theme };
+const highlighterOptions = {
+  theme,
+  preferredHighlighter: "highlights",
+} satisfies WorkerInitializationRenderOptions;
 export function PierreProvider({ children }: { children: ReactNode }) {
   return (
     <WorkerPoolContextProvider
@@ -23,12 +28,14 @@ export function PierreProvider({ children }: { children: ReactNode }) {
 export function useDiffOptions() {
   const dark = useIsDark();
   return useMemo(
-    () => ({
-      theme,
-      themeType: dark ? ("dark" as const) : ("light" as const),
-      overflow: "wrap" as const,
-      diffStyle: "unified" as const,
-    }),
+    () =>
+      ({
+        theme,
+        preferredHighlighter: highlighterOptions.preferredHighlighter,
+        themeType: dark ? ("dark" as const) : ("light" as const),
+        overflow: "wrap" as const,
+        diffStyle: "unified" as const,
+      }) satisfies BaseDiffOptions,
     [dark],
   );
 }
