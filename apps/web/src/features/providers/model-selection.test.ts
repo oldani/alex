@@ -3,6 +3,7 @@ import {
   clampThinking,
   modelKey,
   nextItem,
+  pickable,
   resolveChoice,
   selection,
 } from "./model-selection";
@@ -100,5 +101,17 @@ describe("model selection", () => {
     expect(modelKey({ provider: "a/b", modelId: "c" })).not.toBe(
       modelKey({ provider: "a", modelId: "b/c" }),
     );
+  });
+  it("cycles only enabled models, leaving a disabled current choice behind", () => {
+    const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => ({
+      ...model,
+      id,
+      enabled: id !== "b" && id !== "d",
+    })) as [ModelInfo, ModelInfo, ModelInfo, ModelInfo];
+    const models = [a, b, c, d];
+    expect(nextItem(pickable(models, a), a)).toBe(c);
+    expect(nextItem(pickable(models, c), c)).toBe(a);
+    expect(pickable(models, b)).toEqual([a, b, c]);
+    expect(nextItem(pickable(models, b), b)).toBe(c);
   });
 });

@@ -7,6 +7,7 @@ import {
   findModel,
   resolveChoice,
   nextItem,
+  pickable,
   selection,
 } from "@/features/providers/model-selection";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -104,9 +105,12 @@ export function useModelChoice(active: ActiveConversation) {
     },
     choose,
     thinkingFor,
+    /** The next model the picker offers; leaving a disabled current choice drops it from the cycle. */
     cycleModel() {
+      const offered = models && pickable(models, selectedModel);
       const next =
-        models && (selectedModel ? nextItem(models, selectedModel) : models[0]);
+        offered &&
+        (selectedModel ? nextItem(offered, selectedModel) : offered[0]);
       if (next) choose(selection(next));
     },
     thinking: shownThinking,

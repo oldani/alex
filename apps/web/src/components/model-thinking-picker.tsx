@@ -26,7 +26,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { ModelInfo } from "@plugins/providers/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
-import { modelKey, selection } from "@/features/providers/model-selection";
+import {
+  modelKey,
+  pickable,
+  selection,
+} from "@/features/providers/model-selection";
 
 const thinks = (model: ModelInfo) =>
   model.thinkingLevels.some((level) => level !== "off");
@@ -85,10 +89,7 @@ export function ModelThinkingPicker({
   const [activeKey, setActiveKey] = useState("");
   // Levels changed while open, by model: dialing one model never changes another.
   const [drafts, setDrafts] = useState<Record<string, ThinkingLevel>>({});
-  // Only enabled models, plus the current choice so a disabled one stays visible.
-  const listed = models.filter(
-    (model) => model.enabled || (value && keyOf(model) === keyOf(value)),
-  );
+  const listed = pickable(models, value);
   const results = query.trim()
     ? listed.filter((model) => matches(model, query.trim()))
     : listed;

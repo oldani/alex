@@ -20,6 +20,17 @@ export function findModel(
       )
     : undefined;
 }
+/** The models a picker offers: the enabled ones, plus the current choice so a disabled one stays visible. */
+export function pickable(
+  models: readonly ModelInfo[],
+  current: ModelInfo | undefined,
+) {
+  return models.filter(
+    (m) =>
+      m.enabled ||
+      (current && m.provider === current.provider && m.id === current.id),
+  );
+}
 /** Match pi-ai: next supported level at or above the request, then the highest below it. */
 export function clampThinking(
   supported: readonly ThinkingLevel[],
