@@ -23,7 +23,10 @@ import { Button } from "@/components/ui/button";
 import { ConversationSidebar } from "@/components/conversation-sidebar";
 import { FolderBrowser } from "@/components/folder-browser";
 import { CommandPalette } from "@/components/command-palette";
-import { SettingsModal } from "@/components/settings-modal";
+import {
+  SettingsModal,
+  type SettingsSection,
+} from "@/components/settings-modal";
 import { NewConversationPage } from "@/pages/new-conversation-page";
 import { ConversationPage } from "@/pages/conversation-page";
 import { NotFound } from "@/pages/not-found";
@@ -51,9 +54,10 @@ export function Layout() {
   const theme = useTheme();
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
-  const [settingsSection, setSettingsSection] = usePageState<
-    "general" | "providers" | "devices"
-  >("alex.settings.tab", "general");
+  const [settingsSection, setSettingsSection] = usePageState<SettingsSection>(
+    "alex.settings.tab",
+    "general",
+  );
   function connectProvider() {
     setSettingsSection("providers");
     open("settings");
@@ -194,6 +198,8 @@ export function Layout() {
         {...bind("settings")}
         section={settingsSection}
         setSection={setSettingsSection}
+        projects={ws.projects}
+        onAddProject={() => open("folder")}
       />
       <FolderBrowser
         {...bind("folder")}

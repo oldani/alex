@@ -1,7 +1,8 @@
 # Web workspace
 
-The web app uses Vite, React, Tailwind v4, and shadcn with Base UI, the Lyra
-preset, and Mist colors. [Architecture](../../docs/architecture.md) explains the
+The web app uses Vite, React, Tailwind v4, and shadcn with Base UI, the Rhea
+style, Zinc base colors, and a Teal theme. Existing components retain Alex-specific
+behavior while using Rhea's visual styles. [Architecture](../../docs/architecture.md) explains the
 backend it talks to.
 
 ## Development proxy
