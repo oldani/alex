@@ -32,8 +32,8 @@ With Tailscale signed in on both devices:
 3. In another terminal, run `tailscale serve --bg 3000`.
 4. Open the printed HTTPS owner link on the phone.
 
-To sign in another browser later, open **Settings → Devices**, click
-**Create sign-in link**, and scan the QR code.
+To sign in another browser later, open **Settings → Devices**, choose **Add**,
+and scan the QR code.
 
 For another HTTPS reverse proxy, forward to `127.0.0.1:3000`, keep the external
 Host header, and set `ALEX_PUBLIC_URL` to the proxy's origin. Add other host
@@ -41,8 +41,9 @@ names to `ALEX_ALLOWED_HOSTS`.
 
 ## Connect providers
 
-Open **Settings → Providers**. Under **Available**, choose **Add API key** or
-the provider's sign-in action. A saved API key or sign-in is the only way to
+Open **Settings → Providers** and choose a provider under **Available**. Paste
+an API key, or choose its sign-in to follow the provider's steps on a page of
+its own. A saved API key or sign-in is the only way to
 connect: Alex ignores environment variables. Alex saves a key without checking
 it, so a wrong key shows as an error on the first message that uses it.
 Connected providers appear first, including sign-ins that need reconnecting.
@@ -66,15 +67,17 @@ Alex keeps using the last good credentials until you do.
 
 **Settings → Projects** lists every project with its folder, whether it is a
 git repository, and when it was last used. A project whose folder is gone shows
-**Folder not found**. **Remove** takes a project out of Alex after you confirm,
-and **Remove all missing** does the same for every project whose folder is gone.
-The folder on disk is untouched, and the project's conversations stay in the
-sidebar. **Add project** at the top opens the folder browser.
+**Folder not found**. The remove button on a row takes that project out of Alex,
+and **Remove all missing** does the same for every project whose folder is gone;
+**Undo** brings them back for five seconds. The folder on disk is untouched, and
+the project's conversations stay in the sidebar. **Add** opens the folder
+browser.
 
 ## Sign out devices
 
-To sign out one browser, open **Settings → Devices** and sign out that device.
-Its connection closes at once. Other browsers stay signed in.
+To sign out one browser, open **Settings → Devices** and tap the sign-out
+button on its row. Its connection closes when the **Undo** toast ends, after
+five seconds or when you close settings. Other browsers stay signed in.
 
 **Sign out all devices** also signs out your current browser.
 To sign in again, run `npm run owner-link` on the computer.

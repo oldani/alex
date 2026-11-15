@@ -23,10 +23,8 @@ import { Button } from "@/components/ui/button";
 import { ConversationSidebar } from "@/components/conversation-sidebar";
 import { FolderBrowser } from "@/components/folder-browser";
 import { CommandPalette } from "@/components/command-palette";
-import {
-  SettingsModal,
-  type SettingsSection,
-} from "@/components/settings-modal";
+import { SettingsModal } from "@/components/settings-modal";
+import type { SettingsSection } from "@/features/settings/navigation";
 import { NewConversationPage } from "@/pages/new-conversation-page";
 import { ConversationPage } from "@/pages/conversation-page";
 import { NotFound } from "@/pages/not-found";
@@ -54,10 +52,9 @@ export function Layout() {
   const theme = useTheme();
   const sidebar = useSidebar();
   const [overlay, setOverlay] = useState<Overlay>("none");
-  const [settingsSection, setSettingsSection] = usePageState<SettingsSection>(
-    "alex.settings.tab",
-    "general",
-  );
+  // Null opens a phone on the section list; a wide screen shows General.
+  const [settingsSection, setSettingsSection] =
+    usePageState<SettingsSection | null>("alex.settings.tab", null);
   function connectProvider() {
     setSettingsSection("providers");
     open("settings");

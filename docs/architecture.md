@@ -172,7 +172,8 @@ tap a level, then confirm. Each model keeps the level it was last used with in t
 `thinkingByModel` setting, so changing one model's thinking leaves the others
 alone. A model without one uses the current level (which starts from the default
 thinking setting), else medium, clamped to the levels the model supports.
-Settings uses the same picker for the default model and thinking; clearing it
+**Settings → General** sets the default model with the device's own menu and
+its thinking with a row of levels. Choosing **Choose for each conversation**
 blanks both, so each new conversation starts unchosen.
 
 The composer has no stop button; Escape in the message input stops a running
@@ -221,7 +222,7 @@ models it adds later. Signing out forgets the list. When a connected provider's
 catalog drops a model, Alex prunes its ID, and a list pruned to nothing goes back
 to every model. A provider with a connection error keeps its list, because its
 catalog can be missing until it reconnects. The owner narrows a provider
-under **Models** on its card in **Settings → Providers**. The pickers list
+under **Models** on its page in **Settings → Providers**. The pickers list
 only enabled models, plus the current choice even when it is disabled, so
 disabling a model never clears the default or changes a conversation's model.
 

@@ -1,26 +1,134 @@
-import { useCallback, useEffect, useState } from "react";
-import { useOptimisticCall } from "@/lib/optimistic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LogOut } from "lucide-react";
+import QRCode from "qrcode";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import QRCode from "qrcode";
-import { Devices } from "../../../backend/plugins/devices/contract";
+import { Devices } from "@plugins/devices/contract";
 import { useContract } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
+import { useOptimisticCall } from "@/lib/optimistic";
 import { secondsRemaining, countdownText } from "@/features/devices/countdown";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Spinner } from "@/components/ui/spinner";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { useSettingsNav } from "@/features/settings/navigation";
 import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  SettingsAddButton,
+  SettingsConfirm,
+  SettingsGroup,
+  SettingsRow,
+  SettingsRowAction,
+  timeAgo,
+} from "@/components/settings-list";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+
+const key = (id: string) => `device:${id}`;
 
 export function DevicesSettings() {
+  const nav = useSettingsNav();
   const { ref, error: loadError } = useContract(Devices, {});
+  const devices = useWatch(ref?.devices)?.filter((d) => !nav.hidden(key(d.id)));
+  const current = useWatch(ref?.current);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  async function signOutAll() {
+    setPending(true);
+    setError("");
+    try {
+      if (!ref) throw new Error("Devices are still loading");
+      await ref.signOutAll(BACKGROUND_CONTEXT);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setPending(false);
+      setConfirm(false);
+    }
+  }
+  return (
+    <>
+      {(error || loadError) && (
+        <p role="alert" className="px-1 text-sm text-destructive">
+          {error || loadError}
+        </p>
+      )}
+      <SettingsGroup
+        header="Signed in"
+        action={
+          <SettingsAddButton
+            label="Add a device"
+            disabled={!ref}
+            onClick={() => nav.push({ kind: "add-device" }, "Add a device")}
+          />
+        }
+        footer="These browsers can access everything in Alex. Tap one to rename it."
+      >
+        {!devices && !loadError ? (
+          <p
+            role="status"
+            className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground"
+          >
+            <Spinner /> Loading devices…
+          </p>
+        ) : (
+          devices?.map((device) => (
+            <SettingsRow
+              key={device.id}
+              label={device.label}
+              detail={
+                device.id === current
+                  ? "This device"
+                  : `Last used ${timeAgo(device.lastUsed)}`
+              }
+              onClick={() =>
+                nav.push({ kind: "device", id: device.id }, device.label)
+              }
+              trailing={
+                device.id === current ? (
+                  <span className="size-9 shrink-0" />
+                ) : (
+                  <SettingsRowAction
+                    label={`Sign out ${device.label}`}
+                    icon={<LogOut />}
+                    disabled={!ref}
+                    onClick={() =>
+                      nav.defer(
+                        `Signed out ${device.label}`,
+                        [key(device.id)],
+                        () =>
+                          ref?.signOut({ id: device.id }, BACKGROUND_CONTEXT),
+                      )
+                    }
+                  />
+                )
+              }
+            />
+          ))
+        )}
+      </SettingsGroup>
+      <SettingsGroup footer="Includes this browser. You’ll need a new owner link from your computer to sign in again.">
+        <SettingsRow
+          label="Sign out all devices"
+          tone="destructive"
+          disabled={pending || !ref}
+          onClick={() => setConfirm(true)}
+        />
+      </SettingsGroup>
+      <SettingsConfirm
+        open={confirm}
+        title="Sign out all devices?"
+        description="This includes this browser. You’ll need a new owner link from your computer to sign in again."
+        action="Sign out all"
+        pending={pending}
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => void signOutAll()}
+      />
+    </>
+  );
+}
+
+/** One device: its name, when it was added and used, and signing it out. */
+export function DevicePage({ id }: { id: string }) {
+  const nav = useSettingsNav();
+  const { ref } = useContract(Devices, {});
   const [error, setError] = useState("");
   const fail = useCallback(
     (reason: unknown) => setError(errorMessage(reason)),
@@ -29,21 +137,121 @@ export function DevicesSettings() {
   const [devices, guessName] = useOptimisticCall(
     useWatch(ref?.devices),
     (list, edit: { id: string; label: string }) =>
-      list?.map((device) =>
-        device.id === edit.id ? { ...device, label: edit.label } : device,
-      ),
+      list?.map((d) => (d.id === edit.id ? { ...d, label: edit.label } : d)),
     fail,
   );
   const current = useWatch(ref?.current);
+  const device = devices?.find((d) => d.id === id);
+  // The draft while editing; undefined shows the saved name.
+  const [name, setName] = useState<string>();
+  if (!device) return null;
+  const shown = name ?? device.label;
+  function save() {
+    const label = shown.trim();
+    if (!ref || !label || label === device?.label) {
+      setName(undefined);
+      return;
+    }
+    setError("");
+    // Shown at once; the call awaits the devices file, a failure rolls back.
+    guessName({ id, label }, () =>
+      ref.rename({ id, label }, BACKGROUND_CONTEXT),
+    );
+    setName(undefined);
+  }
+  return (
+    <>
+      {error && (
+        <p role="alert" className="px-1 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <SettingsGroup
+        header="Name"
+        footer="Choose a name you’ll recognize later."
+      >
+        <form
+          className="px-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+            (document.activeElement as HTMLElement | null)?.blur();
+          }}
+        >
+          <input
+            aria-label="Device name"
+            value={shown}
+            maxLength={160}
+            required
+            enterKeyHint="done"
+            onChange={(event) => setName(event.target.value)}
+            onBlur={save}
+            className="h-11 w-full bg-transparent text-[15px] outline-none"
+          />
+        </form>
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow
+          label="Added"
+          value={new Date(device.created).toLocaleDateString()}
+        />
+        <SettingsRow
+          label="Last used"
+          value={id === current ? "Now" : timeAgo(device.lastUsed)}
+        />
+      </SettingsGroup>
+      {id !== current && (
+        <SettingsGroup>
+          <SettingsRow
+            label="Sign out this device"
+            tone="destructive"
+            onClick={() => {
+              nav.pop();
+              nav.defer(`Signed out ${device.label}`, [key(id)], () =>
+                ref?.signOut({ id }, BACKGROUND_CONTEXT),
+              );
+            }}
+          />
+        </SettingsGroup>
+      )}
+    </>
+  );
+}
+
+/** A one-time sign-in link and its QR code, made as the page opens. */
+export function AddDevicePage() {
+  const { ref } = useContract(Devices, {});
   const localOnly = useWatch(ref?.localOnly);
-  const [pending, setPending] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [rename, setRename] = useState<{ id: string; label: string }>();
   const [link, setLink] = useState<{ url: string; expires: number }>();
   const [qr, setQr] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
   const [now, setNow] = useState(Date.now);
+  const started = useRef(false);
   const remaining = link ? secondsRemaining(link.expires, now) : 0;
+
+  const create = useCallback(async () => {
+    if (!ref) return;
+    setPending(true);
+    setError("");
+    try {
+      setLink(
+        await ref.addLink({ origin: location.origin }, BACKGROUND_CONTEXT),
+      );
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setPending(false);
+    }
+  }, [ref]);
+  // Opening the page asks for a link; the ref survives StrictMode's second run.
+  useEffect(() => {
+    if (!ref || started.current) return;
+    started.current = true;
+    void create();
+  }, [ref, create]);
+
   useEffect(() => {
     if (!link) return;
     setNow(Date.now());
@@ -52,7 +260,7 @@ export function DevicesSettings() {
     let active = true;
     void QRCode.toDataURL(link.url, {
       width: 256,
-      margin: 4,
+      margin: 2,
       errorCorrectionLevel: "M",
     }).then(
       (value) => {
@@ -69,238 +277,79 @@ export function DevicesSettings() {
       clearInterval(timer);
     };
   }, [link]);
-  async function action(run: () => Promise<unknown>) {
-    setPending(true);
-    setError("");
-    try {
-      await run();
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      setPending(false);
-    }
-  }
-  async function add() {
-    if (!ref) return;
-    await action(async () => {
-      setLink(
-        await ref.addLink({ origin: location.origin }, BACKGROUND_CONTEXT),
-      );
-    });
-  }
+
   async function copy() {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link.url);
       setCopied("Copied");
     } catch {
-      setCopied("Select the link and copy it.");
+      setCopied("Select the link to copy it.");
     }
   }
+  const live = link && remaining > 0;
   return (
-    <div className="mt-6 flex max-w-2xl flex-col gap-6">
-      <p className="text-sm text-muted-foreground">
-        These browsers can access everything in Alex. Sign out any device you no
-        longer use.
+    <>
+      <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+        Scan the code or open the link on your other device. It works once, for
+        10 minutes. Anyone with it can sign in.
       </p>
-      {(error || loadError) && (
-        <p role="alert" className="text-sm text-destructive">
-          {error || loadError}
+      {localOnly && (
+        <p className="px-1 text-sm text-muted-foreground">
+          This link only works from this machine. Set ALEX_PUBLIC_URL to your
+          HTTPS address to add a phone.
         </p>
       )}
-      {!devices && !loadError && (
-        <p role="status">
-          <Spinner /> Loading devices…
+      {error && (
+        <p role="alert" className="px-1 text-sm text-destructive">
+          {error}
         </p>
       )}
-      <ul className="flex flex-col gap-3">
-        {devices?.map((device) => (
-          <li
-            key={device.id}
-            className="flex flex-col gap-3 rounded-lg border p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="break-words text-sm font-medium">
-                {device.label}
-              </h3>
-              {device.id === current && (
-                <Badge variant="secondary">This device</Badge>
-              )}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Added {new Date(device.created).toLocaleString()} · Last used{" "}
-              {new Date(device.lastUsed).toLocaleString()}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() =>
-                  setRename({ id: device.id, label: device.label })
-                }
-              >
-                Rename
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={pending || !ref}
-                onClick={() => {
-                  if (ref)
-                    void action(() =>
-                      ref.signOut({ id: device.id }, BACKGROUND_CONTEXT),
-                    );
-                }}
-              >
-                Sign out
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <section
-        aria-labelledby="add-device-title"
-        className="flex flex-col gap-3 rounded-lg border p-4"
-      >
-        <h3 id="add-device-title" className="text-sm font-medium">
-          Add a device
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Open the link or scan the QR code on your other device. The link works
-          once, for 10 minutes. Anyone with it can sign in.
+      <div className="flex flex-col items-center gap-3 self-center rounded-2xl bg-white p-4 ring-1 ring-border/60">
+        <div className="flex size-52 items-center justify-center">
+          {live && qr ? (
+            <img
+              src={qr}
+              width={208}
+              height={208}
+              alt="Scan to sign in to Alex on another device"
+            />
+          ) : link && !live ? (
+            <p className="text-sm text-neutral-500">Link expired.</p>
+          ) : (
+            <Spinner className="text-black/40" />
+          )}
+        </div>
+        <p className="text-sm tabular-nums text-neutral-500">
+          {live ? `Expires in ${countdownText(remaining)}` : "\u00a0"}
         </p>
-        {localOnly && (
-          <p className="text-sm text-muted-foreground">
-            This link only works from this machine. Set ALEX_PUBLIC_URL to your
-            HTTPS address to add a phone.
-          </p>
-        )}
-        {link && remaining > 0 && (
-          <>
-            {qr && (
-              <img
-                src={qr}
-                width={256}
-                height={256}
-                alt="Scan to sign in to Alex on another device"
-                className="max-w-full self-start"
-              />
-            )}
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="device-link">
-                  One-time sign-in link
-                </FieldLabel>
-                <Input
-                  id="device-link"
-                  value={link.url}
-                  readOnly
-                  onFocus={(event) => event.currentTarget.select()}
-                />
-              </Field>
-            </FieldGroup>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => void copy()}>
-                Copy link
+      </div>
+      {live && (
+        <SettingsGroup header="One-time sign-in link">
+          <SettingsRow
+            label={<span className="font-mono text-xs">{link.url}</span>}
+            trailing={
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mr-1"
+                onClick={() => void copy()}
+              >
+                {copied || "Copy"}
               </Button>
-              <span role="status" className="text-sm">
-                {copied}
-              </span>
-            </div>
-          </>
-        )}
-        {link && (
-          <p className="text-sm text-muted-foreground">
-            {remaining > 0
-              ? `Expires in ${countdownText(remaining)}`
-              : "Link expired. Generate a new one."}
-          </p>
-        )}
-        <Button
-          variant="outline"
-          className="self-start"
+            }
+          />
+        </SettingsGroup>
+      )}
+      <SettingsGroup>
+        <SettingsRow
+          label="Create new link"
+          tone="primary"
           disabled={pending || !ref}
-          onClick={() => void add()}
-        >
-          {pending && <Spinner />}
-          {link ? "Generate new" : "Create sign-in link"}
-        </Button>
-      </section>
-      <Button
-        variant="destructive"
-        className="self-start"
-        disabled={pending || !ref}
-        onClick={() => setConfirm(true)}
-      >
-        Sign out all devices
-      </Button>
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogTitle>Sign out all devices?</DialogTitle>
-          <DialogDescription>
-            This includes this browser. You’ll need a new owner link from your
-            computer to sign in again.
-          </DialogDescription>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={pending || !ref}
-              onClick={() => {
-                if (ref) void action(() => ref.signOutAll(BACKGROUND_CONTEXT));
-              }}
-            >
-              Sign out all
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog
-        open={!!rename}
-        onOpenChange={(open) => {
-          if (!open) setRename(undefined);
-        }}
-      >
-        <DialogContent>
-          <DialogTitle>Rename device</DialogTitle>
-          <DialogDescription>
-            Choose a name you’ll recognize later.
-          </DialogDescription>
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!ref || !rename) return;
-              // Shown at once; the call awaits the devices file, a failure rolls back.
-              setError("");
-              const edit = { id: rename.id, label: rename.label.trim() };
-              guessName(edit, () => ref.rename(edit, BACKGROUND_CONTEXT));
-              setRename(undefined);
-            }}
-          >
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor="device-name">Device name</FieldLabel>
-                <Input
-                  id="device-name"
-                  value={rename?.label ?? ""}
-                  maxLength={160}
-                  required
-                  onChange={(event) =>
-                    setRename((value) =>
-                      value ? { ...value, label: event.target.value } : value,
-                    )
-                  }
-                />
-              </Field>
-            </FieldGroup>
-            <Button type="submit" disabled={pending || !rename?.label.trim()}>
-              Save name
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+          onClick={() => void create()}
+          trailing={pending ? <Spinner className="mr-2" /> : undefined}
+        />
+      </SettingsGroup>
+    </>
   );
 }
