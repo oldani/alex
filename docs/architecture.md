@@ -69,9 +69,9 @@ how the page tells a deleted conversation from a crashed one. Each row shows the
 project and title without a status icon. On hover or keyboard focus, the row
 shows Settle (or Reopen for settled conversations) without navigating away; on
 touch devices the action remains visible. Conversation hover highlights are square,
-and the action uses primary-colored text without a hover background. On pointer
-devices the action fades in and out promptly as hover moves between rows, while
-keyboard focus reveals it too.
+and the action uses subdued sidebar text that brightens on hover without a
+background. On pointer devices it fades promptly between rows; keyboard focus
+reveals it too.
 
 The page picks the conversation ID (UUIDv7) before it creates the conversation.
 That lets the page open the conversation at once and hold `Chat` while the create
