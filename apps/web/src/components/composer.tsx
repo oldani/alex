@@ -4,7 +4,7 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, GitBranch, Square, X } from "lucide-react";
+import { ArrowUp, GitBranch, X } from "lucide-react";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import type { ResourceSource } from "@plugins/resources/contract";
@@ -186,17 +186,6 @@ export function Composer({
                     onChange={choice.choose}
                     returnFocus={inputRef}
                   />
-                  {running && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label="Stop run"
-                      onClick={() => void active.stop()}
-                    >
-                      <Square />
-                    </Button>
-                  )}
                   <Button
                     type="submit"
                     size="icon-sm"

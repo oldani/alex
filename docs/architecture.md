@@ -162,6 +162,9 @@ thinking setting), else medium, clamped to the levels the model supports.
 Settings uses the same picker for the default model and thinking; clearing it
 blanks both, so each new conversation starts unchosen.
 
+The composer has no stop button; Escape in the message input stops a running
+conversation. Sending while it runs steers it, or queues a follow-up with Alt+Enter.
+
 The browser outbox shows a message before the server accepts it, then sends
 messages in order with UUIDv7 request IDs. The request ID makes `Chat.send`
 idempotent, so a retry after a dropped connection never sends twice. A refusal,
