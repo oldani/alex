@@ -25,7 +25,7 @@ designed for phones first. Rendering uses `@pierre/diffs` and `@pierre/trees`.
 
 Read `docs/architecture.md` and `AGENTS.md` first. The plan follows their rules:
 plugins import only `@alex/app/v1`, their host packages, and their own files;
-there are no data migrations; and every commit updates the doc that describes
+stored data migrates as `docs/storage.md` describes; and every commit updates the doc that describes
 the behavior it changes.
 
 ## Decisions

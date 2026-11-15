@@ -52,6 +52,7 @@ Settings keeps its original v1 table definition and evolves its JSON value colum
 to v2 for `thinkingByModel`. Existing values are unchanged; the new setting starts
 with its default empty list. RPC contract versions are independent of persisted
 table and JSON-column versions: changing a contract alone cannot migrate storage.
+[Storage](storage.md) lists everything Alex stores and how each kind migrates.
 
 Each browser's views use the principal key `owner:<device>`, not one shared
 `owner` key. In Chord 1.5.2, `host.revoke` ends an object through the principal
@@ -60,7 +61,9 @@ browser's views.
 
 The sidebar reads the `alex.catalog:conversations` table. Its live query holds
 the newest 500 rows. `page` returns older rows, and `get` reads any row, which is
-how the page tells a deleted conversation from a crashed one.
+how the page tells a deleted conversation from a crashed one. Each row shows the
+project and title without a status icon, and offers Settle (or Reopen for settled
+conversations) without navigating away.
 
 The page picks the conversation ID (UUIDv7) before it creates the conversation.
 That lets the page open the conversation at once and hold `Chat` while the create

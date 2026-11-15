@@ -19,7 +19,9 @@ Read `docs/architecture.md` before you change code. Planned work is in
   registries.
 - Plugins import only `@alex/app/v1`, their declared host packages, and their own
   files. Import shared schemas from `@alex/app/v1`, not another plugin's contract.
-- Don't add old-data migrations or compatibility layers.
+- Don't add compatibility layers to code. Migrate callers and delete old APIs
+  in the same change.
+- Stored data always migrates. See [Stored data](#stored-data).
 - Validate input with contract schemas at the boundary, then trust internal
   types. Use `invalid`, `forbidden`, and `domainError` with a code from the
   `ErrorCode` union.
@@ -33,6 +35,25 @@ Read `docs/architecture.md` before you change code. Planned work is in
 - Say "conversation", not "thread". Don't query Durable's private tables.
 - In the web app, use `useOptimisticCall` for instant edits, `outbox.ts` to send
   messages, and `conversation-start.ts` to create conversations.
+
+## Stored data
+
+Alex is no longer greenfield: the owner's `ALEX_HOME` holds real data, and
+every commit must open a home that any earlier commit wrote. Read
+`docs/storage.md` before you change anything that reaches disk: Chord tables
+and `json(...)` columns, persisted states, Durable docs (including `ChatMeta`),
+tasks, entry data, files in `ALEX_HOME`, or `localStorage`.
+
+- Raise the version with every shape change, including removals, and write a
+  `migrate` that handles every older version. Versions never go down.
+- Never edit a version that is on `main`. Add the next one with `evolveTable`
+  or a new `version`, and keep the earlier definitions.
+- Never rename a table, the `local(...)` object that owns stored data, a state,
+  a doc kind, a task, or an entry kind. Ask the owner first.
+- Durable entries can't be rewritten: readers accept every shape ever written.
+- Only derived data (`search.sqlite`) may reset, through its `SCHEMA_VERSION`.
+- Update the inventory in `docs/storage.md`, and say in the commit message how
+  the stored data migrates.
 
 ## Tests
 
