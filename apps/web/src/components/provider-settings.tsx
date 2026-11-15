@@ -1,124 +1,168 @@
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Providers, type ProviderStatus } from "@plugins/providers/contract";
 import { errorMessage } from "@/lib/api";
 import { useContract } from "@/lib/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useProviders } from "@/features/providers/use-providers";
 import { useSettingsNav } from "@/features/settings/navigation";
+import { SettingsSection } from "@/components/settings-section";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
-  ProviderMark,
-  SettingsConfirm,
-  SettingsGroup,
-  SettingsRow,
-  SettingsSwitch,
-  SettingsSwitchRow,
-} from "@/components/settings-list";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Avatar, AvatarBadge, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FieldSet,
+  FieldLegend,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 
 const contextLabel = (tokens: number) =>
   tokens >= 1_000_000
     ? `${Math.round(tokens / 100_000) / 10}M context`
     : `${Math.round(tokens / 1000)}K context`;
-const markStatus = (provider: ProviderStatus) =>
-  provider.error ? "error" : provider.stored ? "connected" : undefined;
-const signIn = (provider: ProviderStatus) =>
+const oauthOf = (provider: ProviderStatus) =>
   provider.methods.find((m) => m.type === "oauth");
 const takesKey = (provider: ProviderStatus) =>
   provider.methods.some((m) => m.type === "api_key");
 
-function useModelCount(provider: ProviderStatus) {
+/** A provider's initials, with a badge while it is connected (destructive when it needs attention). */
+export function ProviderAvatar({
+  provider,
+  size = "default",
+}: {
+  provider: ProviderStatus;
+  size?: "default" | "lg";
+}) {
+  const words = provider.name.split(/\s+/);
+  const initials =
+    words.length > 1
+      ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
+      : provider.name.slice(0, 1);
+  return (
+    <Avatar size={size}>
+      <AvatarFallback>{initials.toUpperCase()}</AvatarFallback>
+      {provider.stored && (
+        <AvatarBadge
+          role="img"
+          aria-label={provider.error ? "Needs attention" : "Connected"}
+          className={provider.error ? "bg-destructive" : undefined}
+        />
+      )}
+    </Avatar>
+  );
+}
+
+function ProviderRow({ provider }: { provider: ProviderStatus }) {
+  const nav = useSettingsNav();
   const { models } = useProviders();
   const own = models?.filter((m) => m.provider === provider.id) ?? [];
   const on = own.filter((m) => m.enabled).length;
-  if (!own.length) return undefined;
-  return on === own.length ? "All models" : `${on} of ${own.length}`;
-}
-
-function ConnectedRow({ provider }: { provider: ProviderStatus }) {
-  const nav = useSettingsNav();
-  const count = useModelCount(provider);
+  const detail = !provider.stored
+    ? [oauthOf(provider) && "Sign in", takesKey(provider) && "API key"]
+        .filter(Boolean)
+        .join(" or ")
+    : provider.error
+      ? "Needs reconnecting"
+      : `${provider.stored === "oauth" ? "Signed in" : "API key"}${
+          own.length
+            ? ` · ${on === own.length ? "all models" : `${on} of ${own.length} models`}`
+            : ""
+        }`;
   return (
-    <SettingsRow
-      icon={<ProviderMark name={provider.name} status={markStatus(provider)} />}
-      label={provider.name}
-      detail={
-        provider.error
-          ? "Needs reconnecting"
-          : provider.stored === "oauth"
-            ? "Signed in with subscription"
-            : "API key"
+    <Item
+      size="sm"
+      className="rounded-none text-left hover:bg-muted"
+      render={
+        <button
+          type="button"
+          onClick={() =>
+            nav.open({ kind: "provider", id: provider.id }, provider.name)
+          }
+        />
       }
-      value={provider.error ? undefined : count}
-      onClick={() =>
-        nav.push({ kind: "provider", id: provider.id }, provider.name)
-      }
-    />
+    >
+      <ItemMedia>
+        <ProviderAvatar provider={provider} />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>{provider.name}</ItemTitle>
+        <ItemDescription>{detail}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <ChevronRight aria-hidden="true" className="text-muted-foreground" />
+      </ItemActions>
+    </Item>
   );
 }
 
 export function ProviderSettings() {
-  const nav = useSettingsNav();
   const { providers, providersError, reload } = useProviders();
   const connected = providers?.filter((p) => p.stored) ?? [];
   const available = providers?.filter((p) => !p.stored) ?? [];
   return (
     <>
       {providersError && (
-        <div role="alert" className="flex flex-col items-start gap-3 px-1">
-          <p className="text-sm">{providersError}</p>
-          <Button variant="outline" onClick={reload}>
-            Try again
-          </Button>
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-col items-start gap-3">
+            {providersError}
+            <Button variant="outline" onClick={reload}>
+              Try again
+            </Button>
+          </AlertDescription>
+        </Alert>
       )}
       {!providers && !providersError && (
-        <p
-          role="status"
-          className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
-        >
+        <p role="status" className="flex items-center gap-2 text-sm">
           <Spinner />
           Loading providers…
         </p>
       )}
       {connected.length > 0 && (
-        <SettingsGroup
-          header="Connected"
-          footer="Credentials stay on your computer."
+        <SettingsSection
+          title="Connected"
+          description="Credentials stay on your computer."
         >
           {connected.map((provider) => (
-            <ConnectedRow key={provider.id} provider={provider} />
+            <ProviderRow key={provider.id} provider={provider} />
           ))}
-        </SettingsGroup>
+        </SettingsSection>
       )}
       {available.length > 0 && (
-        <SettingsGroup
-          header="Available"
-          footer={
+        <SettingsSection
+          title="Available"
+          description={
             connected.length
               ? undefined
               : "Add an API key or sign in to connect a provider. Credentials stay on your computer."
           }
         >
           {available.map((provider) => (
-            <SettingsRow
-              key={provider.id}
-              icon={<ProviderMark name={provider.name} />}
-              label={provider.name}
-              detail={[
-                signIn(provider) && "Sign in",
-                takesKey(provider) && "API key",
-              ]
-                .filter(Boolean)
-                .join(" or ")}
-              value="Connect"
-              onClick={() =>
-                nav.push({ kind: "provider", id: provider.id }, provider.name)
-              }
-            />
+            <ProviderRow key={provider.id} provider={provider} />
           ))}
-        </SettingsGroup>
+        </SettingsSection>
       )}
     </>
   );
@@ -147,112 +191,101 @@ function ProviderModels({ provider }: { provider: ProviderStatus }) {
   const error =
     enabledError?.provider === provider.id ? enabledError.message : "";
   return (
-    <SettingsGroup
-      header="Models"
-      footer={
-        error ? (
-          <span role="alert" className="text-destructive">
-            {error}
-          </span>
-        ) : (
-          "The model picker lists only enabled models."
-        )
-      }
-    >
+    <>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
       {own.length > SEARCH_AFTER && (
-        <div className="p-2">
-          <Input
-            type="search"
-            placeholder="Search models"
-            aria-label={`Search ${provider.name} models`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-9 rounded-xl"
-          />
-        </div>
+        <Input
+          type="search"
+          placeholder="Search models"
+          aria-label={`Search ${provider.name} models`}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       )}
-      <SettingsSwitchRow
-        label="All models"
-        checked={enabled.length === own.length}
-        onChange={(on) => set(on ? null : [])}
-      />
-      {shown.length ? (
-        shown.map((m) => (
-          <SettingsRow
-            key={m.id}
-            label={m.name}
-            detail={contextLabel(m.contextWindow)}
-            trailing={
-              <SettingsSwitch
-                label={m.name}
-                checked={m.enabled}
-                onChange={(on) => toggle(m.id, on)}
-              />
-            }
-          />
-        ))
-      ) : (
-        <p className="px-4 py-3 text-sm text-muted-foreground">
-          No models match “{query.trim()}”.
-        </p>
-      )}
-    </SettingsGroup>
+      <SettingsSection
+        title="Models"
+        description="The model picker lists only enabled models."
+      >
+        <Item size="sm">
+          <ItemContent>
+            <ItemTitle>All models</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <Switch
+              aria-label="All models"
+              checked={enabled.length === own.length}
+              onCheckedChange={(on) => set(on ? null : [])}
+            />
+          </ItemActions>
+        </Item>
+        {shown.length ? (
+          shown.map((m) => (
+            <Item key={m.id} size="sm">
+              <ItemContent>
+                <ItemTitle>{m.name}</ItemTitle>
+                <ItemDescription>
+                  {contextLabel(m.contextWindow)}
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Switch
+                  aria-label={m.name}
+                  checked={m.enabled}
+                  onCheckedChange={(on) => toggle(m.id, on)}
+                />
+              </ItemActions>
+            </Item>
+          ))
+        ) : (
+          <Item size="sm">
+            <ItemDescription>No models match “{query.trim()}”.</ItemDescription>
+          </Item>
+        )}
+      </SettingsSection>
+    </>
   );
 }
 
-function ApiKeyForm({
-  provider,
+function Confirm({
+  open,
+  title,
+  description,
+  action,
   pending,
-  error,
-  save,
+  onConfirm,
+  onCancel,
 }: {
-  provider: ProviderStatus;
+  open: boolean;
+  title: string;
+  description: string;
+  action: string;
   pending: boolean;
-  error: string;
-  save: (key: string) => Promise<boolean>;
+  onConfirm: () => void;
+  onCancel: () => void;
 }) {
-  const [key, setKey] = useState("");
-  const [confirming, setConfirming] = useState(false);
-  async function submit() {
-    setConfirming(false);
-    if (await save(key)) setKey("");
-  }
   return (
-    <form
-      className="flex flex-col gap-2 p-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (provider.stored === "oauth") setConfirming(true);
-        else void submit();
-      }}
-    >
-      <div className="flex gap-2">
-        <Input
-          type="password"
-          aria-label={`${provider.name} API key`}
-          placeholder="Paste a key"
-          autoComplete="off"
-          spellCheck={false}
-          value={key}
-          aria-invalid={!!error}
-          onChange={(e) => setKey(e.target.value)}
-          className="h-9 min-w-0 flex-1 rounded-xl"
-        />
-        <Button type="submit" size="lg" disabled={pending || !key.trim()}>
-          {pending && <Spinner />}
-          Save
-        </Button>
-      </div>
-      <SettingsConfirm
-        open={confirming}
-        title={`Replace ${provider.name} sign-in?`}
-        description="Saving this API key replaces your subscription sign-in. You can sign in again later."
-        action="Replace sign-in"
-        pending={pending}
-        onConfirm={() => void submit()}
-        onCancel={() => setConfirming(false)}
-      />
-    </form>
+    <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            disabled={pending}
+            onClick={onConfirm}
+          >
+            {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -263,7 +296,8 @@ export function ProviderPage({ id }: { id: string }) {
   const { ref } = useContract(Providers, {});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [key, setKey] = useState("");
+  const [confirm, setConfirm] = useState<"replace" | "disconnect">();
   const provider = providers?.find((p) => p.id === id);
   if (!provider) return null;
   async function run(action: (r: NonNullable<typeof ref>) => Promise<unknown>) {
@@ -278,114 +312,135 @@ export function ProviderPage({ id }: { id: string }) {
       return false;
     } finally {
       setPending(false);
+      setConfirm(undefined);
     }
   }
-  const oauth = signIn(provider);
+  const saveKey = async () => {
+    if (
+      await run((r) => r.setApiKey({ provider: id, key }, BACKGROUND_CONTEXT))
+    )
+      setKey("");
+  };
+  const oauth = oauthOf(provider);
   const stored = provider.stored;
   return (
     <>
-      <div className="flex flex-col items-center gap-2 pt-1 text-center">
-        <ProviderMark
-          name={provider.name}
-          status={markStatus(provider)}
-          className="size-14 rounded-2xl bg-background text-lg dark:bg-card"
-        />
+      <div className="flex items-center gap-3">
+        <ProviderAvatar provider={provider} size="lg" />
         <p className="text-sm text-muted-foreground">
           {stored === "oauth"
-            ? "Signed in with your subscription"
+            ? "Signed in with your subscription."
             : stored === "api_key"
-              ? "Connected with an API key"
-              : "Not connected"}
+              ? "Connected with an API key."
+              : "Not connected."}
         </p>
       </div>
       {provider.error && (
-        <p
-          role="alert"
-          className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {provider.error.message}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{provider.error.message}</AlertDescription>
+        </Alert>
       )}
       {error && (
-        <p role="alert" className="px-1 text-sm text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
       {oauth && (stored !== "oauth" || provider.error) && (
-        <SettingsGroup
-          footer={
-            stored === "api_key"
+        <FieldSet>
+          <FieldLegend variant="label">Subscription</FieldLegend>
+          <FieldDescription>
+            {stored === "api_key"
               ? "Signing in replaces the saved API key."
-              : "Opens the provider’s sign-in page. On your phone, paste the code or page address back here."
-          }
-        >
-          <SettingsRow
-            label={oauth.loginLabel ?? "Sign in"}
-            tone="primary"
+              : "Opens the provider’s sign-in page. On your phone, paste the code or page address back here."}
+          </FieldDescription>
+          <Button
+            variant="outline"
+            className="self-start"
             disabled={pending}
-            trailing={pending ? <Spinner className="mr-2" /> : undefined}
             onClick={() =>
               void run(async (r) => {
                 const { id: loginId } = await r.startLogin(
-                  { provider: provider.id },
+                  { provider: id },
                   BACKGROUND_CONTEXT,
                 );
-                nav.push(
-                  { kind: "sign-in", provider: provider.id, loginId },
-                  "Sign in",
-                );
+                nav.open({ kind: "sign-in", provider: id, loginId }, "Sign in");
               })
             }
-          />
-        </SettingsGroup>
+          >
+            {pending && <Spinner data-icon="inline-start" />}
+            {oauth.loginLabel ?? "Sign in"}
+          </Button>
+        </FieldSet>
       )}
       {takesKey(provider) && (
-        <SettingsGroup
-          header={stored === "api_key" ? "Replace API key" : "API key"}
-          footer={
-            stored === "oauth"
-              ? "Saving a key replaces your subscription sign-in."
-              : undefined
-          }
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (stored === "oauth") setConfirm("replace");
+            else void saveKey();
+          }}
         >
-          <ApiKeyForm
-            provider={provider}
-            pending={pending}
-            error={error}
-            save={(key) =>
-              run((r) =>
-                r.setApiKey({ provider: provider.id, key }, BACKGROUND_CONTEXT),
-              )
-            }
-          />
-        </SettingsGroup>
+          <Field data-invalid={!!error || undefined}>
+            <FieldLabel htmlFor={`key-${id}`}>
+              {stored === "api_key" ? "Replace API key" : "API key"}
+            </FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                id={`key-${id}`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={key}
+                aria-invalid={!!error || undefined}
+                onChange={(e) => setKey(e.target.value)}
+                className="min-w-0 flex-1"
+              />
+              <Button type="submit" disabled={pending || !key.trim()}>
+                Save
+              </Button>
+            </div>
+            {stored === "oauth" && (
+              <FieldDescription>
+                Saving a key replaces your subscription sign-in.
+              </FieldDescription>
+            )}
+          </Field>
+        </form>
       )}
       {stored && !provider.error && <ProviderModels provider={provider} />}
       {stored && (
-        <SettingsGroup>
-          <SettingsRow
-            label={stored === "oauth" ? "Log out" : "Remove key"}
-            tone="destructive"
-            disabled={pending}
-            onClick={() => setConfirming(true)}
-          />
-        </SettingsGroup>
+        <Button
+          variant="destructive"
+          className="self-start"
+          disabled={pending}
+          onClick={() => setConfirm("disconnect")}
+        >
+          {stored === "oauth" ? "Log out" : "Remove key"}
+        </Button>
       )}
-      <SettingsConfirm
-        open={confirming}
+      <Confirm
+        open={confirm === "replace"}
+        title={`Replace ${provider.name} sign-in?`}
+        description="Saving this API key replaces your subscription sign-in. You can sign in again later."
+        action="Replace sign-in"
+        pending={pending}
+        onConfirm={() => void saveKey()}
+        onCancel={() => setConfirm(undefined)}
+      />
+      <Confirm
+        open={confirm === "disconnect"}
         title={`Disconnect ${provider.name}?`}
         description="This removes the saved credential. Its models leave the pickers until you connect again."
         action={stored === "oauth" ? "Log out" : "Remove key"}
         pending={pending}
-        onCancel={() => setConfirming(false)}
         onConfirm={() =>
-          void run((r) =>
-            r.logout({ provider: provider.id }, BACKGROUND_CONTEXT),
-          ).then((ok) => {
-            setConfirming(false);
-            if (ok) nav.pop();
-          })
+          void run((r) => r.logout({ provider: id }, BACKGROUND_CONTEXT)).then(
+            (ok) => {
+              if (ok) nav.back();
+            },
+          )
         }
+        onCancel={() => setConfirm(undefined)}
       />
     </>
   );

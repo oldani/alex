@@ -46,22 +46,20 @@ The model picker searches provider names, model names, and model IDs. Groups use
 provider display names and stay in registry order, including while searching.
 Thinking remains a separate picker.
 
-Default model and thinking are optional. Choose **Choose for each
-conversation** in the default model menu to blank both.
+Default model and thinking are optional. The clear button beside the picker
+returns both to blank.
 
 ## Settings
 
-`settings-modal.tsx` is a navigation stack. On a phone it opens on the section
-list, and each page slides in from the trailing edge; the back button, Escape,
-or a swipe from the leading edge leaves one page at a time. From 768 px wide the
-sections sit in a sidebar beside the open one, in an 880 × 640 dialog. Section
-pages (`*-settings.tsx`) push detail pages through `useSettingsNav`, and the
-open section is kept in page state so settings reopen where they were.
+`settings-modal.tsx` composes shadcn's `Dialog` and `Sidebar`. From 768 px wide
+the sections sit in the sidebar beside the open one, in an 880 × 640 dialog. A
+phone gets the whole screen: the section list, then the section. Section pages
+(`*-settings.tsx`) open detail pages, such as one provider, through
+`useSettingsNav`; the back button and Escape go back one page. The open
+section is kept in page state, so settings reopen where they were.
 
-Removing a project and signing out another device take one tap. The row
-disappears and a toast offers **Undo** for five seconds; the call runs when the
-toast ends, another removal starts, or settings close (`use-undo.ts`).
-Disconnecting a provider and signing out every device still ask first.
+Removing a project and signing out another device take one tap.
+Disconnecting a provider and signing out every device ask first.
 
 Provider sign-in is a page in the stack, not a dialog. It shows the provider's
 sign-in link and a field for the pasted code or page address, or a device code,

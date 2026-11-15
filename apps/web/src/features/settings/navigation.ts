@@ -1,33 +1,21 @@
 import { createContext, useContext } from "react";
 
-export const SETTINGS_SECTIONS = [
-  "general",
-  "providers",
-  "projects",
-  "devices",
-] as const;
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+export type SettingsSection = "general" | "providers" | "projects" | "devices";
 
-/** A page in the settings stack. The root lists the sections; it exists only on narrow screens. */
-export type SettingsRoute =
-  | { kind: "root" }
-  | { kind: "section"; id: SettingsSection }
+/** A page opened from a section: one provider, a sign-in, one device, or a new device link. */
+export type SettingsDetail =
   | { kind: "provider"; id: string }
   | { kind: "sign-in"; provider: string; loginId: string }
   | { kind: "device"; id: string }
   | { kind: "add-device" };
 
 export type SettingsNav = {
-  /** Slides `route` in on top, titled `title` in its header and its child's back button. */
-  push(route: SettingsRoute, title: string): void;
-  /** Slides the top page out. */
-  pop(): void;
-  /** Swaps the top page's route without animating, as when a sign-in restarts. */
-  replace(route: SettingsRoute): void;
-  /** Hides `keys` at once and runs `commit` once the undo window passes. */
-  defer(text: string, keys: string[], commit: () => unknown): void;
-  /** Whether `key` is waiting out its undo window. */
-  hidden(key: string): boolean;
+  /** Opens `detail` on top of the current page, with `title` in the header. */
+  open(detail: SettingsDetail, title: string): void;
+  /** Goes back one page. */
+  back(): void;
+  /** Swaps the top page, as when a sign-in restarts. */
+  replace(detail: SettingsDetail): void;
 };
 
 export const SettingsNavContext = createContext<SettingsNav | null>(null);

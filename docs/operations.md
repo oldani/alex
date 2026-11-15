@@ -68,16 +68,15 @@ Alex keeps using the last good credentials until you do.
 **Settings → Projects** lists every project with its folder, whether it is a
 git repository, and when it was last used. A project whose folder is gone shows
 **Folder not found**. The remove button on a row takes that project out of Alex,
-and **Remove all missing** does the same for every project whose folder is gone;
-**Undo** brings them back for five seconds. The folder on disk is untouched, and
-the project's conversations stay in the sidebar. **Add** opens the folder
+and **Remove all missing** does the same for every project whose folder is gone.
+The folder on disk is untouched, and the project's conversations stay in the
+sidebar. **Add** opens the folder
 browser.
 
 ## Sign out devices
 
 To sign out one browser, open **Settings → Devices** and tap the sign-out
-button on its row. Its connection closes when the **Undo** toast ends, after
-five seconds or when you close settings. Other browsers stay signed in.
+button on its row. Its connection closes at once. Other browsers stay signed in.
 
 **Sign out all devices** also signs out your current browser.
 To sign in again, run `npm run owner-link` on the computer.

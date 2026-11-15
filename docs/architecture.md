@@ -86,7 +86,11 @@ navigation delay, then reuses that listing for the rest of the picker session.
 Requested and canonical paths share the listing, so going up or revisiting a
 folder needs no server call. Closing the picker discards its in-memory listings;
 reopening starts fresh. There are no timers, background refreshes, or persisted
-folder listings.
+folder listings. Navigation is represented as loading, ready (with its listing),
+or failed. Adding a project separately tracks idle, saving, failure, or an
+existing-project result; the duplicate project's ID belongs to that result, not
+to independent UI state. Changing the path clears add feedback without clearing
+an in-flight save.
 
 ## Conversation workers
 
@@ -179,8 +183,7 @@ tap a level, then confirm. Each model keeps the level it was last used with in t
 `thinkingByModel` setting, so changing one model's thinking leaves the others
 alone. A model without one uses the current level (which starts from the default
 thinking setting), else medium, clamped to the levels the model supports.
-**Settings → General** sets the default model with the device's own menu and
-its thinking with a row of levels. Choosing **Choose for each conversation**
+Settings uses the same picker for the default model and thinking; clearing it
 blanks both, so each new conversation starts unchosen.
 
 The composer has no stop button; Escape in the message input stops a running
