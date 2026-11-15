@@ -34,23 +34,24 @@ contract change.
 
 Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 
-| Data                                                     | Kind                     | Defined in                                 |
-| -------------------------------------------------------- | ------------------------ | ------------------------------------------ |
-| `alex.settings-data` table `settings` (v4), `value` (v4) | Chord table, JSON column | `plugins/settings/storage.ts`              |
-| `alex.catalog` table `conversations` (v2), `model` (v1)  | Chord table, JSON column | `plugins/conversations/server.ts`          |
-| `alex.project-data` table `projects` (v1)                | Chord table              | `plugins/projects/server.ts`               |
-| `alex.provider-data` table `provider_meta` (v1)          | Chord table              | `plugins/providers/server.ts`              |
-| `alex.files-data` table `files_counted` (v1), worker     | Chord table              | `plugins/files/tables.ts`                  |
-| `alex.chat-draft` state `alex.draft` (v3), worker        | Persisted Chord state    | `plugins/chat/worker.ts`                   |
-| `alex.files-data` state `alex.files-round` (v1), worker  | Persisted Chord state    | `plugins/files/worker.ts`                  |
-| `alex.conversation` (v1), type `ConversationMeta`        | Durable doc              | `src/harness/conversation-doc.ts`          |
-| `alex.title` (v1)                                        | Durable task             | `plugins/titles/titles.ts`                 |
-| `alex.user` entry, data `{ requestId }`                  | Durable entry            | `plugins/chat/worker.ts`, read by `search` |
-| `server/search.sqlite` (`SCHEMA_VERSION` 1)              | Derived SQLite           | `plugins/search/db.ts`                     |
-| `devices.json`, `owner-revoked.json`                     | JSON files               | `src/auth/owner-access.ts`                 |
-| `auth.json`                                              | pi's credentials file    | `src/app/v1/node/credentials.ts`           |
-| `snapshots.git/`, `snapshot.index` per worker            | Git data                 | `plugins/files/store.ts`                   |
-| `alex-theme`, `alex.files.width`                         | Browser `localStorage`   | `apps/web/src/features/{settings,files}/`  |
+| Data                                                              | Kind                     | Defined in                                 |
+| ----------------------------------------------------------------- | ------------------------ | ------------------------------------------ |
+| `alex.settings-data` table `settings` (v4), `value` (v4)          | Chord table, JSON column | `plugins/settings/storage.ts`              |
+| `alex.catalog` table `conversations` (v2), `model` (v1)           | Chord table, JSON column | `plugins/conversations/server.ts`          |
+| `alex.project-data` table `projects` (v1)                         | Chord table              | `plugins/projects/server.ts`               |
+| `alex.provider-data` table `provider_meta` (v1)                   | Chord table              | `plugins/providers/server.ts`              |
+| `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1) | Chord table, JSON column | `plugins/providers/server.ts`              |
+| `alex.files-data` table `files_counted` (v1), worker              | Chord table              | `plugins/files/tables.ts`                  |
+| `alex.chat-draft` state `alex.draft` (v3), worker                 | Persisted Chord state    | `plugins/chat/worker.ts`                   |
+| `alex.files-data` state `alex.files-round` (v1), worker           | Persisted Chord state    | `plugins/files/worker.ts`                  |
+| `alex.conversation` (v1), type `ConversationMeta`                 | Durable doc              | `src/harness/conversation-doc.ts`          |
+| `alex.title` (v1)                                                 | Durable task             | `plugins/titles/titles.ts`                 |
+| `alex.user` entry, data `{ requestId }`                           | Durable entry            | `plugins/chat/worker.ts`, read by `search` |
+| `server/search.sqlite` (`SCHEMA_VERSION` 1)                       | Derived SQLite           | `plugins/search/db.ts`                     |
+| `devices.json`, `owner-revoked.json`                              | JSON files               | `src/auth/owner-access.ts`                 |
+| `auth.json`                                                       | pi's credentials file    | `src/app/v1/node/credentials.ts`           |
+| `snapshots.git/`, `snapshot.index` per worker                     | Git data                 | `plugins/files/store.ts`                   |
+| `alex-theme`, `alex.files.width`                                  | Browser `localStorage`   | `apps/web/src/features/{settings,files}/`  |
 
 Update this table in the commit that adds, removes, or versions stored data.
 

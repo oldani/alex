@@ -18,6 +18,7 @@ const model: ModelInfo = {
   thinkingLevels: ["off", "low", "high"],
   input: ["text"],
   cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+  enabled: true,
 };
 describe("resolveChoice", () => {
   it("leaves both choices blank without defaults", () => {

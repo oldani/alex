@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-ai/models";
 import type { Api, Credential, Model } from "@earendil-works/pi-ai";
 import type {
-  ModelInfo,
+  CatalogModel,
   ProviderStatus,
   ProvidersSnapshot,
 } from "./contract.ts";
@@ -16,7 +16,10 @@ import { PluginError, invalid } from "@alex/app/v1";
 import { FileCredentials } from "@alex/app/v1/node";
 import { PROVIDERS } from "./registry.js";
 
-export function modelInfo(model: Model<Api>, providerName: string): ModelInfo {
+export function modelInfo(
+  model: Model<Api>,
+  providerName: string,
+): CatalogModel {
   return {
     provider: model.provider,
     providerName,
@@ -143,7 +146,7 @@ export function createProviderService(options: {
     const providers = models.getProviders();
     const order = new Map(providers.map((p, index) => [p.id, index]));
     const names = new Map(providers.map((p) => [p.id, p.name]));
-    const rank = (model: ModelInfo) => order.get(model.provider) ?? 0;
+    const rank = (model: CatalogModel) => order.get(model.provider) ?? 0;
     return (await models.getAvailable())
       .map((m) => modelInfo(m, names.get(m.provider) ?? m.provider))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));

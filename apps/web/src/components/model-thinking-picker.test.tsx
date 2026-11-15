@@ -21,6 +21,7 @@ const model = (
   thinkingLevels,
   contextWindow: 1000,
   input: ["text"],
+  enabled: true,
 });
 const models = [
   model("Opus", ["off", "low", "high"]),

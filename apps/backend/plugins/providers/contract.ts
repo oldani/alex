@@ -8,6 +8,7 @@ import {
   opt,
   str,
   union,
+  nullable,
   remote,
   local,
   method,
@@ -31,7 +32,7 @@ export const provider = obj({
   stored: opt(oneOf(["api_key", "oauth"])),
   error: opt(obj({ code: oneOf(["oauth", "auth"]), message: str() })),
 });
-export const model = obj({
+const modelFields = {
   provider: str(),
   providerName: str(),
   id: str(),
@@ -49,6 +50,13 @@ export const model = obj({
       cacheWrite: opt(num()),
     }),
   ),
+};
+/** A model as the provider's catalog lists it. */
+export const catalogModel = obj(modelFields);
+export const model = obj({
+  ...modelFields,
+  /** Whether the model picker lists it: the provider shows every model, or lists this one. */
+  enabled: bool(),
 });
 const link = obj({ url: str(), label: opt(str()) });
 export const event = union([
@@ -82,10 +90,14 @@ export const login = union([
   obj({ status: lit("failed"), message: str() }),
   obj({ status: lit("cancelled") }),
 ]);
-export const snapshot = obj({ providers: arr(provider), models: arr(model) });
+export const snapshot = obj({
+  providers: arr(provider),
+  models: arr(catalogModel),
+});
 export type ProvidersSnapshot = Static<typeof snapshot>;
 
 export type ProviderStatus = Static<typeof provider>;
+export type CatalogModel = Static<typeof catalogModel>;
 export type ModelInfo = Static<typeof model>;
 export type LoginState = Static<typeof login>;
 export type LoginEvent = Static<typeof event>;
@@ -95,9 +107,13 @@ const methods = {
   setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
   logout: method(obj({ provider: str() })),
   startLogin: method(obj({ provider: str() }), obj({ id: str() })),
+  /** `null` enables every model, including ones the provider adds later. */
+  setEnabledModels: method(
+    obj({ provider: str(), modelIds: nullable(arr(str())) }),
+  ),
 };
 export const Providers = remote("alex.providers", {
-  version: 1,
+  version: 2,
   params: {},
   hostAddress: serverHost,
   variants: { owner: { state, methods } },
@@ -117,7 +133,7 @@ export const Login = remote("alex.login", {
   },
 });
 export const ProviderData = local("alex.provider-data", {
-  version: 1,
+  version: 2,
   params: {},
   members: { ...state, ...methods },
 });

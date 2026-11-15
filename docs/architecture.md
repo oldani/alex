@@ -208,6 +208,15 @@ cross-process file lock across the whole callback, including OAuth refresh, so
 two processes never refresh the same token at once. Provider login flows stay in
 a server native. Credentials never cross a Chord link.
 
+A connected provider shows every model until the owner narrows it. The
+providers plugin stores a narrowed provider's enabled model IDs in the
+`enabled_models` table and marks each model `enabled` in `Providers.models`.
+A list that covers the whole catalog is deleted, so the provider again shows
+models it adds later. Signing out forgets the list. When a connected provider's
+catalog drops a model, Alex prunes its ID, and a list pruned to nothing goes back
+to every model. A provider with a connection error keeps its list, because its
+catalog can be missing until it reconnects.
+
 ## Owner access and HTTP security
 
 Owner access means running tools on the host computer. Alex is not isolation
