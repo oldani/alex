@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Folder, FolderGit2 } from "lucide-react";
+import { Folder, FolderGit2, FolderPlus } from "lucide-react";
 import type { Project } from "@plugins/projects/contract";
 import type { ProjectsData } from "@/features/projects/use-projects";
 import { Button } from "@/components/ui/button";
@@ -20,14 +20,31 @@ export function ProjectSettings({
   projects: ProjectsData;
   onAddProject: () => void;
 }) {
-  const [removing, setRemoving] = useState<Project>();
+  /** The projects waiting for confirmation: one, or every missing one. */
+  const [removing, setRemoving] = useState<Project[]>();
   const list = projects.projects;
+  const missing = list.filter((project) => project.missing);
+  const [only] = removing ?? [];
+  const single = removing?.length === 1 && only;
   return (
     <div className="mt-6 flex max-w-2xl flex-col gap-6">
-      <p className="text-sm text-muted-foreground">
-        Projects are the folders Alex can work in. Removing one only takes it
-        out of Alex. Files on disk stay as they are.
-      </p>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onAddProject}>
+            <FolderPlus data-icon="inline-start" />
+            Add project
+          </Button>
+          {missing.length > 0 && (
+            <Button variant="ghost" onClick={() => setRemoving(missing)}>
+              Remove all missing ({missing.length})
+            </Button>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Projects are the folders Alex can work in. Removing one only takes it
+          out of Alex. Files on disk stay as they are.
+        </p>
+      </div>
       {projects.projectsError && (
         <p role="alert" className="text-sm text-destructive">
           {projects.projectsError}{" "}
@@ -42,14 +59,9 @@ export function ProjectSettings({
         </p>
       )}
       {!projects.projectsLoading && !list.length && (
-        <div className="flex flex-col items-start gap-3 rounded-lg border border-dashed p-4">
-          <p className="text-sm text-muted-foreground">
-            No projects yet. Add a folder to start conversations in it.
-          </p>
-          <Button variant="outline" onClick={onAddProject}>
-            Add project
-          </Button>
-        </div>
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          No projects yet. Add a folder to start conversations in it.
+        </p>
       )}
       {!!list.length && (
         <ul className="flex flex-col gap-3">
@@ -89,7 +101,7 @@ export function ProjectSettings({
                 <Button
                   variant="ghost"
                   aria-label={`Remove ${project.name}`}
-                  onClick={() => setRemoving(project)}
+                  onClick={() => setRemoving([project])}
                 >
                   Remove
                 </Button>
@@ -98,11 +110,6 @@ export function ProjectSettings({
           })}
         </ul>
       )}
-      {!!list.length && (
-        <Button variant="outline" className="self-start" onClick={onAddProject}>
-          Add project
-        </Button>
-      )}
       <Dialog
         open={!!removing}
         onOpenChange={(open) => {
@@ -110,10 +117,15 @@ export function ProjectSettings({
         }}
       >
         <DialogContent>
-          <DialogTitle>Remove {removing?.name}?</DialogTitle>
+          <DialogTitle>
+            {single
+              ? `Remove ${single.name}?`
+              : `Remove ${removing?.length} missing projects?`}
+          </DialogTitle>
           <DialogDescription>
-            Alex stops listing {removing?.displayPath}. Files on disk stay as
-            they are, and its conversations keep working.
+            {single
+              ? `Alex stops listing ${single.displayPath}. Files on disk stay as they are, and its conversations stay in the sidebar.`
+              : "Their folders are already gone. Their conversations stay in the sidebar."}
           </DialogDescription>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => setRemoving(undefined)}>
@@ -122,11 +134,12 @@ export function ProjectSettings({
             <Button
               variant="destructive"
               onClick={() => {
-                if (removing) projects.removeProject(removing.id);
+                for (const project of removing ?? [])
+                  projects.removeProject(project.id);
                 setRemoving(undefined);
               }}
             >
-              Remove project
+              {single ? "Remove project" : "Remove projects"}
             </Button>
           </div>
         </DialogContent>

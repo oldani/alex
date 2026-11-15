@@ -66,9 +66,10 @@ Alex keeps using the last good credentials until you do.
 
 **Settings → Projects** lists every project with its folder, whether it is a
 git repository, and when it was last used. A project whose folder is gone shows
-**Folder not found**. **Remove** takes a project out of Alex after you confirm.
-The folder on disk is untouched, and the project's conversations keep working
-in it.
+**Folder not found**. **Remove** takes a project out of Alex after you confirm,
+and **Remove all missing** does the same for every project whose folder is gone.
+The folder on disk is untouched, and the project's conversations stay in the
+sidebar. **Add project** at the top opens the folder browser.
 
 ## Sign out devices
 

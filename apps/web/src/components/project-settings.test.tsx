@@ -32,10 +32,10 @@ const click = (el: HTMLElement | undefined) =>
     el.click();
   });
 
-it("lists projects and removes one only after confirming", async () => {
+it("lists projects, and removes one or every missing one only after confirming", async () => {
   const removeProject = vi.fn();
   const projects = {
-    projects: [project("alex"), project("gone", true)],
+    projects: [project("alex"), project("gone", true), project("lost", true)],
     projectsLoading: false,
     projectsError: "",
     removeProject,
@@ -51,15 +51,22 @@ it("lists projects and removes one only after confirming", async () => {
   expect(items.map((li) => li.querySelector("h3")?.textContent)).toEqual([
     "alex",
     "gone",
+    "lost",
   ]);
   expect(items[1]?.textContent).toContain("Folder not found");
 
-  await click(button("Remove gone"));
+  await click(button("Remove alex"));
   await click(button("Cancel"));
   expect(removeProject).not.toHaveBeenCalled();
 
-  await click(button("Remove gone"));
-  expect(document.body.textContent).toContain("Remove gone?");
+  await click(button("Remove alex"));
+  expect(document.body.textContent).toContain("Remove alex?");
   await click(button("Remove project"));
-  expect(removeProject).toHaveBeenCalledExactlyOnceWith("gone");
+  expect(removeProject).toHaveBeenCalledExactlyOnceWith("alex");
+
+  removeProject.mockClear();
+  await click(button("Remove all missing (2)"));
+  expect(document.body.textContent).toContain("Remove 2 missing projects?");
+  await click(button("Remove projects"));
+  expect(removeProject.mock.calls).toEqual([["gone"], ["lost"]]);
 });
