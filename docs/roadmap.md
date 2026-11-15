@@ -47,26 +47,23 @@ Durable examples live in `../pi/packages/durable/test/examples/`.
    defaults. Add `/compact [instructions]`, a cancel action, a divider in the
    transcript, a **Summarizing…** state, and a failure banner with **Retry**.
    See example `24-compaction.ts`.
-2. **General settings.** Expose retries and `maxTurns` in **Settings →
-   General**. Move the theme to a server setting, and keep the `localStorage`
-   copy to avoid a flash.
-3. **Fork and reset.** Fork copies a conversation up to an entry into a new
+2. **Fork and reset.** Fork copies a conversation up to an entry into a new
    conversation and worker, with its own scratch folder if it has no project.
    `/reset [handoff]` clears context. See `../pi/apps/p2/plugins/sessions/`.
-4. **Subagents.** Foreground subagents first, shown nested in tool cards, then
+3. **Subagents.** Foreground subagents first, shown nested in tool cards, then
    background ones. They live in the parent's worker and have no catalog rows.
    See examples `21-subagent-foreground.ts` and `22-subagent-background.ts`.
-5. **Plan mode and approvals.** Read-only tools until the owner approves,
+4. **Plan mode and approvals.** Read-only tools until the owner approves,
    approval prompts for chosen tools, tests after edits, and **Continue** at the
    turn limit. See examples `26-plan-mode.ts` and `44-approval-gate.ts`.
-6. **Git branches and worktrees.** Branch selection refuses a dirty tree.
+5. **Git branches and worktrees.** Branch selection refuses a dirty tree.
    Worktrees live in `<ALEX_HOME>/worktrees/<id>`, and deleting one never drops
    unmerged work without confirmation.
-7. **Terminal.** `!cmd` adds output to context and `!!cmd` only shows it. An
+6. **Terminal.** `!cmd` adds output to context and `!!cmd` only shows it. An
    xterm.js terminal runs on a worker PTY. See `../pi/apps/p2/plugins/terminals/`.
-8. **Remote SSH projects.** Projects on other machines through pi-env's
+7. **Remote SSH projects.** Projects on other machines through pi-env's
    `RemoteExecutionEnv`. See `../pi/apps/p2/docs/remote-envs.md`.
-9. **Uploads.** Images go inline to models that accept them. Other files are
+8. **Uploads.** Images go inline to models that accept them. Other files are
    listed by path. See `../pi/apps/p2/plugins/files/`.
 
 ## Later, unordered
