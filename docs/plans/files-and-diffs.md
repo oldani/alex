@@ -81,16 +81,10 @@ polling.
 
 ## Web
 
-Routes, each a panel beside the chat on desktop and a full page on phones:
-
-| Route                           | View                           |
-| ------------------------------- | ------------------------------ |
-| `/c/<id>/files`                 | Searchable Pierre tree         |
-| `/c/<id>/files/<path>`          | The file                       |
-| `/c/<id>/changes`               | Branch, Uncommitted, Commits   |
-| `/c/<id>/changes/<path>`        | The file's uncommitted diff    |
-| `/c/<id>/commits/<hash>`        | The commit's message and files |
-| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit |
+The panel's view lives in the history entry's state, not the URL (see
+`docs/architecture.md`): files and a file; Changes and an uncommitted diff; a
+commit and a file's diff in it. Each is a panel beside the chat on desktop and
+a full page on phones.
 
 - **Header:** a Files button (`FolderTree`) and a Changes button
   (`GitCompareArrows`) with the uncommitted count. Each opens its view, or
@@ -109,7 +103,7 @@ Routes, each a panel beside the chat on desktop and a full page on phones:
   untouched `.git`, and a subfolder; `commits.test.ts` covers the watcher, a
   commit leaving Uncommitted, log paging, commit files and diffs, and a root
   commit; `views.test.ts` covers reads and path checks without git.
-- Web: `routes.test.ts` covers route parsing and encoding.
+- Web: `panel.test.ts` covers reading panels from history state and going up.
 
 ## Commit
 

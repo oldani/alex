@@ -1,20 +1,19 @@
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import { Link, useLocation } from "wouter";
-import type { Change, CommitSummary } from "@plugins/files/contract";
+import { type ReactNode, useEffect, useState } from "react";
+import type { Change } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api";
-import type { ConversationFilesState } from "./use-conversation-files";
-import { changesPath, commitPath } from "./routes";
+import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { type Panel, usePanel } from "./panel";
 import { PathTree } from "./path-tree";
 const PAGE = 50;
+/** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
 export function LoadingFiles() {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 250);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
   return (
     <div
       role="status"
@@ -40,22 +39,32 @@ export function Failed({ error, retry }: { error: string; retry: () => void }) {
 export function Note({ children }: { children: string }) {
   return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
 }
-/** Changed files as a tree with git marks, sized to its rows inside a scrolling view. */
+/** Changed files as a tree with git marks; a tap prefetches the diff and opens it. */
 export function ChangeTree({
   changes,
-  href,
+  commit,
+  memory,
 }: {
   changes: readonly Change[];
-  href: (path: string) => string;
+  commit?: string;
+  memory: string;
 }) {
-  const [, navigate] = useLocation();
-  const paths = useMemo(() => changes.map((c) => c.path), [changes]);
+  const data = useConversationFiles();
+  const { open } = usePanel();
   return (
     <PathTree
-      paths={paths}
+      paths={changes.map((c) => c.path)}
       changes={changes}
+      memory={memory}
       fit
-      onOpen={(path) => navigate(href(path))}
+      onOpen={(path) => {
+        data.prefetch(data.queries.diff(path, commit));
+        open(
+          commit
+            ? { view: "commit", hash: commit, path }
+            : { view: "changes", path },
+        );
+      }}
     />
   );
 }
@@ -78,54 +87,52 @@ const ago = (time: number) => {
     year: "2-digit",
   });
 };
+/** How many commits are shown, by conversation, kept while the page lives. */
+const shownCommits = new Map<string, number>();
 /** The branch's commits, a page at a time; a refresh reloads as many as are shown. */
-function Commits({ data, id }: { data: ConversationFilesState; id: string }) {
-  const { log, revision } = data;
-  const [shown, setShown] = useState(PAGE);
-  const [result, setResult] = useState<{
-    commits: CommitSummary[];
-    more: boolean;
-  }>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+function Commits() {
+  const data = useConversationFiles();
+  const { open } = usePanel();
+  const memory = data.id ?? "";
+  const [shown, setShownState] = useState(
+    () => shownCommits.get(memory) ?? PAGE,
+  );
+  const setShown = (n: number) => {
+    shownCommits.set(memory, n);
+    setShownState(n);
+  };
+  const { value, error, retry } = useQuery(data.queries.log(shown));
+  // While a larger page loads, the smaller one stays.
+  const [last, setLast] = useState(value);
   useEffect(() => {
-    let current = true;
-    void revision;
-    void attempt;
-    setError("");
-    log(0, shown).then(
-      (value) => {
-        if (current) setResult(value);
-      },
-      (e) => {
-        if (current) setError(errorMessage(e));
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [log, shown, revision, attempt]);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  if (error) return <Failed error={error} retry={retry} />;
+    if (value) setLast(value);
+  }, [value]);
+  const result = value ?? last;
+  if (error && !result) return <Failed error={error} retry={retry} />;
   if (!result) return <LoadingFiles />;
   if (!result.commits.length) return <Note>No commits.</Note>;
+  const show = (next: Panel & { view: "commit" }) => {
+    data.prefetch(data.queries.commit(next.hash));
+    open(next);
+  };
   return (
     <>
       <ul>
         {result.commits.map((c) => (
           <li key={c.hash}>
-            <Link
-              href={commitPath(id, c.hash)}
-              className="flex min-h-11 flex-col justify-center px-4 py-1.5 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+            <button
+              type="button"
+              onClick={() => show({ view: "commit", hash: c.hash })}
+              className="flex min-h-11 w-full flex-col justify-center px-4 py-1.5 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
             >
-              <span className="truncate text-sm">{c.subject}</span>
-              <span className="truncate text-xs text-muted-foreground">
+              <span className="w-full truncate text-sm">{c.subject}</span>
+              <span className="w-full truncate text-xs text-muted-foreground">
                 <span className="font-mono">{c.short}</span> · {c.author} ·{" "}
                 <time dateTime={new Date(c.time).toISOString()}>
                   {ago(c.time)}
                 </time>
               </span>
-            </Link>
+            </button>
           </li>
         ))}
       </ul>
@@ -133,7 +140,7 @@ function Commits({ data, id }: { data: ConversationFilesState; id: string }) {
         <Button
           variant="ghost"
           className="m-2 min-h-11"
-          onClick={() => setShown((n) => n + PAGE)}
+          onClick={() => setShown(shown + PAGE)}
         >
           Load more
         </Button>
@@ -142,14 +149,8 @@ function Commits({ data, id }: { data: ConversationFilesState; id: string }) {
   );
 }
 /** Uncommitted changes against HEAD, then the branch's commits. */
-export function ChangesView({
-  data,
-  id,
-}: {
-  data: ConversationFilesState;
-  id: string;
-}) {
-  if (data.loading) return <LoadingFiles />;
+export function ChangesView() {
+  const data = useConversationFiles();
   if (!data.repo) return <Note>Not a git repository.</Note>;
   const { repo, changes } = data;
   return (
@@ -160,13 +161,13 @@ export function ChangesView({
       </p>
       <Heading>Uncommitted ({changes.length})</Heading>
       {changes.length ? (
-        <ChangeTree changes={changes} href={(path) => changesPath(id, path)} />
+        <ChangeTree changes={changes} memory={`${data.id}:changes`} />
       ) : (
         <Note>No uncommitted changes.</Note>
       )}
       {data.truncated && <Note>Showing the first 1,000 changes.</Note>}
       <Heading>Commits</Heading>
-      <Commits data={data} id={id} />
+      <Commits />
     </div>
   );
 }

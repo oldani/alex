@@ -76,7 +76,7 @@ export function ConversationHeader({ active }: { active: ActiveConversation }) {
           </span>
         )}
       </div>
-      <PanelButtons id={active.conversation.id} />
+      <PanelButtons />
     </>
   );
 }

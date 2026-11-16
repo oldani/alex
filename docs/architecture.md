@@ -167,23 +167,32 @@ The service worker caches scripts on demand instead of precaching every backend.
 The conversation header has two buttons, **Files** and **Changes** (with the
 uncommitted count). Each opens its view in a panel that keeps chat mounted
 beneath a full-page phone view and beside a resizable desktop panel, or closes
-it when that view is already open. Views show one file at a time:
+it when that view is already open. Views show one file at a time: the folder's
+tree and a file, or Changes (branch, uncommitted tree, paged commits), a commit
+(message and file tree), and a file's diff in either.
 
-| Route                           | View                                    |
-| ------------------------------- | --------------------------------------- |
-| `/c/<id>/files`                 | Searchable Pierre tree of the folder    |
-| `/c/<id>/files/<path>`          | The file on disk                        |
-| `/c/<id>/changes`               | Branch, uncommitted tree, paged commits |
-| `/c/<id>/changes/<path>`        | The file's uncommitted diff             |
-| `/c/<id>/commits/<hash>`        | The commit's message and file tree      |
-| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit          |
+- **Where the panel is lives in the history entry, not the URL.** The address
+  stays `/c/<id>`; opening a view pushes an entry whose state names it
+  (`features/files/panel.ts`), so Back and forward step through views and a
+  reload restores the entry's view. Going up a level pops when the entry came
+  from there and replaces it otherwise.
+- **Nothing waits that already answered.** One `ConversationFiles` hold,
+  provided from the layout, serves the header and the panel; the panel adds a
+  watching hold. Answers are kept per conversation and query in a query cache
+  (adapted from p2): revisits show at once, a tap prefetches what it opens, and
+  a refresh shows the old answer until the new one arrives. A folder change
+  invalidates everything except commits and diffs at a commit. Skeletons only
+  appear after 250 ms.
+- **Views keep their state.** Opening a file stacks it over its list, which
+  stays mounted, hidden and inert, so Back keeps open folders, search, and
+  scroll. Open folders are also kept per tree in `sessionStorage`, so closing
+  the panel or reloading keeps them. A refresh never collapses a tree.
+- **Code is ready before a tap.** The panel's chunk, which holds every view and
+  one Pierre highlighter pool, preloads when the header mounts.
 
 Changed files show as a Pierre tree with git marks, folders open and empty
-folder chains flattened. Opening a file stacks it over its tree, which stays
-mounted, so Back (one level up) keeps open folders, search, and scroll. A
-refresh keeps open folders too. Tablet widths close the sidebar to leave room for both panes. Direct
-file URLs pass through the same owner-gated HTML route, even when the filename
-has an extension.
+folder chains flattened. Tablet widths close the sidebar to leave room for both
+panes.
 
 ## Message delivery
 

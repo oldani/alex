@@ -1,21 +1,19 @@
-import { useLocation, useSearch } from "wouter";
+import { useEffect } from "react";
 import { FolderTree, GitCompareArrows } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConversationFiles } from "./use-conversation-files";
-import { changesPath, filesPath, parsePanelRoute } from "./routes";
+import { usePanel } from "./panel";
 /** Files and Changes: each opens its view, or closes the panel when that view is open. */
-export function PanelButtons({ id }: { id: string }) {
-  const [location, navigate] = useLocation(),
-    search = useSearch();
-  const route = parsePanelRoute(`${location}${search ? `?${search}` : ""}`);
-  const open = route.panel
-    ? route.view === "files"
-      ? "files"
-      : "changes"
-    : null;
-  const count = useConversationFiles(id, false).changes.length;
-  const toggle = (view: "files" | "changes", path: string) =>
-    navigate(open === view ? `/c/${encodeURIComponent(id)}` : path);
+export function PanelButtons() {
+  const { panel, open, leave } = usePanel();
+  const shown = panel ? (panel.view === "files" ? "files" : "changes") : null;
+  const count = useConversationFiles().changes.length;
+  useEffect(() => {
+    // The panel's code loads in the background, so the first open is instant too.
+    void import("./files-panel");
+  }, []);
+  const toggle = (view: "files" | "changes") =>
+    shown === view ? leave(null) : open({ view });
   return (
     <>
       <Button
@@ -23,8 +21,8 @@ export function PanelButtons({ id }: { id: string }) {
         size="icon"
         className="aria-pressed:bg-muted max-md:size-11"
         aria-label="Files"
-        aria-pressed={open === "files"}
-        onClick={() => toggle("files", filesPath(id))}
+        aria-pressed={shown === "files"}
+        onClick={() => toggle("files")}
       >
         <FolderTree />
       </Button>
@@ -33,8 +31,8 @@ export function PanelButtons({ id }: { id: string }) {
         size="icon"
         className="relative aria-pressed:bg-muted max-md:size-11"
         aria-label={count ? `Changes, ${count} uncommitted` : "Changes"}
-        aria-pressed={open === "changes"}
-        onClick={() => toggle("changes", changesPath(id))}
+        aria-pressed={shown === "changes"}
+        onClick={() => toggle("changes")}
       >
         <GitCompareArrows />
         {count > 0 && (

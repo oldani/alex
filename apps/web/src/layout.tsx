@@ -27,6 +27,7 @@ import { SettingsModal } from "@/components/settings-modal";
 import type { SettingsSection } from "@/features/settings/navigation";
 import { NewConversationPage } from "@/pages/new-conversation-page";
 import { ConversationPage } from "@/pages/conversation-page";
+import { ConversationFilesProvider } from "@/features/files/use-conversation-files";
 import { NotFound } from "@/pages/not-found";
 import type { Overlay, OverlayBinding } from "@/lib/overlay";
 
@@ -142,54 +143,62 @@ export function Layout() {
         onOpen={open}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
-        <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Toggle sidebar"
-                  onClick={sidebar.toggleSidebar}
-                />
-              }
-            >
-              <Menu />
-            </TooltipTrigger>
-            <TooltipContent>
-              Toggle sidebar <ShortcutKbd id="sidebar" />
-            </TooltipContent>
-          </Tooltip>
-          <ConversationHeader key={active.id ?? "new"} active={active} />
-        </header>
-        {(ws.error || saveError) && (
-          <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {ws.error || saveError}
-          </p>
-        )}
-        <Switch>
-          <Route path="/">
-            <NewConversationPage
-              ws={ws}
-              composerRef={composer}
-              picker={bind("project")}
-              onAddProject={() => open("folder")}
-              onConnect={connectProvider}
-            />
-          </Route>
-          <Route path="/c/:conversationId/*?">
-            <ConversationPage
-              showThinking={showThinking}
-              expandedTools={expandedTools}
-              ws={ws}
-              composerRef={composer}
-              onConnect={connectProvider}
-            />
-          </Route>
-          <Route>
-            <NotFound message="There's nothing at this address." />
-          </Route>
-        </Switch>
+        <ConversationFilesProvider
+          id={
+            active.conversation && !active.starting
+              ? active.conversation.id
+              : undefined
+          }
+        >
+          <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Toggle sidebar"
+                    onClick={sidebar.toggleSidebar}
+                  />
+                }
+              >
+                <Menu />
+              </TooltipTrigger>
+              <TooltipContent>
+                Toggle sidebar <ShortcutKbd id="sidebar" />
+              </TooltipContent>
+            </Tooltip>
+            <ConversationHeader key={active.id ?? "new"} active={active} />
+          </header>
+          {(ws.error || saveError) && (
+            <p role="alert" className="px-3 py-2 text-sm text-destructive">
+              {ws.error || saveError}
+            </p>
+          )}
+          <Switch>
+            <Route path="/">
+              <NewConversationPage
+                ws={ws}
+                composerRef={composer}
+                picker={bind("project")}
+                onAddProject={() => open("folder")}
+                onConnect={connectProvider}
+              />
+            </Route>
+            <Route path="/c/:conversationId/*?">
+              <ConversationPage
+                showThinking={showThinking}
+                expandedTools={expandedTools}
+                ws={ws}
+                composerRef={composer}
+                onConnect={connectProvider}
+              />
+            </Route>
+            <Route>
+              <NotFound message="There's nothing at this address." />
+            </Route>
+          </Switch>
+        </ConversationFilesProvider>
       </SidebarInset>
       <SettingsModal
         {...bind("settings")}

@@ -95,11 +95,7 @@ export function webRoutes(
         if (/^workbox-[^/]+\.js$/.test(path)) return file(path, "no-cache");
         if (/^icon-[^/]+\.png$/.test(path))
           return file(path, "public, max-age=86400");
-        // Panel routes may end in a filename with an extension.
-        const panel = /^c\/[^/]+\/(?:files|changes|commits)(?:\/.*)?$/.test(
-          path,
-        );
-        if (!panel && (extname(path) || !/^(?:|new|c\/[^/]+)$/.test(path)))
+        if (extname(path) || !/^(?:|new|c\/[^/]+)$/.test(path))
           return { kind: "error", status: 404 };
         return page(r, ctx.principal);
       },
