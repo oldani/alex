@@ -1,6 +1,6 @@
 import { lazy, Suspense, type RefObject } from "react";
 import { useLocation, useSearch } from "wouter";
-import { parseFilesRoute } from "@/features/files/routes";
+import { parsePanelRoute } from "@/features/files/routes";
 const FilesPanel = lazy(() => import("@/features/files/files-panel"));
 import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
@@ -23,7 +23,7 @@ export function ConversationPage({
 }) {
   const [location] = useLocation(),
     search = useSearch();
-  const route = parseFilesRoute(`${location}${search ? `?${search}` : ""}`);
+  const route = parsePanelRoute(`${location}${search ? `?${search}` : ""}`);
   const { active } = ws;
   if (active.notFound)
     return <NotFound message="Conversation deleted or not found." />;

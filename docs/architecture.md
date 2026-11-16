@@ -122,39 +122,35 @@ A worker stops after five minutes with no holds, calls, or Durable tasks. A
 crashed worker restarts for its holders up to five times in 60 seconds. After
 that, the page shows **Retry**.
 
-## Conversation file changes
+## Files and changes
 
-The `files` worker plugin tracks which files a conversation changed, using git
-snapshots of the folder. Snapshots live in a bare repository in the worker's
-folder (`snapshots.git`, with its own `snapshot.index`). It borrows the
-project's objects through alternates and never writes the project's index,
-config, refs, or objects. Deleting the conversation deletes it, so there is no
-cleanup job.
+The `files` worker plugin shows the conversation folder and its git state with
+plain, read-only git, like a source control view. Nothing is attributed to a
+conversation or snapshotted: what the folder shows is what git shows. Git runs
+on the host through `runGit` with `GIT_OPTIONAL_LOCKS=0`, so Alex never writes
+the project's `.git`.
 
-- Each model request starts a snapshot. The tool round that follows compares it
-  with a snapshot taken after its tools, so `bash` and nested codemode writes
-  count too. The open round's start is persisted, so a worker restart mid-round
-  still attributes it.
-- A file counts once a tool round changes it. Its base is the tree before that
-  round. From then on, its diff is that base against the file on disk. Moving
-  HEAD alone (checkout, pull, reset) is not authoring. Commits made during a
-  round are.
-- A run's first request takes the start snapshot; each later round in the run
-  starts from the previous round's end, so a run with several rounds costs one
-  snapshot per round. A request after an aborted round drops it, so its start
-  can't claim idle edits.
-- Edits made while the conversation is idle never count. While the files panel
-  is open, its view watches the folder and git HEAD/index, so counted files
-  show later edits. Watcher failures fall back to five-second refreshes.
-- Limits: untracked files over 2 MiB are not snapshotted, contents over 1 MiB
-  are not loaded, and a diff batch holds at most 50 files or 4 MiB. Each one
-  left out can be loaded on its own.
+- Everything is scoped to the conversation folder. Paths are relative to it,
+  the status and the log are limited to it, and a commit lists only the files it
+  changed below it.
+- **Uncommitted** is the working tree against `HEAD`, staged and unstaged
+  together, untracked files included, without rename detection. Committed work
+  leaves it.
+- **Commits** are the branch's commits that touch the folder, newest first. A
+  commit's diff is its first parent (nothing, for a root commit) against it.
+- The status refreshes when the worker goes live, after every tool round (so
+  the Changes badge follows the agent), and while a panel is open, on folder,
+  `HEAD`, and index changes, debounced by 500 ms. Watcher failures fall back to
+  five-second refreshes. Every refresh raises `revision`, which reloads open
+  views.
+- Limits: 1,000 changes per list; contents over 1 MiB are not loaded.
 - Reads reject traversal, `.git`, and symlinks that leave the folder.
 
-Owner-only `ConversationFiles` exposes the changes, listings, reads, and diffs.
-Its `watch` param says whether the holder keeps the folder watched. The files
-native opens immediately and reads the live harness registry without waiting
-for `HarnessHost`, so its hooks are published before the first model request.
+Owner-only `ConversationFiles` exposes the status, listings, reads, diffs, the
+log, and commits. Its `watch` param says whether the holder keeps the folder
+watched. Earlier versions kept per-conversation snapshots; their
+`snapshots.git` and table rows are no longer read (see
+[storage](storage.md)).
 
 ## File views
 
@@ -168,13 +164,24 @@ palettes. Shiki remains a transitive Pierre dependency, not an app highlighter.
 Pierre is split out of the initial bundle; ESM workers keep unused backends lazy.
 The service worker caches scripts on demand instead of precaching every backend.
 
-`/c/<id>/files` keeps chat mounted beneath a full-page phone view and beside a
-resizable desktop panel. The panel switches between the conversation's changes,
-a searchable Pierre tree, and file/diff views. Tablet widths close the sidebar
-to leave room for both panes. Direct file URLs pass through the same
-owner-gated HTML route, even when the filename has an extension. The
-snapshot `revision` reloads contents even when an edit leaves its line counts
-unchanged.
+The conversation header has two buttons, **Files** and **Changes** (with the
+uncommitted count). Each opens its view in a panel that keeps chat mounted
+beneath a full-page phone view and beside a resizable desktop panel, or closes
+it when that view is already open. Views show one file at a time:
+
+| Route                           | View                                     |
+| ------------------------------- | ---------------------------------------- |
+| `/c/<id>/files`                 | Searchable Pierre tree with git marks    |
+| `/c/<id>/files/<path>`          | The file on disk                         |
+| `/c/<id>/changes`               | Branch, uncommitted files, paged commits |
+| `/c/<id>/changes/<path>`        | The file's uncommitted diff              |
+| `/c/<id>/commits/<hash>`        | The commit's message and files           |
+| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit           |
+
+Diffs have a **Diff / File** toggle; File shows the new side. Back goes up one
+level. Tablet widths close the sidebar to leave room for both panes. Direct
+file URLs pass through the same owner-gated HTML route, even when the filename
+has an extension.
 
 ## Message delivery
 

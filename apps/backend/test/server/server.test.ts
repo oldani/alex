@@ -107,14 +107,15 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   );
   const page = await request("/c/abc", { headers: { Cookie: cookie } });
   assert.equal(page.status, 200);
-  assert.equal(
-    (
-      await request("/c/abc/files/src/a%20%23.ts?line=2", {
-        headers: { Cookie: cookie },
-      })
-    ).status,
-    200,
-  );
+  for (const path of [
+    "/c/abc/files/src/a%20%23.ts",
+    "/c/abc/changes/a.ts",
+    "/c/abc/commits/abc1234/a.ts",
+  ])
+    assert.equal(
+      (await request(path, { headers: { Cookie: cookie } })).status,
+      200,
+    );
   assert.equal((await request("/c/abc/files/src/a.ts")).status, 302);
   const html = await page.text();
   const nonce = /<script nonce="([^"]+)"/.exec(html)?.[1];

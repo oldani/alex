@@ -3,24 +3,41 @@ import { useLocation } from "wouter";
 import { ArrowLeft, X } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useConversationFiles } from "./use-conversation-files";
-import { type FilesRoute, filesPath } from "./routes";
-import { ChangeDiffs, LoadingFiles } from "./changes";
+import {
+  changesPath,
+  commitPath,
+  filesPath,
+  type OpenPanelRoute,
+} from "./routes";
+import { ChangesView, Failed, LoadingFiles } from "./changes";
 const AllFiles = lazy(() => import("./file-tree"));
 const FileView = lazy(() => import("./file-view"));
+const DiffView = lazy(() => import("./diff-view"));
+const CommitView = lazy(() => import("./commit-view"));
 const WIDTH_KEY = "alex.files.width";
 const clamp = (value: number) =>
   Math.max(320, Math.min(value, window.innerWidth * 0.7));
+/** One level up from `route`, or `undefined` at a top-level view. */
+function parentPath(id: string, route: OpenPanelRoute) {
+  if (route.view === "commit")
+    return route.path ? commitPath(id, route.hash) : changesPath(id);
+  if (!route.path) return undefined;
+  return route.view === "files" ? filesPath(id) : changesPath(id);
+}
+function title(route: OpenPanelRoute) {
+  if (route.path) return route.path;
+  if (route.view === "commit") return `Commit ${route.hash.slice(0, 7)}`;
+  return route.view === "files" ? "Files" : "Changes";
+}
 export default function FilesPanel({
   id,
   route,
 }: {
   id: string;
-  route: Extract<FilesRoute, { panel: true }>;
+  route: OpenPanelRoute;
 }) {
   // Watching while the panel is open shows edits made outside the agent's tool rounds.
   const data = useConversationFiles(id, true);
@@ -50,18 +67,10 @@ export default function FilesPanel({
       /* Session-only sizing. */
     }
   }
-  const tabPath = (tab: string) =>
-    filesPath(id) + (tab === "all" ? "?tab=all" : "");
-  const total = data.changes.reduce(
-    (n, f) => ({
-      additions: n.additions + f.additions,
-      deletions: n.deletions + f.deletions,
-    }),
-    { additions: 0, deletions: 0 },
-  );
+  const up = parentPath(id, route);
   return (
     <aside
-      aria-label="Project files"
+      aria-label={route.view === "files" ? "Files" : "Changes"}
       className="safe-top safe-bottom fixed inset-0 z-40 flex min-h-0 flex-col overscroll-contain border-s bg-background max-md:w-full! max-md:max-w-none! md:relative md:inset-auto md:z-auto md:shrink-0 md:min-w-80 md:pt-0"
       style={{ width: width ?? "45vw", maxWidth: "70vw" }}
     >
@@ -92,70 +101,66 @@ export default function FilesPanel({
         <Button
           variant="ghost"
           className="min-h-11 min-w-11"
-          aria-label={route.path ? "Back to files" : "Back to chat"}
+          aria-label={up ? "Back" : "Back to chat"}
           onClick={() => {
-            if (route.path) navigate(tabPath(route.tab));
+            if (up) navigate(up);
             else if (mobile && history.length > 1) history.back();
-            else navigate(`/c/${id}`);
+            else navigate(`/c/${encodeURIComponent(id)}`);
           }}
         >
-          {mobile || route.path ? <ArrowLeft /> : <X />}
+          {mobile || up ? <ArrowLeft /> : <X />}
         </Button>
-        {route.path ? (
-          <h2 className="min-w-0 truncate text-sm" title={route.path}>
-            {route.path}
-          </h2>
-        ) : (
-          <Tabs
-            value={route.tab}
-            onValueChange={(v) => navigate(tabPath(String(v)))}
-          >
-            <TabsList className="min-h-11">
-              <TabsTrigger value="changes">Changes</TabsTrigger>
-              <TabsTrigger value="all">All files</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
-        {route.path ? (
+        <h2
+          className="min-w-0 flex-1 truncate text-left text-sm font-medium"
+          title={title(route)}
+          dir={route.path ? "rtl" : undefined}
+        >
+          {/* The bidi isolate keeps a path's punctuation in order while truncating from the start. */}
+          <bdi>{title(route)}</bdi>
+        </h2>
+        {up && (
           <Button
             variant="ghost"
-            className="ms-auto min-h-11 min-w-11"
-            aria-label="Close files"
-            onClick={() => navigate(`/c/${id}`)}
+            className="min-h-11 min-w-11"
+            aria-label="Close"
+            onClick={() => navigate(`/c/${encodeURIComponent(id)}`)}
           >
             <X />
           </Button>
-        ) : (
-          route.tab === "changes" && (
-            <span className="ms-auto text-xs text-muted-foreground">
-              {data.changes.length} files +{total.additions} −{total.deletions}
-            </span>
-          )
         )}
       </div>
       <div className="min-h-0 flex-1">
         <Suspense fallback={<LoadingFiles />}>
           {data.error ? (
-            <div role="alert" className="p-4">
-              <p>{data.error}</p>
-              <Button variant="outline" onClick={data.retry}>
-                Try again
-              </Button>
-            </div>
-          ) : route.path ? (
-            <FileView key={route.path} path={route.path} data={data} />
-          ) : route.tab === "all" ? (
-            <AllFiles data={data} id={id} />
+            <Failed error={data.error} retry={() => data.retry()} />
           ) : data.loading ? (
             <LoadingFiles />
-          ) : !data.repo ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>Change tracking needs a git repository.</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
+          ) : route.view === "files" ? (
+            route.path ? (
+              <FileView key={route.path} path={route.path} data={data} />
+            ) : (
+              <AllFiles data={data} id={id} />
+            )
+          ) : route.view === "commit" ? (
+            route.path ? (
+              <DiffView
+                key={`${route.hash}:${route.path}`}
+                path={route.path}
+                commit={route.hash}
+                data={data}
+              />
+            ) : (
+              <CommitView
+                key={route.hash}
+                hash={route.hash}
+                data={data}
+                id={id}
+              />
+            )
+          ) : route.path ? (
+            <DiffView key={route.path} path={route.path} data={data} />
           ) : (
-            <ChangeDiffs data={data} id={id} />
+            <ChangesView data={data} id={id} />
           )}
         </Suspense>
       </div>

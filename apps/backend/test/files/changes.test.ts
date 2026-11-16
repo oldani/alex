@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { gitRepo, directoryHash } from "#support/git.ts";
+import { conversation } from "#support/files.ts";
+import { ctx } from "#support/chord.ts";
+import { until } from "@alex/app/v1";
+
+test("uncommitted changes follow the agent's tool rounds without touching .git", {
+  timeout: 20000,
+}, async (t) => {
+  const repo = await gitRepo();
+  t.after(() => repo.close());
+  const before = await directoryHash(join(repo.path, ".git"));
+  const files = await conversation(
+    t,
+    repo.path,
+    "printf 'x\\n' >> a.txt; rm b.txt; printf 'u\\n' > 'u #.txt'",
+  );
+  const changes = await until(files.changes, (c) => c.length === 3, ctx);
+  assert.deepEqual(changes, [
+    { path: "a.txt", status: "modified" },
+    { path: "b.txt", status: "deleted" },
+    { path: "u #.txt", status: "untracked" },
+  ]);
+  assert.equal(files.repo.value?.branch, "main");
+  assert.deepEqual(await files.diff({ path: "a.txt" }, ctx), {
+    path: "a.txt",
+    old: { kind: "text", text: "a\n" },
+    new: { kind: "text", text: "a\nx\n" },
+  });
+  assert.equal((await files.diff({ path: "b.txt" }, ctx)).new.kind, "missing");
+  assert.equal(
+    (await files.diff({ path: "u #.txt" }, ctx)).old.kind,
+    "missing",
+  );
+  assert.equal(
+    (await files.log({ skip: 0, limit: 10 }, ctx)).commits.length,
+    1,
+  );
+  assert.equal(await directoryHash(join(repo.path, ".git")), before);
+});
+
+test("a conversation in a subfolder sees only that folder, with paths relative to it", {
+  timeout: 20000,
+}, async (t) => {
+  const repo = await gitRepo();
+  t.after(() => repo.close());
+  await mkdir(join(repo.path, "sub"));
+  await writeFile(join(repo.path, "sub/c.txt"), "c\n");
+  await repo.git("add", ".");
+  await repo.git("commit", "-qm", "sub");
+  const files = await conversation(
+    t,
+    join(repo.path, "sub"),
+    "printf 'x\\n' >> c.txt; printf 'y\\n' >> ../a.txt",
+  );
+  const changes = await until(files.changes, (c) => c.length > 0, ctx);
+  assert.deepEqual(changes, [{ path: "c.txt", status: "modified" }]);
+  assert.deepEqual((await files.diff({ path: "c.txt" }, ctx)).old, {
+    kind: "text",
+    text: "c\n",
+  });
+  const { commits } = await files.log({ skip: 0, limit: 10 }, ctx);
+  assert.deepEqual(
+    commits.map((c) => c.subject),
+    ["sub"],
+  );
+  const commit = await files.commit({ hash: commits[0]?.hash ?? "" }, ctx);
+  assert.deepEqual(commit.files, [{ path: "c.txt", status: "added" }]);
+});

@@ -53,8 +53,8 @@ can use a home at a time.
 | `server/store.sqlite`                      | Catalog, projects, settings, and provider state        |
 | `server/search.sqlite`                     | Full-text index. Rebuildable, not conversation storage |
 | `workers/conversation/<id>/store.sqlite`   | One conversation's Durable records and documents       |
-| `workers/conversation/<id>/snapshots.git/` | Git snapshots of the conversation's folder             |
-| `workers/conversation/<id>/snapshot.index` | Private git index for snapshots                        |
+| `workers/conversation/<id>/snapshots.git/` | Unused git snapshots left by earlier versions          |
+| `workers/conversation/<id>/snapshot.index` | Unused git index left by earlier versions              |
 | `scratch/<id>/`                            | Working directory for a conversation without a project |
 | `cache/`                                   | Worker base and Node compile cache, rebuilt at startup |
 | `logs/conversation-<id>.log`               | Worker output, rotated at 1 MiB with one previous file |

@@ -11,7 +11,8 @@ import {
 } from "@alex/app/v1/node";
 import type { Side } from "./contract.ts";
 
-export async function checkedPath(cwd: string, path: string) {
+/** Rejects paths that aren't plain relative paths, or that reach into `.git`. */
+export function validPath(path: string) {
   if (
     !path ||
     isAbsolute(path) ||
@@ -23,6 +24,10 @@ export async function checkedPath(cwd: string, path: string) {
       .some((p) => !p || p === "." || p === ".." || p.toLowerCase() === ".git")
   )
     throw invalid("args", "Invalid file path");
+}
+/** `path` inside the folder on disk: symlinks that leave it are refused. */
+export async function checkedPath(cwd: string, path: string) {
+  validPath(path);
   const root = await realpath(cwd);
   const target = join(root, path);
   let ancestor = target;

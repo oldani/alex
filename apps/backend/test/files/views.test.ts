@@ -1,79 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
-import { writeFile, appendFile, symlink } from "node:fs/promises";
+import { writeFile, symlink } from "node:fs/promises";
 import { workerFixture } from "#support/workers.ts";
-import { gitRepo } from "#support/git.ts";
 import { ctx } from "#support/chord.ts";
-import { until } from "@alex/app/v1";
-import { Projects } from "#plugins/projects/contract.ts";
 import { ConversationFiles } from "#plugins/files/contract.ts";
-
-test("conversation diffs follow disk while watched, and idle edits are not attributed", {
-  timeout: 25000,
-}, async (t) => {
-  const repo = await gitRepo();
-  t.after(() => repo.close());
-  const f = await workerFixture({
-    tokensPerSecond: 1000,
-    responses: `[
-    fauxAssistantMessage(fauxToolCall("bash",{command:"printf 'step\\n' >> a.txt; printf 'new\\n' > new.txt; rm b.txt"}),{stopReason:"toolUse"}),
-    fauxAssistantMessage("Done"),fauxAssistantMessage("Title"),
-    fauxAssistantMessage(fauxToolCall("bash",{command:"git show HEAD:a.txt > a.txt"}),{stopReason:"toolUse"}),
-    fauxAssistantMessage("Reverted")
-  ]`,
-  });
-  t.after(() => f.close());
-  const projects = await f.client.get(Projects, {}, ctx);
-  if (projects.variant !== "owner") throw new Error("Owner required");
-  const p = await projects.add({ path: repo.path }, ctx);
-  const { chat, conversationId } = await f.create("Make changes", {
-    projectId: p.id,
-  });
-  const files = await f.client.get(
-    ConversationFiles,
-    { conversation: conversationId, watch: true },
-    ctx,
-  );
-  if (files.variant !== "owner") throw new Error("Owner required");
-  await until(files.changes, (c) => c.length === 3, ctx);
-  const created = await files.diff({ path: "new.txt" }, ctx);
-  assert.equal(created.old.kind, "missing");
-  assert.equal((await files.diff({ path: "b.txt" }, ctx)).new.kind, "missing");
-  await until(chat.meta, (m) => m.title === "Title", ctx);
-  await until(chat.view, (v) => !v.docs["pi.live"]?.run, ctx);
-  await appendFile(join(repo.path, "a.txt"), "owner\n");
-  await writeFile(join(repo.path, "idle.txt"), "not by agent\n");
-  await until(
-    files.changes,
-    (c) => c.some((f) => f.path === "a.txt" && f.additions === 2),
-    ctx,
-  );
-  assert.deepEqual((await files.diff({ path: "a.txt" }, ctx)).new, {
-    kind: "text",
-    text: "a\nstep\nowner\n",
-  });
-  const revision = files.revision.value;
-  await writeFile(join(repo.path, "a.txt"), "a\nstep\nreplacement\n");
-  await until(files.revision, (value) => value > revision, ctx);
-  assert.deepEqual((await files.diff({ path: "a.txt" }, ctx)).new, {
-    kind: "text",
-    text: "a\nstep\nreplacement\n",
-  });
-  await chat.send({ content: "Revert a", requestId: crypto.randomUUID() }, ctx);
-  await until(
-    files.changes,
-    (c) =>
-      c
-        .map((f) => f.path)
-        .sort()
-        .join() === "b.txt,new.txt",
-    ctx,
-  );
-  const batch = await files.diffs({}, ctx);
-  assert.equal(batch.files.length, 2);
-  assert.deepEqual(batch.more, []);
-});
 
 test("files and bounded reads work without git, with path and symlink boundaries", {
   timeout: 20000,

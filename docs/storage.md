@@ -41,19 +41,26 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.project-data` table `projects` (v1)                         | Chord table              | `plugins/projects/server.ts`               |
 | `alex.provider-data` table `provider_meta` (v1)                   | Chord table              | `plugins/providers/server.ts`              |
 | `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1) | Chord table, JSON column | `plugins/providers/server.ts`              |
-| `alex.files-data` table `files_counted` (v1), worker              | Chord table              | `plugins/files/tables.ts`                  |
 | `alex.chat-draft` state `alex.draft` (v3), worker                 | Persisted Chord state    | `plugins/chat/worker.ts`                   |
-| `alex.files-data` state `alex.files-round` (v1), worker           | Persisted Chord state    | `plugins/files/worker.ts`                  |
 | `alex.conversation` (v1), type `ConversationMeta`                 | Durable doc              | `src/harness/conversation-doc.ts`          |
 | `alex.title` (v1)                                                 | Durable task             | `plugins/titles/titles.ts`                 |
 | `alex.user` entry, data `{ requestId }`                           | Durable entry            | `plugins/chat/worker.ts`, read by `search` |
 | `server/search.sqlite` (`SCHEMA_VERSION` 1)                       | Derived SQLite           | `plugins/search/db.ts`                     |
 | `devices.json`, `owner-revoked.json`                              | JSON files               | `src/auth/owner-access.ts`                 |
 | `auth.json`                                                       | pi's credentials file    | `src/app/v1/node/credentials.ts`           |
-| `snapshots.git/`, `snapshot.index` per worker                     | Git data                 | `plugins/files/store.ts`                   |
+| `snapshots.git/`, `snapshot.index` per worker (retired, unread)   | Git data                 | none                                       |
 | `alex-theme`, `alex.files.width`                                  | Browser `localStorage`   | `apps/web/src/features/{settings,files}/`  |
 
 Update this table in the commit that adds, removes, or versions stored data.
+
+### Retired names
+
+Removed stored data stays on disk, unread, until its owner is deleted. Its
+names are never reused:
+
+- `alex.files-data` table `files_counted` and state `alex.files-round`: the
+  snapshot-based change tracking, replaced by plain git. Their rows stay in each
+  worker's `store.sqlite` until the conversation is deleted.
 
 ## Rules
 
@@ -209,9 +216,8 @@ invalid one as its default. A format change adds a `version` field. The reader
 converts older files and writes the new format back. `auth.json` is pi's
 credentials format: don't change it.
 
-The worker's snapshot repository is internal to the `files` plugin. Its layout
-can change only if the plugin still opens repositories written by earlier
-commits.
+Earlier versions wrote `snapshots.git/` and `snapshot.index` in each worker
+folder. Nothing reads them now; they go when the conversation is deleted.
 
 ### Browser
 

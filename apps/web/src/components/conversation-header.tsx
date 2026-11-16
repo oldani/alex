@@ -3,7 +3,7 @@ import type { ActiveConversation } from "@/features/conversations/use-active-con
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { FilesButton } from "@/features/files/files-button";
+import { PanelButtons } from "@/features/files/panel-buttons";
 
 export function ConversationHeader({ active }: { active: ActiveConversation }) {
   const [renaming, setRenaming] = useState(false);
@@ -76,7 +76,7 @@ export function ConversationHeader({ active }: { active: ActiveConversation }) {
           </span>
         )}
       </div>
-      <FilesButton id={active.conversation.id} />
+      <PanelButtons id={active.conversation.id} />
     </>
   );
 }

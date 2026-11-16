@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { errorMessage } from "@/lib/api";
 import type { ConversationFilesState } from "./use-conversation-files";
-import { filePath } from "./routes";
+import { filesPath } from "./routes";
 import { LoadingFiles } from "./changes";
 function Tree({
   paths,
@@ -26,8 +26,7 @@ function Tree({
     itemHeight: mobile ? 44 : 28,
     onSelectionChange: (paths) => {
       const path = paths[0];
-      if (path && !path.endsWith("/"))
-        navigate(`${filePath(id, path)}?tab=all`);
+      if (path && !path.endsWith("/")) navigate(filesPath(id, path));
     },
   });
   useEffect(() => {
@@ -35,7 +34,11 @@ function Tree({
   }, [model, paths]);
   useEffect(() => {
     model.setGitStatus(
-      data.changes.map((f) => ({ path: f.path, status: f.status })),
+      // Pierre has no conflict status.
+      data.changes.map((f) => ({
+        path: f.path,
+        status: f.status === "conflicted" ? "modified" : f.status,
+      })),
     );
   }, [model, data.changes]);
   return (
