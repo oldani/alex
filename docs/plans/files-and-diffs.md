@@ -83,22 +83,23 @@ polling.
 
 Routes, each a panel beside the chat on desktop and a full page on phones:
 
-| Route                           | View                                  |
-| ------------------------------- | ------------------------------------- |
-| `/c/<id>/files`                 | Searchable Pierre tree with git marks |
-| `/c/<id>/files/<path>`          | The file                              |
-| `/c/<id>/changes`               | Branch, Uncommitted, Commits          |
-| `/c/<id>/changes/<path>`        | The file's uncommitted diff           |
-| `/c/<id>/commits/<hash>`        | The commit's message and files        |
-| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit        |
+| Route                           | View                           |
+| ------------------------------- | ------------------------------ |
+| `/c/<id>/files`                 | Searchable Pierre tree         |
+| `/c/<id>/files/<path>`          | The file                       |
+| `/c/<id>/changes`               | Branch, Uncommitted, Commits   |
+| `/c/<id>/changes/<path>`        | The file's uncommitted diff    |
+| `/c/<id>/commits/<hash>`        | The commit's message and files |
+| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit |
 
 - **Header:** a Files button (`FolderTree`) and a Changes button
   (`GitCompareArrows`) with the uncommitted count. Each opens its view, or
   closes the panel when it's already open.
-- **Changes:** the branch name, an **Uncommitted** list (status letter, file
-  name, folder), then **Commits** (subject; short hash, author, and age), 50 at
-  a time with **Load more**.
-- **A diff** has a **Diff / File** toggle; File shows the new side.
+- **Changes:** the branch name, an **Uncommitted** tree with git marks, then
+  **Commits** (subject; short hash, author, and age), 50 at a time with **Load
+  more**. A commit's files are a tree too.
+- **A diff** is only the diff. Lists stay mounted under an open file, so Back
+  keeps open folders and scroll.
 - **Empty states:** **Not a git repository.**, **No uncommitted changes.**,
   **No commits.** Files works without git.
 

@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import type { ConversationFilesState } from "./use-conversation-files";
 import { commitPath } from "./routes";
 import { useLoad } from "./use-load";
-import { ChangeRow, Failed, LoadingFiles, Note } from "./changes";
+import { ChangeTree, Failed, LoadingFiles, Note } from "./changes";
 /** One commit's message and the files it changed in this folder. Commits never change, so it loads once. */
 export default function CommitView({
   data,
@@ -35,16 +35,12 @@ export default function CommitView({
         )}
       </div>
       {value.files.length ? (
-        <ul className="pt-1">
-          {value.files.map((change) => (
-            <li key={change.path}>
-              <ChangeRow
-                change={change}
-                href={commitPath(id, hash, change.path)}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="pt-1">
+          <ChangeTree
+            changes={value.files}
+            href={(path) => commitPath(id, hash, path)}
+          />
+        </div>
       ) : (
         <Note>No file changes in this folder.</Note>
       )}

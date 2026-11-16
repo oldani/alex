@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { cn } from "cn";
 import { useLocation } from "wouter";
 import { ArrowLeft, X } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
@@ -26,6 +27,20 @@ function parentPath(id: string, route: OpenPanelRoute) {
     return route.path ? commitPath(id, route.hash) : changesPath(id);
   if (!route.path) return undefined;
   return route.view === "files" ? filesPath(id) : changesPath(id);
+}
+/**
+ * One view stacked over the ones it was opened from. Those stay mounted, hidden but laid out, so going Back keeps
+ * their open folders and scroll position.
+ */
+function Layer({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={cn("absolute inset-0 bg-background", !active && "invisible")}
+      inert={!active}
+    >
+      <Suspense fallback={<LoadingFiles />}>{children}</Suspense>
+    </div>
+  );
 }
 function title(route: OpenPanelRoute) {
   if (route.path) return route.path;
@@ -129,40 +144,49 @@ export default function FilesPanel({
           </Button>
         )}
       </div>
-      <div className="min-h-0 flex-1">
-        <Suspense fallback={<LoadingFiles />}>
-          {data.error ? (
-            <Failed error={data.error} retry={() => data.retry()} />
-          ) : data.loading ? (
-            <LoadingFiles />
-          ) : route.view === "files" ? (
-            route.path ? (
-              <FileView key={route.path} path={route.path} data={data} />
-            ) : (
+      <div className="relative min-h-0 flex-1">
+        {data.error ? (
+          <Failed error={data.error} retry={() => data.retry()} />
+        ) : data.loading ? (
+          <LoadingFiles />
+        ) : route.view === "files" ? (
+          <>
+            <Layer active={!route.path}>
               <AllFiles data={data} id={id} />
-            )
-          ) : route.view === "commit" ? (
-            route.path ? (
-              <DiffView
-                key={`${route.hash}:${route.path}`}
-                path={route.path}
-                commit={route.hash}
-                data={data}
-              />
-            ) : (
-              <CommitView
-                key={route.hash}
-                hash={route.hash}
-                data={data}
-                id={id}
-              />
-            )
-          ) : route.path ? (
-            <DiffView key={route.path} path={route.path} data={data} />
-          ) : (
-            <ChangesView data={data} id={id} />
-          )}
-        </Suspense>
+            </Layer>
+            {route.path && (
+              <Layer active>
+                <FileView key={route.path} path={route.path} data={data} />
+              </Layer>
+            )}
+          </>
+        ) : (
+          <>
+            <Layer active={route.view === "changes" && !route.path}>
+              <ChangesView data={data} id={id} />
+            </Layer>
+            {route.view === "commit" && (
+              <Layer active={!route.path}>
+                <CommitView
+                  key={route.hash}
+                  hash={route.hash}
+                  data={data}
+                  id={id}
+                />
+              </Layer>
+            )}
+            {route.path && (
+              <Layer active>
+                <DiffView
+                  key={`${route.view === "commit" ? route.hash : ""}:${route.path}`}
+                  path={route.path}
+                  {...(route.view === "commit" ? { commit: route.hash } : {})}
+                  data={data}
+                />
+              </Layer>
+            )}
+          </>
+        )}
       </div>
     </aside>
   );

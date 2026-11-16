@@ -169,17 +169,19 @@ uncommitted count). Each opens its view in a panel that keeps chat mounted
 beneath a full-page phone view and beside a resizable desktop panel, or closes
 it when that view is already open. Views show one file at a time:
 
-| Route                           | View                                     |
-| ------------------------------- | ---------------------------------------- |
-| `/c/<id>/files`                 | Searchable Pierre tree with git marks    |
-| `/c/<id>/files/<path>`          | The file on disk                         |
-| `/c/<id>/changes`               | Branch, uncommitted files, paged commits |
-| `/c/<id>/changes/<path>`        | The file's uncommitted diff              |
-| `/c/<id>/commits/<hash>`        | The commit's message and files           |
-| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit           |
+| Route                           | View                                    |
+| ------------------------------- | --------------------------------------- |
+| `/c/<id>/files`                 | Searchable Pierre tree of the folder    |
+| `/c/<id>/files/<path>`          | The file on disk                        |
+| `/c/<id>/changes`               | Branch, uncommitted tree, paged commits |
+| `/c/<id>/changes/<path>`        | The file's uncommitted diff             |
+| `/c/<id>/commits/<hash>`        | The commit's message and file tree      |
+| `/c/<id>/commits/<hash>/<path>` | The file's diff in that commit          |
 
-Diffs have a **Diff / File** toggle; File shows the new side. Back goes up one
-level. Tablet widths close the sidebar to leave room for both panes. Direct
+Changed files show as a Pierre tree with git marks, folders open and empty
+folder chains flattened. Opening a file stacks it over its tree, which stays
+mounted, so Back (one level up) keeps open folders, search, and scroll. A
+refresh keeps open folders too. Tablet widths close the sidebar to leave room for both panes. Direct
 file URLs pass through the same owner-gated HTML route, even when the filename
 has an extension.
 

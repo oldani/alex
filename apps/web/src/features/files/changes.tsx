@@ -1,12 +1,18 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { Link } from "wouter";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { Link, useLocation } from "wouter";
 import type { Change, CommitSummary } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
-import { cn } from "cn";
 import type { ConversationFilesState } from "./use-conversation-files";
 import { changesPath, commitPath } from "./routes";
+import { PathTree } from "./path-tree";
 const PAGE = 50;
 export function LoadingFiles() {
   return (
@@ -34,49 +40,23 @@ export function Failed({ error, retry }: { error: string; retry: () => void }) {
 export function Note({ children }: { children: string }) {
   return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
 }
-const LETTERS: Record<Change["status"], { letter: string; color: string }> = {
-  added: { letter: "A", color: "text-emerald-600 dark:text-emerald-400" },
-  untracked: { letter: "U", color: "text-emerald-600 dark:text-emerald-400" },
-  modified: { letter: "M", color: "text-amber-600 dark:text-amber-400" },
-  deleted: { letter: "D", color: "text-red-600 dark:text-red-400" },
-  conflicted: { letter: "!", color: "text-red-600 dark:text-red-400" },
-};
-/** One changed file: its status letter, its name, and its folder. */
-export function ChangeRow({ change, href }: { change: Change; href: string }) {
-  const segments = change.path.split("/");
-  const { letter, color } = LETTERS[change.status];
+/** Changed files as a tree with git marks, sized to its rows inside a scrolling view. */
+export function ChangeTree({
+  changes,
+  href,
+}: {
+  changes: readonly Change[];
+  href: (path: string) => string;
+}) {
+  const [, navigate] = useLocation();
+  const paths = useMemo(() => changes.map((c) => c.path), [changes]);
   return (
-    <Link
-      href={href}
-      title={`${change.path} (${change.status})`}
-      className="flex min-h-11 items-center gap-3 px-4 py-1.5 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-    >
-      <span
-        className={cn(
-          "w-3 shrink-0 text-center font-mono text-xs font-semibold",
-          color,
-        )}
-        aria-hidden
-      >
-        {letter}
-      </span>
-      <span className="sr-only">{change.status}</span>
-      <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block truncate text-sm",
-            change.status === "deleted" && "line-through",
-          )}
-        >
-          {segments.at(-1)}
-        </span>
-        {segments.length > 1 && (
-          <span className="block truncate text-xs text-muted-foreground">
-            {segments.slice(0, -1).join("/")}
-          </span>
-        )}
-      </span>
-    </Link>
+    <PathTree
+      paths={paths}
+      changes={changes}
+      fit
+      onOpen={(path) => navigate(href(path))}
+    />
   );
 }
 function Heading({ children }: { children: ReactNode }) {
@@ -180,13 +160,7 @@ export function ChangesView({
       </p>
       <Heading>Uncommitted ({changes.length})</Heading>
       {changes.length ? (
-        <ul>
-          {changes.map((change) => (
-            <li key={change.path}>
-              <ChangeRow change={change} href={changesPath(id, change.path)} />
-            </li>
-          ))}
-        </ul>
+        <ChangeTree changes={changes} href={(path) => changesPath(id, path)} />
       ) : (
         <Note>No uncommitted changes.</Note>
       )}
