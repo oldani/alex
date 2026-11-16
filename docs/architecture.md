@@ -202,9 +202,9 @@ panes.
 
 ## Message delivery
 
-Each assistant text block has a Copy action beneath it. It copies the raw Markdown
-(including code fences), not the rendered HTML, and reports success or failure.
-Streaming text can be copied as soon as it appears; empty blocks have no action.
+Each assistant text block has an icon-only Copy action in its footer. It copies
+the raw Markdown (including code fences), not the rendered HTML, and briefly
+shows a check icon on success. The action is disabled while the text block is empty.
 
 A new conversation needs an explicit model (or a saved default). Alex never picks
 a model on its own or substitutes one when a choice is unavailable.

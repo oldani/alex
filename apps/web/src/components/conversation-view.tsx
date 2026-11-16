@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CheckIcon, CopyIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useReplicaState } from "@/features/conversations/use-conversation";
@@ -25,6 +26,7 @@ import {
 import {
   Message,
   MessageContent,
+  MessageFooter,
   MessageHeader,
 } from "@/components/ui/message";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -47,6 +49,39 @@ import {
   ConversationTool,
   ImageThumbnail,
 } from "@/components/conversation-tool";
+
+function AssistantMessage({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <Message>
+      <MessageContent>
+        <Markdown text={text} />
+        <MessageFooter>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            disabled={!text}
+            aria-label={copied ? "Copied message" : "Copy message"}
+            onClick={() => {
+              void navigator.clipboard?.writeText(text).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              );
+            }}
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </Button>
+        </MessageFooter>
+      </MessageContent>
+    </Message>
+  );
+}
 
 function Thinking({
   item,
@@ -178,13 +213,7 @@ function Row({
       );
     }
     case "assistantText":
-      return (
-        <Message>
-          <MessageContent>
-            <Markdown text={item.text} />
-          </MessageContent>
-        </Message>
-      );
+      return <AssistantMessage text={item.text} />;
     case "thinking":
       return <Thinking item={item} expanded={showThinking} />;
     case "toolCall":
