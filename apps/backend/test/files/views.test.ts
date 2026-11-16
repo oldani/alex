@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { writeFile, symlink } from "node:fs/promises";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
+import { until } from "@alex/app/v1";
 import { ConversationFiles } from "#plugins/files/contract.ts";
 
 test("files and bounded reads work without git, with path and symlink boundaries", {
@@ -48,8 +49,28 @@ test("files and bounded reads work without git, with path and symlink boundaries
       /Invalid file path|leaves the conversation folder/,
     );
   }
-  await assert.rejects(
-    files.read({ path: "missing.txt" }, ctx),
-    /File not found/,
+  assert.deepEqual(await files.read({ path: "missing.txt" }, ctx), {
+    kind: "missing",
+  });
+});
+
+test("a watched folder without git follows edits made outside the agent", {
+  timeout: 20000,
+}, async (t) => {
+  const f = await workerFixture({
+    tokensPerSecond: 1000,
+    responses: '[fauxAssistantMessage("Hello"),fauxAssistantMessage("Title")]',
+  });
+  t.after(() => f.close());
+  const { chat, conversationId } = await f.create();
+  const files = await f.client.get(
+    ConversationFiles,
+    { conversation: conversationId, watch: true },
+    ctx,
   );
+  if (files.variant !== "owner") throw new Error("Owner required");
+  const before = await until(files.revision, (r) => r > 0, ctx);
+  await writeFile(join(chat.meta.value.cwd, "outside.txt"), "x\n");
+  await until(files.revision, (r) => r > before, ctx);
+  assert.ok((await files.files({}, ctx)).paths.includes("outside.txt"));
 });

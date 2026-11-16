@@ -2,7 +2,6 @@ import {
   defineFacet,
   requireOwner,
   ownerMethods,
-  domainError,
   followNative,
 } from "@alex/app/v1";
 import {
@@ -47,7 +46,8 @@ export default defineFacet((host) => {
         const cwd = worker().init.meta.cwd;
         let state: State = {
           repo: null,
-          revision: 0,
+          // Starts from the clock, so a restarted worker never repeats a revision pages already cached answers for.
+          revision: Date.now(),
           changes: [],
           truncated: false,
         };
@@ -76,7 +76,7 @@ export default defineFacet((host) => {
         let stopped = false;
         async function watch(context: Context) {
           await refresh();
-          if (!location || watcher || polling || stopped || !watchers) return;
+          if (watcher || polling || stopped || !watchers) return;
           const changed = () => {
             if (!stopped && watchers) void refreshQuietly();
           };
@@ -93,8 +93,13 @@ export default defineFacet((host) => {
                   recursive: true,
                   exclude: { names: [".git", "node_modules"] },
                 },
-                { path: join(location.gitDir, "HEAD") },
-                { path: join(location.gitDir, "index") },
+                // Any folder can be browsed; git's HEAD and index add commits and staging.
+                ...(location
+                  ? [
+                      { path: join(location.gitDir, "HEAD") },
+                      { path: join(location.gitDir, "index") },
+                    ]
+                  : []),
               ],
               (event) => {
                 if (event.kind === "failed") {
@@ -153,12 +158,8 @@ export default defineFacet((host) => {
               truncated: listing.truncated,
             };
           },
-          async read(path: string) {
-            const side = await diskSide(cwd, path);
-            if (side.kind === "missing")
-              throw domainError("file_not_found", "File not found");
-            return side;
-          },
+          /** A file that is gone is `missing`: a definitive answer, not a failure. */
+          read: (path: string) => diskSide(cwd, path),
           async diff(path: string, commit?: string): Promise<FileDiff> {
             validPath(path);
             if (!commit) {

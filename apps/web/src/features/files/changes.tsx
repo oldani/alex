@@ -3,7 +3,7 @@ import type { Change } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConversationFiles, useQuery } from "./use-conversation-files";
-import { type Panel, usePanel } from "./panel";
+import { usePanel } from "./panel";
 import { PathTree } from "./path-tree";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
@@ -31,6 +31,22 @@ export function Failed({ error, retry }: { error: string; retry: () => void }) {
     <div role="alert" className="flex flex-col items-start gap-3 p-4">
       <p>{error}</p>
       <Button variant="outline" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+/** A refresh failed: the content below is the last answer. */
+export function Stale({ error, retry }: { error: string; retry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-2 border-b bg-muted/50 px-4 py-1.5 text-xs"
+    >
+      <span className="min-w-0 flex-1 truncate" title={error}>
+        Couldn't refresh: {error}
+      </span>
+      <Button variant="ghost" size="sm" className="min-h-9" onClick={retry}>
         Try again
       </Button>
     </div>
@@ -87,42 +103,36 @@ const ago = (time: number) => {
     year: "2-digit",
   });
 };
-/** How many commits are shown, by conversation, kept while the page lives. */
-const shownCommits = new Map<string, number>();
-/** The branch's commits, a page at a time; a refresh reloads as many as are shown. */
-function Commits() {
+/** How many pages of commits are shown, by conversation, kept while the page lives. */
+const commitPages = new Map<string, number>();
+/** One page of the branch's commits; the last one offers the next. */
+function CommitPage({
+  skip,
+  last,
+  more,
+}: {
+  skip: number;
+  last: boolean;
+  more: () => void;
+}) {
   const data = useConversationFiles();
   const { open } = usePanel();
-  const memory = data.id ?? "";
-  const [shown, setShownState] = useState(
-    () => shownCommits.get(memory) ?? PAGE,
-  );
-  const setShown = (n: number) => {
-    shownCommits.set(memory, n);
-    setShownState(n);
-  };
-  const { value, error, retry } = useQuery(data.queries.log(shown));
-  // While a larger page loads, the smaller one stays.
-  const [last, setLast] = useState(value);
-  useEffect(() => {
-    if (value) setLast(value);
-  }, [value]);
-  const result = value ?? last;
-  if (error && !result) return <Failed error={error} retry={retry} />;
-  if (!result) return <LoadingFiles />;
-  if (!result.commits.length) return <Note>No commits.</Note>;
-  const show = (next: Panel & { view: "commit" }) => {
-    data.prefetch(data.queries.commit(next.hash));
-    open(next);
-  };
+  const { value, error, retry } = useQuery(data.queries.log(skip, PAGE));
+  if (!value)
+    return error ? <Failed error={error} retry={retry} /> : <LoadingFiles />;
+  if (!skip && !value.commits.length) return <Note>No commits.</Note>;
   return (
     <>
+      {error && <Stale error={error} retry={retry} />}
       <ul>
-        {result.commits.map((c) => (
+        {value.commits.map((c) => (
           <li key={c.hash}>
             <button
               type="button"
-              onClick={() => show({ view: "commit", hash: c.hash })}
+              onClick={() => {
+                data.prefetch(data.queries.commit(c.hash));
+                open({ view: "commit", hash: c.hash });
+              }}
               className="flex min-h-11 w-full flex-col justify-center px-4 py-1.5 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
             >
               <span className="w-full truncate text-sm">{c.subject}</span>
@@ -136,17 +146,32 @@ function Commits() {
           </li>
         ))}
       </ul>
-      {result.more && (
-        <Button
-          variant="ghost"
-          className="m-2 min-h-11"
-          onClick={() => setShown(shown + PAGE)}
-        >
+      {last && value.more && (
+        <Button variant="ghost" className="m-2 min-h-11" onClick={more}>
           Load more
         </Button>
       )}
     </>
   );
+}
+/** The branch's commits in fixed pages; each page refreshes on its own. */
+function Commits() {
+  const data = useConversationFiles();
+  const memory = data.id ?? "";
+  const [pages, setPages] = useState(() => commitPages.get(memory) ?? 1);
+  const more = () => {
+    commitPages.set(memory, pages + 1);
+    setPages(pages + 1);
+  };
+  return Array.from({ length: pages }, (_, page) => (
+    <CommitPage
+      // biome-ignore lint/suspicious/noArrayIndexKey: a page is its index.
+      key={page}
+      skip={page * PAGE}
+      last={page === pages - 1}
+      more={more}
+    />
+  ));
 }
 /** Uncommitted changes against HEAD, then the branch's commits. */
 export function ChangesView() {

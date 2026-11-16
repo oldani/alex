@@ -4,29 +4,21 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import { useRefState, useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Held } from "@earendil-works/chord";
 import { ConversationFiles, type Change } from "@plugins/files/contract";
 import { useOptionalHold } from "@/lib/chord";
-import { errorMessage } from "@/lib/api";
-import { QueryCache } from "./query-cache";
+import { FilesCache, type Query } from "./files-cache";
 
-/** A request with the key its answer is cached under. */
-export type Query<T> = { key: string; request: () => Promise<T> };
 type Ref = Held<typeof ConversationFiles>;
 const emptyChanges: Change[] = [];
-/** Answers by conversation and query, kept while the page lives, so revisits and Back show at once. */
-const caches = new Map<string, QueryCache<unknown>>();
-function cacheFor(id: string) {
-  const cache = caches.get(id) ?? new QueryCache<unknown>(300);
-  caches.set(id, cache);
-  return cache;
-}
-/** A commit and anything read at one never change; everything else follows the folder. */
-const followsFolder = (key: string) => !/^(commit:|diff@)/.test(key);
+/** One budget for every conversation's answers. */
+const cache = new FilesCache();
+/** Commits and anything read at one never change: their revision is fixed. */
+const IMMUTABLE = 0;
 
 function useFilesData(id: string | undefined) {
   const ref = useOptionalHold(
@@ -34,30 +26,28 @@ function useFilesData(id: string | undefined) {
     id === undefined ? undefined : { conversation: id, watch: false },
   );
   const state = useRefState(ref);
-  const revision = useWatch(ref?.revision) ?? 0;
+  const revision = useWatch(ref?.revision);
   const repo = useWatch(ref?.repo),
     changes = useWatch(ref?.changes),
     truncated = useWatch(ref?.truncated) ?? false;
-  const cache = useMemo(
-    () => (id === undefined ? undefined : cacheFor(id)),
-    [id],
-  );
-  useEffect(() => {
-    void revision;
-    cache?.invalidate(followsFolder);
-  }, [cache, revision]);
   return useMemo(() => {
-    const current = (): Ref => {
-      if (!ref) throw new Error("Files are still loading");
-      return ref;
-    };
-    const query = <T,>(key: string, request: (r: Ref) => Promise<T>) => ({
-      key,
-      request: async () => request(current()),
+    const ready = Boolean(ref) && repo !== undefined && revision !== undefined;
+    const query = <T,>(
+      key: string,
+      at: number,
+      request: (r: Ref) => Promise<T>,
+    ): Query<T> => ({
+      key: `${id}\0${key}`,
+      revision: at,
+      request: async () => {
+        if (!ref) throw new Error("Files are still loading");
+        return request(ref);
+      },
     });
+    const folder = revision ?? -1;
     return {
       id,
-      ready: Boolean(ref) && repo !== undefined,
+      ready,
       error:
         state?.kind === "failed"
           ? state.cause.error.message
@@ -66,29 +56,31 @@ function useFilesData(id: string | undefined) {
             : "",
       retry: () => ref?.retry(),
       repo,
-      revision,
       changes: changes ?? emptyChanges,
       truncated,
-      cache,
       queries: {
-        files: () => query("files", (r) => r.files({}, ctx)),
+        files: () => query("files", folder, (r) => r.files({}, ctx)),
         read: (path: string) =>
-          query(`read:${path}`, (r) => r.read({ path }, ctx)),
+          query(`read:${path}`, folder, (r) => r.read({ path }, ctx)),
         diff: (path: string, commit?: string) =>
-          query(commit ? `diff@${commit}:${path}` : `diff:${path}`, (r) =>
-            r.diff(commit ? { path, commit } : { path }, ctx),
+          commit
+            ? query(`diff@${commit}:${path}`, IMMUTABLE, (r) =>
+                r.diff({ path, commit }, ctx),
+              )
+            : query(`diff:${path}`, folder, (r) => r.diff({ path }, ctx)),
+        log: (skip: number, limit: number) =>
+          query(`log:${skip}:${limit}`, folder, (r) =>
+            r.log({ skip, limit }, ctx),
           ),
-        log: (limit: number) =>
-          query(`log:${limit}`, (r) => r.log({ skip: 0, limit }, ctx)),
         commit: (hash: string) =>
-          query(`commit:${hash}`, (r) => r.commit({ hash }, ctx)),
+          query(`commit:${hash}`, IMMUTABLE, (r) => r.commit({ hash }, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
-      prefetch<T>({ key, request }: Query<T>) {
-        if (cache && ref && !cache.fresh(key)) cache.prefetch(key, request);
+      prefetch<T>(query: Query<T>) {
+        if (ready) cache.load(query);
       },
     };
-  }, [id, ref, state, repo, revision, changes, truncated, cache]);
+  }, [id, ref, state, repo, revision, changes, truncated]);
 }
 export type ConversationFilesState = ReturnType<typeof useFilesData>;
 
@@ -114,42 +106,29 @@ export function useWatchFolder(id: string) {
 }
 
 /**
- * The answer to `query`: the cached one at once, refreshed in the background when the folder changed since. A key
- * without an answer yet is `undefined` until it arrives.
+ * The answer to `query` from `source`: the cached one at once, loaded again when its revision is new. A failed
+ * refresh keeps the last value and reports the error beside it.
  */
-export function useQuery<T>(query: Query<T>) {
-  const { cache, revision, ready } = useConversationFiles();
-  const { key } = query;
-  const cached = () => cache?.get(key) as T | undefined;
-  type Shown = { key: string; value: T | undefined; error?: string };
-  const [shown, setShown] = useState<Shown>(() => ({ key, value: cached() }));
-  const [attempt, setAttempt] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key names the request; revision and attempt refetch.
+export function useCachedQuery<T>(
+  source: FilesCache,
+  query: Query<T>,
+  enabled = true,
+) {
+  const { key, revision } = query;
+  const entry = useSyncExternalStore(
+    (listener) => source.subscribe(key, listener),
+    () => source.get(key),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key and revision name the request.
   useEffect(() => {
-    if (!cache || !ready) return;
-    void revision;
-    void attempt;
-    let current = true;
-    const value = cache.get(key) as T | undefined;
-    setShown((previous) =>
-      previous.key === key && previous.value !== undefined
-        ? previous
-        : { key, value },
-    );
-    if (value !== undefined && cache.fresh(key)) return;
-    (cache.fetch(key, query.request) as Promise<T>).then(
-      (next) => current && setShown({ key, value: next }),
-      (e) =>
-        current && setShown((p) => ({ ...p, key, error: errorMessage(e) })),
-    );
-    return () => {
-      current = false;
-    };
-  }, [cache, ready, key, revision, attempt]);
-  const fresh: Shown = shown.key === key ? shown : { key, value: cached() };
+    if (enabled) source.load(query);
+  }, [source, key, revision, enabled]);
   return {
-    value: fresh.value,
-    error: fresh.value === undefined ? fresh.error : undefined,
-    retry: () => setAttempt((n) => n + 1),
+    value: entry?.value as T | undefined,
+    error: entry?.error,
+    retry: () => source.load(query, true),
   };
+}
+export function useQuery<T>(query: Query<T>) {
+  return useCachedQuery(cache, query, useConversationFiles().ready);
 }

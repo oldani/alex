@@ -103,7 +103,9 @@ a full page on phones.
   untouched `.git`, and a subfolder; `commits.test.ts` covers the watcher, a
   commit leaving Uncommitted, log paging, commit files and diffs, and a root
   commit; `views.test.ts` covers reads and path checks without git.
-- Web: `panel.test.ts` covers reading panels from history state and going up.
+- Web: `files-cache.test.ts` and `use-cached-query.test.tsx` cover revision
+  freshness, latest-wins, failed refreshes, and eviction;
+  `panel-navigation.test.tsx` covers stepping through views in history.
 
 ## Commit
 

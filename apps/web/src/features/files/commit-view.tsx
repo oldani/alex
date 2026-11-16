@@ -4,8 +4,8 @@ import { ChangeTree, Failed, LoadingFiles, Note } from "./changes";
 export default function CommitView({ hash }: { hash: string }) {
   const data = useConversationFiles();
   const { value, error, retry } = useQuery(data.queries.commit(hash));
-  if (error) return <Failed error={error} retry={retry} />;
-  if (!value) return <LoadingFiles />;
+  if (!value)
+    return error ? <Failed error={error} retry={retry} /> : <LoadingFiles />;
   const [subject, ...body] = value.message.split("\n");
   const details = body.join("\n").trim();
   return (

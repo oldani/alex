@@ -139,10 +139,12 @@ the project's `.git`.
 - **Commits** are the branch's commits that touch the folder, newest first. A
   commit's diff is its first parent (nothing, for a root commit) against it.
 - The status refreshes when the worker goes live, after every tool round (so
-  the Changes badge follows the agent), and while a panel is open, on folder,
-  `HEAD`, and index changes, debounced by 500 ms. Watcher failures fall back to
-  five-second refreshes. Every refresh raises `revision`, which reloads open
-  views.
+  the Changes badge follows the agent), and while a panel is open, on folder
+  changes (any folder, git or not) and git `HEAD` and index changes, debounced
+  by 500 ms. Watcher failures fall back to five-second refreshes. Every refresh
+  raises `revision`, which starts from the clock so a restarted worker never
+  repeats one; open views load again for each new revision.
+- Reading a file that is gone answers `missing`, not an error.
 - Limits: 1,000 changes per list; contents over 1 MiB are not loaded.
 - Reads reject traversal, `.git`, and symlinks that leave the folder.
 
@@ -178,11 +180,15 @@ tree and a file, or Changes (branch, uncommitted tree, paged commits), a commit
   from there and replaces it otherwise.
 - **Nothing waits that already answered.** One `ConversationFiles` hold,
   provided from the layout, serves the header and the panel; the panel adds a
-  watching hold. Answers are kept per conversation and query in a query cache
-  (adapted from p2): revisits show at once, a tap prefetches what it opens, and
-  a refresh shows the old answer until the new one arrives. A folder change
-  invalidates everything except commits and diffs at a commit. Skeletons only
-  appear after 250 ms.
+  watching hold. Answers are kept in one page-wide cache
+  (`features/files/files-cache.ts`), bounded by total size. Each query names
+  the folder revision it is for (commits use a fixed one), and each entry
+  remembers the revision it last tried, so a new revision always loads again,
+  whatever order effects run in. Revisits show at once, a tap prefetches what it
+  opens, the latest request wins, and a refresh shows the old answer until the
+  new one arrives. A failed refresh keeps the old answer under a **Couldn't
+  refresh** bar with **Try again**. Commits load in fixed pages of 50.
+  Skeletons only appear after 250 ms.
 - **Views keep their state.** Opening a file stacks it over its list, which
   stays mounted, hidden and inert, so Back keeps open folders, search, and
   scroll. Open folders are also kept per tree in `sessionStorage`, so closing
@@ -195,6 +201,10 @@ folder chains flattened. Tablet widths close the sidebar to leave room for both
 panes.
 
 ## Message delivery
+
+Each assistant text block has a Copy action beneath it. It copies the raw Markdown
+(including code fences), not the rendered HTML, and reports success or failure.
+Streaming text can be copied as soon as it appears; empty blocks have no action.
 
 A new conversation needs an explicit model (or a saved default). Alex never picks
 a model on its own or substitutes one when a choice is unavailable.
