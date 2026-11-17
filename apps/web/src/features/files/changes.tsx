@@ -3,7 +3,7 @@ import type { Change } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConversationFiles, useQuery } from "./use-conversation-files";
-import { usePanel } from "./panel";
+import { usePanel } from "@/lib/panel";
 import { PathTree } from "./path-tree";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */

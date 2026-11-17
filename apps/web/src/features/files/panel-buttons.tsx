@@ -2,11 +2,16 @@ import { useEffect } from "react";
 import { FolderTree, GitCompareArrows } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConversationFiles } from "./use-conversation-files";
-import { usePanel } from "./panel";
+import { isFilesView, usePanel } from "@/lib/panel";
 /** Files and Changes: each opens its view, or closes the panel when that view is open. */
 export function PanelButtons() {
   const { panel, open, leave } = usePanel();
-  const shown = panel ? (panel.view === "files" ? "files" : "changes") : null;
+  const shown =
+    panel && isFilesView(panel)
+      ? panel.view === "files"
+        ? "files"
+        : "changes"
+      : null;
   const count = useConversationFiles().changes.length;
   useEffect(() => {
     // The panel's code loads in the background, so the first open is instant too.

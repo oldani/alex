@@ -184,7 +184,7 @@ number of uncommitted files. Either button opens a panel beside the chat on a
 desktop, or a full-screen page on a phone. The panel shows one file at a time.
 
 The panel's view lives in the history entry's state, not in the URL
-(`apps/web/src/features/files/panel.ts`). Back and forward step through views.
+(`apps/web/src/lib/panel.ts`). Back and forward step through views.
 One page-wide cache in `apps/web/src/features/files/files-cache.ts` serves
 every view and keys each answer by revision. A revisited view shows at once,
 and the latest request wins. If a refresh fails, the panel keeps the old answer
@@ -248,6 +248,18 @@ visible area and keeps the last height while unmounted, so scrolling never
 jumps. Markdown renders with the app's `Markdown` component. A deleted
 artifact's cards say **Artifact deleted**.
 
+Each card can open its version beside the chat, full screen, or in a new tab,
+which opens the frame route itself. The side panel is the files panel's shell
+(`apps/web/src/components/side-panel.tsx`): a full page on phones, and a
+resizable panel from `md` up, whose width is kept under
+`alex.artifacts.width`. Its top bar has the title, a version select, **Full
+screen**, **New tab**, and close. The open artifact and version live in the
+history entry's state, as the files views do, so the address stays `/c/<id>`.
+An artifact without a pinned version shows the latest. **Full screen** covers
+the chat and the sidebar in the same history entry, and Escape or the button
+returns to the panel. The header's **Artifacts** button, shown once the
+conversation has one, opens the list of artifacts, newest first.
+
 ## Messages are never lost or sent twice
 
 A new conversation needs an explicit model and thinking level, or saved
@@ -256,7 +268,8 @@ remembers its last thinking level in the `thinkingByModel` setting.
 **Cmd+Shift+M** on Mac (**Ctrl+Shift+M** elsewhere) and the command palette's
 **Choose model and thinking** open the composer's model picker without changing
 the selection. Up/down chooses a model, left/right adjusts its thinking level,
-Enter applies both, and Escape cancels. The current model starts at the
+Enter applies both, and Escape discards the draft model and thinking changes.
+Reopening starts from the saved selection. The current model starts at the
 conversation's thinking level; other models start at their remembered levels.
 There is no separate global shortcut for cycling thinking, avoiding browser
 and password-manager shortcut conflicts.

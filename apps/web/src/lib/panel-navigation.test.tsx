@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
-import { type Panel, parentOf, usePanel } from "./panel";
+import { type Panel, parentOf, usePanel } from "@/lib/panel";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -56,5 +56,27 @@ it("goes up in place when the entry wasn't opened from its parent", async () => 
   await act(async () => api.leave({ view: "commit", hash: "abc1234" }));
   expect(history.length).toBe(length);
   expect(api.panel).toEqual({ view: "commit", hash: "abc1234" });
+  act(() => root.unmount());
+});
+
+it("changes an artifact's version in place and keeps where Back goes", async () => {
+  history.replaceState(null, "", "/c/abc");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<Probe />));
+  await act(async () => api.open({ view: "artifacts" }));
+  await act(async () => api.open({ view: "artifact", id: "chart" }));
+  const length = history.length;
+  await act(async () =>
+    api.replace({ view: "artifact", id: "chart", version: 1 }),
+  );
+  expect(history.length).toBe(length);
+  expect(api.panel).toEqual({ view: "artifact", id: "chart", version: 1 });
+  await act(async () => {
+    const back = popped();
+    api.leave({ view: "artifacts" });
+    await back;
+  });
+  expect(api.panel).toEqual({ view: "artifacts" });
   act(() => root.unmount());
 });

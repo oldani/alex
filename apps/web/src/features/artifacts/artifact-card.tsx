@@ -1,6 +1,6 @@
 // Adapted from pi/apps/p2/plugins/artifacts/inline-size.ts (MIT): cards remember their frames' heights.
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Maximize2, PanelRight } from "lucide-react";
 import {
   bool,
   compile,
@@ -11,7 +11,8 @@ import {
   str,
   type Static,
 } from "@earendil-works/pi-schema";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { usePanel } from "@/lib/panel";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/markdown";
 import { ArtifactFrame, frameUrl } from "./artifact-frame";
@@ -108,7 +109,13 @@ export function MarkdownBody({
 /** One version of an artifact in the transcript: the version its call wrote, never a later one. */
 export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
   const { conversation, find } = useArtifacts();
+  const { open } = usePanel();
   const deleted = find(artifact.id)?.deleted ?? false;
+  const view = {
+    view: "artifact",
+    id: artifact.id,
+    version: artifact.version,
+  } as const;
   return (
     <section
       aria-label={`${artifact.title}, version ${artifact.version}`}
@@ -126,6 +133,26 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
       )}
       {!deleted && conversation && (
         <div className="flex justify-end gap-1 border-t px-1 py-0.5">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="max-md:size-11"
+            aria-label="Open beside the chat"
+            title="Open beside the chat"
+            onClick={() => open(view)}
+          >
+            <PanelRight />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="max-md:size-11"
+            aria-label="Full screen"
+            title="Full screen"
+            onClick={() => open({ ...view, full: true })}
+          >
+            <Maximize2 />
+          </Button>
           {artifact.kind === "html" && (
             <a
               href={frameUrl(conversation, artifact.id, artifact.version)}

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parentOf, readPanel } from "./panel";
+import { parentOf, readPanel } from "@/lib/panel";
 it("reads only valid panels from history state", () => {
   expect(readPanel({ view: "files", path: "src/a #.ts" })).toEqual({
     view: "files",
@@ -24,4 +24,23 @@ it("goes up one level", () => {
   expect(parentOf({ view: "commit", hash: "abc1234" })).toEqual({
     view: "changes",
   });
+});
+it("reads artifact views, and goes up from full screen to the panel to the list", () => {
+  expect(readPanel({ view: "artifacts" })).toEqual({ view: "artifacts" });
+  expect(
+    readPanel({ view: "artifact", id: "chart-2", version: 3, full: true }),
+  ).toEqual({ view: "artifact", id: "chart-2", version: 3, full: true });
+  expect(readPanel({ view: "artifact", id: "chart", full: false })).toEqual({
+    view: "artifact",
+    id: "chart",
+  });
+  expect(readPanel({ view: "artifact", id: "Bad Id" })).toBeNull();
+  expect(readPanel({ view: "artifact", id: "a", version: 0 })).toBeNull();
+  expect(
+    parentOf({ view: "artifact", id: "a", version: 2, full: true }),
+  ).toEqual({ view: "artifact", id: "a", version: 2 });
+  expect(parentOf({ view: "artifact", id: "a" })).toEqual({
+    view: "artifacts",
+  });
+  expect(parentOf({ view: "artifacts" })).toBeNull();
 });

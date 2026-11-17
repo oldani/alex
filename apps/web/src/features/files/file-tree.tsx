@@ -1,5 +1,5 @@
 import { useConversationFiles, useQuery } from "./use-conversation-files";
-import { usePanel } from "./panel";
+import { usePanel } from "@/lib/panel";
 import { Failed, LoadingFiles, Stale } from "./changes";
 import { PathTree } from "./path-tree";
 /** Every file in the folder, as a searchable tree. */

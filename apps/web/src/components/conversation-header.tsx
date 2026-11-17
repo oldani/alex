@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PanelButtons } from "@/features/files/panel-buttons";
+import { ArtifactsButton } from "@/features/artifacts/artifacts-button";
 import {
   Tooltip,
   TooltipContent,
@@ -83,6 +84,7 @@ export function ConversationHeader({ active }: { active: ActiveConversation }) {
         )}
       </div>
       <BranchesButton active={active} />
+      <ArtifactsButton />
       <PanelButtons />
     </>
   );

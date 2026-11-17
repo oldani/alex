@@ -1,6 +1,7 @@
 import { lazy, Suspense, type RefObject } from "react";
-import { usePanel } from "@/features/files/panel";
+import { isFilesView, usePanel } from "@/lib/panel";
 const FilesPanel = lazy(() => import("@/features/files/files-panel"));
+const ArtifactPanel = lazy(() => import("@/features/artifacts/artifact-panel"));
 import type { Workspace } from "@/features/conversations/use-workspace";
 import { Composer } from "@/components/composer";
 import { ConversationView } from "@/components/conversation-view";
@@ -69,7 +70,11 @@ export function ConversationPage({
       </div>
       {panel && (
         <Suspense fallback={null}>
-          <FilesPanel id={active.conversation.id} panel={panel} />
+          {isFilesView(panel) ? (
+            <FilesPanel id={active.conversation.id} panel={panel} />
+          ) : (
+            <ArtifactPanel panel={panel} />
+          )}
         </Suspense>
       )}
     </div>

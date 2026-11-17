@@ -71,8 +71,10 @@ The Durable examples named below are in
 
 ## Later, in no order
 
-- Artifacts, which are HTML and Markdown pages that the agent writes. The
-  [artifacts plan](plans/artifacts.md) waits for approval.
+- Artifacts, next steps: page errors sent back to the agent with the owner's
+  next message, saved page state through a `postMessage` bridge, selections
+  that go with the next message, and agent checks such as screenshots. p2's
+  `../pi/apps/p2/plugins/artifacts/` has each.
 - Telemetry with traces from the browser to the worker.
 - Backup through `@earendil-works/chord/sync`.
 - An agent tool that applies plugin changes after an approval.
