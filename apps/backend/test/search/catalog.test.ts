@@ -99,7 +99,9 @@ async function fixture(t: test.TestContext, rows: CatalogRow[]) {
       {
         conversation: id(n),
         epoch,
-        messages: [{ entryId: 1, role: "assistant", timestamp: n, text }],
+        messages: [
+          { entryId: 1, branch: 1, role: "assistant", timestamp: n, text },
+        ],
         through: 1,
       },
       ctx,

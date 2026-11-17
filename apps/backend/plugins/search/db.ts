@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { IndexedMessage, MessageHit } from "./contract.ts";
 
 /** Bump when the schema or what is indexed changes: the index is dropped, and workers catch up from 0. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 /** Snippet markers around a match: control characters, never in indexed text, split by the page (never HTML). */
 export const MARK_START = "\u0002";
 export const MARK_END = "\u0003";
@@ -31,7 +31,7 @@ export class SearchDb {
     if (version !== SCHEMA_VERSION) this.#drop();
     this.#db.exec(`
       CREATE TABLE IF NOT EXISTS messages (
-        rowid INTEGER PRIMARY KEY, conversation TEXT NOT NULL, entryId INTEGER NOT NULL,
+        rowid INTEGER PRIMARY KEY, conversation TEXT NOT NULL, entryId INTEGER NOT NULL, branch INTEGER NOT NULL,
         role TEXT NOT NULL, timestamp INTEGER NOT NULL, text TEXT NOT NULL,
         UNIQUE(conversation, entryId)
       ) STRICT;
@@ -103,13 +103,14 @@ export class SearchDb {
     if (epoch !== this.epoch) return false;
     this.#transaction(() => {
       const insert = this.#db.prepare(
-        `INSERT INTO messages (conversation, entryId, role, timestamp, text) VALUES (?,?,?,?,?)
+        `INSERT INTO messages (conversation, entryId, branch, role, timestamp, text) VALUES (?,?,?,?,?,?)
          ON CONFLICT(conversation, entryId) DO NOTHING`,
       );
       for (const message of messages)
         insert.run(
           conversation,
           message.entryId,
+          message.branch,
           message.role,
           message.timestamp,
           message.text.replace(MARKERS, ""),
@@ -147,7 +148,7 @@ export class SearchDb {
   ): { hits: MessageHit[]; more: boolean } {
     const rows = this.#db
       .prepare(
-        `SELECT m.conversation, m.entryId, m.role,
+        `SELECT m.conversation, m.entryId, m.branch, m.role,
            substr(snippet(message_search, 0, '${MARK_START}', '${MARK_END}', '…', 16), 1, 400) AS snippet
          FROM message_search JOIN messages m ON m.rowid = message_search.rowid
          WHERE message_search MATCH ? AND m.conversation IN (SELECT value FROM json_each(?))
@@ -158,6 +159,7 @@ export class SearchDb {
       hits: rows.slice(0, limit).map((row) => ({
         conversation: String(row.conversation),
         entryId: Number(row.entryId),
+        branch: Number(row.branch),
         role: row.role === "user" ? "user" : "assistant",
         snippet: String(row.snippet),
       })),

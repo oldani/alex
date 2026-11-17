@@ -138,6 +138,36 @@ A worker stops after five minutes with no holds, calls, or Durable tasks. A
 crashed worker restarts for its holders up to five times in 60 seconds. After
 that, the page shows **Retry**.
 
+## Branches
+
+The owner can return to an earlier point of a conversation and continue from
+there, with pi's rules (`plugins/chat/branches.ts`, ported from p2's tree).
+
+- **Picks.** Picking one of the owner's messages continues just before it and
+  returns its text for the composer. Picking an answer (a turn's final
+  assistant message: text and no tool call) continues after it. The tree shows
+  only these messages, one line each, from every listed branch.
+- **One commit changes branches.** A pick reuses a listed branch that already
+  ends at the point, the current one first; otherwise it forks the branch that
+  stores the point (`tx.forkConversation`), or creates a new conversation
+  before the first message. Leaving a branch with no messages of its own drops
+  it from `alex.branches`; its Durable record stays, unlisted. The busy check,
+  the drop, the fork, the model, and the switch commit together.
+- **Refused while running.** Every switch fails with `conversation_busy`
+  ("Stop the conversation first") while the current branch has a run or queued
+  input, so status, stop, and unread only ever need the current branch.
+- **Labels** are written once, when a branch is added: the picked message's
+  first 200 characters on one line. Conversation 1's label is null and shows
+  the title. There is no rename.
+- **Conversation-wide metadata** stays on conversation 1. A fork's copy of
+  `alex.conversation` is never read, and a commit that forks never writes it.
+  Each switch applies the current model and thinking to the target branch's
+  `pi.agent`, plus the `cwd` for a created branch.
+- **Search** indexes each branch's own entries with the branch's ID, so a hit
+  names the branch to open. **Cost** is Durable's `usage()` total over every
+  branch; the context size is the current branch's.
+- Files never branch: every branch shares the conversation folder.
+
 ## Files and changes
 
 The `files` worker plugin shows the conversation folder and its git state with
@@ -260,7 +290,9 @@ a cursor per conversation. Durable commits entries in ID order, so an interrupte
 scan resumes without gaps. Indexing runs automatically when a worker starts and
 after each entry commit; there is no manual rebuild action. After an index reset,
 inactive conversations catch up when their workers next start.
-The index holds user and assistant text only, not tool
+Each branch sends only its own entries (after its fork point), tagged with its
+branch. Entry IDs interleave across branches, so a pass keeps the cursor where
+it started until its last batch. The index holds user and assistant text only, not tool
 results, thinking, or compaction summaries. `ftsQuery` quotes each query word, so
 raw FTS5 syntax never reaches SQLite.
 

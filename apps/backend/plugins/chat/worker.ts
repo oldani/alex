@@ -50,6 +50,7 @@ import {
   type ChatBranches,
   type ConfigureChange,
 } from "./contract.ts";
+import { navigate, readTree, select } from "./branches.ts";
 import {
   Conversations,
   type CatalogReport,
@@ -259,12 +260,32 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       return result;
     });
   }
+  /** Runs a branch change: the catalog and the status follow the new current branch before it answers. */
+  async function switched<T>(ctx: Ctx, fn: () => Promise<T>) {
+    return worker().liveness.call(async () => {
+      const result = await fn();
+      await report(ctx, false);
+      await status.push({}, ctx);
+      return result;
+    });
+  }
   return {
     meta,
     stats: self.derive([stats], ([value]) => value),
     draft: drafts.draft,
     branches,
     saveDraft: (input, ctx) => drafts.save(input, ctx),
+    tree: (_, ctx) =>
+      worker().liveness.call(() => readTree(harness().durable, ctx)),
+    navigate: ({ entry }, ctx) =>
+      switched(ctx, () =>
+        navigate(harness().durable, Number(entry) as EntryId, ctx),
+      ),
+    select: ({ branch }, ctx) =>
+      switched(ctx, async () => {
+        await select(harness().durable, Number(branch) as ConversationId, ctx);
+        return null;
+      }),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);

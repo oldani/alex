@@ -5,7 +5,8 @@ import {
   AssistantEntry,
   type CommitObservation,
   type CommitPublication,
-  type Conversation,
+  type ConversationId,
+  type ConversationRecord,
   type Cursor,
   type EntryId,
   type EntryRecord,
@@ -18,7 +19,7 @@ import {
   signalOf,
   type Ctx,
 } from "@alex/app/v1";
-import { currentConversation, harnessOf } from "@alex/app/v1/worker";
+import { branchesOf, harnessOf } from "@alex/app/v1/worker";
 import { type IndexedMessage, SearchFeed } from "./contract.ts";
 
 const PAGE = 200;
@@ -96,6 +97,7 @@ export function indexedMessage(entry: EntryRecord): IndexedMessage | undefined {
   if (!text.trim()) return undefined;
   return {
     entryId: entry.id,
+    branch: entry.conversationId,
     role: message.role,
     timestamp: message.timestamp,
     text,
@@ -111,45 +113,69 @@ type Feed = {
 };
 
 /**
- * Sends the entries after the server's cursor up to the newest committed when it started, a page at a time; each call
- * returns once the server committed it. Each page moves the cursor to its last entry: entries are committed in ID
- * order, so every entry up to there was in this page or an earlier one, and an interruption resumes after the last
- * committed page (indexing is idempotent by entry ID anyway). A refused batch (the index was cleared) starts over from
- * the new cursor.
+ * Sends the entries after the server's cursor up to the newest committed when it started, branch by branch, a page at
+ * a time; each call returns once the server committed it. Each branch sends only its own entries (after its fork
+ * point): inherited ones belong to the branch that stores them.
+ *
+ * Entry IDs are store-wide and interleave across branches, so a page of one branch says nothing about the others'
+ * entries below its last ID: every batch but the last keeps the cursor where the pass started, and only the pass's
+ * last batch moves it to the pass's upper bound, with that batch's messages. Indexing is idempotent by entry ID, so an interrupted pass only repeats work. A
+ * refused batch (the index was cleared) starts over from the new cursor.
  */
-async function catchUp(root: Conversation, feed: Feed, ctx: Ctx) {
+async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
   for (;;) {
     const { through, epoch } = await feed.cursor({}, ctx);
-    const upper = (await root.entries({}, 1, undefined, ctx)).items[0]?.id;
-    if (upper === undefined || upper <= through) return;
-    let cursor: Cursor | undefined;
+    const { branches } = await branchesOf(durable, ctx);
+    const listed = await durable.commit(async (tx) => {
+      const found: { record: ConversationRecord; latest: number }[] = [];
+      for (const { conversation } of branches) {
+        const id = conversation as ConversationId;
+        const record = await tx.conversation(id);
+        const latest = await tx.latestEntryId(id);
+        if (record && latest !== undefined) found.push({ record, latest });
+      }
+      return found;
+    }, ctx);
+    const upper = Math.max(0, ...listed.map(({ latest }) => latest));
+    if (upper <= through) return;
     let accepted = true;
-    do {
-      const page = await root.entries(
-        {
-          minEntryId: (through + 1) as EntryId,
-          maxEntryId: upper,
-          order: "ascending",
-        },
-        PAGE,
-        cursor,
-        ctx,
-      );
-      cursor = page.next;
-      const messages = page.items.flatMap((entry) => {
-        const message = indexedMessage(entry);
-        return message ? [message] : [];
-      });
+    let finished = false;
+    for (const [index, { record }] of listed.entries()) {
+      const conversation = await durable.conversation(record.id, ctx);
+      if (!conversation) continue;
+      let cursor: Cursor | undefined;
+      do {
+        const page = await conversation.entries(
+          {
+            minEntryId: (Math.max(through, record.parent?.at ?? 0) +
+              1) as EntryId,
+            maxEntryId: upper as EntryId,
+            order: "ascending",
+          },
+          PAGE,
+          cursor,
+          ctx,
+        );
+        cursor = page.next;
+        const messages = page.items.flatMap((entry) => {
+          const message = indexedMessage(entry);
+          return message ? [message] : [];
+        });
+        // The pass's last page moves the cursor with its messages, in one batch.
+        finished = index === listed.length - 1 && cursor === undefined;
+        if (messages.length || finished)
+          ({ accepted } = await feed.index(
+            { epoch, messages, through: finished ? upper : through },
+            ctx,
+          ));
+      } while (accepted && cursor !== undefined);
+      if (!accepted) break;
+    }
+    if (accepted && !finished)
       ({ accepted } = await feed.index(
-        {
-          epoch,
-          messages,
-          through:
-            cursor === undefined ? upper : (page.items.at(-1)?.id ?? through),
-        },
+        { epoch, messages: [], through: upper },
         ctx,
       ));
-    } while (accepted && cursor !== undefined);
     if (accepted) return;
   }
 }
@@ -173,13 +199,7 @@ export default defineFacet((host) => {
       while (!signal.aborted) {
         const seen = commits.value.version;
         try {
-          const durable = harness().durable;
-          const conversation = await durable.conversation(
-            await currentConversation(durable, ctx),
-            ctx,
-          );
-          if (!conversation) throw new Error("Conversation missing");
-          await catchUp(conversation, feed(), ctx);
+          await catchUp(harness().durable, feed(), ctx);
         } catch (error) {
           if (signal.aborted) return;
           // The server was unreachable or reloading: ask for its cursor again and retry the range.

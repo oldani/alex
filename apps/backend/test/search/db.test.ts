@@ -12,6 +12,7 @@ const message = (
   role: "user" | "assistant" = "assistant",
 ) => ({
   entryId,
+  branch: 1,
   role,
   timestamp: entryId,
   text,

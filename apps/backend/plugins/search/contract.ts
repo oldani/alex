@@ -19,6 +19,8 @@ const role = oneOf(["user", "assistant"]);
 /** One user or assistant message of a conversation, as indexed. */
 export const indexedMessageSchema = obj({
   entryId: int({ min: 1 }),
+  /** The branch whose own entries hold it. */
+  branch: int({ min: 1 }),
   role,
   timestamp: int(),
   text: str(),
@@ -29,6 +31,7 @@ export type IndexedMessage = Static<typeof indexedMessageSchema>;
 const messageHit = {
   conversation: str(),
   entryId: int(),
+  branch: int({ min: 1 }),
   role,
   snippet: str(),
 };
@@ -61,7 +64,7 @@ const cursorSchema = obj({ through: int(), epoch: str() });
 const batch = {
   epoch: str(),
   messages: arr(indexedMessageSchema, { maxItems: 1000 }),
-  /** The cursor after this batch: its last entry (every earlier entry was sent before it). */
+  /** The cursor after this batch: every entry up to it was sent in this batch or an earlier one. */
   through: int(),
 };
 /** `false`: the batch was refused (another epoch); read the cursor again. */

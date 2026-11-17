@@ -53,6 +53,29 @@ export const branchesSchema = obj({
   branches: arr(obj({ id: branchId, label: nullable(str()) })),
 });
 export type ChatBranches = Static<typeof branchesSchema>;
+/** At most this many characters of a tree node's text or a branch label. */
+export const PREVIEW_LENGTH = 200;
+/** A message in the tree: a user message or a turn's final answer, on one line. */
+export const nodeSchema = obj({
+  entry: entryId,
+  /** The node before it on its line; null for the first message. */
+  parent: nullable(entryId),
+  /** The branch whose own entries hold it. */
+  branch: branchId,
+  role: oneOf(["user", "assistant"]),
+  /** One line, at most `PREVIEW_LENGTH` characters. */
+  text: str(),
+});
+export type TreeNode = Static<typeof nodeSchema>;
+export const treeSchema = obj({
+  /** In entry ID order: a parent always comes first. */
+  nodes: arr(nodeSchema),
+  branches: arr(obj({ id: branchId, label: nullable(str()) })),
+  current: branchId,
+  /** The current branch's last node: where the next message continues; null before the first message. */
+  position: nullable(entryId),
+});
+export type BranchTree = Static<typeof treeSchema>;
 /** The composer's unsent text, shared by every device; `updatedAt` 0 before any save. */
 export const draftSchema = obj({
   text: str({ max: 1_000_000 }),
@@ -84,6 +107,15 @@ const methods = {
   configure: method(configureSchema, metaSchema),
   /** Saves the composer's text (the page debounces it); sending clears it. */
   saveDraft: method(obj({ text: str({ max: 1_000_000 }) })),
+  /** Every listed branch's messages, read when asked (no live updates). */
+  tree: method(obj({}), treeSchema),
+  /** Continues at `entry` with pi's rules; `text` is the picked user message's, for the composer. */
+  navigate: method(
+    obj({ entry: entryId }),
+    obj({ branch: branchId, text: nullable(str()) }),
+  ),
+  /** Continues at the end of a listed branch. */
+  select: method(obj({ branch: branchId })),
 };
 /** Every `Chat` method, in one place for its variants. */
 export const CHAT_METHODS = Object.keys(methods) as (keyof typeof methods)[];
