@@ -46,7 +46,6 @@ export type ArtifactStore = {
     input: {
       id?: string;
       title?: string;
-      kind?: ArtifactKind;
       content: string;
       callId: string;
     },
@@ -63,13 +62,15 @@ export type ArtifactStore = {
 /** `details` of an `artifact` result: what the transcript's card shows. */
 export type ArtifactDetails = { artifact: ArtifactRef & { deleted?: true } };
 
-const PROMPT = `Use the artifact tool to give the owner something to look at or use: an HTML page (a chart, a tool, a prototype, a report) or a Markdown document longer than a reply.
-- write creates an artifact (kind html or md, a title, and content or a path); write with an id adds its next version. edit applies exact replacements to the latest version (each old text must occur exactly once). Every version is kept, and older ones stay visible in the conversation.
+const PROMPT = `Use the artifact tool for an HTML page the owner will look at or interact with: a chart, a tool, a prototype, a visual report. Answer in your reply as usual; long text alone isn't a reason for an artifact.
+- write creates a page (a title, and content or a path to an .html file); write with an id adds its next version. edit applies exact replacements to the latest version (each old text must occur exactly once). Every version is kept, and older ones stay visible in the conversation.
 - path copies a file's current text from the conversation folder; later changes to the file don't reach the artifact.
 - The owner sees each written version in the conversation, beside it, or full screen. Don't paste the content into your reply.
-- An HTML page runs in a sandboxed frame. Make it self-contained: inline CSS and JavaScript, or https CDN links. Requests to local addresses, forms, and popups are blocked.
+- The page runs in a sandboxed frame. Make it self-contained: inline CSS and JavaScript, or https CDN links. Requests to local addresses are blocked.
+- Forms work, but a submission goes nowhere: handle submit in JavaScript and call event.preventDefault(). Popups and target="_blank" links are blocked; alert and confirm work.
 - Keep an artifact under 2 MiB.`;
 
+// New artifacts are HTML; Markdown ones written earlier still read and list.
 const kinds = oneOf(["html", "md"]);
 const parameters = obj({
   action: oneOf(["write", "edit", "read", "list", "delete"], {
@@ -83,7 +84,6 @@ const parameters = obj({
     }),
   ),
   title: opt(str({ minLength: 1, maxLength: 200 })),
-  kind: opt(kinds),
   content: opt(str({ description: "write: the whole text" })),
   path: opt(
     str({
@@ -114,13 +114,7 @@ const output = union([
   obj({ artifacts: arr(obj(ref)) }),
 ]);
 
-/** The kind a file's extension names, if any. */
-export function kindOfPath(path: string): ArtifactKind | undefined {
-  const extension = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase();
-  if (extension === "html" || extension === "htm") return "html";
-  if (extension === "md" || extension === "markdown") return "md";
-  return undefined;
-}
+const isHtmlPath = (path: string) => /\.html?$/i.test(path);
 
 /** A slug of `title` that `taken` doesn't hold: `-2`, `-3`, and so on when it does. */
 export function freeId(title: string, taken: (id: string) => boolean) {
@@ -261,9 +255,8 @@ async function run(
         args.path === undefined
           ? (args.content ?? "")
           : await readPath(api, args.path, context);
-      const kind =
-        args.kind ??
-        (args.path === undefined ? undefined : kindOfPath(args.path));
+      if (args.path !== undefined && !isHtmlPath(args.path))
+        throw invalid("args", "path must name an .html file");
       const title =
         args.title ??
         args.path
@@ -274,7 +267,6 @@ async function run(
         {
           ...(args.id === undefined ? {} : { id: args.id }),
           ...(title ? { title } : {}),
-          ...(kind === undefined ? {} : { kind }),
           content,
           callId: api.callId,
         },

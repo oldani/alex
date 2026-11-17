@@ -57,7 +57,6 @@ test("writes, edits, replays, and failed edits keep one version per call", {
         {
           action: "write",
           title: "Sales chart",
-          kind: "html",
           content: "<p>one</p>",
         },
         "w1",
@@ -154,14 +153,19 @@ test("writes, edits, replays, and failed edits keep one version per call", {
 test("a path is copied once, and codemode scripts write through tools.artifact", {
   timeout: 30000,
 }, async (t) => {
-  const script = `const a = await tools.artifact({ action: "write", title: "Chart", kind: "html", content: "<b>hi</b>" });
+  const script = `const a = await tools.artifact({ action: "write", title: "Chart", content: "<b>hi</b>" });
 let error = "";
 try { await tools.artifact({ action: "write", id: a.id, content: "x".repeat(2 * 1024 * 1024 + 1) }); } catch (e) { error = String(e.message ?? e); }
 return a.id + " v" + a.version + " " + error;`;
   const f = await workerFixture({
     tokensPerSecond: 100000,
     responses: responses(
-      call("bash", { command: "printf '# Notes' > notes.md" }),
+      call("bash", {
+        command:
+          "printf '<p>Notes</p>' > notes.html; printf '# Notes' > notes.md",
+      }),
+      call("artifact", { action: "write", path: "notes.html" }),
+      // New artifacts are HTML only.
       call("artifact", { action: "write", path: "notes.md" }),
       call("codemode", { code: script }),
       answer("Done"),
@@ -173,17 +177,18 @@ return a.id + " v" + a.version + " " + error;`;
   const tools = await results(transcript, "Done");
   assert.deepEqual(
     tools.map((r) => r.isError),
-    [false, false, false],
+    [false, false, true, false],
   );
+  assert.match(text(tools[2] ?? { content: [] }), /\.html file/);
   // Too large: the script sees the error; no version is written.
-  assert.match(text(tools[2] ?? { content: [] }), /chart v1 .*2 MiB/);
-  const details = tools[2]?.details as { calls: { details?: unknown }[] };
+  assert.match(text(tools[3] ?? { content: [] }), /chart v1 .*2 MiB/);
+  const details = tools[3]?.details as { calls: { details?: unknown }[] };
   assert.deepEqual(details.calls[0]?.details, {
     artifact: { id: "chart", kind: "html", title: "Chart", version: 1 },
   });
-  const notes = join(chat.meta.value.cwd, "notes.md");
-  assert.equal(await readFile(notes, "utf8"), "# Notes");
-  await writeFile(notes, "# Changed");
+  const notes = join(chat.meta.value.cwd, "notes.html");
+  assert.equal(await readFile(notes, "utf8"), "<p>Notes</p>");
+  await writeFile(notes, "<p>Changed</p>");
   const artifacts = await f.client.get(
     ConversationArtifacts,
     { conversation: id },
@@ -191,10 +196,10 @@ return a.id + " v" + a.version + " " + error;`;
   );
   assert.deepEqual(await artifacts.read({ id: "notes" }, ctx), {
     id: "notes",
-    kind: "md",
+    kind: "html",
     title: "notes",
     version: 1,
-    content: "# Notes",
+    content: "<p>Notes</p>",
   });
   assert.equal(
     (await artifacts.read({ id: "chart" }, ctx)).version,

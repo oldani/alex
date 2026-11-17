@@ -71,7 +71,7 @@ export function ArtifactFrame({
     <iframe
       ref={frame}
       title={title}
-      sandbox="allow-scripts allow-modals allow-pointer-lock"
+      sandbox="allow-scripts allow-forms allow-modals allow-pointer-lock"
       src={frameUrl(conversation, id, version)}
       className={cn(
         "block w-full border-0 bg-white",

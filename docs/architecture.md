@@ -197,18 +197,21 @@ the initial bundle.
 
 ## Artifacts are snapshots in the worker
 
-The agent writes HTML pages and Markdown documents for the owner through one
-tool, `artifact`, whose `action` is `write`, `edit`, `read`, `list`, or
+The agent writes HTML pages for the owner to look at or use through one tool,
+`artifact`, whose `action` is `write`, `edit`, `read`, `list`, or
 `delete`. The `artifacts` worker plugin keeps them in the worker's store, so
 they belong to the conversation and go when it is deleted. Nothing is written
 to the project folder.
 
-- Each version is a snapshot, written once. A `path` copies a file's current
-  text from the conversation folder, with the files plugin's path checks; later
+- New artifacts are HTML only. Markdown artifacts written before that still
+  read, list, and delete, but writes and edits to them are refused, and their
+  cards render them with the app's `Markdown` component.
+- Each version is a snapshot, written once. A `path` copies an `.html` file's
+  current text from the conversation folder, with the files plugin's path checks; later
   changes to the file don't reach the artifact.
 - A write without an ID makes one from the title, a lowercase slug, adding
   `-2`, `-3`, and so on when the slug is taken. A write with an ID adds its next
-  version and keeps its kind. `edit` applies exact replacements to the latest
+  version. `edit` applies exact replacements to the latest
   version: each `old` must occur exactly once, or nothing is written.
 - A version holds at most 2 MiB of UTF-8 (`artifact_too_large`).
 - Each version records the tool call that wrote it. A call that Durable replays
@@ -229,10 +232,12 @@ a page route, so another site can't navigate to it with the cookie. Reading
 starts the conversation's worker if it is idle. Markdown, unknown IDs, and
 conversations without a catalog row answer 404.
 
-- The answer's CSP sandboxes the page with `allow-scripts`, so it runs with an
-  opaque origin: it can't read the owner's cookie, call `/chord`, or touch the
-  app's DOM. It may load https resources, but not the app's origin, and has no
-  `unsafe-eval`, forms, or frames. `frame-ancestors 'self'` lets only the app
+- The answer's CSP sandboxes the page with `allow-scripts`, `allow-forms`, and
+  `allow-modals`, so it runs with an opaque origin: it can't read the owner's
+  cookie, call `/chord`, or touch the app's DOM. It may load https resources,
+  but not the app's origin, and has no `unsafe-eval`, popups, or frames.
+  `allow-forms` lets a prototype's form fire `submit` for its own handler;
+  `form-action 'none'` keeps a submission from going anywhere. `frame-ancestors 'self'` lets only the app
   frame it, and the app's own CSP adds `frame-src 'self'`.
 - One script runs before the page's own. It posts the content height, errors,
   console warnings, and CSP violations to the parent as
@@ -241,11 +246,11 @@ conversations without a catalog row answer 404.
 In the transcript, an `artifact` write or edit shows a card for the version it
 wrote, so older cards keep showing what they showed. A codemode card shows one
 below the script for each nested write or edit. An HTML card holds a
-`sandbox="allow-scripts"` frame that follows the page's height from 120 px to
+sandboxed frame that follows the page's height from 120 px to
 70% of the viewport. The page accepts a frame message only when its source is
 that frame's window. A card mounts its frame only within one viewport of the
 visible area and keeps the last height while unmounted, so scrolling never
-jumps. Markdown renders with the app's `Markdown` component. A deleted
+jumps. A deleted
 artifact's cards say **Artifact deleted**.
 
 Each card can open its version beside the chat, full screen, or in a new tab,

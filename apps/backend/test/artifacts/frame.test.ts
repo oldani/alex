@@ -13,7 +13,7 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
 }, async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 100000,
-    responses: `[${write({ action: "write", title: "Page", kind: "html", content: "<!doctype html><html><head><title>P</title></head><body>hello</body></html>" })},${write({ action: "write", title: "Notes", kind: "md", content: "# Notes" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
+    responses: `[${write({ action: "write", title: "Page", content: "<!doctype html><html><head><title>P</title></head><body>hello</body></html>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
   });
   t.after(() => f.close());
   const { conversationId: id } = await f.create("Make a page");
@@ -22,7 +22,7 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
     { conversation: id },
     ctx,
   );
-  await until(artifacts.artifacts, (list) => list.length === 2, ctx);
+  await until(artifacts.artifacts, (list) => list.length === 1, ctx);
   const cookie = await f.server.access.newSession(3000, false, "Browser");
   async function request(path: string, headers: Record<string, string> = {}) {
     const response = await f.server.http.fetch(
@@ -56,7 +56,8 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
     /^<!doctype html><html><head><script>.*alex-artifact.*<\/script><title>P<\/title>/s,
   );
   const csp = page.headers.get("content-security-policy") ?? "";
-  assert.match(csp, /sandbox allow-scripts/);
+  assert.match(csp, /sandbox allow-scripts allow-forms /);
+  assert.match(csp, /form-action 'none'/);
   assert.match(csp, /frame-ancestors 'self'$/);
   assert.doesNotMatch(csp, / 'unsafe-eval'/);
   assert.equal(page.headers.get("cache-control"), "no-store");
@@ -70,7 +71,6 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
     401,
   );
   for (const path of [
-    url("notes"),
     url("page", 2),
     url("Bad_Id"),
     url("page", 0),

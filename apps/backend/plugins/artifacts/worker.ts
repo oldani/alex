@@ -38,6 +38,12 @@ type Row = {
 };
 const notFound = (id: string) =>
   domainError("artifact_not_found", `No artifact "${id}"`);
+/** Markdown artifacts came before HTML-only: they still read, list, and delete. */
+const markdownReadOnly = (id: string) =>
+  invalid(
+    "args",
+    `Artifact "${id}" is Markdown, which is read-only; write a new HTML artifact instead`,
+  );
 // Rows are only written as `ArtifactKind`.
 const kindOf = (row: Row) => row.kind as ArtifactKind;
 const refOf = (row: Row, version = row.latest): ArtifactRef => ({
@@ -120,13 +126,8 @@ export default defineFacet((host) => {
             }
           }
           const row = await tx.get(artifacts, { id });
-          if (row && input.kind && input.kind !== row.kind)
-            throw invalid(
-              "args",
-              `Artifact "${id}" is ${row.kind}, not ${input.kind}`,
-            );
-          const kind = row ? kindOf(row) : input.kind;
-          if (!kind) throw invalid("args", "A new artifact needs a kind");
+          if (row && row.kind !== "html") throw markdownReadOnly(id);
+          const kind = "html";
           const title = input.title ?? row?.title;
           if (!title) throw invalid("args", "A new artifact needs a title");
           const version = (row?.latest ?? 0) + 1;
@@ -158,6 +159,7 @@ export default defineFacet((host) => {
           if (again) return again;
           const row = await tx.get(artifacts, { id });
           if (!row || row.deleted) throw notFound(id);
+          if (row.kind !== "html") throw markdownReadOnly(id);
           const current = await tx.get(versions, { id, version: row.latest });
           if (!current) throw notFound(id);
           const content = applyEdits(current.content, edits);
