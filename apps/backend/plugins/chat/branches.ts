@@ -187,8 +187,8 @@ type Switch =
   | { kind: "fork"; point: EntryRecord; label: string }
   | { kind: "create"; label: string };
 
-/** What a switch did: the current branch after it, and the branch it dropped (the empty one left), if any. */
-export type Switched = { branch: string; dropped: string | null };
+/** What a switch did: the current branch after it. */
+export type Switched = { branch: string };
 
 /**
  * The one commit that changes the current branch. `decide` reads the listed branches in that commit and plans the
@@ -210,10 +210,9 @@ async function switchTo(
     const state = await tx.doc(BranchesDoc);
     const current = state.current as ConversationId;
     const change = await decide(tx, state);
-    if (!change) return { branch: String(current), dropped: null };
+    if (!change) return { branch: String(current) };
     await assertIdle(tx, current);
-    const dropped = await isEmpty(tx, current);
-    if (dropped)
+    if (await isEmpty(tx, current))
       state.branches = state.branches.filter(
         (branch) => branch.conversation !== current,
       );
@@ -237,10 +236,7 @@ async function switchTo(
         createdAt: Date.now(),
       });
     state.current = target;
-    return {
-      branch: String(target),
-      dropped: dropped ? String(current) : null,
-    };
+    return { branch: String(target) };
   }, context);
 }
 

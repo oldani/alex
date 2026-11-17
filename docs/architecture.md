@@ -194,13 +194,9 @@ In the page, every action is an icon with an `aria-label` and a tooltip:
   shows its reason inside the picker, which stays open. Indentation grows only
   where a message has two or more continuations, and each branch's label shows
   where it starts.
-- **The Cancel bar** ("Branched from ‹label›" with ✕) follows a pick that
-  changed the branch. ✕ switches back and leaves the composer alone. Picks in
-  a row without sending keep it pointing at the last branch that survives,
-  since each empty branch left is dropped. The bar goes once a message is sent
-  or the branch changes. It lives in the page's history entry
-  (`branch-bar.ts`) with the page load's ID, so Back and forward keep it and a
-  reload or another device shows none.
+- **Going back** is a pick in the tree: picking the previous branch's last
+  answer reuses that branch, and the empty branch left is dropped. There is no
+  separate Cancel action.
 - **Switching** keeps the previous branch's transcript shown until the new
   one's first view. A slow switch says so, and a failed one says the messages
   shown are the previous branch's and offers **Try again**.

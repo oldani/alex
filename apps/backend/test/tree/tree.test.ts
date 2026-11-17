@@ -167,17 +167,14 @@ test("branching from an answer: tree, labels, reuse, drops, model, and usage", {
   // Branch 1's last answer reuses branch 1.
   assert.deepEqual(await c.chat.navigate({ entry: answerTwo }, ctx), {
     branch: "1",
-    dropped: null,
     text: null,
   });
   await c.current("1");
   // A branch left without messages of its own is dropped.
   const empty = await c.chat.navigate({ entry: answerOne }, ctx);
-  assert.equal(empty.dropped, null);
   await c.current(empty.branch);
   assert.deepEqual(await c.chat.select({ branch: fork.branch }, ctx), {
     branch: fork.branch,
-    dropped: empty.branch,
   });
   await c.current(fork.branch);
   const listed = ["1", fork.branch, again.branch];

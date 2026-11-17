@@ -110,12 +110,9 @@ Every action is an icon without text, with an `aria-label` and a tooltip.
 - **Branches** icon in the conversation header, with a count badge, from two
   branches on. It opens the same picker. The sidebar is unchanged: one row per
   conversation.
-- **Cancel bar.** After any pick that changes the branch, from the message
-  icons or the tree, a bar above the composer shows "Branched from ‹label›"
-  with a ✕. The ✕ switches back to the previous branch (dropping the left
-  branch if it is empty) and leaves the composer alone. The bar goes away once
-  a message is sent. Its state lives only in the page's history entry, so a
-  reload or another device shows no bar; the tree gets back.
+- **No Cancel bar.** The first version had a bar to undo a pick; it was
+  removed after implementation. The tree gets back: picking the previous
+  branch's last answer reuses it, and the empty branch left is dropped.
 
 ## Other areas
 
@@ -159,4 +156,4 @@ selection, and a dedicated shortcut.
 Backend tests go in `apps/backend/test/tree/` with the faux provider and
 temporary homes: an absent `alex.branches` doc, navigate and select, reuse,
 dropped empty branches, refusal while running, the model on switch, and search
-hits in another branch. Web tests sit beside the picker and the Cancel bar.
+hits in another branch. Web tests sit beside the picker.

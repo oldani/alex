@@ -53,8 +53,8 @@ export const branchesSchema = obj({
   branches: arr(obj({ id: branchId, label: nullable(str()) })),
 });
 export type ChatBranches = Static<typeof branchesSchema>;
-/** What a branch change did: the current branch after it, and the empty branch it left and dropped, if any. */
-const switched = { branch: branchId, dropped: nullable(branchId) };
+/** What a branch change did: the current branch after it. */
+const switched = { branch: branchId };
 /** At most this many characters of a tree node's text or a branch label. */
 export const PREVIEW_LENGTH = 200;
 /** A message in the tree: a user message or a turn's final answer, on one line. */
