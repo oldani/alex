@@ -246,7 +246,9 @@ only when expanded. Pierre uses a two-worker highlighter pool, wrapped unified
 diffs, and light/dark Pierre themes. Files, diffs, and worker pools explicitly
 select the Highlights backend. Codemode scripts lazily load `@pierre/highlights`
 and keep an isolated live tokenizer per mounted script, incrementally updating
-streamed code and disposing it on unmount. Both surfaces use Pierre light/dark
+streamed code and disposing it on unmount. Compact codemode cards show a script,
+recent calls, and output preview; their header opens the full details without an
+extra expansion prompt in the preview. Both surfaces use Pierre light/dark
 palettes. Shiki remains a transitive Pierre dependency, not an app highlighter.
 Pierre is split out of the initial bundle; ESM workers keep unused backends lazy.
 The service worker caches scripts on demand instead of precaching every backend.

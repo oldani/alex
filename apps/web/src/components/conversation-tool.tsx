@@ -122,7 +122,7 @@ function NestedCalls({
     <ol aria-label="Script tool calls" className="flex flex-col gap-1">
       {hidden > 0 && (
         <li className="text-xs text-muted-foreground">
-          {hidden} earlier calls · expand to show
+          {hidden} earlier calls
         </li>
       )}
       {shown.map((call) => {
@@ -271,11 +271,6 @@ function CodemodeTool({ item, expanded }: ToolProps) {
             {item.slot?.status === "done"
               ? "Tool ended without a result"
               : "Waiting for tool result…"}
-          </p>
-        )}
-        {!expanded && (
-          <p className="text-xs text-muted-foreground">
-            Expand for full details
           </p>
         )}
       </div>

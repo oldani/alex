@@ -98,6 +98,8 @@ describe("codemode presentation", () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("2 failed");
     expect(html).toContain("2 earlier calls");
+    expect(html).not.toContain("expand to show");
+    expect(html).not.toContain("Expand for full details");
     expect(html).toContain("tool9");
     expect(html).toContain("error: ");
     expect(html).toContain("cancelled: ");
