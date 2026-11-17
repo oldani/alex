@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
 import {
   sentDraft,
@@ -154,6 +154,7 @@ export function Composer({
           )}
         </div>
       )}
+      <BranchSwitch active={active} />
       {active.branchBar && (
         <div
           role="status"
@@ -307,4 +308,51 @@ function branchLabel(active: ActiveConversation) {
   const branch = active.branchBar?.branch;
   const label = active.branches?.branches.find((b) => b.id === branch)?.label;
   return label ?? active.conversation?.title ?? "";
+}
+
+/**
+ * A switch whose transcript hasn't loaded: the previous branch's messages stay shown, so say they are stale, after a
+ * moment (a quick switch shows nothing), and offer to try again when the new branch fails to load.
+ */
+function BranchSwitch({ active }: { active: ActiveConversation }) {
+  const { replica } = active;
+  const switching = useReplicaState(replica, (s) => s.switching);
+  const [slow, setSlow] = useState(false);
+  const pending = !!switching;
+  useEffect(() => {
+    setSlow(false);
+    if (!pending) return;
+    const timer = setTimeout(() => setSlow(true), 250);
+    return () => clearTimeout(timer);
+  }, [pending]);
+  if (!switching) return null;
+  if (switching.error)
+    return (
+      <div
+        role="alert"
+        className="mb-2 flex min-w-0 items-center gap-2 border py-1 ps-3 pe-1 text-xs"
+      >
+        <span className="min-w-0 flex-1">
+          Couldn't open the branch; the messages shown are the previous
+          branch's. {switching.error}
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => replica?.retrySwitch()}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  return slow ? (
+    <p
+      role="status"
+      className="mb-2 flex items-center gap-2 text-xs text-muted-foreground"
+    >
+      <Spinner />
+      Opening the branch…
+    </p>
+  ) : null;
 }

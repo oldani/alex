@@ -136,11 +136,13 @@ async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
       }
       return found;
     }, ctx);
-    const upper = Math.max(0, ...listed.map(({ latest }) => latest));
+    // A branch with nothing after the cursor has nothing to send.
+    const changed = listed.filter(({ latest }) => latest > through);
+    const upper = Math.max(0, ...changed.map(({ latest }) => latest));
     if (upper <= through) return;
     let accepted = true;
     let finished = false;
-    for (const [index, { record }] of listed.entries()) {
+    for (const [index, { record }] of changed.entries()) {
       const conversation = await durable.conversation(record.id, ctx);
       if (!conversation) continue;
       let cursor: Cursor | undefined;
@@ -162,7 +164,7 @@ async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
           return message ? [message] : [];
         });
         // The pass's last page moves the cursor with its messages, in one batch.
-        finished = index === listed.length - 1 && cursor === undefined;
+        finished = index === changed.length - 1 && cursor === undefined;
         if (messages.length || finished)
           ({ accepted } = await feed.index(
             { epoch, messages, through: finished ? upper : through },

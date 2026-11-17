@@ -5,9 +5,11 @@ import {
   LiveDoc,
   InboxDoc,
   type CommitPublication,
+  type Conversation,
   type ConversationId,
   type EntryId,
   type SubmissionId,
+  type Tx,
   type UsageState,
 } from "@earendil-works/pi-durable";
 import {
@@ -216,6 +218,46 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     if (!conversation) throw new Error("Conversation missing");
     return conversation;
   }
+  /**
+   * Runs `fn` in one commit on the current branch, checked inside that commit: a switch that committed after the
+   * branch was read sends the commit around again, so nothing is ever admitted to a branch that is no longer current.
+   */
+  async function onCurrent<T>(
+    ctx: Ctx,
+    fn: (
+      tx: Tx,
+      conversation: Conversation,
+      state: Readonly<BranchesState>,
+    ) => Promise<T>,
+  ): Promise<T> {
+    for (;;) {
+      const conversation = await running(ctx);
+      const result = await conversation.commit(async (tx) => {
+        const state = await tx.doc(BranchesDoc);
+        if (state.current !== conversation.id) return { stale: true as const };
+        return {
+          stale: false as const,
+          value: await fn(tx, conversation, state),
+        };
+      }, ctx);
+      if (!result.stale) return result.value;
+    }
+  }
+  /** A submission already admitted for `requestId` on any branch: a retry after a switch is the same request. */
+  async function admitted(
+    tx: Tx,
+    state: Readonly<BranchesState>,
+    requestId: string,
+  ) {
+    for (const { conversation } of state.branches) {
+      const found = await tx.submissionByRequest(
+        conversation as ConversationId,
+        requestId,
+      );
+      if (found) return found;
+    }
+    return undefined;
+  }
   /** Mirrors the metadata into the catalog, awaited, so the sidebar shows a change before its call answers. */
   async function report(ctx: Ctx, activity: boolean) {
     const { title, titleSource, settled, model, thinking } = meta.value;
@@ -282,21 +324,17 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         navigate(harness().durable, Number(entry) as EntryId, ctx),
       ),
     select: ({ branch }, ctx) =>
-      switched(ctx, async () => {
-        await select(harness().durable, Number(branch) as ConversationId, ctx);
-        return null;
-      }),
+      switched(ctx, () =>
+        select(harness().durable, Number(branch) as ConversationId, ctx),
+      ),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
         await requireModel(meta.value.model);
-        const conversation = await running(ctx);
-        const { submissionId, fresh } = await conversation.commit(
-          async (tx) => {
-            const previous = await tx.submissionByRequest(
-              conversation.id,
-              input.requestId,
-            );
+        const { submissionId, fresh } = await onCurrent(
+          ctx,
+          async (tx, conversation, state) => {
+            const previous = await admitted(tx, state, input.requestId);
             let content = input.content;
             if (!previous) {
               const expand = (text: string) => {
@@ -325,7 +363,6 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
             });
             return { submissionId: id, fresh: true };
           },
-          ctx,
         );
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
@@ -334,8 +371,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       }),
     configure: async (change: ConfigureChange, ctx) => {
       if (change.model) await requireModel(change.model);
-      const conversation = await running(ctx);
-      await conversation.commit(async (tx) => {
+      await onCurrent(ctx, async (tx, conversation) => {
         const doc = await metaDraft(tx);
         if (change.settled && (await tx.doc(LiveDoc, conversation.id)).run)
           throw domainError(
@@ -353,7 +389,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
           ...(change.model ? { model: change.model } : {}),
           ...(change.thinking ? { thinkingLevel: change.thinking } : {}),
         });
-      }, ctx);
+      });
       await report(ctx, true);
       return meta.value;
     },
@@ -383,11 +419,15 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     continue: ({ requestId }, ctx) =>
       started(ctx, async () => {
         await requireModel(meta.value.model);
-        const conversation = await running(ctx);
-        const submissionId = await conversation.commit(async (tx) => {
-          (await metaDraft(tx)).settled = false;
-          return conversation.submit(tx, { type: "continue", requestId });
-        }, ctx);
+        const submissionId = await onCurrent(
+          ctx,
+          async (tx, conversation, state) => {
+            const previous = await admitted(tx, state, requestId);
+            if (previous) return previous.id;
+            (await metaDraft(tx)).settled = false;
+            return conversation.submit(tx, { type: "continue", requestId });
+          },
+        );
         return { submissionId: String(submissionId) };
       }),
     withdraw: async ({ submissionId }, ctx) => {

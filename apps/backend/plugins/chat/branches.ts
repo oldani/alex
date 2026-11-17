@@ -20,8 +20,8 @@ import {
   BranchesDoc,
   branchesOf,
   conversationMeta,
-  currentConversation,
   isOriginalBranch,
+  type BranchesState,
   type ConversationMeta,
 } from "@alex/app/v1/worker";
 import { PREVIEW_LENGTH, type BranchTree, type TreeNode } from "./contract.ts";
@@ -187,22 +187,33 @@ type Switch =
   | { kind: "fork"; point: EntryRecord; label: string }
   | { kind: "create"; label: string };
 
+/** What a switch did: the current branch after it, and the branch it dropped (the empty one left), if any. */
+export type Switched = { branch: string; dropped: string | null };
+
 /**
- * The one commit that changes the current branch: the busy check, dropping the branch left when it is empty, the fork
- * or creation with its label, the conversation-wide model, and the switch. `meta` is read before it: a commit that
- * forks may not write the parent's `alex.conversation`.
+ * The one commit that changes the current branch. `decide` reads the listed branches in that commit and plans the
+ * change (`undefined`: nothing changes, nothing is checked); then the busy check, dropping the branch left when it is
+ * empty, the fork or creation with its label, the conversation-wide model, and the switch commit together, so a
+ * concurrent send or switch is always seen. `meta` is read before it: a commit that forks may not write the parent's
+ * `alex.conversation`.
  */
 async function switchTo(
   durable: Harness,
-  change: Switch,
+  decide: (
+    tx: Tx,
+    state: BranchesState,
+  ) => Promise<Switch | undefined> | Switch | undefined,
   meta: ConversationMeta,
   context: Context,
-): Promise<ConversationId> {
+): Promise<Switched> {
   return durable.commit(async (tx) => {
     const state = await tx.doc(BranchesDoc);
     const current = state.current as ConversationId;
+    const change = await decide(tx, state);
+    if (!change) return { branch: String(current), dropped: null };
     await assertIdle(tx, current);
-    if (await isEmpty(tx, current))
+    const dropped = await isEmpty(tx, current);
+    if (dropped)
       state.branches = state.branches.filter(
         (branch) => branch.conversation !== current,
       );
@@ -226,7 +237,10 @@ async function switchTo(
         createdAt: Date.now(),
       });
     state.current = target;
-    return target;
+    return {
+      branch: String(target),
+      dropped: dropped ? String(current) : null,
+    };
   }, context);
 }
 
@@ -245,25 +259,22 @@ async function requireMeta(durable: Harness, context: Context) {
   return meta;
 }
 
+const listed = (state: BranchesState, id: number) =>
+  state.branches.some((branch) => branch.conversation === id);
+
 /**
  * Continues at `entry` with pi's rules: before a user message (its text comes back, for the composer), after an
  * answer. A listed branch already ending there is reused, the current one first; otherwise a fork of the branch that
- * stores the point, or a new conversation before the first message.
+ * stores the point, or a new conversation before the first message. The entry and the one before it never change, so
+ * they are read first; everything the branches decide is read in the switching commit.
  */
 export async function navigate(
   durable: Harness,
   entry: EntryId,
   context: Context,
-): Promise<{ branch: string; text: string | null }> {
-  const { state, records } = await listedRecords(durable, context);
+): Promise<Switched & { text: string | null }> {
   const chosen = await durable.commit((tx) => tx.entry(entry), context);
-  if (
-    !chosen ||
-    !state.branches.some(
-      (branch) => branch.conversation === chosen.conversationId,
-    )
-  )
-    throw invalid("args", "Unknown message");
+  if (!chosen) throw invalid("args", "Unknown message");
   const role = roleOf(chosen);
   if (!role) throw invalid("args", "Only messages can be picked");
   const storing = await durable.conversation(chosen.conversationId, context);
@@ -279,32 +290,28 @@ export async function navigate(
           )
         ).items[0]
       : chosen;
-  const text = role === "user" ? textOf(chosen) : null;
-  const current = state.current as ConversationId;
-  const order = [
-    current,
-    ...records.map((record) => record.id).filter((id) => id !== current),
-  ];
-  const reused = await durable.commit(async (tx) => {
-    for (const id of order)
-      if ((await tx.latestEntryId(id)) === point?.id) return id;
-    return undefined;
-  }, context);
-  if (reused === current) return { branch: String(current), text };
   const label = oneLine(textOf(chosen));
-  const plan: Switch =
-    reused !== undefined
-      ? { kind: "existing", branch: reused }
-      : point
-        ? { kind: "fork", point, label }
-        : { kind: "create", label };
-  const target = await switchTo(
+  const switched = await switchTo(
     durable,
-    plan,
+    async (tx, state): Promise<Switch | undefined> => {
+      if (!listed(state, chosen.conversationId))
+        throw invalid("args", "Unknown message");
+      const current = state.current as ConversationId;
+      const order = [
+        current,
+        ...state.branches
+          .map((branch) => branch.conversation as ConversationId)
+          .filter((id) => id !== current),
+      ];
+      for (const id of order)
+        if ((await tx.latestEntryId(id)) === point?.id)
+          return id === current ? undefined : { kind: "existing", branch: id };
+      return point ? { kind: "fork", point, label } : { kind: "create", label };
+    },
     await requireMeta(durable, context),
     context,
   );
-  return { branch: String(target), text };
+  return { ...switched, text: role === "user" ? textOf(chosen) : null };
 }
 
 /** Continues at the end of the listed branch `branch`. */
@@ -312,14 +319,16 @@ export async function select(
   durable: Harness,
   branch: ConversationId,
   context: Context,
-): Promise<void> {
-  const { branches } = await branchesOf(durable, context);
-  if (!branches.some((each) => each.conversation === branch))
-    throw domainError("branch_not_found", "Branch not found");
-  if (branch === (await currentConversation(durable, context))) return;
-  await switchTo(
+): Promise<Switched> {
+  return switchTo(
     durable,
-    { kind: "existing", branch },
+    (_tx, state) => {
+      if (!listed(state, branch))
+        throw domainError("branch_not_found", "Branch not found");
+      return branch === state.current
+        ? undefined
+        : { kind: "existing", branch };
+    },
     await requireMeta(durable, context),
     context,
   );

@@ -29,6 +29,13 @@ export type Snapshot = {
   draft?: ChatDraft;
   branches?: ChatBranches;
   transcript?: Transcript;
+  /** The shown transcript's failure ("" once it is live again). */
+  transcriptError?: string;
+  /**
+   * A switch underway: the branch that becomes current once its transcript has a first view. Until then the previous
+   * branch stays shown, stale; `error` is why the new one can't load yet.
+   */
+  switching?: { branch: string; error?: string } | undefined;
   error?: string;
   ended?: boolean;
   state?: RefState;
@@ -95,7 +102,7 @@ type BranchPart = ReturnType<typeof branchPart>;
  * One held `Chat`'s state as a snapshot store, merged with the current branch's transcript. When the current branch
  * changes, the previous branch stays shown until the new one has its first view, so a switch never flashes blank.
  */
-function createReplica(chat: Held<typeof Chat>, conversation: string) {
+export function createReplica(chat: Held<typeof Chat>, conversation: string) {
   let snapshot: Snapshot = {};
   const listeners = new Set<() => void>();
   const update = (patch: Partial<Snapshot>) => {
@@ -109,27 +116,41 @@ function createReplica(chat: Held<typeof Chat>, conversation: string) {
     { error, ...fields }: BranchFields & { error?: string },
   ) => {
     part.fields = { ...part.fields, ...fields };
-    if (next?.part === part && part.fields.view) {
+    if (next?.part === part) {
+      if (!part.fields.view)
+        return error
+          ? update({ switching: { branch: part.branch, error } })
+          : undefined;
       // The new branch has its first view: show it, and let the old one go.
       shown?.stop();
       shown = next;
       next = undefined;
-      return update({ context: undefined, ...part.fields });
+      return update({
+        context: undefined,
+        ...part.fields,
+        switching: undefined,
+        transcriptError: "",
+      });
     }
     if (shown?.part === part)
-      update(error === undefined ? fields : { ...fields, error });
+      update(
+        error === undefined ? fields : { ...fields, transcriptError: error },
+      );
   };
   function hold(branch: string) {
     if ((next ?? shown)?.part.branch === branch) return;
     next?.stop();
+    next = undefined;
     if (shown?.part.branch === branch) {
-      next = undefined;
+      update({ switching: undefined });
       return;
     }
     const part = branchPart(conversation, branch, fromPart);
     const value = { part, stop: () => {} };
-    if (shown) next = value;
-    else shown = value;
+    if (shown) {
+      next = value;
+      update({ switching: { branch } });
+    } else shown = value;
     value.stop = part.connect();
   }
   async function load(gap?: Gap) {
@@ -178,6 +199,12 @@ function createReplica(chat: Held<typeof Chat>, conversation: string) {
       return () => {
         listeners.delete(listener);
       };
+    },
+    /** Asks again for the transcript a switch is waiting for. */
+    retrySwitch() {
+      if (!next) return;
+      update({ switching: { branch: next.part.branch } });
+      next.part.ref.retry();
     },
     loadEarlier: () => load(),
     fillGap: (gap: Gap) => load(gap),

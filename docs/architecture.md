@@ -151,11 +151,17 @@ there, with pi's rules (`plugins/chat/branches.ts`, ported from p2's tree).
   ends at the point, the current one first; otherwise it forks the branch that
   stores the point (`tx.forkConversation`), or creates a new conversation
   before the first message. Leaving a branch with no messages of its own drops
-  it from `alex.branches`; its Durable record stays, unlisted. The busy check,
-  the drop, the fork, the model, and the switch commit together.
+  it from `alex.branches`; its Durable record stays, unlisted. Membership,
+  reuse, the busy check, the drop, the fork, the model, and the switch are
+  decided and written in one commit; only the picked entry and the one before
+  it, which never change, are read first.
 - **Refused while running.** Every switch fails with `conversation_busy`
   ("Stop the conversation first") while the current branch has a run or queued
-  input, so status, stop, and unread only ever need the current branch.
+  input, so status, stop, and unread only ever need the current branch. Sends,
+  continues, and configure check the current branch inside their own commit
+  and go around again if a switch committed first, so nothing is admitted to a
+  branch left behind. A request ID is one request across branches: a retry
+  after a switch answers the submission admitted before it.
 - **Labels** are written once, when a branch is added: the picked message's
   first 200 characters on one line. Conversation 1's label is null and shows
   the title. There is no rename.
@@ -189,9 +195,15 @@ In the page, every action is an icon with an `aria-label` and a tooltip:
   where a message has two or more continuations, and each branch's label shows
   where it starts.
 - **The Cancel bar** ("Branched from ‹label›" with ✕) follows a pick that
-  changed the branch. ✕ switches back and leaves the composer alone. The bar
-  goes once a message is sent or the branch changes, and it lives only in the
-  page's history entry (`branch-bar.ts`).
+  changed the branch. ✕ switches back and leaves the composer alone. Picks in
+  a row without sending keep it pointing at the last branch that survives,
+  since each empty branch left is dropped. The bar goes once a message is sent
+  or the branch changes. It lives in the page's history entry
+  (`branch-bar.ts`) with the page load's ID, so Back and forward keep it and a
+  reload or another device shows none.
+- **Switching** keeps the previous branch's transcript shown until the new
+  one's first view. A slow switch says so, and a failed one says the messages
+  shown are the previous branch's and offers **Try again**.
 - A search hit in another branch switches to it before the page scrolls to the
   message.
 

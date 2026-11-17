@@ -53,6 +53,8 @@ export const branchesSchema = obj({
   branches: arr(obj({ id: branchId, label: nullable(str()) })),
 });
 export type ChatBranches = Static<typeof branchesSchema>;
+/** What a branch change did: the current branch after it, and the empty branch it left and dropped, if any. */
+const switched = { branch: branchId, dropped: nullable(branchId) };
 /** At most this many characters of a tree node's text or a branch label. */
 export const PREVIEW_LENGTH = 200;
 /** A message in the tree: a user message or a turn's final answer, on one line. */
@@ -112,10 +114,10 @@ const methods = {
   /** Continues at `entry` with pi's rules; `text` is the picked user message's, for the composer. */
   navigate: method(
     obj({ entry: entryId }),
-    obj({ branch: branchId, text: nullable(str()) }),
+    obj({ ...switched, text: nullable(str()) }),
   ),
   /** Continues at the end of a listed branch. */
-  select: method(obj({ branch: branchId })),
+  select: method(obj({ branch: branchId }), obj(switched)),
 };
 /** Every `Chat` method, in one place for its variants. */
 export const CHAT_METHODS = Object.keys(methods) as (keyof typeof methods)[];

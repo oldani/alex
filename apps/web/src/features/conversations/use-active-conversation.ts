@@ -14,7 +14,7 @@ import {
   restoreComposerText,
   setComposerText,
 } from "@/features/composer/composer-text";
-import { useBranchBar } from "./branch-bar";
+import { nextBar, useBranchBar } from "./branch-bar";
 import { useConversationStart } from "@/features/composer/use-conversation-starts";
 
 /**
@@ -33,7 +33,10 @@ export function useActiveConversation(
   const busy = useReplicaState(replica, (s) =>
     s.view ? isBusy(s.view.docs["pi.live"]) : undefined,
   );
-  const liveError = useReplicaState(replica, (s) => s.error);
+  const liveError = useReplicaState(
+    replica,
+    (s) => s.error || s.transcriptError,
+  );
   const ended = useReplicaState(replica, (s) => !!s.ended);
   const failed = state?.kind === "failed" ? state.cause.error : undefined;
   const [error, setError] = useState("");
@@ -135,14 +138,14 @@ export function useActiveConversation(
       return false;
     }
   }
-  /** Records the Cancel bar for a switch from `before` to `branch` (none when nothing changed). */
+  /** Records the Cancel bar after a switch from `before` (kept when nothing changed). */
   function switched(
     conversation: string,
     before: string | undefined,
-    branch: string,
+    result: { branch: string; dropped: string | null },
   ) {
-    if (before !== undefined && branch !== before)
-      branchBar.set({ conversation, previous: before, branch });
+    const next = nextBar(stored, conversation, before, result);
+    if (next !== stored) branchBar.set(next);
   }
   /** Continues at `entry` with pi's rules; rejects with the server's reason (a running conversation). */
   async function pick(entry: number) {
@@ -150,7 +153,7 @@ export function useActiveConversation(
     const result = await commands.navigate(id, entry);
     // The picked message is typed again: it replaces the composer's text without asking, as in pi.
     if (result.text !== null) setComposerText(id, result.text);
-    switched(id, current, result.branch);
+    switched(id, current, result);
     focusComposer();
   }
   return {
@@ -171,8 +174,7 @@ export function useActiveConversation(
     selectBranch: (branch: string) =>
       run(async (id) => {
         if (branch === current) return;
-        await commands.selectBranch(id, branch);
-        switched(id, current, branch);
+        switched(id, current, await commands.selectBranch(id, branch));
       }),
     /** The Cancel bar: the pick that changed the branch, while that branch is current. */
     branchBar: bar,

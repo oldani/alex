@@ -167,13 +167,18 @@ test("branching from an answer: tree, labels, reuse, drops, model, and usage", {
   // Branch 1's last answer reuses branch 1.
   assert.deepEqual(await c.chat.navigate({ entry: answerTwo }, ctx), {
     branch: "1",
+    dropped: null,
     text: null,
   });
   await c.current("1");
   // A branch left without messages of its own is dropped.
   const empty = await c.chat.navigate({ entry: answerOne }, ctx);
+  assert.equal(empty.dropped, null);
   await c.current(empty.branch);
-  await c.chat.select({ branch: fork.branch }, ctx);
+  assert.deepEqual(await c.chat.select({ branch: fork.branch }, ctx), {
+    branch: fork.branch,
+    dropped: empty.branch,
+  });
   await c.current(fork.branch);
   const listed = ["1", fork.branch, again.branch];
   assert.deepEqual(
@@ -315,4 +320,38 @@ test("search finds each branch's messages, also after the index is rebuilt", {
     ctx,
   );
   await expect();
+});
+
+test("sends stay with the current branch: a retry after a switch, a send racing a switch", {
+  timeout: 60000,
+}, async (t) => {
+  const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
+  t.after(() => f.close());
+  const c = await conversation(f, "One");
+  const requestId = uuidv7();
+  const first = await c.chat.send({ content: "Two", requestId }, ctx);
+  await answered(c.transcript, "Two");
+  const fork = await c.chat.navigate(
+    { entry: c.entry("assistant", "Answer to One") },
+    ctx,
+  );
+  await c.current(fork.branch);
+  // The answer to the first send was lost; its retry after the switch is the same submission.
+  assert.deepEqual(
+    await c.chat.send({ content: "Two", requestId }, ctx),
+    first,
+  );
+  const branch = await f.transcript(c.conversationId, fork.branch);
+  assert.ok(!said(branch.view.value, "user", "Two"));
+  // Whichever commits first, the message lands on the branch that is current afterwards.
+  const [sent, switched] = await Promise.allSettled([
+    c.chat.send({ content: "Three", requestId: uuidv7() }, ctx),
+    c.chat.select({ branch: "1" }, ctx),
+  ]);
+  assert.equal(sent.status, "fulfilled");
+  if (switched.status === "rejected")
+    assert.match(String(switched.reason), /Stop the conversation first/);
+  const current = c.chat.branches.value.current;
+  const shown = current === "1" ? c.transcript : branch;
+  await answered(shown, "Three");
 });
