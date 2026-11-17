@@ -195,11 +195,42 @@ Tool cards, file views, and codemode scripts render code with Pierre, using
 the Highlights backend and light and dark themes. Pierre loads lazily, outside
 the initial bundle.
 
+## Artifacts are snapshots in the worker
+
+The agent writes HTML pages and Markdown documents for the owner through one
+tool, `artifact`, whose `action` is `write`, `edit`, `read`, `list`, or
+`delete`. The `artifacts` worker plugin keeps them in the worker's store, so
+they belong to the conversation and go when it is deleted. Nothing is written
+to the project folder.
+
+- Each version is a snapshot, written once. A `path` copies a file's current
+  text from the conversation folder, with the files plugin's path checks; later
+  changes to the file don't reach the artifact.
+- A write without an ID makes one from the title, a lowercase slug, adding
+  `-2`, `-3`, and so on when the slug is taken. A write with an ID adds its next
+  version and keeps its kind. `edit` applies exact replacements to the latest
+  version: each `old` must occur exactly once, or nothing is written.
+- A version holds at most 2 MiB of UTF-8 (`artifact_too_large`).
+- Each version records the tool call that wrote it. A call that Durable replays
+  after a crash finds its own version and answers it, so the tool is replay
+  safe.
+- Delete only marks the artifact deleted and keeps its versions. Writing to the
+  ID again brings it back.
+- Every action answers `{ id, kind, title, version }` as structured output,
+  for codemode scripts, and as `details.artifact`, for the transcript's cards.
+  Codemode keeps no nested results, so the plugin's `afterTool` hook adds each
+  nested write's `details` to the codemode call's list of calls.
+
+Owner-only `ConversationArtifacts` lists the artifacts and reads any version.
+
 ## Messages are never lost or sent twice
 
 A new conversation needs an explicit model and thinking level, or saved
 defaults. Alex never picks a model on its own or substitutes one. Each model
-remembers its last thinking level in the `thinkingByModel` setting.
+remembers its last thinking level in the `thinkingByModel` setting. Cycle
+thinking uses **Cmd+Shift+Space** on Mac or **Ctrl+Shift+Space** elsewhere;
+Cmd/Ctrl+Shift+T belongs to the browser's reopen-closed-tab command. The
+command palette shows the same shortcut.
 
 The browser outbox shows a message at once. It then sends messages in order,
 each with a UUIDv7 request ID that makes `Chat.send` idempotent. A retry after

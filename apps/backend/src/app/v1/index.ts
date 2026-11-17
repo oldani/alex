@@ -115,6 +115,8 @@ export {
 } from "./refs.ts";
 /** Alex domain error codes, safe to expose over links. */
 export type ErrorCode =
+  | "artifact_not_found"
+  | "artifact_too_large"
   | "branch_not_found"
   | "commit_not_found"
   | "conversation_not_found"

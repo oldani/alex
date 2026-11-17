@@ -47,8 +47,10 @@ The Durable examples named below are in
    transcript, a **Summarizing…** state, and a failure banner with **Retry**.
    See `24-compaction.ts`.
 2. **Fork and reset.** Fork copies a conversation up to an entry into a new
-   conversation and worker. `/reset [handoff]` clears the context. See
-   `../pi/apps/p2/plugins/sessions/`.
+   conversation and worker. `/reset [handoff]` clears the context. Fork copies
+   the artifact versions whose `callId` belongs to an entry at or before the
+   fork point, with their `artifacts` rows; later ones stay with the original.
+   See `../pi/apps/p2/plugins/sessions/`.
 3. **Subagents.** Foreground subagents come first, nested in tool cards, then
    background ones. They live in the parent's worker. See
    `21-subagent-foreground.ts` and `22-subagent-background.ts`.

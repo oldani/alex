@@ -1,0 +1,366 @@
+// The agent's `artifact` tool: one tool with an `action`, so it costs few prompt tokens and codemode scripts call it as
+// `tools.artifact(...)`. The store it writes through lives in `worker.ts`.
+import {
+  defineExtension,
+  defineTool,
+  section,
+  type ToolExecutionApi,
+} from "@earendil-works/pi-durable";
+import {
+  arr,
+  int,
+  obj,
+  oneOf,
+  opt,
+  str,
+  union,
+  type Static,
+} from "@earendil-works/pi-schema";
+import { domainError, invalid, forbidden } from "@alex/app/v1";
+import type { Context } from "@alex/app/v1/node";
+import {
+  ARTIFACT_ID,
+  MAX_ARTIFACT_BYTES,
+  type ArtifactKind,
+  type ArtifactSummary,
+  type ArtifactVersion,
+} from "./contract.ts";
+
+export type Edit = { old: string; new: string };
+/** What each action answers: the artifact and the version it acted on. */
+export type ArtifactRef = {
+  id: string;
+  kind: ArtifactKind;
+  title: string;
+  version: number;
+};
+/** What the tool reaches: the conversation's artifacts in the worker store. */
+export type ArtifactStore = {
+  list(context: Context): Promise<ArtifactSummary[]>;
+  read(
+    id: string,
+    version: number | undefined,
+    context: Context,
+  ): Promise<ArtifactVersion>;
+  write(
+    input: {
+      id?: string;
+      title?: string;
+      kind?: ArtifactKind;
+      content: string;
+      callId: string;
+    },
+    context: Context,
+  ): Promise<ArtifactRef>;
+  edit(
+    id: string,
+    edits: readonly Edit[],
+    callId: string,
+    context: Context,
+  ): Promise<ArtifactRef>;
+  remove(id: string, context: Context): Promise<ArtifactRef>;
+};
+/** `details` of an `artifact` result: what the transcript's card shows. */
+export type ArtifactDetails = { artifact: ArtifactRef & { deleted?: true } };
+
+const PROMPT = `Use the artifact tool to give the owner something to look at or use: an HTML page (a chart, a tool, a prototype, a report) or a Markdown document longer than a reply.
+- write creates an artifact (kind html or md, a title, and content or a path); write with an id adds its next version. edit applies exact replacements to the latest version (each old text must occur exactly once). Every version is kept, and older ones stay visible in the conversation.
+- path copies a file's current text from the conversation folder; later changes to the file don't reach the artifact.
+- The owner sees each written version in the conversation, beside it, or full screen. Don't paste the content into your reply.
+- An HTML page runs in a sandboxed frame. Make it self-contained: inline CSS and JavaScript, or https CDN links. Requests to local addresses, forms, and popups are blocked.
+- Keep an artifact under 2 MiB.`;
+
+const kinds = oneOf(["html", "md"]);
+const parameters = obj({
+  action: oneOf(["write", "edit", "read", "list", "delete"], {
+    description: "What to do",
+  }),
+  id: opt(
+    str({
+      pattern: ARTIFACT_ID,
+      description:
+        "The artifact. write without an id creates one, named from the title.",
+    }),
+  ),
+  title: opt(str({ minLength: 1, maxLength: 200 })),
+  kind: opt(kinds),
+  content: opt(str({ description: "write: the whole text" })),
+  path: opt(
+    str({
+      minLength: 1,
+      maxLength: 4096,
+      description:
+        "write: a file relative to the conversation folder to copy instead of content",
+    }),
+  ),
+  edits: opt(
+    arr(obj({ old: str({ minLength: 1 }), new: str() }), {
+      minItems: 1,
+      maxItems: 100,
+      description: "edit: exact replacements in the latest version",
+    }),
+  ),
+  version: opt(int({ minimum: 1, description: "read: default the latest" })),
+});
+type Args = Static<typeof parameters>;
+const ref = {
+  id: str(),
+  kind: kinds,
+  title: str(),
+  version: int(),
+};
+const output = union([
+  obj({ ...ref, content: opt(str()) }),
+  obj({ artifacts: arr(obj(ref)) }),
+]);
+
+/** The kind a file's extension names, if any. */
+export function kindOfPath(path: string): ArtifactKind | undefined {
+  const extension = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase();
+  if (extension === "html" || extension === "htm") return "html";
+  if (extension === "md" || extension === "markdown") return "md";
+  return undefined;
+}
+
+/** A slug of `title` that `taken` doesn't hold: `-2`, `-3`, and so on when it does. */
+export function freeId(title: string, taken: (id: string) => boolean) {
+  const slug =
+    title
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 56)
+      .replace(/-+$/, "") || "artifact";
+  if (!taken(slug)) return slug;
+  for (let n = 2; ; n++) if (!taken(`${slug}-${n}`)) return `${slug}-${n}`;
+}
+
+/** Content within bounds: at most `MAX_ARTIFACT_BYTES` of UTF-8. Answers its size. */
+export function checkContent(content: string) {
+  const bytes = Buffer.byteLength(content, "utf8");
+  if (bytes > MAX_ARTIFACT_BYTES)
+    throw domainError(
+      "artifact_too_large",
+      `The artifact is ${bytes} bytes; the limit is ${MAX_ARTIFACT_BYTES} (2 MiB)`,
+    );
+  return bytes;
+}
+
+/** `edits` applied to `text`, all or none: each `old` must occur exactly once, and no two may overlap. */
+export function applyEdits(text: string, edits: readonly Edit[]) {
+  const problems: string[] = [];
+  const ranges: { start: number; end: number; text: string }[] = [];
+  edits.forEach((edit, index) => {
+    const at = text.indexOf(edit.old);
+    if (at < 0) problems.push(`edits[${index}]: old text not found`);
+    else if (text.indexOf(edit.old, at + 1) >= 0)
+      problems.push(
+        `edits[${index}]: old text occurs more than once; include more context`,
+      );
+    else ranges.push({ start: at, end: at + edit.old.length, text: edit.new });
+  });
+  if (problems.length) throw invalid("args", problems.join("\n"));
+  ranges.sort((a, b) => a.start - b.start);
+  for (let index = 1; index < ranges.length; index++)
+    if ((ranges[index]?.start ?? 0) < (ranges[index - 1]?.end ?? 0))
+      throw invalid("args", "Two edits overlap; merge them into one");
+  let next = text;
+  for (const range of [...ranges].reverse())
+    next = next.slice(0, range.start) + range.text + next.slice(range.end);
+  return next;
+}
+
+/** Rejects paths that aren't plain relative paths, or that reach into `.git`, as the files plugin does. */
+function validPath(path: string) {
+  if (
+    path.startsWith("/") ||
+    path.startsWith("~") ||
+    path.includes("\0") ||
+    path.includes("\\") ||
+    path
+      .split("/")
+      .some((p) => !p || p === "." || p === ".." || p.toLowerCase() === ".git")
+  )
+    throw invalid(
+      "args",
+      "path must be a file path relative to the conversation folder",
+    );
+}
+
+/** A file's text in the conversation folder, read through the call's execution environment. */
+async function readPath(
+  api: ToolExecutionApi,
+  path: string,
+  context: Context,
+): Promise<string> {
+  validPath(path);
+  const env = api.env;
+  if (!env) throw new Error("No execution environment");
+  const unwrap = <T>(
+    result: { ok: true; value: T } | { ok: false; error: Error },
+  ) => {
+    if (!result.ok) throw invalid("args", `${path}: ${result.error.message}`);
+    return result.value;
+  };
+  const root = unwrap(await env.canonicalPath(env.cwd, context));
+  const target = unwrap(
+    await env.canonicalPath(
+      unwrap(await env.joinPath([root, path], context)),
+      context,
+    ),
+  );
+  // Symlinks that leave the folder are refused.
+  if (target !== root && !target.startsWith(`${root.replace(/\/$/, "")}/`))
+    throw forbidden("File leaves the conversation folder");
+  const info = unwrap(await env.fileInfo(target, context));
+  if (info.size > MAX_ARTIFACT_BYTES)
+    throw domainError(
+      "artifact_too_large",
+      `${path} is ${info.size} bytes; the limit is ${MAX_ARTIFACT_BYTES} (2 MiB)`,
+    );
+  return unwrap(await env.readTextFile(target, context));
+}
+
+const describe = (a: ArtifactRef) =>
+  `"${a.id}" (${a.kind}, "${a.title}") version ${a.version}`;
+
+async function run(
+  store: ArtifactStore,
+  args: Args,
+  api: ToolExecutionApi,
+  context: Context,
+) {
+  const result = (
+    artifact: ArtifactRef,
+    text: string,
+    extra: { content?: string; deleted?: true } = {},
+  ) => {
+    const { content, deleted } = extra;
+    const details: ArtifactDetails = {
+      artifact: { ...artifact, ...(deleted ? { deleted } : {}) },
+    };
+    return {
+      output: [{ type: "text" as const, text }],
+      structuredOutput: {
+        ...artifact,
+        ...(content === undefined ? {} : { content }),
+      },
+      details,
+    };
+  };
+  const requireId = () => {
+    if (!args.id) throw invalid("args", `${args.action} needs an id`);
+    return args.id;
+  };
+  switch (args.action) {
+    case "write": {
+      if ((args.content === undefined) === (args.path === undefined))
+        throw invalid("args", "write needs exactly one of content or path");
+      const content =
+        args.path === undefined
+          ? (args.content ?? "")
+          : await readPath(api, args.path, context);
+      const kind =
+        args.kind ??
+        (args.path === undefined ? undefined : kindOfPath(args.path));
+      const title =
+        args.title ??
+        args.path
+          ?.split("/")
+          .at(-1)
+          ?.replace(/\.[^.]+$/, "");
+      const written = await store.write(
+        {
+          ...(args.id === undefined ? {} : { id: args.id }),
+          ...(title ? { title } : {}),
+          ...(kind === undefined ? {} : { kind }),
+          content,
+          callId: api.callId,
+        },
+        context,
+      );
+      return result(written, `Wrote artifact ${describe(written)}.`);
+    }
+    case "edit": {
+      if (!args.edits) throw invalid("args", "edit needs edits");
+      const edited = await store.edit(
+        requireId(),
+        args.edits,
+        api.callId,
+        context,
+      );
+      return result(edited, `Edited artifact ${describe(edited)}.`);
+    }
+    case "read": {
+      const read = await store.read(requireId(), args.version, context);
+      const { content, ...artifact } = read;
+      return result(artifact, `Artifact ${describe(artifact)}:\n\n${content}`, {
+        content,
+      });
+    }
+    case "list": {
+      const artifacts = (await store.list(context))
+        .filter((a) => !a.deleted)
+        .map(({ id, kind, title, version }) => ({ id, kind, title, version }));
+      return {
+        output: [
+          {
+            type: "text" as const,
+            text: artifacts.length
+              ? artifacts
+                  .map(
+                    (a) => `- ${a.id} (${a.kind}, v${a.version}): ${a.title}`,
+                  )
+                  .join("\n")
+              : "No artifacts.",
+          },
+        ],
+        structuredOutput: { artifacts },
+      };
+    }
+    case "delete": {
+      const removed = await store.remove(requireId(), context);
+      return result(removed, `Deleted artifact "${removed.id}".`, {
+        deleted: true,
+      });
+    }
+  }
+}
+
+export function createArtifactExtension(store: ArtifactStore) {
+  return defineExtension({
+    name: "alex.artifacts",
+    sections: [section("artifacts", () => PROMPT)],
+    tools: [
+      defineTool({
+        name: "artifact",
+        description:
+          "Write, edit, read, list, or delete the conversation's artifacts: HTML pages and Markdown documents the owner sees beside the chat. Every version is kept.",
+        parameters,
+        structuredOutputSchema: output,
+        // A replay finds the version its call ID wrote, so it never writes a second one.
+        replay: "safe",
+        async execute(args, api, context) {
+          try {
+            const answer = await run(store, args, api, context);
+            if ("details" in answer && answer.details)
+              await api.details(answer.details, context);
+            return answer;
+          } catch (error) {
+            if (context.abortSignal?.aborted) throw error;
+            return {
+              output: [
+                {
+                  type: "text" as const,
+                  text: error instanceof Error ? error.message : String(error),
+                },
+              ],
+              isError: true,
+            };
+          }
+        },
+      }),
+    ],
+  });
+}
