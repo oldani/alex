@@ -48,6 +48,14 @@ page. Leaving a sign-in page cancels a sign-in that is still running.
 Disconnecting a provider and signing out every device ask for confirmation.
 Removing a project and signing out another device don't.
 
+## Conversation transcript
+
+Assistant text, thinking, and tool blocks sit close together; owner messages
+have extra space before them to distinguish turns. Copy actions sit just below
+the message text. Both owner and assistant messages can be copied; copying an
+owner message copies its text, not its image attachments. Owner message actions
+appear on hover or keyboard focus, and stay visible on touch screens.
+
 ## Keyboard shortcuts
 
 Ctrl replaces ⌘ on Windows and Linux. Shortcuts pause while another overlay is

@@ -92,14 +92,7 @@ function MessageAction({
   );
 }
 
-function AssistantMessage({
-  text,
-  onBranch,
-}: {
-  text: string;
-  /** Branch from here: continues after this answer. */
-  onBranch: (() => void) | undefined;
-}) {
+function CopyMessageAction({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -108,22 +101,35 @@ function AssistantMessage({
   }, [copied]);
 
   return (
+    <MessageAction
+      disabled={!text}
+      label={copied ? "Copied message" : "Copy message"}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(
+          () => setCopied(true),
+          () => setCopied(false),
+        );
+      }}
+    >
+      {copied ? <CheckIcon /> : <CopyIcon />}
+    </MessageAction>
+  );
+}
+
+function AssistantMessage({
+  text,
+  onBranch,
+}: {
+  text: string;
+  /** Branch from here: continues after this answer. */
+  onBranch: (() => void) | undefined;
+}) {
+  return (
     <Message>
-      <MessageContent>
+      <MessageContent className="gap-1">
         <Markdown text={text} />
         <MessageFooter>
-          <MessageAction
-            disabled={!text}
-            label={copied ? "Copied message" : "Copy message"}
-            onClick={() => {
-              void navigator.clipboard?.writeText(text).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              );
-            }}
-          >
-            {copied ? <CheckIcon /> : <CopyIcon />}
-          </MessageAction>
+          <CopyMessageAction text={text} />
           {onBranch && (
             <MessageAction label="Branch from here" onClick={onBranch}>
               <GitBranchPlus />
@@ -238,7 +244,7 @@ function Row({
           : item.content;
       return (
         <Message align="end">
-          <MessageContent>
+          <MessageContent className="gap-1">
             <MessageHeader>
               You
               {item.outgoing && (
@@ -264,17 +270,23 @@ function Row({
                 )}
               </BubbleContent>
             </Bubble>
-            {item.editable && entryId !== undefined && (
-              // On hover and keyboard focus; always on touch screens, which have no hover.
-              <MessageFooter className="opacity-0 transition-opacity duration-150 ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100">
+            {/* On hover and keyboard focus; always on touch screens, which have no hover. */}
+            <MessageFooter className="opacity-0 transition-opacity duration-150 ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100">
+              <CopyMessageAction
+                text={parts
+                  .filter((part) => part.type === "text")
+                  .map((part) => part.text)
+                  .join("")}
+              />
+              {item.editable && entryId !== undefined && (
                 <MessageAction
                   label="Edit message"
                   onClick={() => onBranch(entryId)}
                 >
                   <Pencil />
                 </MessageAction>
-              </MessageFooter>
-            )}
+              )}
+            </MessageFooter>
           </MessageContent>
         </Message>
       );
@@ -434,7 +446,7 @@ export function ConversationView({
       />
       <MessageScroller>
         <MessageScrollerViewport>
-          <MessageScrollerContent className="mx-auto max-w-3xl p-4 md:p-8">
+          <MessageScrollerContent className="mx-auto max-w-3xl gap-3 p-4 md:p-8">
             {/* Like pi's startup header: what this conversation loads, above its history. */}
             {!items.some((item) => item.kind === "loadEarlier") && (
               <ResourcesPanel state={resources} />
@@ -446,6 +458,7 @@ export function ConversationView({
                 scrollAnchor={item.kind === "user"}
                 className={cn(
                   "group/row -mx-2 rounded-lg px-2 transition-colors duration-700",
+                  item.kind === "user" && "mt-3",
                   highlight !== undefined &&
                     item.entryId === highlight &&
                     "bg-accent",
