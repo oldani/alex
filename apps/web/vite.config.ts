@@ -64,19 +64,21 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       ...Object.fromEntries(
-        ["/chord", "/owner", "/signin", "/signout"].map((path) => [
-          path,
-          {
-            target: "http://127.0.0.1:3000",
-            ws: true,
-            changeOrigin: true,
-            headers: {
-              "x-forwarded-host": "localhost:5173",
-              "x-forwarded-proto": "http",
-              "x-alex-vite": "1",
+        ["/chord", "/owner", "/signin", "/signout", "/artifact-frame"].map(
+          (path) => [
+            path,
+            {
+              target: "http://127.0.0.1:3000",
+              ws: true,
+              changeOrigin: true,
+              headers: {
+                "x-forwarded-host": "localhost:5173",
+                "x-forwarded-proto": "http",
+                "x-alex-vite": "1",
+              },
             },
-          },
-        ]),
+          ],
+        ),
       ),
     },
   },

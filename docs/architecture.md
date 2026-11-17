@@ -223,6 +223,21 @@ to the project folder.
 
 Owner-only `ConversationArtifacts` lists the artifacts and reads any version.
 
+`GET /artifact-frame?conversation=<id>&id=<artifact>&version=<n>` serves one
+version of an HTML artifact for a frame. It needs the owner's session and isn't
+a page route, so another site can't navigate to it with the cookie. Reading
+starts the conversation's worker if it is idle. Markdown, unknown IDs, and
+conversations without a catalog row answer 404.
+
+- The answer's CSP sandboxes the page with `allow-scripts`, so it runs with an
+  opaque origin: it can't read the owner's cookie, call `/chord`, or touch the
+  app's DOM. It may load https resources, but not the app's origin, and has no
+  `unsafe-eval`, forms, or frames. `frame-ancestors 'self'` lets only the app
+  frame it, and the app's own CSP adds `frame-src 'self'`.
+- One script runs before the page's own. It posts the content height, errors,
+  console warnings, and CSP violations to the parent as
+  `{ channel: "alex-artifact", … }`.
+
 ## Messages are never lost or sent twice
 
 A new conversation needs an explicit model and thinking level, or saved
@@ -230,7 +245,8 @@ defaults. Alex never picks a model on its own or substitutes one. Each model
 remembers its last thinking level in the `thinkingByModel` setting. Cycle
 thinking uses **Cmd+Shift+Space** on Mac or **Ctrl+Shift+Space** elsewhere;
 Cmd/Ctrl+Shift+T belongs to the browser's reopen-closed-tab command. The
-command palette shows the same shortcut.
+command palette and keyboard hints use the same shortcut table, including the
+Space key's readable label.
 
 The browser outbox shows a message at once. It then sends messages in order,
 each with a UUIDv7 request ID that makes `Chat.send` idempotent. A retry after
