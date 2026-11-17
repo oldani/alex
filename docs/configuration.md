@@ -24,15 +24,14 @@ delete the file that the error names.
 
 ## Environment variables
 
-| Variable                 | Default          | Meaning                                                                |
-| ------------------------ | ---------------- | ---------------------------------------------------------------------- |
-| `ALEX_HOME`              | `~/.alex`        | Private data directory                                                 |
-| `HOST`                   | `127.0.0.1`      | Listen address. Alex refuses non-loopback addresses                    |
-| `PORT`                   | `3000`           | Backend port. The proxy target in `apps/web/vite.config.ts` stays 3000 |
-| `ALEX_PUBLIC_URL`        | Unset            | HTTPS origin for device links. Alex allows its host                    |
-| `ALEX_ALLOWED_HOSTS`     | Unset            | More allowed hosts, comma-separated, with an optional port, no scheme  |
-| `ALEX_WEB_DIST`          | `apps/web/dist`  | Built web app directory                                                |
-| `ALEX_MODEL_CATALOG_URL` | `https://pi.dev` | Model catalog origin. `off` keeps the cached and bundled catalogs      |
+| Variable             | Default         | Meaning                                                                |
+| -------------------- | --------------- | ---------------------------------------------------------------------- |
+| `ALEX_HOME`          | `~/.alex`       | Private data directory                                                 |
+| `HOST`               | `127.0.0.1`     | Listen address. Alex refuses non-loopback addresses                    |
+| `PORT`               | `3000`          | Backend port. The proxy target in `apps/web/vite.config.ts` stays 3000 |
+| `ALEX_PUBLIC_URL`    | Unset           | HTTPS origin for device links. Alex allows its host                    |
+| `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, with an optional port, no scheme  |
+| `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                                |
 
 Relative `ALEX_HOME` and `ALEX_WEB_DIST` values resolve from the backend's
 working directory. Alex ignores provider variables such as `ANTHROPIC_API_KEY`,

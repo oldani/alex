@@ -11,16 +11,16 @@ import {
   type Provider,
 } from "@earendil-works/pi-ai";
 
-const CATALOG_BASE_URL = "https://pi.dev";
+const CATALOG_URL = "https://pi.dev";
 const ATTEMPT_TIMEOUT_MS = 10_000;
-/** A fetched catalog stays fresh this long; an unforced refresh inside the window sends no request. */
+/** The server checks this often; an unforced refresh within this time of the last fetch sends no request. */
 export const CATALOG_FRESH_MS = 4 * 60 * 60 * 1000;
 const MODEL_TYPES: readonly ModelType[] = ["chat", "image", "classifier"];
 
 export type CatalogOptions = {
   /** The data time of pi-ai's bundled models: an older remote catalog is ignored. */
   generatedAt?: number | undefined;
-  baseUrl?: string;
+  /** Tests replace the network. */
   fetch?: typeof fetch;
 };
 
@@ -60,7 +60,7 @@ export function withRemoteCatalog(
   provider: Provider,
   options: CatalogOptions = {},
 ): Provider {
-  const { generatedAt, baseUrl = CATALOG_BASE_URL } = options;
+  const { generatedAt } = options;
   const request = options.fetch ?? fetch;
   let dynamic: readonly AnyModel[] = [];
   const newer = (entry: ModelsStoreEntry | undefined) =>
@@ -97,7 +97,7 @@ export function withRemoteCatalog(
         return;
       const url = new URL(
         `/api/models/providers/${encodeURIComponent(provider.id)}`,
-        baseUrl,
+        CATALOG_URL,
       );
       url.searchParams.set("types", MODEL_TYPES.join(","));
       // Revalidate only when a cached body backs the validator, so a 304 never empties the overlay.

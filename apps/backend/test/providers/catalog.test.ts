@@ -43,7 +43,7 @@ test("the server fetches a connected provider's catalog, and workers read the ca
   const server = createProviderService({
     ...paths,
     providers: [withRemoteCatalog(base, { generatedAt: 0, fetch })],
-    catalogUrl: "https://catalog.test",
+    fetchCatalogs: true,
   });
   t.after(async () => {
     await server.close();

@@ -47,7 +47,7 @@ export default defineFacet((host) => {
         const service = createProviderService({
           path: join(info.home.value, "auth.json"),
           catalogPath: join(info.home.value, "model-catalog.json"),
-          catalogUrl: info.modelCatalogUrl.value,
+          fetchCatalogs: info.fetchModelCatalogs.value,
         });
         await service.start();
         return service;

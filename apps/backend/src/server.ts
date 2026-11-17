@@ -78,6 +78,8 @@ export async function createServer(
     now?: () => number;
     plugins?: ReturnType<typeof openPlugins>;
     idleMs?: number;
+    /** Fetch model catalogs from pi.dev (default). Tests turn it off to stay offline. */
+    fetchModelCatalogs?: boolean;
   } = {},
 ) {
   await privateDirectory(config.home);
@@ -155,7 +157,7 @@ export async function createServer(
         port: constant(config.port),
         publicUrl: constant(config.publicUrl ?? null),
         allowedHosts: constant(config.allowedHosts),
-        modelCatalogUrl: constant(config.modelCatalogUrl),
+        fetchModelCatalogs: constant(options.fetchModelCatalogs ?? true),
       }));
       self.contribute(OwnerAccesses, {
         owner: {

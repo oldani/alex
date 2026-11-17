@@ -16,18 +16,17 @@ import { PluginError, invalid } from "@alex/app/v1";
 import { FileCredentials } from "@alex/app/v1/node";
 import { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/all";
 import { PROVIDERS } from "./registry.js";
-import { fileModelsStore, withRemoteCatalog } from "./catalog.ts";
-
-/** How often the server checks for a stale catalog; `CATALOG_FRESH_MS` decides whether it fetches. */
-const CATALOG_CHECK_MS = 60 * 60 * 1000;
+import {
+  CATALOG_FRESH_MS,
+  fileModelsStore,
+  withRemoteCatalog,
+} from "./catalog.ts";
 
 /** The built-in providers, each static one with pi.dev's catalog on top of its bundled models. */
-export function remoteCatalogProviders(baseUrl?: string): Provider[] {
+export function remoteCatalogProviders(): Provider[] {
   const generatedAt = getBuiltinModelDataGeneratedAt();
   return PROVIDERS.map((p) =>
-    p.refreshModels
-      ? p
-      : withRemoteCatalog(p, { generatedAt, ...(baseUrl ? { baseUrl } : {}) }),
+    p.refreshModels ? p : withRemoteCatalog(p, { generatedAt }),
   );
 }
 
@@ -76,15 +75,15 @@ type Listener = (snapshot: ProvidersSnapshot) => void;
 
 /**
  * Owns credentials, the shared `Models`, provider status, and change notifications. Model catalogs
- * are cached in `catalogPath`. With `catalogUrl` (the server), the service fetches them: at
- * start, hourly once stale, and when a provider connects. Without it (workers, or fetching turned
- * off), it reloads the cache when the file changes.
+ * are cached in `catalogPath`. With `fetchCatalogs` (the server), the service fetches them from
+ * pi.dev: at start, every four hours, and when a provider connects. Without it (workers), it
+ * reloads the cache when the file changes.
  */
 export function createProviderService(options: {
   path: string;
   catalogPath: string;
   providers?: readonly Provider[];
-  catalogUrl?: string | null;
+  fetchCatalogs?: boolean;
 }) {
   const failures = new Map<string, NonNullable<ProviderStatus["error"]>>();
   const listeners = new Set<Listener>();
@@ -100,7 +99,7 @@ export function createProviderService(options: {
   });
   let snapshot: ProvidersSnapshot = { providers: [], models: [] };
   let fileError = "";
-  const fetchCatalogs = !!options.catalogUrl;
+  const fetchCatalogs = options.fetchCatalogs ?? false;
   const lifetime = new AbortController();
   let connected: Set<string> | undefined;
   const watcher = watch(dirname(options.path), (_event, name) => {
@@ -112,7 +111,7 @@ export function createProviderService(options: {
   });
   watcher.unref();
   const timer = fetchCatalogs
-    ? setInterval(() => void updateCatalogs().catch(() => {}), CATALOG_CHECK_MS)
+    ? setInterval(() => void updateCatalogs().catch(() => {}), CATALOG_FRESH_MS)
     : undefined;
   timer?.unref();
   const models = createModels({
@@ -125,8 +124,7 @@ export function createProviderService(options: {
     },
     identity: { attribution: { name: "alex", url: "http://localhost:3000" } },
   });
-  for (const p of options.providers ??
-    remoteCatalogProviders(options.catalogUrl ?? undefined))
+  for (const p of options.providers ?? remoteCatalogProviders())
     models.setProvider(p);
 
   /** Loads the cached catalogs, without network. */

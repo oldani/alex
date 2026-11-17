@@ -11,13 +11,11 @@ import { workerFixture } from "#support/workers.ts";
 import { Chat } from "#plugins/chat/contract.ts";
 test("catalog and status reads do not start workers", async (t) => {
   const temp = await temporaryHome();
-  const server = await createServer(
-    readConfig({ ALEX_HOME: temp.home, ALEX_MODEL_CATALOG_URL: "off" }),
-    {
-      listen: false,
-      lock: false,
-    },
-  );
+  const server = await createServer(readConfig({ ALEX_HOME: temp.home }), {
+    listen: false,
+    lock: false,
+    fetchModelCatalogs: false,
+  });
   const { client } = await clientOf(server.host);
   t.after(async () => {
     await client.close(ctx);

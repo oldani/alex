@@ -33,14 +33,11 @@ export const PROVIDERS=[faux.provider];
   );
   await options.prepare?.(root);
   const server = await createServer(
-    readConfig({
-      ALEX_HOME: temp.home,
-      PORT: String(options.port ?? 3000),
-      ALEX_MODEL_CATALOG_URL: "off",
-    }),
+    readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
     {
       listen: options.listen ?? false,
       lock: false,
+      fetchModelCatalogs: false,
       plugins: openPlugins(root),
       ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
     },

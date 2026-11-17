@@ -1,4 +1,12 @@
-import { local, str, num, arr, nullable, keyedRegistry } from "./index.ts";
+import {
+  local,
+  str,
+  num,
+  arr,
+  nullable,
+  keyedRegistry,
+  bool,
+} from "./index.ts";
 import type { OwnerAccess as Access } from "#src/auth/owner-access.ts";
 import type { Revocation } from "#src/hosts/identities.ts";
 import type { Context } from "@earendil-works/chord/context";
@@ -16,8 +24,8 @@ export const ServerInfo = local("alex.server-info", {
     port: num(),
     publicUrl: nullable(str()),
     allowedHosts: arr(str()),
-    /** Where the providers plugin fetches model catalogs; `null` turns fetching off. */
-    modelCatalogUrl: nullable(str()),
+    /** Whether the providers plugin fetches model catalogs from pi.dev; tests turn it off. */
+    fetchModelCatalogs: bool(),
   },
 });
 export const OwnerAccesses = keyedRegistry<{
