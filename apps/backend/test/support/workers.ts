@@ -14,6 +14,8 @@ export async function workerFixture(
     port?: number;
     idleMs?: number;
     tokensPerSecond?: number;
+    /** Changes the copied plugins before the server starts. */
+    prepare?: (root: string) => Promise<void>;
   } = {},
 ) {
   const temp = await temporaryHome();
@@ -29,8 +31,13 @@ faux.setResponses(${options.responses ?? '[fauxAssistantMessage("A deliberately 
 export const PROVIDERS=[faux.provider];
 `,
   );
+  await options.prepare?.(root);
   const server = await createServer(
-    readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
+    readConfig({
+      ALEX_HOME: temp.home,
+      PORT: String(options.port ?? 3000),
+      ALEX_MODEL_CATALOG_URL: "off",
+    }),
     {
       listen: options.listen ?? false,
       lock: false,

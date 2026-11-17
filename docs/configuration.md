@@ -24,14 +24,15 @@ delete the file that the error names.
 
 ## Environment variables
 
-| Variable             | Default         | Meaning                                                                |
-| -------------------- | --------------- | ---------------------------------------------------------------------- |
-| `ALEX_HOME`          | `~/.alex`       | Private data directory                                                 |
-| `HOST`               | `127.0.0.1`     | Listen address. Alex refuses non-loopback addresses                    |
-| `PORT`               | `3000`          | Backend port. The proxy target in `apps/web/vite.config.ts` stays 3000 |
-| `ALEX_PUBLIC_URL`    | Unset           | HTTPS origin for device links. Alex allows its host                    |
-| `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, with an optional port, no scheme  |
-| `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                                |
+| Variable                 | Default          | Meaning                                                                |
+| ------------------------ | ---------------- | ---------------------------------------------------------------------- |
+| `ALEX_HOME`              | `~/.alex`        | Private data directory                                                 |
+| `HOST`                   | `127.0.0.1`      | Listen address. Alex refuses non-loopback addresses                    |
+| `PORT`                   | `3000`           | Backend port. The proxy target in `apps/web/vite.config.ts` stays 3000 |
+| `ALEX_PUBLIC_URL`        | Unset            | HTTPS origin for device links. Alex allows its host                    |
+| `ALEX_ALLOWED_HOSTS`     | Unset            | More allowed hosts, comma-separated, with an optional port, no scheme  |
+| `ALEX_WEB_DIST`          | `apps/web/dist`  | Built web app directory                                                |
+| `ALEX_MODEL_CATALOG_URL` | `https://pi.dev` | Model catalog origin. `off` keeps the cached and bundled catalogs      |
 
 Relative `ALEX_HOME` and `ALEX_WEB_DIST` values resolve from the backend's
 working directory. Alex ignores provider variables such as `ANTHROPIC_API_KEY`,
@@ -48,6 +49,7 @@ Directories have mode 0700. Databases and secrets have mode 0600.
 | `devices.json`                           | Device labels and usage times                          |
 | `owner-token.txt`                        | Newest startup invitation                              |
 | `auth.json`                              | Plaintext provider API keys and OAuth tokens           |
+| `model-catalog.json`                     | Fetched model catalogs, a cache Alex can refetch       |
 | `server/store.sqlite`                    | Catalog, projects, settings, and provider state        |
 | `server/search.sqlite`                   | Full-text index that Alex can rebuild                  |
 | `workers/conversation/<id>/store.sqlite` | One conversation's Durable records and documents       |

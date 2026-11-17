@@ -36,6 +36,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
       port: 3000,
       allowedHosts: ["alex.example.test"],
       webDist: dist,
+      modelCatalogUrl: null,
     },
     { listen: false, lock: false, now: () => now },
   );
@@ -229,6 +230,7 @@ test("owners share settings; devices rename, add links, and revocation closes th
       port: 3000,
       allowedHosts: [],
       webDist: temp.home,
+      modelCatalogUrl: null,
     },
     { listen: false, lock: false },
   );
@@ -289,6 +291,7 @@ test("the host store and owner sessions survive a restart", async (t) => {
     port: 3000,
     allowedHosts: [],
     webDist: temp.home,
+    modelCatalogUrl: null,
   };
   let server = await createServer(config, { listen: false, lock: false });
   t.after(async () => {
@@ -334,6 +337,7 @@ test("anonymous real WebSocket upgrade is refused, and the same-home process loc
     port: 0,
     allowedHosts: [],
     webDist: temp.home,
+    modelCatalogUrl: null,
   };
   const server = await createServer(config);
   t.after(async () => {

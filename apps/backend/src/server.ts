@@ -155,6 +155,7 @@ export async function createServer(
         port: constant(config.port),
         publicUrl: constant(config.publicUrl ?? null),
         allowedHosts: constant(config.allowedHosts),
+        modelCatalogUrl: constant(config.modelCatalogUrl),
       }));
       self.contribute(OwnerAccesses, {
         owner: {

@@ -312,6 +312,16 @@ callback, OAuth refresh included, so two processes never refresh one token at
 once. Login flows run in a server native, and credentials never cross a Chord
 link.
 
+Model catalogs come from pi.dev on top of the models bundled with pi-ai, as
+in pi's coding agent. pi.dev reads pi-ai's version from the User-Agent and
+serves the newest catalog that version can run, so new models appear without
+an Alex release. Only the server fetches: at startup, hourly once a catalog is
+four hours old, when a provider connects, and when the owner presses
+**Refresh models**. It caches the catalogs in `model-catalog.json`; workers
+read that file and reload it when it changes. A failed fetch keeps the cached
+catalog. `ALEX_MODEL_CATALOG_URL=off` turns fetching off, and tests run with
+it off.
+
 A connected provider shows every model until the owner narrows the list on
 the provider's settings page. The `enabled_models` table stores the narrowed
 list. Alex deletes a list that covers the whole catalog, so models that the

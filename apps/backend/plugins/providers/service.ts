@@ -14,7 +14,22 @@ import type {
 } from "./contract.ts";
 import { PluginError, invalid } from "@alex/app/v1";
 import { FileCredentials } from "@alex/app/v1/node";
+import { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/all";
 import { PROVIDERS } from "./registry.js";
+import { fileModelsStore, withRemoteCatalog } from "./catalog.ts";
+
+/** How often the server checks for a stale catalog; `CATALOG_FRESH_MS` decides whether it fetches. */
+const CATALOG_CHECK_MS = 60 * 60 * 1000;
+
+/** The built-in providers, each static one with pi.dev's catalog on top of its bundled models. */
+export function remoteCatalogProviders(baseUrl?: string): Provider[] {
+  const generatedAt = getBuiltinModelDataGeneratedAt();
+  return PROVIDERS.map((p) =>
+    p.refreshModels
+      ? p
+      : withRemoteCatalog(p, { generatedAt, ...(baseUrl ? { baseUrl } : {}) }),
+  );
+}
 
 export function modelInfo(
   model: Model<Api>,
@@ -59,10 +74,17 @@ function methods(p: Provider): ProviderStatus["methods"] {
 
 type Listener = (snapshot: ProvidersSnapshot) => void;
 
-/** Owns credentials, the shared `Models`, provider status, and change notifications. */
+/**
+ * Owns credentials, the shared `Models`, provider status, and change notifications. Model catalogs
+ * are cached in `catalogPath`. With `catalogUrl` (the server), the service fetches them: at
+ * start, hourly once stale, and when a provider connects. Without it (workers, or fetching turned
+ * off), it reloads the cache when the file changes.
+ */
 export function createProviderService(options: {
   path: string;
+  catalogPath: string;
   providers?: readonly Provider[];
+  catalogUrl?: string | null;
 }) {
   const failures = new Map<string, NonNullable<ProviderStatus["error"]>>();
   const listeners = new Set<Listener>();
@@ -78,12 +100,24 @@ export function createProviderService(options: {
   });
   let snapshot: ProvidersSnapshot = { providers: [], models: [] };
   let fileError = "";
+  const fetchCatalogs = !!options.catalogUrl;
+  const lifetime = new AbortController();
+  let connected: Set<string> | undefined;
   const watcher = watch(dirname(options.path), (_event, name) => {
     if (name === basename(options.path)) void refresh().catch(() => {});
+    else if (!fetchCatalogs && name === basename(options.catalogPath))
+      void restore()
+        .then(refresh)
+        .catch(() => {});
   });
   watcher.unref();
+  const timer = fetchCatalogs
+    ? setInterval(() => void updateCatalogs().catch(() => {}), CATALOG_CHECK_MS)
+    : undefined;
+  timer?.unref();
   const models = createModels({
     credentials,
+    modelsStore: fileModelsStore(options.catalogPath),
     // Saved credentials are the only source: no environment variables or credential files.
     authContext: {
       env: async () => undefined,
@@ -91,7 +125,40 @@ export function createProviderService(options: {
     },
     identity: { attribution: { name: "alex", url: "http://localhost:3000" } },
   });
-  for (const p of options.providers ?? PROVIDERS) models.setProvider(p);
+  for (const p of options.providers ??
+    remoteCatalogProviders(options.catalogUrl ?? undefined))
+    models.setProvider(p);
+
+  /** Loads the cached catalogs, without network. */
+  async function restore() {
+    await models.refresh({ allowNetwork: false, signal: lifetime.signal });
+  }
+  /**
+   * Fetches the catalogs of connected providers (`providers`, or all) and answers the IDs that
+   * failed. Unforced, a catalog fetched within `CATALOG_FRESH_MS` sends no request.
+   */
+  async function updateCatalogs(
+    selection: { providers?: readonly string[]; force?: boolean } = {},
+  ) {
+    const result = await models.refresh({
+      ...selection,
+      allowNetwork: true,
+      signal: lifetime.signal,
+    });
+    await refresh();
+    return [...result.errors.keys()];
+  }
+  /** On the server, a provider that connects gets its catalog fetched at once. */
+  function fetchNewlyConnected(value: ProvidersSnapshot) {
+    if (!fetchCatalogs) return;
+    const now = new Set(
+      value.providers.filter((p) => p.stored).map((p) => p.id),
+    );
+    const added = connected ? [...now].filter((id) => !connected?.has(id)) : [];
+    connected = now;
+    if (added.length)
+      void updateCatalogs({ providers: added, force: true }).catch(() => {});
+  }
 
   function provider(id: string) {
     const value = models.getProvider(id);
@@ -165,6 +232,7 @@ export function createProviderService(options: {
         }
         snapshot = { providers: await statuses(), models: await available() };
         for (const listener of listeners) listener(snapshot);
+        fetchNewlyConnected(snapshot);
         return snapshot;
       });
     latest = next;
@@ -175,6 +243,13 @@ export function createProviderService(options: {
     models,
     credentials,
     refresh,
+    updateCatalogs,
+    /** Loads the cached catalogs and the first snapshot; the server then fetches stale catalogs. */
+    async start() {
+      await restore();
+      await refresh();
+      if (fetchCatalogs) void updateCatalogs().catch(() => {});
+    },
     get snapshot() {
       return snapshot;
     },
@@ -183,6 +258,8 @@ export function createProviderService(options: {
     },
     async close() {
       watcher.close();
+      clearInterval(timer);
+      lifetime.abort();
       await latest?.catch(() => {});
       await credentials.close();
     },

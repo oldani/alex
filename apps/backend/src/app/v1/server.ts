@@ -9,13 +9,15 @@ export const ConversationWorkers = keyedRegistry<
 export { Http, Authenticators } from "@earendil-works/chord/http";
 export { linkOrigin } from "#src/config.ts";
 export const ServerInfo = local("alex.server-info", {
-  version: 1,
+  version: 2,
   params: {},
   members: {
     home: str(),
     port: num(),
     publicUrl: nullable(str()),
     allowedHosts: arr(str()),
+    /** Where the providers plugin fetches model catalogs; `null` turns fetching off. */
+    modelCatalogUrl: nullable(str()),
   },
 });
 export const OwnerAccesses = keyedRegistry<{

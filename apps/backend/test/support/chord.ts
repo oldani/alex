@@ -30,6 +30,7 @@ function infoFacet(home: string) {
       port: constant(3000),
       publicUrl: constant(null),
       allowedHosts: constant([]),
+      modelCatalogUrl: constant(null),
     })),
   );
 }

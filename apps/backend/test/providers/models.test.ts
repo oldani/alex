@@ -25,6 +25,7 @@ test("environment keys are ignored, saved keys connect, and failed OAuth refresh
   });
   const service = createProviderService({
     path: join(temp.home, "auth.json"),
+    catalogPath: join(temp.home, "model-catalog.json"),
     providers: [provider],
   });
   t.after(async () => {

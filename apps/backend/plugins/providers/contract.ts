@@ -111,9 +111,11 @@ const methods = {
   setEnabledModels: method(
     obj({ provider: str(), modelIds: nullable(arr(str())) }),
   ),
+  /** Fetches every connected provider's catalog now; answers the names of providers that failed. */
+  refreshModels: method(undefined, obj({ failed: arr(str()) })),
 };
 export const Providers = remote("alex.providers", {
-  version: 2,
+  version: 3,
   params: {},
   hostAddress: serverHost,
   variants: { owner: { state, methods } },
@@ -133,7 +135,7 @@ export const Login = remote("alex.login", {
   },
 });
 export const ProviderData = local("alex.provider-data", {
-  version: 2,
+  version: 3,
   params: {},
   members: { ...state, ...methods },
 });

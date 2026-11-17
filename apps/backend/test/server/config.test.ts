@@ -31,6 +31,19 @@ test("config admits only loopback listening and explicit HTTPS public origins/ho
   ])
     assert.throws(() => readConfig({ ALEX_ALLOWED_HOSTS }));
 });
+test("model catalogs come from pi.dev unless configured or off", () => {
+  assert.equal(readConfig({}).modelCatalogUrl, "https://pi.dev");
+  assert.equal(
+    readConfig({ ALEX_MODEL_CATALOG_URL: "http://127.0.0.1:9000/" })
+      .modelCatalogUrl,
+    "http://127.0.0.1:9000",
+  );
+  assert.equal(
+    readConfig({ ALEX_MODEL_CATALOG_URL: "off" }).modelCatalogUrl,
+    null,
+  );
+  assert.throws(() => readConfig({ ALEX_MODEL_CATALOG_URL: "ftp://x.test" }));
+});
 test("owner links point only at HTTPS origins, or HTTP on loopback", () => {
   assert.equal(
     linkOrigin("https://alex.example.test/"),

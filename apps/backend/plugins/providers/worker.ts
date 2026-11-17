@@ -16,8 +16,9 @@ export default defineFacet((host) => {
       async () => {
         const service = createProviderService({
           path: join(worker().init.home, "auth.json"),
+          catalogPath: join(worker().init.home, "model-catalog.json"),
         });
-        await service.refresh();
+        await service.start();
         return service;
       },
       (s) => s.close(),

@@ -47,6 +47,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `server/search.sqlite` (`SCHEMA_VERSION` 3)                                    | Derived SQLite           | `plugins/search/db.ts`                                                      |
 | `devices.json`, `owner-revoked.json`                                           | JSON files               | `src/auth/owner-access.ts`                                                  |
 | `auth.json`                                                                    | pi's credentials file    | `src/app/v1/node/credentials.ts`                                            |
+| `model-catalog.json` (`version` 1)                                             | Derived JSON cache       | `plugins/providers/catalog.ts`                                              |
 | `snapshots.git/`, `snapshot.index` per worker (retired, unread)                | Git data                 | none                                                                        |
 | `alex-theme`, `alex.files.width`, `alex.artifacts.width`                       | Browser `localStorage`   | `apps/web/src/features/settings/`, `apps/web/src/components/side-panel.tsx` |
 
@@ -79,7 +80,7 @@ Never reuse these names:
    be rewritten. Reading old entry shapes is the one compatibility code Alex
    allows.
 6. **Derived data resets instead of migrating.** Only data that can be rebuilt
-   from other storage may reset, and only through its version (see
+   from other storage or refetched, such as `model-catalog.json`, may reset, and only through its version (see
    [Derived databases](#derived-databases)).
 7. **Downgrades are unsupported.** Chord refuses a stored version newer than
    the code's and fails the object, and Durable blocks a newer task. Don't run
@@ -206,6 +207,10 @@ one.
 its schema, raise `SCHEMA_VERSION` in `plugins/search/db.ts`. The next start
 drops the index, and conversations reindex as their workers start. Never store
 anything there that can't be rebuilt.
+
+`model-catalog.json` caches catalogs fetched from pi.dev. To change its shape,
+raise `FILE_VERSION` in `plugins/providers/catalog.ts`. A file of another
+version reads as empty, and the next fetch rewrites it.
 
 ### Files in `ALEX_HOME`
 

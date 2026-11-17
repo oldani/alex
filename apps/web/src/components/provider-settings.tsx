@@ -310,6 +310,7 @@ export function ProviderPage({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [key, setKey] = useState("");
   const [confirm, setConfirm] = useState<"replace" | "disconnect">();
+  const [refreshed, setRefreshed] = useState("");
   const provider = providers?.find((p) => p.id === id);
   if (!provider) return null;
   async function run(action: (r: NonNullable<typeof ref>) => Promise<unknown>) {
@@ -333,6 +334,16 @@ export function ProviderPage({ id }: { id: string }) {
     )
       setKey("");
   };
+  const refreshModels = () =>
+    run(async (r) => {
+      setRefreshed("");
+      const { failed } = await r.refreshModels(BACKGROUND_CONTEXT);
+      if (failed.length)
+        throw new Error(
+          `Couldn’t refresh ${failed.join(", ")}. Showing the models Alex already has.`,
+        );
+      setRefreshed("Models are up to date.");
+    });
   const oauth = oauthOf(provider);
   const stored = provider.stored;
   return (
@@ -422,6 +433,27 @@ export function ProviderPage({ id }: { id: string }) {
         </SettingsGroup>
       )}
       {stored && !provider.error && <ProviderModels provider={provider} />}
+      {stored && !provider.error && (
+        <SettingsGroup
+          description={
+            refreshed ? (
+              <span role="status">{refreshed}</span>
+            ) : (
+              "Alex checks for new models every few hours."
+            )
+          }
+        >
+          <Button
+            variant="ghost"
+            className="font-medium text-primary"
+            disabled={pending}
+            onClick={() => void refreshModels()}
+          >
+            {pending && <Spinner data-icon="inline-start" />}
+            Refresh models
+          </Button>
+        </SettingsGroup>
+      )}
       {stored && (
         <SettingsGroup>
           <Button

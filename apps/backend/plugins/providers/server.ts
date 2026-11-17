@@ -46,8 +46,10 @@ export default defineFacet((host) => {
       async () => {
         const service = createProviderService({
           path: join(info.home.value, "auth.json"),
+          catalogPath: join(info.home.value, "model-catalog.json"),
+          catalogUrl: info.modelCatalogUrl.value,
         });
-        await service.refresh();
+        await service.start();
         return service;
       },
       (s) => s.close(),
@@ -147,6 +149,13 @@ export default defineFacet((host) => {
         );
         return null;
       },
+      refreshModels: async () => {
+        const failed = await service.value.updateCatalogs({ force: true });
+        const names = new Map(
+          snapshot.value.providers.map((p) => [p.id, p.name]),
+        );
+        return { failed: failed.map((id) => names.get(id) ?? id) };
+      },
       startLogin: async ({ provider }) => ({
         id: await logins.value.start(provider),
       }),
@@ -166,6 +175,7 @@ export default defineFacet((host) => {
           "logout",
           "startLogin",
           "setEnabledModels",
+          "refreshModels",
         ]),
       },
     };

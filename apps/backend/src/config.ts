@@ -9,6 +9,8 @@ export type Config = {
   allowedHosts: string[];
   webDist: string;
   publicUrl?: string;
+  /** Where model catalogs come from; `null` keeps the cached and bundled catalogs. */
+  modelCatalogUrl: string | null;
 };
 
 export const localOrigin = ({ host, port }: Pick<Config, "host" | "port">) =>
@@ -118,6 +120,14 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
       throw new Error("ALEX_PUBLIC_URL must be an HTTPS origin");
     if (!allowedHosts.includes(url.host)) allowedHosts.push(url.host);
   }
+  const catalog = nonEmpty(env, "ALEX_MODEL_CATALOG_URL") ?? "https://pi.dev";
+  let modelCatalogUrl: string | null = null;
+  if (catalog !== "off") {
+    const url = new URL(catalog);
+    if (url.protocol !== "https:" && url.protocol !== "http:")
+      throw new Error("ALEX_MODEL_CATALOG_URL must be an HTTP(S) URL or off");
+    modelCatalogUrl = url.origin;
+  }
   const home = nonEmpty(env, "ALEX_HOME") ?? resolve(homedir(), ".alex");
   const webDist =
     nonEmpty(env, "ALEX_WEB_DIST") ??
@@ -128,6 +138,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     port,
     allowedHosts,
     webDist: resolve(webDist),
+    modelCatalogUrl,
     ...(publicUrl ? { publicUrl: new URL(publicUrl).origin } : {}),
   };
 }
