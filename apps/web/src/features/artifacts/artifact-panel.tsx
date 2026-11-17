@@ -1,5 +1,3 @@
-import { useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   ExternalLink,
@@ -31,7 +29,7 @@ function ArtifactList() {
   if (!shown.length)
     return (
       <p className="p-4 text-sm text-muted-foreground">
-        No artifacts yet. Ask for a page or a document, and it shows up here.
+        No artifacts yet. Ask for a page, and it shows up here.
       </p>
     );
   return (
@@ -60,68 +58,85 @@ function ArtifactList() {
   );
 }
 
-/** The top bar's buttons and title, and the body, of one artifact beside the chat or full screen. */
-function useArtifactView(panel: ArtifactView) {
+/**
+ * One artifact, beside the chat or full screen. Both are the same tree: switching between them only restyles the
+ * panel, so the page in the frame keeps what the owner did in it.
+ */
+function ArtifactViewer({ panel }: { panel: ArtifactView }) {
   const { conversation, find, ready } = useArtifacts();
   const { leave, open, replace } = usePanel();
   const artifact = find(panel.id);
   const version = panel.version ?? artifact?.version;
-  const up = parentOf(panel);
-  const header = (
-    <>
-      <Button
-        variant="ghost"
-        className={iconButton}
-        aria-label={panel.full ? "Exit full screen" : "Back"}
-        onClick={() => leave(up)}
-      >
-        {panel.full ? <Minimize2 /> : <ArrowLeft />}
-      </Button>
-      <h2
-        className="min-w-0 flex-1 truncate text-left text-sm font-medium"
-        title={artifact?.title}
-      >
-        {artifact?.title ?? panel.id}
-      </h2>
-      {artifact && !artifact.deleted && version !== undefined && (
+  const full = panel.full === true;
+  const { full: _full, ...beside } = panel;
+  const exitFull = () => leave(beside);
+  const shown = artifact && !artifact.deleted && version !== undefined;
+  return (
+    <SidePanel
+      label={artifact?.title ?? "Artifact"}
+      widthKey={WIDTH_KEY}
+      full={full}
+      onEscape={exitFull}
+      header={
         <>
-          <select
-            aria-label="Version"
-            title={`Version ${version} of ${artifact.version}`}
-            className="h-9 shrink-0 rounded-md border bg-background px-2 text-sm tabular-nums"
-            value={version}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              const { version: _shown, ...latest } = panel;
-              // The latest stays unpinned, so a new version shows when it lands.
-              replace(
-                next === artifact.version
-                  ? latest
-                  : { ...latest, version: next },
-              );
-            }}
-          >
-            {Array.from(
-              { length: artifact.version },
-              (_, i) => artifact.version - i,
-            ).map((n) => (
-              <option key={n} value={n}>
-                v{n}
-              </option>
-            ))}
-          </select>
-          {!panel.full && (
+          {!full && (
             <Button
               variant="ghost"
               className={iconButton}
-              aria-label="Full screen"
-              title="Full screen"
-              onClick={() => open({ ...panel, full: true })}
+              aria-label="Back"
+              onClick={() => leave(parentOf(panel))}
             >
-              <Maximize2 />
+              <ArrowLeft />
             </Button>
           )}
-          {artifact.kind === "html" && conversation && (
+          <h2
+            className="min-w-0 flex-1 truncate ps-1 text-left text-sm font-medium"
+            title={artifact?.title}
+          >
+            {artifact?.title ?? panel.id}
+          </h2>
+          {shown && (
+            <select
+              aria-label="Version"
+              title={`Version ${version} of ${artifact.version}`}
+              className="h-9 shrink-0 rounded-md border bg-background px-2 text-sm tabular-nums"
+              value={version}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                const { version: _shown, ...latest } = panel;
+                // The latest stays unpinned, so a new version shows when it lands.
+                replace(
+                  next === artifact.version
+                    ? latest
+                    : { ...latest, version: next },
+                );
+              }}
+            >
+              {Array.from(
+                { length: artifact.version },
+                (_, i) => artifact.version - i,
+              ).map((n) => (
+                <option key={n} value={n}>
+                  v{n}
+                </option>
+              ))}
+            </select>
+          )}
+          {shown && (
+            // One button in one place for both, so focus returns to it after full screen.
+            <Button
+              variant="ghost"
+              className={iconButton}
+              aria-label={full ? "Exit full screen" : "Full screen"}
+              title={full ? "Exit full screen" : "Full screen"}
+              onClick={() =>
+                full ? exitFull() : open({ ...panel, full: true })
+              }
+            >
+              {full ? <Minimize2 /> : <Maximize2 />}
+            </Button>
+          )}
+          {shown && artifact.kind === "html" && conversation && (
             <a
               href={frameUrl(conversation, artifact.id, version)}
               target="_blank"
@@ -133,89 +148,49 @@ function useArtifactView(panel: ArtifactView) {
               <ExternalLink />
             </a>
           )}
+          <Button
+            variant="ghost"
+            className={iconButton}
+            aria-label="Close"
+            onClick={() => leave(null)}
+          >
+            <X />
+          </Button>
         </>
-      )}
-      <Button
-        variant="ghost"
-        className={iconButton}
-        aria-label="Close"
-        onClick={() => leave(null)}
-      >
-        <X />
-      </Button>
-    </>
-  );
-  const body = !ready ? (
-    <p className="p-4 text-sm text-muted-foreground">Loading…</p>
-  ) : !artifact || artifact.deleted ? (
-    <p className="p-4 text-sm text-muted-foreground">
-      {artifact ? "Artifact deleted" : "Artifact not found"}
-    </p>
-  ) : version === undefined || !conversation ? null : artifact.kind ===
-    "html" ? (
-    <div className="absolute inset-0">
-      <ArtifactFrame
-        key={version}
-        conversation={conversation}
-        id={artifact.id}
-        version={version}
-        title={artifact.title}
-        fill
-      />
-    </div>
-  ) : (
-    <MarkdownBody
-      key={version}
-      artifact={{ id: artifact.id, version }}
-      className="absolute inset-0 overflow-y-auto px-4 py-3 md:px-6"
-    />
-  );
-  return { header, body, title: artifact?.title ?? panel.id };
-}
-
-/** Over the chat and the sidebar, in the same history entry. Escape returns to the panel. */
-function FullScreen({ panel }: { panel: ArtifactView }) {
-  const { header, body, title } = useArtifactView(panel);
-  const { leave } = usePanel();
-  const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => dialog.current?.focus(), []);
-  return createPortal(
-    <div
-      ref={dialog}
-      role="dialog"
-      aria-modal
-      aria-label={title}
-      tabIndex={-1}
-      className="safe-top safe-bottom fixed inset-0 z-50 flex flex-col bg-background outline-none"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        // Escape here never reaches the shortcut that stops the run.
-        event.preventDefault();
-        leave(parentOf(panel));
-      }}
+      }
     >
-      <div className="flex min-h-14 shrink-0 items-center gap-2 border-b px-3">
-        {header}
-      </div>
-      <div className="relative min-h-0 flex-1">{body}</div>
-    </div>,
-    document.body,
-  );
-}
-
-function Beside({ panel }: { panel: ArtifactView }) {
-  const { header, body } = useArtifactView(panel);
-  return (
-    <SidePanel label="Artifact" widthKey={WIDTH_KEY} header={header}>
-      {body}
+      {!ready ? (
+        <p className="p-4 text-sm text-muted-foreground">Loading…</p>
+      ) : !shown || !conversation ? (
+        <p className="p-4 text-sm text-muted-foreground">
+          {artifact ? "Artifact deleted" : "Artifact not found"}
+        </p>
+      ) : artifact.kind === "html" ? (
+        <div className="absolute inset-0">
+          <ArtifactFrame
+            key={version}
+            conversation={conversation}
+            id={artifact.id}
+            version={version}
+            title={artifact.title}
+            fill
+            {...(full ? { onEscape: exitFull } : {})}
+          />
+        </div>
+      ) : (
+        <MarkdownBody
+          key={version}
+          artifact={{ id: artifact.id, version }}
+          className="absolute inset-0 overflow-y-auto px-4 py-3 md:px-6"
+        />
+      )}
     </SidePanel>
   );
 }
 
 export default function ArtifactPanel({ panel }: { panel: ArtifactsView }) {
   const { leave } = usePanel();
-  if (panel.view === "artifact")
-    return panel.full ? <FullScreen panel={panel} /> : <Beside panel={panel} />;
+  if (panel.view === "artifact") return <ArtifactViewer panel={panel} />;
   return (
     <SidePanel
       label="Artifacts"

@@ -21,19 +21,21 @@ import type { Context } from "@alex/app/v1/node";
 import {
   ARTIFACT_ID,
   MAX_ARTIFACT_BYTES,
-  type ArtifactKind,
+  artifactRef,
+  artifactVersion,
+  type ArtifactDetails,
+  type ArtifactRef,
   type ArtifactSummary,
   type ArtifactVersion,
 } from "./contract.ts";
+import { FRAME_HOSTS } from "./frame.ts";
 
 export type Edit = { old: string; new: string };
-/** What each action answers: the artifact and the version it acted on. */
-export type ArtifactRef = {
-  id: string;
-  kind: ArtifactKind;
-  title: string;
-  version: number;
-};
+/**
+ * Who writes a version: the Durable task running the call, which a recovered task keeps, and the task that made the
+ * call when it is nested (a codemode script's; else 0). `callId` is the model's call ID, which other tasks may reuse.
+ */
+export type Execution = { task: number; owner: number; callId: string };
 /** What the tool reaches: the conversation's artifacts in the worker store. */
 export type ArtifactStore = {
   list(context: Context): Promise<ArtifactSummary[]>;
@@ -42,36 +44,30 @@ export type ArtifactStore = {
     version: number | undefined,
     context: Context,
   ): Promise<ArtifactVersion>;
+  /** The version task `task` wrote, if it already wrote one: a recovered write or edit answers it. */
+  receipt(task: number, context: Context): Promise<ArtifactRef | undefined>;
   write(
-    input: {
-      id?: string;
-      title?: string;
-      content: string;
-      callId: string;
-    },
+    input: { id?: string; title?: string; content: string },
+    execution: Execution,
     context: Context,
   ): Promise<ArtifactRef>;
   edit(
     id: string,
     edits: readonly Edit[],
-    callId: string,
+    execution: Execution,
     context: Context,
   ): Promise<ArtifactRef>;
   remove(id: string, context: Context): Promise<ArtifactRef>;
 };
-/** `details` of an `artifact` result: what the transcript's card shows. */
-export type ArtifactDetails = { artifact: ArtifactRef & { deleted?: true } };
 
 const PROMPT = `Use the artifact tool for an HTML page the owner will look at or interact with: a chart, a tool, a prototype, a visual report. Answer in your reply as usual; long text alone isn't a reason for an artifact.
 - write creates a page (a title, and content or a path to an .html file); write with an id adds its next version. edit applies exact replacements to the latest version (each old text must occur exactly once). Every version is kept, and older ones stay visible in the conversation.
 - path copies a file's current text from the conversation folder; later changes to the file don't reach the artifact.
 - The owner sees each written version in the conversation, beside it, or full screen. Don't paste the content into your reply.
-- The page runs in a sandboxed frame. Make it self-contained: inline CSS and JavaScript, or https CDN links. Requests to local addresses are blocked.
+- The page runs in a sandboxed frame. Make it self-contained: inline CSS, JavaScript, and data. It may load libraries only from ${FRAME_HOSTS.libraries.map((host) => host.replace("https://", "")).join(", ")}, and fonts from Google Fonts; every other request is blocked, fetch included.
 - Forms work, but a submission goes nowhere: handle submit in JavaScript and call event.preventDefault(). Popups and target="_blank" links are blocked; alert and confirm work.
 - Keep an artifact under 2 MiB.`;
 
-// New artifacts are HTML; Markdown ones written earlier still read and list.
-const kinds = oneOf(["html", "md"]);
 const parameters = obj({
   action: oneOf(["write", "edit", "read", "list", "delete"], {
     description: "What to do",
@@ -103,15 +99,11 @@ const parameters = obj({
   version: opt(int({ minimum: 1, description: "read: default the latest" })),
 });
 type Args = Static<typeof parameters>;
-const ref = {
-  id: str(),
-  kind: kinds,
-  title: str(),
-  version: int(),
-};
+// Markdown artifacts from before HTML only still read and list.
 const output = union([
-  obj({ ...ref, content: opt(str()) }),
-  obj({ artifacts: arr(obj(ref)) }),
+  artifactRef,
+  artifactVersion,
+  obj({ artifacts: arr(artifactRef) }),
 ]);
 
 const isHtmlPath = (path: string) => /\.html?$/i.test(path);
@@ -247,16 +239,28 @@ async function run(
     if (!args.id) throw invalid("args", `${args.action} needs an id`);
     return args.id;
   };
+  /** A recovered write or edit answers what it wrote, without reading its inputs again: the file may be gone. */
+  const recovered = async (verb: string) => {
+    const receipt = await store.receipt(api.taskId, context);
+    return receipt && result(receipt, `${verb} artifact ${describe(receipt)}.`);
+  };
+  const execution = async (): Promise<Execution> => ({
+    task: api.taskId,
+    owner: (await api.getTask(api.taskId, context))?.owner ?? 0,
+    callId: api.callId,
+  });
   switch (args.action) {
     case "write": {
+      const again = await recovered("Wrote");
+      if (again) return again;
       if ((args.content === undefined) === (args.path === undefined))
         throw invalid("args", "write needs exactly one of content or path");
+      if (args.path !== undefined && !isHtmlPath(args.path))
+        throw invalid("args", "path must name an .html file");
       const content =
         args.path === undefined
           ? (args.content ?? "")
           : await readPath(api, args.path, context);
-      if (args.path !== undefined && !isHtmlPath(args.path))
-        throw invalid("args", "path must name an .html file");
       const title =
         args.title ??
         args.path
@@ -268,18 +272,20 @@ async function run(
           ...(args.id === undefined ? {} : { id: args.id }),
           ...(title ? { title } : {}),
           content,
-          callId: api.callId,
         },
+        await execution(),
         context,
       );
       return result(written, `Wrote artifact ${describe(written)}.`);
     }
     case "edit": {
+      const again = await recovered("Edited");
+      if (again) return again;
       if (!args.edits) throw invalid("args", "edit needs edits");
       const edited = await store.edit(
         requireId(),
         args.edits,
-        api.callId,
+        await execution(),
         context,
       );
       return result(edited, `Edited artifact ${describe(edited)}.`);
@@ -328,10 +334,10 @@ export function createArtifactExtension(store: ArtifactStore) {
       defineTool({
         name: "artifact",
         description:
-          "Write, edit, read, list, or delete the conversation's artifacts: HTML pages and Markdown documents the owner sees beside the chat. Every version is kept.",
+          "Write, edit, read, list, or delete the conversation's artifacts: HTML pages the owner sees in the conversation, beside it, or full screen. Every version is kept.",
         parameters,
         structuredOutputSchema: output,
-        // A replay finds the version its call ID wrote, so it never writes a second one.
+        // A recovered task finds the version it wrote, so it never writes a second one.
         replay: "safe",
         async execute(args, api, context) {
           try {

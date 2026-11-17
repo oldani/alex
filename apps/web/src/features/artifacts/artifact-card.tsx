@@ -1,16 +1,10 @@
-// Adapted from pi/apps/p2/plugins/artifacts/inline-size.ts (MIT): cards remember their frames' heights.
 import { useEffect, useState } from "react";
 import { ExternalLink, Maximize2, PanelRight } from "lucide-react";
+import { compile } from "@earendil-works/pi-schema";
 import {
-  bool,
-  compile,
-  int,
-  obj,
-  oneOf,
-  opt,
-  str,
-  type Static,
-} from "@earendil-works/pi-schema";
+  artifactDetails,
+  type ArtifactDetails,
+} from "@plugins/artifacts/contract";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { usePanel } from "@/lib/panel";
 import { cn } from "@/lib/utils";
@@ -18,32 +12,26 @@ import { Markdown } from "@/components/markdown";
 import { ArtifactFrame, frameUrl } from "./artifact-frame";
 import { useArtifactContent, useArtifacts } from "./use-artifacts";
 
-const artifactRef = obj({
-  id: str(),
-  kind: oneOf(["html", "md"]),
-  title: str(),
-  version: int({ minimum: 1 }),
-  deleted: opt(bool()),
-});
-export type ArtifactRef = Static<typeof artifactRef>;
-const details = compile(obj({ artifact: artifactRef }, { open: true }));
+export type ArtifactRef = ArtifactDetails["artifact"];
+const details = compile(artifactDetails);
 /** The artifact a tool result's `details` name, if any. */
 export const artifactOf = (value: unknown): ArtifactRef | undefined =>
   details.check(value) ? value.artifact : undefined;
 
-/** The last height each card's frame reported, so a card scrolled back into view keeps its size. */
-const heights = new Map<string, number>();
-const MIN_HEIGHT = 120;
-
-/** Whether `element` is within one viewport of the transcript's visible area. */
-function useNearView(element: HTMLElement | null) {
-  const [near, setNear] = useState(
+/**
+ * Whether `element` has come within one viewport of the transcript's visible area. It stays true: a frame, once
+ * loaded, keeps its page and what the owner did in it while it scrolls out of view.
+ */
+function useSeen(element: HTMLElement | null) {
+  const [seen, setSeen] = useState(
     () => typeof IntersectionObserver === "undefined",
   );
   useEffect(() => {
-    if (!element || typeof IntersectionObserver === "undefined") return;
+    if (seen || !element) return;
     const observer = new IntersectionObserver(
-      (entries) => setNear(entries.some((entry) => entry.isIntersecting)),
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) setSeen(true);
+      },
       {
         root: element.closest('[data-slot="message-scroller-viewport"]'),
         rootMargin: "100% 0px",
@@ -51,33 +39,25 @@ function useNearView(element: HTMLElement | null) {
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [element]);
-  return near;
+  }, [element, seen]);
+  return seen;
 }
 
 function HtmlBody({ artifact }: { artifact: ArtifactRef }) {
   const { conversation } = useArtifacts();
   const [box, setBox] = useState<HTMLDivElement | null>(null);
-  const near = useNearView(box);
-  const key = `${conversation}\0${artifact.id}\0${artifact.version}`;
-  const remembered = heights.get(key);
+  const seen = useSeen(box);
   return (
     <div ref={setBox}>
-      {near && conversation ? (
+      {seen && conversation ? (
         <ArtifactFrame
           conversation={conversation}
           id={artifact.id}
           version={artifact.version}
           title={artifact.title}
-          initialHeight={remembered}
-          onHeight={(height) => heights.set(key, height)}
         />
       ) : (
-        <div
-          aria-hidden
-          className="max-h-[70vh]"
-          style={{ height: Math.max(MIN_HEIGHT, remembered ?? MIN_HEIGHT) }}
-        />
+        <div aria-hidden className="h-30" />
       )}
     </div>
   );

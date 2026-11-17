@@ -214,15 +214,22 @@ to the project folder.
   version. `edit` applies exact replacements to the latest
   version: each `old` must occur exactly once, or nothing is written.
 - A version holds at most 2 MiB of UTF-8 (`artifact_too_large`).
-- Each version records the tool call that wrote it. A call that Durable replays
-  after a crash finds its own version and answers it, so the tool is replay
-  safe.
+- Each version records the Durable task that wrote it, which a recovered task
+  keeps. A write or edit first looks for its task's version and answers it
+  without reading its inputs again, since a copied file may be gone by then, so
+  the tool is replay safe. The model's call ID isn't the identity: another task
+  may reuse it, and writes its own version.
+- Write and edit append through one step that adds the version row and
+  advances the artifact, in the transaction that checks the task's version
+  again.
 - Delete only marks the artifact deleted and keeps its versions. Writing to the
   ID again brings it back.
 - Every action answers `{ id, kind, title, version }` as structured output,
   for codemode scripts, and as `details.artifact`, for the transcript's cards.
-  Codemode keeps no nested results, so the plugin's `afterTool` hook adds each
-  nested write's `details` to the codemode call's list of calls.
+  Codemode keeps no nested results. A nested call's version also records the
+  task that made the call, so the plugin's `afterTool` hook finds the script's
+  own writes and adds each one's `details` to the codemode call's list of
+  calls.
 
 Owner-only `ConversationArtifacts` lists the artifacts and reads any version.
 
@@ -230,27 +237,35 @@ Owner-only `ConversationArtifacts` lists the artifacts and reads any version.
 version of an HTML artifact for a frame. It needs the owner's session and isn't
 a page route, so another site can't navigate to it with the cookie. Reading
 starts the conversation's worker if it is idle. Markdown, unknown IDs, and
-conversations without a catalog row answer 404.
+conversations without a catalog row answer 404. Any other failure, such as a
+worker that can't start, is logged and answers 503 with a **Try again** page
+inside the frame.
 
 - The answer's CSP sandboxes the page with `allow-scripts`, `allow-forms`, and
   `allow-modals`, so it runs with an opaque origin: it can't read the owner's
-  cookie, call `/chord`, or touch the app's DOM. It may load https resources,
-  but not the app's origin, and has no `unsafe-eval`, popups, or frames.
-  `allow-forms` lets a prototype's form fire `submit` for its own handler;
-  `form-action 'none'` keeps a submission from going anywhere. `frame-ancestors 'self'` lets only the app
-  frame it, and the app's own CSP adds `frame-src 'self'`.
-- One script runs before the page's own. It posts the content height, errors,
-  console warnings, and CSP violations to the parent as
-  `{ channel: "alex-artifact", … }`.
+  cookie, call `/chord`, or touch the app's DOM. It has no `unsafe-eval`,
+  popups, or frames. `allow-forms` lets a prototype's form fire `submit` for
+  its own handler; `form-action 'none'` keeps a submission from going anywhere.
+  `frame-ancestors 'self'` lets only the app frame it, and the app's own CSP
+  adds `frame-src 'self'`.
+- An opaque origin is no network boundary, so the CSP names every host a page
+  may reach: four public CDNs (`FRAME_HOSTS` in `plugins/artifacts/frame.ts`)
+  and Google Fonts. Everything else is blocked, `fetch` included, so a page
+  can't send requests to services on the owner's machine or network or to the
+  app's origin. A browser check confirmed this, with no connection reaching a
+  loopback service. WebRTC is outside CSP's reach.
+- One script runs before the page's own. It posts the content height, and an
+  Escape the page didn't handle itself, to the parent as
+  `{ channel: "alex-artifact", type }`.
 
 In the transcript, an `artifact` write or edit shows a card for the version it
 wrote, so older cards keep showing what they showed. A codemode card shows one
 below the script for each nested write or edit. An HTML card holds a
 sandboxed frame that follows the page's height from 120 px to
 70% of the viewport. The page accepts a frame message only when its source is
-that frame's window. A card mounts its frame only within one viewport of the
-visible area and keeps the last height while unmounted, so scrolling never
-jumps. A deleted
+that frame's window. A card loads its frame once it comes within one viewport
+of the visible area, and keeps it from then on, so a page keeps what the owner
+did in it while it scrolls out of view. A deleted
 artifact's cards say **Artifact deleted**.
 
 Each card can open its version beside the chat, full screen, or in a new tab,
@@ -261,8 +276,12 @@ resizable panel from `md` up, whose width is kept under
 screen**, **New tab**, and close. The open artifact and version live in the
 history entry's state, as the files views do, so the address stays `/c/<id>`.
 An artifact without a pinned version shows the latest. **Full screen** covers
-the chat and the sidebar in the same history entry, and Escape or the button
-returns to the panel. The header's **Artifacts** button, shown once the
+the chat and the sidebar in the same history entry. It is the same panel
+element restyled as a modal dialog, so the frame isn't reloaded and keeps its
+page's state: a dialog primitive would move it into a portal, which reloads a
+frame. While full, everything outside is `inert`, and focus returns to where it
+was on exit. Escape, the button, or an Escape the frame relays returns to the
+panel, and Escape never reaches the shortcut that stops the run. The header's **Artifacts** button, shown once the
 conversation has one, opens the list of artifacts, newest first.
 
 ## Messages are never lost or sent twice

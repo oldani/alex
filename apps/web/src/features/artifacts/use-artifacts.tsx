@@ -15,8 +15,6 @@ import {
 import { useOptionalHold } from "@/lib/chord";
 
 const empty: ArtifactSummary[] = [];
-/** Versions never change: one page-wide cache of the contents read, by conversation, artifact, and version. */
-const contents = new Map<string, Promise<string>>();
 
 function useArtifactsData(conversation: string | undefined) {
   const ref = useOptionalHold(
@@ -24,6 +22,12 @@ function useArtifactsData(conversation: string | undefined) {
     conversation === undefined ? undefined : { conversation },
   );
   const list = useWatch(ref?.artifacts);
+  // Versions never change: their contents are kept while the conversation is open, then dropped with it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one cache per conversation.
+  const contents = useMemo(
+    () => new Map<string, Promise<string>>(),
+    [conversation],
+  );
   return useMemo(() => {
     const artifacts = list ?? empty;
     return {
@@ -36,7 +40,7 @@ function useArtifactsData(conversation: string | undefined) {
       find: (id: string) => artifacts.find((artifact) => artifact.id === id),
       /** A version's content; a failed read is forgotten so it can be tried again. */
       read(id: string, version: number) {
-        const key = `${conversation}\0${id}\0${version}`;
+        const key = `${id}\0${version}`;
         let content = contents.get(key);
         if (!content) {
           if (!ref) return Promise.reject(new Error("Artifacts are loading"));
@@ -47,7 +51,7 @@ function useArtifactsData(conversation: string | undefined) {
         return content;
       },
     };
-  }, [conversation, ref, list]);
+  }, [conversation, ref, list, contents]);
 }
 export type ArtifactsState = ReturnType<typeof useArtifactsData>;
 

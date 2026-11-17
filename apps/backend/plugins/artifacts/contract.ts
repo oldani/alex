@@ -35,15 +35,23 @@ export const artifactSummary = obj({
   deleted: bool(),
 });
 export type ArtifactSummary = Static<typeof artifactSummary>;
-/** One version with its content. `title` and `kind` are the artifact's. */
-export const artifactVersion = obj({
+const ref = {
   id: artifactId,
   kind: artifactKind,
   title: str(),
   version: int({ min: 1 }),
-  content: str(),
-});
+};
+/** One version of an artifact: what each tool action answers. `title` and `kind` are the artifact's. */
+export const artifactRef = obj(ref);
+export type ArtifactRef = Static<typeof artifactRef>;
+/** A version with its content. */
+export const artifactVersion = obj({ ...ref, content: str() });
 export type ArtifactVersion = Static<typeof artifactVersion>;
+/** An `artifact` result's `details`, and a codemode call's for each nested write: what the transcript's cards show. */
+export const artifactDetails = obj({
+  artifact: obj({ ...ref, deleted: opt(bool()) }),
+});
+export type ArtifactDetails = Static<typeof artifactDetails>;
 const readArgs = obj({ id: artifactId, version: opt(int({ min: 1 })) });
 const state = {
   /** Every artifact, deleted ones included, newest first. */

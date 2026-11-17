@@ -13,7 +13,9 @@ import { hook, ToolTask } from "@earendil-works/pi-durable";
 import {
   ArtifactData,
   ConversationArtifacts,
+  type ArtifactDetails,
   type ArtifactKind,
+  type ArtifactRef,
   type ArtifactSummary,
 } from "./contract.ts";
 import { Artifacts, ArtifactVersions } from "./tables.ts";
@@ -22,9 +24,8 @@ import {
   checkContent,
   createArtifactExtension,
   freeId,
-  type ArtifactDetails,
-  type ArtifactRef,
   type ArtifactStore,
+  type Execution,
 } from "./tool.ts";
 
 type Row = {
@@ -77,15 +78,51 @@ export default defineFacet((host) => {
       query(Artifacts).orderBy((r) => r.updatedAt, "desc"),
       1000,
     );
-    const byCall = (callId: string) =>
-      query(ArtifactVersions).where((r) => eq(r.callId, callId));
-    /** What a replayed call wrote before, if it did. */
     type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
-    async function replayed(tx: Tx, callId: string) {
-      const [row] = (await tx.page(versions, byCall(callId), 1)).items;
+    const byTask = (task: number) =>
+      query(ArtifactVersions).where((r) => eq(r.task, task));
+    /** The version task `task` wrote, if any. Version 1 rows have task 0, which no task has. */
+    async function receipt(
+      read: Pick<Tx, "get" | "page"> | null,
+      task: number,
+      context: Context,
+    ) {
+      const [row] = read
+        ? (await read.page(versions, byTask(task), 1)).items
+        : (await versions.page(byTask(task), 1, context)).items;
       if (!row) return undefined;
-      const artifact = await tx.get(artifacts, { id: row.id });
+      const artifact = read
+        ? await read.get(artifacts, { id: row.id })
+        : await artifacts.get({ id: row.id }, context);
       return artifact && refOf(artifact, row.version);
+    }
+    /** Writes `artifact`'s next version: its row, and the artifact advanced to it. */
+    function append(
+      tx: Tx,
+      artifact: Row,
+      content: string,
+      execution: Execution,
+    ): ArtifactRef {
+      const bytes = checkContent(content);
+      const now = Date.now();
+      const next: Row = {
+        ...artifact,
+        latest: artifact.latest + 1,
+        updatedAt: now,
+        deleted: false,
+      };
+      tx.put(versions, {
+        id: artifact.id,
+        version: next.latest,
+        content,
+        bytes,
+        callId: execution.callId,
+        task: execution.task,
+        owner: execution.owner,
+        at: now,
+      });
+      tx.put(artifacts, next);
+      return refOf(next);
     }
     async function live(id: string, context: Context) {
       const row = await artifacts.get({ id }, context);
@@ -105,10 +142,12 @@ export default defineFacet((host) => {
           );
         return { ...refOf(row, wanted), content: stored.content };
       },
-      write(input, context) {
-        const bytes = checkContent(input.content);
+      receipt: (task, context) => receipt(null, task, context),
+      write(input, execution, context) {
+        checkContent(input.content);
         return self.tx(async (tx) => {
-          const again = await replayed(tx, input.callId);
+          // Checked again in the transaction: two attempts of one task never both append.
+          const again = await receipt(tx, execution.task, context);
           if (again) return again;
           let id = input.id;
           if (id === undefined) {
@@ -127,48 +166,33 @@ export default defineFacet((host) => {
           }
           const row = await tx.get(artifacts, { id });
           if (row && row.kind !== "html") throw markdownReadOnly(id);
-          const kind = "html";
           const title = input.title ?? row?.title;
           if (!title) throw invalid("args", "A new artifact needs a title");
-          const version = (row?.latest ?? 0) + 1;
           const now = Date.now();
-          const next: Row = {
-            id,
-            kind,
-            title,
-            latest: version,
-            createdAt: row?.createdAt ?? now,
-            updatedAt: now,
-            deleted: false,
-          };
-          tx.put(versions, {
-            id,
-            version,
-            content: input.content,
-            bytes,
-            callId: input.callId,
-            at: now,
-          });
-          tx.put(artifacts, next);
-          return refOf(next);
+          const artifact: Row = row
+            ? { ...row, title }
+            : {
+                id,
+                kind: "html",
+                title,
+                latest: 0,
+                createdAt: now,
+                updatedAt: now,
+                deleted: false,
+              };
+          return append(tx, artifact, input.content, execution);
         }, context);
       },
-      edit(id, edits, callId, context) {
+      edit(id, edits, execution, context) {
         return self.tx(async (tx) => {
-          const again = await replayed(tx, callId);
+          const again = await receipt(tx, execution.task, context);
           if (again) return again;
           const row = await tx.get(artifacts, { id });
           if (!row || row.deleted) throw notFound(id);
           if (row.kind !== "html") throw markdownReadOnly(id);
           const current = await tx.get(versions, { id, version: row.latest });
           if (!current) throw notFound(id);
-          const content = applyEdits(current.content, edits);
-          const bytes = checkContent(content);
-          const version = row.latest + 1;
-          const now = Date.now();
-          tx.put(versions, { id, version, content, bytes, callId, at: now });
-          tx.update(artifacts, { id }, { latest: version, updatedAt: now });
-          return refOf({ ...row, latest: version });
+          return append(tx, row, applyEdits(current.content, edits), execution);
         }, context);
       },
       remove(id, context) {
@@ -193,30 +217,29 @@ export default defineFacet((host) => {
         hooks: [
           hook(ToolTask, {
             // Codemode keeps no nested results: its card finds each artifact a script wrote through the call's details.
-            async afterTool(call, result, _api, context) {
+            async afterTool(call, result, api, context) {
               const calls = codemodeCalls(result.details);
               if (call.name !== "codemode" || call.parent || !calls)
                 return result;
-              const withArtifacts = await Promise.all(
-                calls.map(async (nested) => {
-                  if (nested.name !== "artifact" || nested.status !== "ok")
-                    return nested;
-                  const [row] = (
-                    await versions.page(
-                      byCall(`${call.id}/c${nested.id}`),
-                      1,
-                      context,
-                    )
-                  ).items;
-                  const artifact =
-                    row && (await artifacts.get({ id: row.id }, context));
-                  if (!row || !artifact) return nested;
-                  const details: ArtifactDetails = {
-                    artifact: refOf(artifact, row.version),
-                  };
-                  return { ...nested, details };
-                }),
+              // The versions this script's own nested calls wrote, by call ID: another task may reuse its call ID.
+              const written = new Map<string, ArtifactDetails>();
+              const owned = query(ArtifactVersions).where((r) =>
+                eq(r.owner, api.taskId),
               );
+              for await (const row of versions.rows(owned, context)) {
+                const artifact = await artifacts.get({ id: row.id }, context);
+                if (artifact)
+                  written.set(row.callId, {
+                    artifact: refOf(artifact, row.version),
+                  });
+              }
+              if (!written.size) return result;
+              const withArtifacts = calls.map((nested) => {
+                const details = written.get(`${call.id}/c${nested.id}`);
+                return details && nested.name === "artifact"
+                  ? { ...nested, details }
+                  : nested;
+              });
               return {
                 ...result,
                 details: {

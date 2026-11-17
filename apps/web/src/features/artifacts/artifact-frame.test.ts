@@ -4,25 +4,24 @@ import { frameMessage, frameUrl } from "./artifact-frame";
 it("accepts messages only from its own frame, on its channel", () => {
   const own = {} as Window;
   const other = {} as Window;
-  const data = {
-    channel: "alex-artifact",
-    level: "size",
-    message: "",
-    height: 320,
-  };
-  expect(frameMessage({ source: own, data }, own)).toEqual({
-    level: "size",
-    message: "",
+  const size = { channel: "alex-artifact", type: "size", height: 320 };
+  expect(frameMessage({ source: own, data: size }, own)).toEqual({
+    type: "size",
     height: 320,
   });
-  expect(frameMessage({ source: other, data }, own)).toBeUndefined();
-  expect(frameMessage({ source: own, data }, null)).toBeUndefined();
+  expect(frameMessage({ source: other, data: size }, own)).toBeUndefined();
+  expect(frameMessage({ source: own, data: size }, null)).toBeUndefined();
   expect(
-    frameMessage({ source: own, data: { ...data, channel: "x" } }, own),
+    frameMessage({ source: own, data: { ...size, channel: "x" } }, own),
   ).toBeUndefined();
   expect(
-    frameMessage({ source: own, data: { ...data, height: "9e9" } }, own),
-  ).toEqual({ level: "size", message: "" });
+    frameMessage({ source: own, data: { ...size, height: "9e9" } }, own),
+  ).toBeUndefined();
+  const escaped = { channel: "alex-artifact", type: "escape" };
+  expect(frameMessage({ source: own, data: escaped }, own)).toEqual({
+    type: "escape",
+  });
+  expect(frameMessage({ source: other, data: escaped }, own)).toBeUndefined();
 });
 
 it("names one version of one conversation's artifact", () => {

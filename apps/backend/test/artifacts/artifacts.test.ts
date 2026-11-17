@@ -46,7 +46,7 @@ const text = (result: { content: readonly { type: string }[] }) =>
     .map((part) => ("text" in part ? String(part.text) : ""))
     .join("");
 
-test("writes, edits, replays, and failed edits keep one version per call", {
+test("writes and edits add versions; failed edits write none", {
   timeout: 30000,
 }, async (t) => {
   const f = await workerFixture({
@@ -75,7 +75,7 @@ test("writes, edits, replays, and failed edits keep one version per call", {
         },
         "e1",
       ),
-      // The same call ID again, as a replay after a crash would run it: it answers what it wrote.
+      // The same model call ID in another task: a separate call, which writes its own version.
       call(
         "artifact",
         {
@@ -118,28 +118,35 @@ test("writes, edits, replays, and failed edits keep one version per call", {
       version: 3,
     },
   });
-  assert.deepEqual(tools[3]?.details, tools[2]?.details);
+  assert.deepEqual(tools[3]?.details, {
+    artifact: {
+      id: "sales-chart",
+      kind: "html",
+      title: "Sales chart",
+      version: 4,
+    },
+  });
   const artifacts = await f.client.get(
     ConversationArtifacts,
     { conversation: id },
     ctx,
   );
   const [summary] = artifacts.artifacts.value;
-  assert.equal(summary?.version, 3);
+  assert.equal(summary?.version, 4);
   assert.deepEqual(await artifacts.read({ id: "sales-chart" }, ctx), {
     id: "sales-chart",
     kind: "html",
     title: "Sales chart",
-    version: 3,
-    content: "<p>three</p>",
+    version: 4,
+    content: "<p>four</p>",
   });
   assert.equal(
     (await artifacts.read({ id: "sales-chart", version: 1 }, ctx)).content,
     "<p>one</p>",
   );
   await assert.rejects(
-    artifacts.read({ id: "sales-chart", version: 4 }, ctx),
-    /no version 4/,
+    artifacts.read({ id: "sales-chart", version: 5 }, ctx),
+    /no version 5/,
   );
   // The artifacts live in the worker's folder: deleting the conversation deletes them.
   await artifacts.release();

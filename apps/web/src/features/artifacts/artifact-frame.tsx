@@ -9,8 +9,10 @@ const MIN_HEIGHT = 120;
 export const frameUrl = (conversation: string, id: string, version: number) =>
   `/artifact-frame?${new URLSearchParams({ conversation, id, version: String(version) })}`;
 
-/** What a frame reports. Only its content height is used for now. */
-export type FrameMessage = { level: string; message: string; height?: number };
+/** What a frame reports: its content height, or an Escape the page didn't handle itself. */
+export type FrameMessage =
+  | { type: "size"; height: number }
+  | { type: "escape" };
 /**
  * `event` as a message of the frame whose window is `frame`, else `undefined`. Anything else may post to the page,
  * and the frame's own messages are untrusted: only their shape is used.
@@ -22,21 +24,24 @@ export function frameMessage(
   if (!frame || event.source !== frame) return undefined;
   const data: unknown = event.data;
   if (!data || typeof data !== "object") return undefined;
-  const { channel, level, message, height } = data as Record<string, unknown>;
-  if (channel !== CHANNEL || typeof level !== "string") return undefined;
-  return {
-    level,
-    message: typeof message === "string" ? message : "",
-    ...(typeof height === "number" && Number.isFinite(height) && height >= 0
-      ? { height }
-      : {}),
-  };
+  const { channel, type, height } = data as Record<string, unknown>;
+  if (channel !== CHANNEL) return undefined;
+  if (type === "escape") return { type };
+  if (
+    type === "size" &&
+    typeof height === "number" &&
+    Number.isFinite(height) &&
+    height >= 0
+  )
+    return { type, height };
+  return undefined;
 }
 
 /**
  * One HTML version in a sandboxed frame. The `sandbox` attribute and the route's CSP each isolate the page. In a card
  * (`fill` false) the frame follows the page's height from 120 px up to 70% of the viewport, then scrolls inside;
- * otherwise it fills its container.
+ * otherwise it fills its container. `onEscape`: the owner pressed Escape inside the page, which the app's own key
+ * handlers never see.
  */
 export function ArtifactFrame({
   conversation,
@@ -44,29 +49,26 @@ export function ArtifactFrame({
   version,
   title,
   fill = false,
-  initialHeight,
-  onHeight,
+  onEscape,
 }: {
   conversation: string;
   id: string;
   version: number;
   title: string;
   fill?: boolean;
-  initialHeight?: number | undefined;
-  onHeight?: (height: number) => void;
+  onEscape?: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState(initialHeight);
+  const [height, setHeight] = useState<number>();
   useEffect(() => {
     function received(event: MessageEvent) {
       const message = frameMessage(event, frame.current?.contentWindow);
-      if (message?.height === undefined) return;
-      setHeight(message.height);
-      onHeight?.(message.height);
+      if (message?.type === "size") setHeight(message.height);
+      else if (message?.type === "escape") onEscape?.();
     }
     addEventListener("message", received);
     return () => removeEventListener("message", received);
-  }, [onHeight]);
+  }, [onEscape]);
   return (
     <iframe
       ref={frame}
