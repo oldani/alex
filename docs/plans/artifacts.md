@@ -186,8 +186,10 @@ and for the panel's version picker.
 
 ### Beside the chat
 
-- The route is `/c/<id>/artifacts/<artifact>?version=<n>`, which defaults to the
-  latest version. `web/routes.ts` admits it, as it admits `/files`.
+- The panel has no URL route. The open artifact and version live in the
+  history entry's state, as the files panel's views do
+  (`features/files/panel.ts`), so the address stays `/c/<id>`. The version
+  defaults to the latest.
 - The panel reuses the files panel's layout: a full page on phones, and a
   resizable panel from `md` up, under its own `localStorage` width key,
   `alex.artifacts.width`. Generalizing the files panel's shell into one shared
@@ -195,9 +197,10 @@ and for the panel's version picker.
   over time.
 - The top bar has the title, a version select, **Full screen**, **New tab**,
   and close.
-- **Full screen** hides the chat and the sidebar for the panel's route
-  (`?full=1`). Escape or the close button returns to the panel.
-- `/c/<id>/artifacts` lists the conversation's artifacts, newest first. The
+- **Full screen** hides the chat and the sidebar. It is part of the same
+  history entry state. Escape or the close button returns to the panel.
+- The artifact list is a panel view in the same history entry state, newest
+  first. The
   conversation header gets an **Artifacts** button with a count, shown when the
   count is greater than 0.
 
@@ -223,7 +226,7 @@ Backend, in `apps/backend/test/artifacts/`, with the faux provider:
 | Frame route                             | owner gets the page with the sandbox CSP; no session gets 401; a cross-site request is refused; a bad ID gets 404 |
 | Delete the conversation                 | its worker folder, artifacts included, is gone                                                                    |
 
-Web, with Vitest beside each module: route parsing, the card for direct and
+Web, with Vitest beside each module: panel views in history, the card for direct and
 nested calls, and frame messages from another `source` being ignored.
 
 Manual check in Chrome at 390×844 and at desktop size, light and dark: ask for

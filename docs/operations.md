@@ -1,31 +1,28 @@
 # Run and manage Alex
 
-These tasks assume that you installed the dependencies with `npm ci`.
+These guides assume that you installed the dependencies with `npm ci`.
 [Configuration](configuration.md) lists every variable and file.
 
-Anyone who claims an owner link controls Alex and can run tools on your computer.
+Anyone with an owner link controls Alex and can run tools on your computer.
 Protect owner links, `auth.json`, `owner-key`, and backups like passwords.
 
 ## Run the built app
 
-1. Copy `apps/backend/.env.example` to `apps/backend/.env` and set the values
+1. Copy `apps/backend/.env.example` to `apps/backend/.env`, and set the values
    you need.
 2. Build the app with `npm run build`.
 3. Start the server with `npm start`.
 4. Open the printed `http://127.0.0.1:3000/owner#…` link.
 
-On a headless machine, read the newest link token from
-`<ALEX_HOME>/owner-token.txt`, or run `npm run owner-link`.
-
-If you change `PORT` for development, also change the proxy target in
-`apps/web/vite.config.ts`.
+On a machine without a screen, run `npm run owner-link`, or read the newest
+token from `<ALEX_HOME>/owner-token.txt`.
 
 ## Open Alex on a phone
 
-Alex is not a multi-user sandbox. Keep `HOST` on loopback, never use Tailscale
-Funnel, and never give access to someone you would not trust with a shell.
+Alex is not a multi-user sandbox. Keep `HOST` on loopback, and never use
+Tailscale Funnel. Never give access to someone you wouldn't trust with a shell.
 
-With Tailscale signed in on both devices:
+If Tailscale is signed in on both devices:
 
 1. Set `ALEX_PUBLIC_URL=https://<pc>.<tailnet>.ts.net` in `apps/backend/.env`.
 2. Run `npm run build`, then `npm start`.
@@ -35,48 +32,40 @@ With Tailscale signed in on both devices:
 To sign in another browser later, open **Settings → Devices**, choose **Add**,
 and scan the QR code.
 
-For another HTTPS reverse proxy, forward to `127.0.0.1:3000`, keep the external
-Host header, and set `ALEX_PUBLIC_URL` to the proxy's origin. Add other host
-names to `ALEX_ALLOWED_HOSTS`.
+To use another HTTPS reverse proxy, forward it to `127.0.0.1:3000` and keep the
+external Host header. Set `ALEX_PUBLIC_URL` to the proxy's origin, and add any
+other host names to `ALEX_ALLOWED_HOSTS`.
 
-## Connect providers
+## Connect a provider
 
-Open **Settings → Providers** and choose a provider under **Available**. Paste
-an API key, or choose its sign-in to follow the provider's steps on a page of
-its own. A saved API key or sign-in is the only way to
-connect: Alex ignores environment variables. Alex saves a key without checking
-it, so a wrong key shows as an error on the first message that uses it.
-Connected providers appear first, including sign-ins that need reconnecting.
+Open **Settings → Providers** and choose a provider. Paste an API key, or
+choose its sign-in and follow the provider's steps. Alex offers OpenAI Codex,
+Anthropic, OpenCode Zen, OpenCode Go, OpenRouter, xAI, DeepSeek, Meta, and
+Vercel AI Gateway.
 
-Alex offers OpenAI Codex, Anthropic, OpenCode Zen, OpenCode Go, OpenRouter,
-xAI, DeepSeek, Meta, and Vercel AI Gateway, in that order within each section.
-OpenCode Zen and Go keep separate saved credentials.
+Alex ignores environment variables. It also saves a key without checking it,
+so a wrong key shows as an error on the first message that uses it.
 
-OpenRouter, Anthropic, and OpenAI Codex sign-in accept a pasted code or final
-redirect address if the localhost callback cannot be reached, such as on a phone.
-xAI and Meta sign-in show a device code and a verification link.
+If the sign-in can't reach the localhost callback, as on a phone, paste the
+code or the final redirect address. OpenRouter, Anthropic, and OpenAI Codex
+accept either one. xAI and Meta show a device code and a verification link
+instead.
 
-Before starting a conversation, choose a model and thinking level, or save
-defaults in **Settings → General**. See
-[Model choice](../apps/web/README.md#model-choice).
+If **Providers** reports an invalid external edit, fix
+`<ALEX_HOME>/auth.json`. Alex keeps using the last good credentials until you
+do.
 
-If **Providers** reports an invalid external edit, fix `<ALEX_HOME>/auth.json`.
-Alex keeps using the last good credentials until you do.
+## Remove missing projects
 
-## Manage projects
-
-**Settings → Projects** lists every project with its folder, whether it is a
-git repository, and when it was last used. A project whose folder is gone shows
-**Folder not found**. The remove button on a row takes that project out of Alex,
-and **Remove all missing** does the same for every project whose folder is gone.
-The folder on disk is untouched, and the project's conversations stay in the
-sidebar. **Add** opens the folder
-browser.
+Open **Settings → Projects**. A project whose folder is gone shows **Folder not
+found**. To remove one project, choose the remove button on its row. To remove
+every missing project, choose **Remove all missing**. Alex leaves the folder on
+disk and keeps the project's conversations in the sidebar.
 
 ## Sign out devices
 
-To sign out one browser, open **Settings → Devices** and tap the sign-out
-button on its row. Its connection closes at once. Other browsers stay signed in.
+To sign out one browser, open **Settings → Devices** and choose the sign-out
+button on its row. Other browsers stay signed in.
 
-**Sign out all devices** also signs out your current browser.
-To sign in again, run `npm run owner-link` on the computer.
+**Sign out all devices** also signs out the current browser. To sign in again,
+run `npm run owner-link` on the computer.

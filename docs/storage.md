@@ -1,12 +1,9 @@
 # Storage
 
-Alex is no longer greenfield. The owner's `ALEX_HOME` holds real conversations,
-including the ones that develop Alex, and each commit must open a home written
-by any earlier commit. Code still gets no compatibility layers. Stored data
-always migrates.
-
-This page lists what Alex stores, the rules for changing it, and how to migrate
-each kind.
+The owner's `ALEX_HOME` holds real conversations, and each commit must open a
+home that any earlier commit wrote. Code gets no compatibility layers, but
+stored data always migrates. This page lists what Alex stores and how to
+migrate each kind.
 
 ## What counts as a storage change
 
@@ -34,45 +31,44 @@ contract change.
 
 Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 
-| Data                                                                                      | Kind                     | Defined in                                                           |
-| ----------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
-| `alex.settings-data` table `settings` (v4), `value` (v4)                                  | Chord table, JSON column | `plugins/settings/storage.ts`                                        |
-| `alex.catalog` table `conversations` (v2), `model` (v1)                                   | Chord table, JSON column | `plugins/conversations/server.ts`                                    |
-| `alex.project-data` table `projects` (v1)                                                 | Chord table              | `plugins/projects/server.ts`                                         |
-| `alex.provider-data` table `provider_meta` (v1)                                           | Chord table              | `plugins/providers/server.ts`                                        |
-| `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)                         | Chord table, JSON column | `plugins/providers/server.ts`                                        |
-| `alex.chat-draft` state `alex.draft` (v3), worker                                         | Persisted Chord state    | `plugins/chat/worker.ts`                                             |
-| `alex.conversation` (v1), type `ConversationMeta`                                         | Durable doc              | `src/harness/conversation-doc.ts`                                    |
-| `alex.branches` (v1), created at the first send or branch; absent is conversation 1 alone | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts` |
-| `alex.title` (v1)                                                                         | Durable task             | `plugins/titles/titles.ts`                                           |
-| `alex.user` entry, data `{ requestId }`                                                   | Durable entry            | `plugins/chat/worker.ts`, read by `search`                           |
-| `server/search.sqlite` (`SCHEMA_VERSION` 3)                                               | Derived SQLite           | `plugins/search/db.ts`                                               |
-| `devices.json`, `owner-revoked.json`                                                      | JSON files               | `src/auth/owner-access.ts`                                           |
-| `auth.json`                                                                               | pi's credentials file    | `src/app/v1/node/credentials.ts`                                     |
-| `snapshots.git/`, `snapshot.index` per worker (retired, unread)                           | Git data                 | none                                                                 |
-| `alex-theme`, `alex.files.width`                                                          | Browser `localStorage`   | `apps/web/src/features/{settings,files}/`                            |
+| Data                                                              | Kind                     | Defined in                                                           |
+| ----------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
+| `alex.settings-data` table `settings` (v4), `value` (v4)          | Chord table, JSON column | `plugins/settings/storage.ts`                                        |
+| `alex.catalog` table `conversations` (v2), `model` (v1)           | Chord table, JSON column | `plugins/conversations/server.ts`                                    |
+| `alex.project-data` table `projects` (v1)                         | Chord table              | `plugins/projects/server.ts`                                         |
+| `alex.provider-data` table `provider_meta` (v1)                   | Chord table              | `plugins/providers/server.ts`                                        |
+| `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1) | Chord table, JSON column | `plugins/providers/server.ts`                                        |
+| `alex.chat-draft` state `alex.draft` (v3), worker                 | Persisted Chord state    | `plugins/chat/worker.ts`                                             |
+| `alex.conversation` (v1), type `ConversationMeta`                 | Durable doc              | `src/harness/conversation-doc.ts`                                    |
+| `alex.branches` (v1), absent until the first send or branch       | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts` |
+| `alex.title` (v1)                                                 | Durable task             | `plugins/titles/titles.ts`                                           |
+| `alex.user` entry, data `{ requestId }`                           | Durable entry            | `plugins/chat/worker.ts`, read by `search`                           |
+| `server/search.sqlite` (`SCHEMA_VERSION` 3)                       | Derived SQLite           | `plugins/search/db.ts`                                               |
+| `devices.json`, `owner-revoked.json`                              | JSON files               | `src/auth/owner-access.ts`                                           |
+| `auth.json`                                                       | pi's credentials file    | `src/app/v1/node/credentials.ts`                                     |
+| `snapshots.git/`, `snapshot.index` per worker (retired, unread)   | Git data                 | none                                                                 |
+| `alex-theme`, `alex.files.width`                                  | Browser `localStorage`   | `apps/web/src/features/{settings,files}/`                            |
 
 Update this table in the commit that adds, removes, or versions stored data.
 
 ### Retired names
 
-Removed stored data stays on disk, unread, until its owner is deleted. Its
-names are never reused:
+Removed data stays on disk, unread, until the owner deletes its conversation.
+Never reuse these names:
 
-- `alex.files-data` table `files_counted` and state `alex.files-round`: the
-  snapshot-based change tracking, replaced by plain git. Their rows stay in each
-  worker's `store.sqlite` until the conversation is deleted.
+- `alex.files-data` table `files_counted` and state `alex.files-round`. They
+  held the snapshot-based change tracking that plain git replaced.
 
 ## Rules
 
 1. **Versions only go up.** Every shape change raises the version, including
    removing a field or a feature. Never reset a version or reuse one.
 2. **A committed version is frozen.** Never edit the schema of a version that
-   is on `main`: some home has data written by it. Keep the old definition as a
+   is on `main`, because some home holds data that it wrote. Keep the old definition as a
    named constant (`RowsV1`, `changeV1`) and derive the next version from it.
 3. **Every older version migrates.** `migrate` handles every `from` the
    definition has had, checks its result, and throws on any other `from`. It is
-   pure: no I/O, no clock, no randomness.
+   pure, with no I/O, clock, or randomness.
 4. **Stored names never change.** A table's address is its host kind, object
    name, and table name, so renaming the `local(...)` object orphans its tables
    and states as surely as renaming the table. The same holds for state names,
@@ -89,11 +85,11 @@ names are never reused:
    an older commit against a home a newer one wrote. Use a separate
    `ALEX_HOME` to try old commits.
 
-Chord fingerprints table, JSON column, and state schemas. If one changes and
-its version doesn't, Chord fails the owning object (`broken`) when it opens.
-A conversation or the sidebar that stops loading after an upgrade is often
-this. Durable documents have no schema, so nothing catches a
-changed `ConversationMeta`. Raise the doc's version by hand.
+Chord fingerprints the schemas of tables, JSON columns, and states. If a schema
+changes and its version doesn't, Chord marks the owning object `broken` when it
+opens. A conversation or a sidebar that stops loading after an upgrade often
+has this cause. Durable documents have no schema, so nothing catches a changed
+`ConversationMeta`. Raise the doc's version by hand.
 
 ## How to migrate each kind
 
@@ -150,7 +146,7 @@ export const Rows = evolveTable(RowsV1, (table) =>
 );
 ```
 
-A JSON column can't be indexed. A key or indexed value needs a real column.
+Chord can't index a JSON column. A key or an indexed value needs a real column.
 
 ### Persisted Chord state
 
@@ -174,8 +170,8 @@ const Draft = defineState("alex.draft", {
 });
 ```
 
-Removing a field is still a version: v3 above drops review comments, which v2
-added.
+Removing a field still needs a new version. In the example, v3 drops the review
+comments that v2 added.
 
 ### Durable documents
 
@@ -194,18 +190,18 @@ next picked up. Without it, a task stored by an older version stays blocked
 with `migration_failed`.
 
 Tasks outlive restarts, so don't remove a task definition while its tasks may
-still be live. Ask the owner first: such tasks block as `missing_task`.
+still be live. Such tasks block as `missing_task`, so ask the owner first.
 
 ### Durable entries
 
 Entries are an append-only log with no migration hook. For an existing kind,
-add only optional fields, and make every reader (chat, search) handle their
-absence. A different shape needs a new kind, and readers keep reading the old
+add only optional fields, and make every reader, such as chat and search,
+handle a missing field. A different shape needs a new kind, and readers keep reading the old
 one.
 
 ### Derived databases
 
-`server/search.sqlite` holds only data rebuilt from worker history. To change
+`server/search.sqlite` holds only data that Alex rebuilds from worker history. To change
 its schema, raise `SCHEMA_VERSION` in `plugins/search/db.ts`. The next start
 drops the index, and conversations reindex as their workers start. Never store
 anything there that can't be rebuilt.
@@ -214,17 +210,13 @@ anything there that can't be rebuilt.
 
 JSON files have no framework. Add only optional fields, and read a missing or
 invalid one as its default. A format change adds a `version` field. The reader
-converts older files and writes the new format back. `auth.json` is pi's
-credentials format: don't change it.
-
-Earlier versions wrote `snapshots.git/` and `snapshot.index` in each worker
-folder. Nothing reads them now; they go when the conversation is deleted.
+converts older files and writes the new format back. Don't change `auth.json`,
+because it uses pi's credentials format.
 
 ### Browser
 
-`localStorage` values outlive deploys. Read them defensively: an unknown or
-invalid value falls back to the default, as `use-theme.ts` and
-`files-panel.tsx` do. Never rename a key. `sessionStorage` and Chord page
+`localStorage` values outlive deploys. When a value is unknown or invalid, fall
+back to the default, as `use-theme.ts` and `files-panel.tsx` do. Never rename a key. `sessionStorage` and Chord page
 state last as long as the page, and need nothing.
 
 ## Before you commit a storage change
