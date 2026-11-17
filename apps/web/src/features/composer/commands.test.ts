@@ -27,14 +27,28 @@ const resources: Resources = {
 
 describe("menuItems", () => {
   it("lists templates, then skills, prefix matches first", () => {
-    expect(menuItems("", resources).map((item) => item.name)).toEqual([
+    const none = { conversation: false };
+    expect(menuItems("", resources, none).map((item) => item.name)).toEqual([
       "fix",
       "rename",
       "skill:review",
     ]);
-    expect(menuItems("re", resources).map((item) => item.name)).toEqual([
+    expect(menuItems("re", resources, none).map((item) => item.name)).toEqual([
       "rename",
       "skill:review",
     ]);
+  });
+  it("lists /tree first, only in a conversation", () => {
+    const names = (query: string) =>
+      menuItems(query, resources, { conversation: true }).map(
+        (item) => `${item.kind}:${item.name}`,
+      );
+    expect(names("")).toEqual([
+      "command:tree",
+      "template:fix",
+      "template:rename",
+      "skill:skill:review",
+    ]);
+    expect(names("tr")).toEqual(["command:tree"]);
   });
 });

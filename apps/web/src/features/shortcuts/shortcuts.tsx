@@ -22,6 +22,7 @@ export type ShortcutId =
   | "tools"
   | "stop"
   | "settle"
+  | "tree"
   | "add"
   | "theme"
   | "waiting";
@@ -109,6 +110,7 @@ export function createShortcuts(
       [{ key: "Enter", mod: true, shift: true }],
       state.hasConversation && !state.running,
     ),
+    row("tree", "Branch tree", [], state.hasConversation),
     row("add", "Add project", [{ key: "n", mod: true, shift: true }]),
     row("theme", "Toggle theme", [{ key: "d" }]),
   ];

@@ -129,8 +129,17 @@ export type RenderItem =
       content: UserMessage["content"];
       /** A message sent from this page that the server doesn't show yet. */
       outgoing?: "sending" | "queued";
+      /** A committed message the owner typed: Edit continues before it. */
+      editable?: boolean;
     })
-  | (Base & { kind: "assistantText"; text: string })
+  | (Base & {
+      kind: "assistantText";
+      text: string;
+      /** A turn's final answer (the last text of a committed message without tool calls). */
+      answer?: boolean;
+      /** An answer something follows: Branch from here continues after it. */
+      branchable?: boolean;
+    })
   | (Base & { kind: "thinking"; text: string; redacted: boolean })
   | (Base & {
       kind: "toolCall";
@@ -167,12 +176,27 @@ export function toItems(transcript?: Transcript): RenderItem[] {
     base: string,
     entryId?: number,
   ) {
+    // Branching mid-turn would cut a tool call from its result: only a committed message without one is an answer.
+    const answer =
+      entryId !== undefined &&
+      !message.content.some((part) => part.type === "toolCall")
+        ? message.content.reduce(
+            (last, part, index) => (part.type === "text" ? index : last),
+            -1,
+          )
+        : -1;
     message.content.forEach((part, index) => {
       const key = `${base}:${index}`;
       const at = entryId === undefined ? {} : { entryId };
       switch (part.type) {
         case "text":
-          items.push({ kind: "assistantText", key, ...at, text: part.text });
+          items.push({
+            kind: "assistantText",
+            key,
+            ...at,
+            text: part.text,
+            ...(index === answer ? { answer: true } : {}),
+          });
           break;
         case "thinking":
           items.push({
@@ -234,6 +258,10 @@ export function toItems(transcript?: Transcript): RenderItem[] {
           key: String(entry.id),
           entryId: entry.id,
           content: message.content,
+          ...((entry.kind === "alex.user" || entry.kind === "pi.user") &&
+          entry.head === undefined
+            ? { editable: true }
+            : {}),
         });
       if (message.role === "assistant")
         assistant(message, `after:${previous}`, entry.id);
@@ -263,4 +291,17 @@ export function withOutgoing(
       status === "sent" ? item : { ...item, outgoing: status },
     ),
   ];
+}
+
+/** Marks the answers a user message follows (committed or outgoing): on the current branch's last one, Branch from here would do nothing. */
+export function withBranchPoints(items: RenderItem[]): RenderItem[] {
+  let followed = false;
+  const marked = [...items];
+  for (let index = marked.length - 1; index >= 0; index--) {
+    const item = marked[index];
+    if (item?.kind === "user") followed = true;
+    else if (item?.kind === "assistantText" && item.answer && followed)
+      marked[index] = { ...item, branchable: true };
+  }
+  return marked;
 }

@@ -73,10 +73,8 @@ export function ConversationSidebar({
   const nav = useRef<HTMLElement>(null);
   const search = useMessageSearch(list.query, list.filter);
   const [, setSearchTarget] = useSearchTarget();
-  function openResult(id: string, entryId?: number) {
-    setSearchTarget(
-      entryId === undefined ? null : { conversation: id, entryId },
-    );
+  function openResult(id: string, hit?: { entryId: number; branch: number }) {
+    setSearchTarget(hit ? { conversation: id, ...hit } : null);
     onSelect(id);
     onNavigate();
   }

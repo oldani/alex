@@ -37,3 +37,9 @@ export const deleteConversation = (id: string) =>
   catalog((ref) => ref.delete({ id }, ctx));
 export const retryWorker = (id: string) =>
   catalog((ref) => ref.retryWorker({ id }, ctx));
+/** Continues at `entry` with pi's rules: the branch it switched to, and the picked user message's text. */
+export const navigate = (id: string, entry: number) =>
+  chat(id, (ref) => ref.navigate({ entry: String(entry) }, ctx));
+export const selectBranch = (id: string, branch: string) =>
+  chat(id, (ref) => ref.select({ branch }, ctx));
+export const branchTree = (id: string) => chat(id, (ref) => ref.tree({}, ctx));

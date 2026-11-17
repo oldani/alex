@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { File, Folder, Sparkles, SquareSlash } from "lucide-react";
+import { File, Folder, ListTree, Sparkles, SquareSlash } from "lucide-react";
 import {
   Command,
   CommandEmpty,
@@ -15,11 +15,12 @@ export type CompletionItem = {
   label: string;
   detail?: string;
   hint?: string;
-  icon: "file" | "directory" | "template" | "skill";
+  icon: "file" | "directory" | "command" | "template" | "skill";
 };
 const icons = {
   file: File,
   directory: Folder,
+  command: ListTree,
   template: SquareSlash,
   skill: Sparkles,
 };

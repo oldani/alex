@@ -37,6 +37,7 @@ export function ComposerInput({
   source,
   resources,
   onKeyDown,
+  onCommand,
   disabled,
 }: {
   value: string;
@@ -45,6 +46,8 @@ export function ComposerInput({
   source: ResourceSource;
   resources: Resources | undefined;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** Runs a built-in command (`/tree`); none outside a conversation. */
+  onCommand: ((name: "tree") => void) | undefined;
   disabled: boolean;
 }) {
   const [cursor, setCursor] = useState(value.length);
@@ -59,8 +62,11 @@ export function ComposerInput({
   const open = !disabled && tokenKey !== undefined && tokenKey !== dismissed;
   const files = useFileSearch(source, open && at ? at.query : undefined);
   const commands = useMemo(
-    () => (open && slash !== undefined ? menuItems(slash, resources) : []),
-    [open, slash, resources],
+    () =>
+      open && slash !== undefined
+        ? menuItems(slash, resources, { conversation: !!onCommand })
+        : [],
+    [open, slash, resources, onCommand],
   );
   const items: CompletionItem[] = at
     ? files.items.map((item) => ({
@@ -111,6 +117,13 @@ export function ComposerInput({
     const item = commands[index];
     if (!item) return;
     const rest = value.slice(cursor).replace(/^\S*/, "");
+    if (item.kind === "command") {
+      // Runs in the page: the `/tree` token goes, the rest of the text stays.
+      const before = value.slice(0, cursor).replace(/\/\S*$/, "");
+      place(before + rest.replace(/^ /, ""), before.length);
+      onCommand?.("tree");
+      return;
+    }
     const head = `/${item.name} `;
     place(head + rest.replace(/^ /, ""), head.length);
   }

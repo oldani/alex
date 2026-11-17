@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRoute } from "wouter";
 import { PluginError } from "@alex/app/v1";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -9,7 +9,12 @@ import { useReplica, useReplicaState } from "./use-conversation";
 import * as commands from "./commands";
 import { isBusy } from "./selectors";
 import { useOutbox } from "@/features/composer/use-outbox";
-import { restoreComposerText } from "@/features/composer/composer-text";
+import {
+  focusComposer,
+  restoreComposerText,
+  setComposerText,
+} from "@/features/composer/composer-text";
+import { useBranchBar } from "./branch-bar";
 import { useConversationStart } from "@/features/composer/use-conversation-starts";
 
 /**
@@ -32,6 +37,26 @@ export function useActiveConversation(
   const ended = useReplicaState(replica, (s) => !!s.ended);
   const failed = state?.kind === "failed" ? state.cause.error : undefined;
   const [error, setError] = useState("");
+  const branches = useReplicaState(replica, (s) => s.branches);
+  const [treeOpen, setTreeOpen] = useState(false);
+  // The tree picker belongs to the conversation shown.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: close it when the conversation changes.
+  useEffect(() => setTreeOpen(false), [id]);
+  const branchBar = useBranchBar();
+  const current = branches?.current;
+  const stored = branchBar.bar?.conversation === id ? branchBar.bar : null;
+  // Shown while the branch it was made for is current; once it was, a later switch (any device) ends it.
+  const bar = stored && current === stored.branch ? stored : null;
+  const reached = useRef<string>(undefined);
+  useEffect(() => {
+    if (!stored || current === undefined) return;
+    const key = `${stored.conversation}:${stored.branch}`;
+    if (current === stored.branch) reached.current = key;
+    else if (reached.current === key) {
+      reached.current = undefined;
+      branchBar.set(null);
+    }
+  }, [stored, current, branchBar]);
   const outbox = useOutbox(id, replica, setError);
   // A conversation this page is creating: shown with its first message before its row and worker exist.
   const start = useConversationStart(id);
@@ -110,9 +135,54 @@ export function useActiveConversation(
       return false;
     }
   }
+  /** Records the Cancel bar for a switch from `before` to `branch` (none when nothing changed). */
+  function switched(
+    conversation: string,
+    before: string | undefined,
+    branch: string,
+  ) {
+    if (before !== undefined && branch !== before)
+      branchBar.set({ conversation, previous: before, branch });
+  }
+  /** Continues at `entry` with pi's rules; rejects with the server's reason (a running conversation). */
+  async function pick(entry: number) {
+    if (!id) return;
+    const result = await commands.navigate(id, entry);
+    // The picked message is typed again: it replaces the composer's text without asking, as in pi.
+    if (result.text !== null) setComposerText(id, result.text);
+    switched(id, current, result.branch);
+    focusComposer();
+  }
   return {
     id,
     replica,
+    /** The conversation's branches and the current one. */
+    branches,
+    treeOpen,
+    openTree: () => setTreeOpen(true),
+    closeTree: () => setTreeOpen(false),
+    pick,
+    /** `pick`, reporting a failure as the page's error. */
+    branchAt: (entry: number) =>
+      run(async () => {
+        await pick(entry);
+      }),
+    /** Continues at the end of a listed branch. */
+    selectBranch: (branch: string) =>
+      run(async (id) => {
+        if (branch === current) return;
+        await commands.selectBranch(id, branch);
+        switched(id, current, branch);
+      }),
+    /** The Cancel bar: the pick that changed the branch, while that branch is current. */
+    branchBar: bar,
+    /** Goes back to the branch the bar's pick left, leaving the composer alone. */
+    cancelBranch: () =>
+      run(async (id) => {
+        if (!bar) return;
+        await commands.selectBranch(id, bar.previous);
+        branchBar.set(null);
+      }),
     conversation,
     running,
     /** The newest entry this owner has read, from the catalog's row. */
@@ -155,6 +225,8 @@ export function useActiveConversation(
     /** Queues `text` in the outbox: it shows at once and is sent whenever the conversation is connected. */
     submit: (text: string, mode: commands.SendMode) => {
       setError("");
+      // A message sent continues the branch: there is nothing left to cancel.
+      if (stored) branchBar.set(null);
       outbox.add(text, mode);
     },
     pending: start ? startMessage : outbox.pending,

@@ -1,6 +1,6 @@
 # Plan: Branch tree
 
-Status: approved by the owner, not implemented. `docs/architecture.md` describes
+Status: implemented. `docs/architecture.md` describes
 what Alex does now; where this plan disagrees, the architecture doc wins once
 the work lands. How to build it, file by file:
 [tree-implementation.md](tree-implementation.md).

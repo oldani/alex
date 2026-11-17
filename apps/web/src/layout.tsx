@@ -116,6 +116,7 @@ export function Layout() {
       settle: () => {
         active.settle();
       },
+      tree: () => active.openTree(),
       add: () => open("folder"),
       theme: theme.toggle,
       waiting: (index) => {

@@ -45,3 +45,9 @@ export function useComposerText(key: string) {
   );
   return [value, (next: string) => setComposerText(key, next)] as const;
 }
+/** Moves focus to the message input, as after a branch pick. */
+export function focusComposer() {
+  document
+    .querySelector<HTMLTextAreaElement>("[data-composer] textarea")
+    ?.focus();
+}

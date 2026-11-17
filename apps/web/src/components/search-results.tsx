@@ -45,7 +45,10 @@ export function SearchResults({
   error: string | undefined;
   activeId: string | undefined;
   projectName: (id: string | null) => string;
-  onOpen: (conversation: string, entryId?: number) => void;
+  onOpen: (
+    conversation: string,
+    hit?: { entryId: number; branch: number },
+  ) => void;
   onClear: () => void;
 }) {
   if (error)
@@ -113,7 +116,12 @@ export function SearchResults({
                 <SidebarMenuButton
                   size="lg"
                   className="h-auto min-h-14 items-start py-2"
-                  onClick={() => onOpen(hit.conversation, hit.entryId)}
+                  onClick={() =>
+                    onOpen(hit.conversation, {
+                      entryId: hit.entryId,
+                      branch: hit.branch,
+                    })
+                  }
                 >
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
                     <span className="flex max-w-full items-baseline gap-1">

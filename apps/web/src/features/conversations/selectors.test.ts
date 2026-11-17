@@ -15,6 +15,9 @@ import {
   runningTools,
   streaming,
   toItems,
+  withBranchPoints,
+  withOutgoing,
+  type RenderItem,
 } from "./selectors";
 function view(value: unknown): View {
   if (!viewValidator.check(value))
@@ -77,6 +80,70 @@ describe("conversation selectors", () => {
     ]);
     expect(failure(live)?.reason).toBe("model_error");
     expect(retry(live)?.at).toBe(100);
+  });
+  it("marks editable messages, answers, and the answers to branch from", () => {
+    const transcript = new ConversationTranscript(async () => ({ items: [] }));
+    const user = (id: number, content: string, kind = "alex.user") => ({
+      id,
+      conversationId: 1,
+      kind,
+      model: [{ role: "user", content, timestamp: 0 }],
+    });
+    const answer = (id: number, message: unknown) => ({
+      id,
+      conversationId: 1,
+      kind: "pi.assistant",
+      model: [message],
+    });
+    const value = view({
+      conversation: { id: 1 },
+      entries: [
+        user(1, "first"),
+        answer(
+          2,
+          fauxAssistantMessage(
+            [fauxThinking("hmm"), fauxToolCall("bash", { command: "ls" })],
+            { stopReason: "toolUse" },
+          ),
+        ),
+        answer(3, fauxAssistantMessage("done")),
+        user(4, "summary", "pi.compaction"),
+        user(5, "second", "pi.user"),
+        answer(6, fauxAssistantMessage("last")),
+      ],
+      docs: {
+        "pi.live": { generation: { message: fauxAssistantMessage("…") } },
+      },
+    });
+    const items = toItems({ ...transcript.merge(value), docs: value.docs });
+    const flags = (list: RenderItem[]) =>
+      list.flatMap((item) =>
+        item.kind === "user"
+          ? [`user ${item.entryId}${item.editable ? " editable" : ""}`]
+          : item.kind === "assistantText"
+            ? [
+                `text ${item.entryId ?? "partial"}${item.answer ? " answer" : ""}${item.branchable ? " branchable" : ""}`,
+              ]
+            : [],
+      );
+    expect(flags(withBranchPoints(items))).toEqual([
+      "user 1 editable",
+      "text 3 answer branchable",
+      "user 4",
+      "user 5 editable",
+      "text 6 answer",
+      "text partial",
+    ]);
+    // A message being sent follows the last answer too.
+    const outgoing = withOutgoing(items, [
+      {
+        item: { kind: "user", key: "outgoing:a", content: "next" },
+        status: "sending",
+      },
+    ]);
+    expect(flags(withBranchPoints(outgoing))).toContain(
+      "text 6 answer branchable",
+    );
   });
   it("pairs tool calls with live slots/results and preserves partial position keys", () => {
     const transcript = new ConversationTranscript(async () => ({ items: [] }));

@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import { ListTree } from "lucide-react";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PanelButtons } from "@/features/files/panel-buttons";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 export function ConversationHeader({ active }: { active: ActiveConversation }) {
   const [renaming, setRenaming] = useState(false);
@@ -76,7 +82,40 @@ export function ConversationHeader({ active }: { active: ActiveConversation }) {
           </span>
         )}
       </div>
+      <BranchesButton active={active} />
       <PanelButtons />
     </>
+  );
+}
+
+/** Opens the tree picker; its badge counts the branches from two on. */
+function BranchesButton({ active }: { active: ActiveConversation }) {
+  const count = active.branches?.branches.length ?? 1;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative aria-expanded:bg-muted max-md:size-11"
+            aria-label={count >= 2 ? `Branches, ${count}` : "Branches"}
+            aria-expanded={active.treeOpen}
+            onClick={active.openTree}
+          />
+        }
+      >
+        <ListTree />
+        {count >= 2 && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -end-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-medium text-primary-foreground tabular-nums ring-2 ring-background max-md:end-0 max-md:top-0"
+          >
+            {count > 99 ? "99+" : count}
+          </span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>Branches</TooltipContent>
+    </Tooltip>
   );
 }

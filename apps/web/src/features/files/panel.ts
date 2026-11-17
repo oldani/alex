@@ -68,11 +68,17 @@ export function usePanel() {
     /** Goes to `next` without a step: back to where this entry came from, else in place. */
     leave(next: Panel | null) {
       if (entry.from !== undefined && same(entry.from, next)) history.back();
-      else
+      else {
+        // The entry's other state (the branch bar) stays.
+        const { [KEY]: _panel, ...rest } =
+          history.state && typeof history.state === "object"
+            ? (history.state as Record<string, unknown>)
+            : {};
         navigate(location, {
           replace: true,
-          state: next ? { [KEY]: { panel: next } } : null,
+          state: next ? { ...rest, [KEY]: { panel: next } } : rest,
         });
+      }
     },
   };
 }

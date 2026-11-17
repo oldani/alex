@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, GitBranchPlus, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { useMarkRead } from "@/features/conversations/use-mark-read";
 import { useScrollAnchor } from "@/features/conversations/use-scroll-anchor";
 import { useScrollToHit } from "@/features/conversations/use-scroll-to-hit";
-import { useSearchTarget } from "@/features/search/use-search-target";
+import {
+  useSearchTarget,
+  type SearchTarget,
+} from "@/features/search/use-search-target";
 import {
   failure,
   retry,
   streaming,
   toItems,
+  withBranchPoints,
   withOutgoing,
   type RenderItem,
 } from "@/features/conversations/selectors";
@@ -42,6 +46,11 @@ import { Marker, MarkerContent } from "@/components/ui/marker";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Markdown } from "@/components/markdown";
 import { ResourcesPanel } from "@/components/resources-panel";
 import type { ResourcesState } from "@/features/composer/use-resources";
@@ -50,7 +59,47 @@ import {
   ImageThumbnail,
 } from "@/components/conversation-tool";
 
-function AssistantMessage({ text }: { text: string }) {
+/** An icon-only message action with its tooltip. */
+function MessageAction({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="pointer-coarse:size-9"
+            disabled={disabled}
+            aria-label={label}
+            onClick={onClick}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function AssistantMessage({
+  text,
+  onBranch,
+}: {
+  text: string;
+  /** Branch from here: continues after this answer. */
+  onBranch: (() => void) | undefined;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -63,11 +112,9 @@ function AssistantMessage({ text }: { text: string }) {
       <MessageContent>
         <Markdown text={text} />
         <MessageFooter>
-          <Button
-            size="icon-xs"
-            variant="ghost"
+          <MessageAction
             disabled={!text}
-            aria-label={copied ? "Copied message" : "Copy message"}
+            label={copied ? "Copied message" : "Copy message"}
             onClick={() => {
               void navigator.clipboard?.writeText(text).then(
                 () => setCopied(true),
@@ -76,7 +123,12 @@ function AssistantMessage({ text }: { text: string }) {
             }}
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
-          </Button>
+          </MessageAction>
+          {onBranch && (
+            <MessageAction label="Branch from here" onClick={onBranch}>
+              <GitBranchPlus />
+            </MessageAction>
+          )}
         </MessageFooter>
       </MessageContent>
     </Message>
@@ -169,11 +221,15 @@ function Row({
   item,
   expandedTools,
   showThinking,
+  onBranch,
 }: {
   item: RenderItem;
   expandedTools: boolean;
   showThinking: boolean;
+  /** Continues at a committed message (Edit, Branch from here); the server refuses while a run goes on. */
+  onBranch: (entryId: number) => void;
 }): ReactNode {
+  const entryId = item.entryId;
   switch (item.kind) {
     case "user": {
       const parts =
@@ -208,12 +264,32 @@ function Row({
                 )}
               </BubbleContent>
             </Bubble>
+            {item.editable && entryId !== undefined && (
+              // On hover and keyboard focus; always on touch screens, which have no hover.
+              <MessageFooter className="opacity-0 transition-opacity duration-150 ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100">
+                <MessageAction
+                  label="Edit message"
+                  onClick={() => onBranch(entryId)}
+                >
+                  <Pencil />
+                </MessageAction>
+              </MessageFooter>
+            )}
           </MessageContent>
         </Message>
       );
     }
     case "assistantText":
-      return <AssistantMessage text={item.text} />;
+      return (
+        <AssistantMessage
+          text={item.text}
+          onBranch={
+            item.branchable && entryId !== undefined
+              ? () => onBranch(entryId)
+              : undefined
+          }
+        />
+      );
     case "thinking":
       return <Thinking item={item} expanded={showThinking} />;
     case "toolCall":
@@ -257,15 +333,33 @@ function TranscriptEffects(props: {
   loadEarlier: (() => Promise<void>) | undefined;
   loadAround: ((entryId: number) => Promise<void>) | undefined;
   onHighlight: (entryId: number | undefined) => void;
+  /** The branch the transcript shows: a hit in another branch waits for the switch to it. */
+  branch: number | undefined;
+  selectBranch: (branch: string) => Promise<boolean>;
 }) {
   useMarkRead(props.id, props.newest, props.readThrough);
-  const [target] = useSearchTarget();
+  const [target, setTarget] = useSearchTarget();
   // Decided once, at mount: a page opened for a search hit doesn't restore its old anchor.
   const [forHit] = useState(() => target?.conversation === props.id);
+  // A hit in another branch switches to it once (refused while a run goes on: the error shows, the hit is dropped).
+  const hit =
+    target?.conversation === props.id && props.branch !== undefined
+      ? target
+      : undefined;
+  const elsewhere = !!hit && hit.branch !== props.branch;
+  const switched = useRef<SearchTarget>(undefined);
+  const { selectBranch } = props;
+  useEffect(() => {
+    if (!hit || !elsewhere || switched.current === hit) return;
+    switched.current = hit;
+    void selectBranch(String(hit.branch)).then((ok) => {
+      if (!ok) setTarget(null);
+    });
+  }, [hit, elsewhere, selectBranch, setTarget]);
   const { highlight } = useScrollToHit({
     id: props.id,
     items: props.items,
-    ready: props.newest !== undefined || props.items.length > 0,
+    ready: !elsewhere && (props.newest !== undefined || props.items.length > 0),
     loadAround: props.loadAround,
   });
   const { onHighlight } = props;
@@ -312,16 +406,18 @@ export function ConversationView({
   const live = useReplicaState(replica, (s) => s.view?.docs["pi.live"]);
   // Re-renders that don't change the transcript (toggles) keep its items.
   const items = useMemo(
-    () => withOutgoing(toItems(transcript), active.pending),
+    () => withBranchPoints(withOutgoing(toItems(transcript), active.pending)),
     [transcript, active.pending],
   );
   const failed = failure(live);
   const backoff = retry(live);
   const partial = streaming(live);
   const newest = useReplicaState(replica, (s) => s.view?.entries.at(-1)?.id);
+  const branch = useReplicaState(replica, (s) => s.view?.conversation.id);
   const oldest = transcript?.items.find((item) => item.kind === "entry")?.entry
     .id;
   const [highlight, setHighlight] = useState<number>();
+  const { branchAt } = active;
   return (
     <MessageScrollerProvider autoScroll>
       <TranscriptEffects
@@ -333,6 +429,8 @@ export function ConversationView({
         loadEarlier={replica?.loadEarlier}
         loadAround={replica?.loadAround}
         onHighlight={setHighlight}
+        branch={branch}
+        selectBranch={active.selectBranch}
       />
       <MessageScroller>
         <MessageScrollerViewport>
@@ -347,7 +445,7 @@ export function ConversationView({
                 messageId={item.key}
                 scrollAnchor={item.kind === "user"}
                 className={cn(
-                  "-mx-2 rounded-lg px-2 transition-colors duration-700",
+                  "group/row -mx-2 rounded-lg px-2 transition-colors duration-700",
                   highlight !== undefined &&
                     item.entryId === highlight &&
                     "bg-accent",
@@ -370,6 +468,7 @@ export function ConversationView({
                     item={item}
                     expandedTools={expandedTools}
                     showThinking={showThinking}
+                    onBranch={branchAt}
                   />
                 )}
               </MessageScrollerItem>

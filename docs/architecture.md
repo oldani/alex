@@ -168,6 +168,33 @@ there, with pi's rules (`plugins/chat/branches.ts`, ported from p2's tree).
   branch; the context size is the current branch's.
 - Files never branch: every branch shares the conversation folder.
 
+In the page, every action is an icon with an `aria-label` and a tooltip:
+
+- **Edit** (pencil) on each of the owner's committed messages, shown on hover
+  and keyboard focus and always on touch screens. **Branch from here**
+  (`GitBranchPlus`, apart from the composer's git `GitBranch`) sits beside
+  Copy on each final answer that something follows. Both pick that message;
+  the server refuses while a run goes on, and the page shows its reason.
+- **`/tree`** is a built-in command, listed first in the composer's `/` menu
+  while a conversation exists, and runs in the page instead of being sent. The
+  command palette's "Branch tree" and the header's **Branches** button
+  (`ListTree`, with a count from two branches on) open the same picker.
+- **The tree picker** loads the tree each time it opens: a popover over the
+  composer on a desktop (at most 60% of the window), a bottom sheet on a
+  phone. The tree keeps focus with `aria-activedescendant`; the selection
+  starts at the current position, ↑↓ move a row, ←→ jump between branch
+  points and branch starts, Home and End go to the ends, Enter or a click
+  picks, and Escape closes. Focus returns to the composer. A refused pick
+  shows its reason inside the picker, which stays open. Indentation grows only
+  where a message has two or more continuations, and each branch's label shows
+  where it starts.
+- **The Cancel bar** ("Branched from ‹label›" with ✕) follows a pick that
+  changed the branch. ✕ switches back and leaves the composer alone. The bar
+  goes once a message is sent or the branch changes, and it lives only in the
+  page's history entry (`branch-bar.ts`).
+- A search hit in another branch switches to it before the page scrolls to the
+  message.
+
 ## Files and changes
 
 The `files` worker plugin shows the conversation folder and its git state with

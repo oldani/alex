@@ -4,7 +4,8 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, GitBranch, X } from "lucide-react";
+import { ArrowUp, GitBranch, GitBranchPlus, X } from "lucide-react";
+import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import type { ResourceSource } from "@plugins/resources/contract";
@@ -76,6 +77,12 @@ export function Composer({
       : 0,
   };
   async function send(mode: SendMode = "steer") {
+    // `/tree` runs in the page, also after its menu was dismissed.
+    if (draft.trim() === "/tree" && active.id && !active.starting) {
+      setDraft("");
+      active.openTree();
+      return;
+    }
     if (!draft.trim() || sending.current || disabledReason) return;
     sending.current = true;
     setPending(true);
@@ -147,6 +154,45 @@ export function Composer({
           )}
         </div>
       )}
+      {active.branchBar && (
+        <div
+          role="status"
+          className="mb-2 flex min-w-0 items-center gap-2 border bg-muted/40 py-1 ps-3 pe-1 text-xs"
+        >
+          <GitBranchPlus className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">
+            Branched from{" "}
+            <span className="font-medium">{branchLabel(active)}</span>
+          </span>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="ms-auto pointer-coarse:size-9"
+                  aria-label="Back to the previous branch"
+                  onClick={() => void active.cancelBranch()}
+                />
+              }
+            >
+              <X />
+            </TooltipTrigger>
+            <TooltipContent>Back to the previous branch</TooltipContent>
+          </Tooltip>
+        </div>
+      )}
+      {active.id && (
+        <BranchTreePicker
+          conversation={active.id}
+          title={active.conversation?.title ?? ""}
+          open={active.treeOpen}
+          onClose={active.closeTree}
+          pick={active.pick}
+          anchor={inputRef}
+        />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -161,6 +207,9 @@ export function Composer({
                 disabled={pending}
                 value={draft}
                 onChange={setDraft}
+                onCommand={
+                  active.id && !active.starting ? active.openTree : undefined
+                }
                 source={source}
                 resources={resources.resources}
                 onKeyDown={(event) => {
@@ -251,4 +300,11 @@ export function Composer({
       )}
     </div>
   );
+}
+
+/** The Cancel bar's branch label: the picked message, or the title for the original branch. */
+function branchLabel(active: ActiveConversation) {
+  const branch = active.branchBar?.branch;
+  const label = active.branches?.branches.find((b) => b.id === branch)?.label;
+  return label ?? active.conversation?.title ?? "";
 }
