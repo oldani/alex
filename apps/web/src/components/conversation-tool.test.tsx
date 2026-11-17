@@ -13,6 +13,10 @@ vi.mock("@pierre/diffs/react", () => ({
 import { renderToStaticMarkup } from "react-dom/server";
 import type { RenderItem } from "@/features/conversations/selectors";
 import { ConversationTool } from "./conversation-tool";
+import {
+  ArtifactsContext,
+  type ArtifactsState,
+} from "@/features/artifacts/use-artifacts";
 
 type ToolItem = Extract<RenderItem, { kind: "toolCall" }>;
 function item(): ToolItem {
@@ -184,5 +188,90 @@ describe("codemode presentation", () => {
     );
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain("Invalid options line");
+  });
+});
+
+describe("artifact cards", () => {
+  const chart = {
+    id: "chart",
+    kind: "html" as const,
+    title: "Chart",
+    version: 2,
+  };
+  function state(deleted = false): ArtifactsState {
+    const artifacts = [{ ...chart, createdAt: 0, updatedAt: 0, deleted }];
+    return {
+      conversation: "c-1",
+      ready: true,
+      artifacts,
+      shown: artifacts.filter((a) => !a.deleted),
+      find: (id) => artifacts.find((a) => a.id === id),
+      read: async () => "",
+    };
+  }
+  function render(value: ToolItem, artifacts = state()) {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    try {
+      return renderToStaticMarkup(
+        <ArtifactsContext.Provider value={artifacts}>
+          <ConversationTool item={value} expanded={false} />
+        </ArtifactsContext.Provider>,
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+  function direct(action: string): ToolItem {
+    return {
+      kind: "toolCall",
+      key: "a",
+      call: {
+        type: "toolCall",
+        id: "a",
+        name: "artifact",
+        arguments: { action, id: "chart" },
+      },
+      result: {
+        role: "toolResult",
+        toolCallId: "a",
+        toolName: "artifact",
+        content: [{ type: "text", text: "Wrote artifact" }],
+        details: { artifact: chart },
+        isError: false,
+        timestamp: 0,
+      },
+    };
+  }
+
+  it("shows the version a write wrote, in a sandboxed frame", () => {
+    const html = render(direct("write"));
+    expect(html).toContain("artifact · Chart v2");
+    expect(html).toContain('sandbox="allow-scripts');
+    expect(html).toContain(
+      'src="/artifact-frame?conversation=c-1&amp;id=chart&amp;version=2"',
+    );
+    expect(html).toContain("Open in new tab");
+  });
+
+  it("says when the artifact was deleted, and keeps reads as plain calls", () => {
+    expect(render(direct("edit"), state(true))).toContain("Artifact deleted");
+    expect(render(direct("read"))).not.toContain("<iframe");
+  });
+
+  it("shows each artifact a codemode script wrote", () => {
+    const value = item();
+    value.nested = [
+      {
+        key: "cm/c1",
+        name: "artifact",
+        args: "{}",
+        status: "ok",
+        details: { artifact: chart },
+      },
+      { key: "cm/c2", name: "bash", args: "{}", status: "ok" },
+    ];
+    const html = render(value);
+    expect(html.match(/<iframe/g)?.length).toBe(1);
+    expect(html).toContain("version=2");
   });
 });

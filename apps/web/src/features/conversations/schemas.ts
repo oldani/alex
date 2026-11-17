@@ -138,6 +138,8 @@ export const codemodeDetailsValidator = compile(
         status: oneOf(["running", "ok", "error", "cancelled"]),
         durationMs: opt(num()),
         error: opt(str()),
+        /** Added by plugins' hooks (the artifacts plugin's), since codemode keeps no nested results. */
+        details: opt(json),
       }),
     ),
     fullOutputPath: opt(str()),

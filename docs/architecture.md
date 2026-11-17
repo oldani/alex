@@ -238,15 +238,28 @@ conversations without a catalog row answer 404.
   console warnings, and CSP violations to the parent as
   `{ channel: "alex-artifact", … }`.
 
+In the transcript, an `artifact` write or edit shows a card for the version it
+wrote, so older cards keep showing what they showed. A codemode card shows one
+below the script for each nested write or edit. An HTML card holds a
+`sandbox="allow-scripts"` frame that follows the page's height from 120 px to
+70% of the viewport. The page accepts a frame message only when its source is
+that frame's window. A card mounts its frame only within one viewport of the
+visible area and keeps the last height while unmounted, so scrolling never
+jumps. Markdown renders with the app's `Markdown` component. A deleted
+artifact's cards say **Artifact deleted**.
+
 ## Messages are never lost or sent twice
 
 A new conversation needs an explicit model and thinking level, or saved
 defaults. Alex never picks a model on its own or substitutes one. Each model
-remembers its last thinking level in the `thinkingByModel` setting. Cycle
-thinking uses **Cmd+Shift+Space** on Mac or **Ctrl+Shift+Space** elsewhere;
-Cmd/Ctrl+Shift+T belongs to the browser's reopen-closed-tab command. The
-command palette and keyboard hints use the same shortcut table, including the
-Space key's readable label.
+remembers its last thinking level in the `thinkingByModel` setting.
+**Cmd+Shift+M** on Mac (**Ctrl+Shift+M** elsewhere) and the command palette's
+**Choose model and thinking** open the composer's model picker without changing
+the selection. Up/down chooses a model, left/right adjusts its thinking level,
+Enter applies both, and Escape cancels. The current model starts at the
+conversation's thinking level; other models start at their remembered levels.
+There is no separate global shortcut for cycling thinking, avoiding browser
+and password-manager shortcut conflicts.
 
 The browser outbox shows a message at once. It then sends messages in order,
 each with a UUIDv7 request ID that makes `Chat.send` idempotent. A retry after

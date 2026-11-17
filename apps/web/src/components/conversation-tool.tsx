@@ -34,6 +34,11 @@ import {
 } from "@/components/ui/code-block";
 import { useHighlightedCode } from "@/hooks/use-highlighted-code";
 import { cn } from "@/lib/utils";
+import {
+  ArtifactCard,
+  artifactOf,
+  type ArtifactRef,
+} from "@/features/artifacts/artifact-card";
 
 type ToolItem = Extract<RenderItem, { kind: "toolCall" }>;
 type ToolProps = { item: ToolItem; expanded: boolean };
@@ -201,6 +206,11 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   const running = !!item.slot && item.slot.status !== "done" && !item.result;
   const calls = item.nested ?? [];
   const failed = calls.filter((call) => call.status === "error").length;
+  // The script's writes and edits, each shown as the version it wrote.
+  const artifacts = calls.flatMap((call) => {
+    const artifact = call.name === "artifact" && artifactOf(call.details);
+    return artifact && !artifact.deleted ? [artifact] : [];
+  });
   const code =
     typeof item.call.arguments.code === "string"
       ? item.call.arguments.code
@@ -225,6 +235,12 @@ function CodemodeTool({ item, expanded }: ToolProps) {
       <div className="flex min-w-0 flex-col gap-2">
         {code && <Script code={code} expanded={expanded} />}
         {calls.length > 0 && <NestedCalls calls={calls} expanded={expanded} />}
+        {artifacts.map((artifact) => (
+          <ArtifactCard
+            key={`${artifact.id}:${artifact.version}`}
+            artifact={artifact}
+          />
+        ))}
         {output && (
           <CodeBlock size="sm" variant={error ? "destructive" : "default"}>
             <CodeBlockContent
@@ -315,12 +331,41 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   );
 }
 
+/** The version an `artifact` write or edit wrote, once it has its details. */
+function writtenArtifact(item: ToolItem) {
+  const { name, arguments: args } = item.call;
+  if (
+    name !== "artifact" ||
+    (args.action !== "write" && args.action !== "edit")
+  )
+    return undefined;
+  if (item.result?.isError) return undefined;
+  return artifactOf(item.result?.details ?? item.slot?.details);
+}
+function ArtifactTool({ artifact }: { artifact: ArtifactRef }) {
+  return (
+    <Trace>
+      <TraceLine>
+        <TraceTitle>
+          artifact · {artifact.title} v{artifact.version}
+        </TraceTitle>
+      </TraceLine>
+      <ArtifactCard artifact={artifact} />
+    </Trace>
+  );
+}
+
 export function ConversationTool(props: ToolProps) {
-  return props.item.call.name === "codemode" ? (
-    <CodemodeTool
-      key={`${props.expanded}:${props.item.result?.isError ?? false}`}
-      {...props}
-    />
+  if (props.item.call.name === "codemode")
+    return (
+      <CodemodeTool
+        key={`${props.expanded}:${props.item.result?.isError ?? false}`}
+        {...props}
+      />
+    );
+  const artifact = writtenArtifact(props.item);
+  return artifact ? (
+    <ArtifactTool artifact={artifact} />
   ) : (
     <StandardTool {...props} />
   );

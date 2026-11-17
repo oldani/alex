@@ -72,6 +72,8 @@ export type NestedCall = {
   error?: string;
   /** Running output, while live. */
   output?: string;
+  /** The call's details for UIs: its live ones, then those a hook kept in the script's result. */
+  details?: unknown;
 };
 const ARGS_PREVIEW_CHARS = 200;
 const preview = (value: unknown) => {
@@ -98,6 +100,7 @@ function nestedCalls(
             ? {}
             : { durationMs: call.durationMs }),
           ...(call.error === undefined ? {} : { error: call.error }),
+          ...(call.details === undefined ? {} : { details: call.details }),
         }))
       : undefined;
   const slots = (live?.nestedTools ?? []).filter(
@@ -117,6 +120,7 @@ function nestedCalls(
         : { durationMs: summary.durationMs }),
       ...(summary?.error === undefined ? {} : { error: summary.error }),
       ...(slot.output ? { output: slot.output } : {}),
+      ...(slot.details === undefined ? {} : { details: slot.details }),
     };
   });
 }

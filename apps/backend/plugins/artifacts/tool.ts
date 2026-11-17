@@ -344,7 +344,11 @@ export function createArtifactExtension(store: ArtifactStore) {
         async execute(args, api, context) {
           try {
             const answer = await run(store, args, api, context);
-            if ("details" in answer && answer.details)
+            // A running script's card shows each write as soon as it lands.
+            if (
+              (args.action === "write" || args.action === "edit") &&
+              "details" in answer
+            )
               await api.details(answer.details, context);
             return answer;
           } catch (error) {
