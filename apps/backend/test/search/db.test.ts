@@ -12,7 +12,6 @@ const message = (
   role: "user" | "assistant" = "assistant",
 ) => ({
   entryId,
-  branch: 1,
   role,
   timestamp: entryId,
   text,
@@ -39,7 +38,7 @@ async function open(t: test.TestContext) {
 test("a schema version change drops the index", async (t) => {
   const { db, path, close } = await open(t);
   const oldEpoch = db.epoch;
-  db.index("a", oldEpoch, [message(1, "walrus")], 1);
+  db.index("a", 1, oldEpoch, [message(1, "walrus")], 1);
   close();
   const raw = new DatabaseSync(path);
   raw.exec(`PRAGMA user_version=${SCHEMA_VERSION + 1}`);
@@ -48,10 +47,10 @@ test("a schema version change drops the index", async (t) => {
   try {
     assert.notEqual(reopened.epoch, oldEpoch);
     assert.equal(
-      reopened.index("a", oldEpoch, [message(2, "walrus")], 9),
+      reopened.index("a", 1, oldEpoch, [message(2, "walrus")], 9),
       false,
     );
-    assert.equal(reopened.cursor("a"), 0);
+    assert.deepEqual(reopened.cursors("a"), []);
     assert.equal(reopened.messages(match("walrus"), ALL).hits.length, 0);
   } finally {
     reopened.close();

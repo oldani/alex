@@ -323,13 +323,13 @@ can be rebuilt from worker history. Keeping it separate means search never start
 a worker, and losing the index loses no conversation data.
 
 Each worker feeds its entries to the server in pages of 200, and the server keeps
-a cursor per conversation. Durable commits entries in ID order, so an interrupted
+a cursor per branch. Durable commits entries in ID order, so an interrupted
 scan resumes without gaps. Indexing runs automatically when a worker starts and
 after each entry commit; there is no manual rebuild action. After an index reset,
 inactive conversations catch up when their workers next start.
 Each branch sends only its own entries (after its fork point), tagged with its
-branch. Entry IDs interleave across branches, so a pass keeps the cursor where
-it started until its last batch. The index holds user and assistant text only, not tool
+branch, and starts after the later of its cursor and its fork point. A branch's
+cursor stays where it was until its last batch. The index holds user and assistant text only, not tool
 results, thinking, or compaction summaries. `ftsQuery` quotes each query word, so
 raw FTS5 syntax never reaches SQLite.
 

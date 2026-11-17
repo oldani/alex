@@ -16,11 +16,9 @@ import {
 } from "@alex/app/v1";
 
 const role = oneOf(["user", "assistant"]);
-/** One user or assistant message of a conversation, as indexed. */
+/** One user or assistant message of a branch, as indexed. */
 export const indexedMessageSchema = obj({
   entryId: int({ min: 1 }),
-  /** The branch whose own entries hold it. */
-  branch: int({ min: 1 }),
   role,
   timestamp: int(),
   text: str(),
@@ -57,14 +55,20 @@ export const searchResultsSchema = obj({
 export type SearchResults = Static<typeof searchResultsSchema>;
 
 /**
- * The cursor a worker catches up from: entries up to `through` are indexed. `epoch` changes when the index is cleared:
- * a batch from an older epoch is refused, so an interrupted catch-up never moves a fresh cursor past missing entries.
+ * The cursors a worker catches up from, one per branch: the branch's entries up to `through` are indexed (a branch
+ * without one: none). `epoch` changes when the index is cleared: a batch from an older epoch is refused, so an
+ * interrupted catch-up never moves a fresh cursor past missing entries.
  */
-const cursorSchema = obj({ through: int(), epoch: str() });
+const cursorsSchema = obj({
+  epoch: str(),
+  branches: arr(obj({ branch: int({ min: 1 }), through: int() })),
+});
 const batch = {
   epoch: str(),
+  /** The branch whose own entries hold the messages. */
+  branch: int({ min: 1 }),
   messages: arr(indexedMessageSchema, { maxItems: 1000 }),
-  /** The cursor after this batch: every entry up to it was sent in this batch or an earlier one. */
+  /** The branch's cursor after this batch: every entry up to it was sent in this batch or an earlier one. */
   through: int(),
 };
 /** `false`: the batch was refused (another epoch); read the cursor again. */
@@ -78,9 +82,9 @@ export const SearchIndex = local("alex.search-index", {
   version: 1,
   params: {},
   members: {
-    cursor: method(obj({ conversation: str() }), cursorSchema),
+    cursors: method(obj({ conversation: str() }), cursorsSchema),
     index: method(obj({ conversation: str(), ...batch }), accepted),
-    /** Drops a deleted conversation's messages and cursor. */
+    /** Drops a deleted conversation's messages and cursors. */
     forget: method(obj({ conversation: str() })),
     /** Matches of `match`, an `ftsQuery` expression (never raw input). */
     /** Matches among `conversations` only (the search's scope): the limit and `more` apply within it. */
@@ -103,7 +107,7 @@ export const SearchFeed = remote("alex.search-feed", {
   variants: {
     worker: {
       methods: {
-        cursor: method(obj({}), cursorSchema),
+        cursors: method(obj({}), cursorsSchema),
         index: method(obj(batch), accepted),
       },
     },

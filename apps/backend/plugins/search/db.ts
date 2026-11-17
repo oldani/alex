@@ -1,12 +1,12 @@
 // Adapted from pi/apps/p2/plugins/search/db.ts (MIT).
-// The message index (SQLite FTS5): user and assistant text, and a catch-up cursor per conversation.
+// The message index (SQLite FTS5): user and assistant text, and a catch-up cursor per branch.
 import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import type { IndexedMessage, MessageHit } from "./contract.ts";
 
 /** Bump when the schema or what is indexed changes: the index is dropped, and workers catch up from 0. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 /** Snippet markers around a match: control characters, never in indexed text, split by the page (never HTML). */
 export const MARK_START = "\u0002";
 export const MARK_END = "\u0003";
@@ -27,7 +27,7 @@ export class SearchDb {
     const version = Number(
       this.#db.prepare("PRAGMA user_version").get()?.user_version ?? 0,
     );
-    // Derived data: another version is dropped, and every conversation's cursor starts again at 0.
+    // Derived data: another version is dropped, and every branch's cursor starts again at 0.
     if (version !== SCHEMA_VERSION) this.#drop();
     this.#db.exec(`
       CREATE TABLE IF NOT EXISTS messages (
@@ -35,7 +35,10 @@ export class SearchDb {
         role TEXT NOT NULL, timestamp INTEGER NOT NULL, text TEXT NOT NULL,
         UNIQUE(conversation, entryId)
       ) STRICT;
-      CREATE TABLE IF NOT EXISTS cursors (conversation TEXT PRIMARY KEY, through INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS cursors (
+        conversation TEXT NOT NULL, branch INTEGER NOT NULL, through INTEGER NOT NULL,
+        PRIMARY KEY(conversation, branch)
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS message_search USING fts5(text, content='messages', content_rowid='rowid');
       CREATE TRIGGER IF NOT EXISTS messages_insert AFTER INSERT ON messages BEGIN
@@ -81,21 +84,24 @@ export class SearchDb {
     }
   }
 
-  /** The entry ID up to which `conversation` is indexed (0: nothing). */
-  cursor(conversation: string): number {
-    return Number(
-      this.#db
-        .prepare("SELECT through FROM cursors WHERE conversation=?")
-        .get(conversation)?.through ?? 0,
-    );
+  /** The entry ID up to which each of `conversation`'s branches is indexed (a branch not listed: nothing). */
+  cursors(conversation: string): { branch: number; through: number }[] {
+    return this.#db
+      .prepare("SELECT branch, through FROM cursors WHERE conversation=?")
+      .all(conversation)
+      .map((row) => ({
+        branch: Number(row.branch),
+        through: Number(row.through),
+      }));
   }
 
   /**
-   * Inserts the messages (an entry already indexed is kept) and advances the cursor, atomically; refuses (`false`) a
-   * batch of another epoch.
+   * Inserts a branch's messages (an entry already indexed is kept) and advances its cursor, atomically; refuses
+   * (`false`) a batch of another epoch.
    */
   index(
     conversation: string,
+    branch: number,
     epoch: string,
     messages: readonly IndexedMessage[],
     through: number,
@@ -110,22 +116,22 @@ export class SearchDb {
         insert.run(
           conversation,
           message.entryId,
-          message.branch,
+          branch,
           message.role,
           message.timestamp,
           message.text.replace(MARKERS, ""),
         );
       this.#db
         .prepare(
-          `INSERT INTO cursors(conversation, through) VALUES(?,?)
-           ON CONFLICT(conversation) DO UPDATE SET through=max(through, excluded.through)`,
+          `INSERT INTO cursors(conversation, branch, through) VALUES(?,?,?)
+           ON CONFLICT(conversation, branch) DO UPDATE SET through=max(through, excluded.through)`,
         )
-        .run(conversation, through);
+        .run(conversation, branch, through);
     });
     return true;
   }
 
-  /** Drops a conversation's messages and cursor. */
+  /** Drops a conversation's messages and cursors. */
   forget(conversation: string) {
     this.#transaction(() => {
       this.#db

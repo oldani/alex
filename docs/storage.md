@@ -46,7 +46,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.branches` (v1), created at the first send or branch; absent is conversation 1 alone | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts` |
 | `alex.title` (v1)                                                                         | Durable task             | `plugins/titles/titles.ts`                                           |
 | `alex.user` entry, data `{ requestId }`                                                   | Durable entry            | `plugins/chat/worker.ts`, read by `search`                           |
-| `server/search.sqlite` (`SCHEMA_VERSION` 2)                                               | Derived SQLite           | `plugins/search/db.ts`                                               |
+| `server/search.sqlite` (`SCHEMA_VERSION` 3)                                               | Derived SQLite           | `plugins/search/db.ts`                                               |
 | `devices.json`, `owner-revoked.json`                                                      | JSON files               | `src/auth/owner-access.ts`                                           |
 | `auth.json`                                                                               | pi's credentials file    | `src/app/v1/node/credentials.ts`                                     |
 | `snapshots.git/`, `snapshot.index` per worker (retired, unread)                           | Git data                 | none                                                                 |

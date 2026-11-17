@@ -49,12 +49,18 @@ export default defineFacet((host) => {
       (value) => value.close(),
     );
     return {
-      cursor: async ({ conversation }) => ({
-        through: db.value.cursor(conversation),
+      cursors: async ({ conversation }) => ({
         epoch: db.value.epoch,
+        branches: db.value.cursors(conversation),
       }),
-      index: async ({ conversation, epoch, messages, through }) => ({
-        accepted: db.value.index(conversation, epoch, messages, through),
+      index: async ({ conversation, branch, epoch, messages, through }) => ({
+        accepted: db.value.index(
+          conversation,
+          branch,
+          epoch,
+          messages,
+          through,
+        ),
       }),
       forget: async ({ conversation }) => {
         db.value.forget(conversation);
@@ -74,7 +80,7 @@ export default defineFacet((host) => {
     return {
       variant: "worker",
       members: {
-        cursor: (_args, ctx) => index.cursor({ conversation }, ctx),
+        cursors: (_args, ctx) => index.cursors({ conversation }, ctx),
         index: (batch, ctx) => index.index({ conversation, ...batch }, ctx),
       },
     };

@@ -94,14 +94,13 @@ async function fixture(t: test.TestContext, rows: CatalogRow[]) {
   const index = await f.host.get(SearchIndex, {}, ctx);
   t.after(() => index.release());
   const feed = async (n: number, text: string) => {
-    const { epoch } = await index.cursor({ conversation: id(n) }, ctx);
+    const { epoch } = await index.cursors({ conversation: id(n) }, ctx);
     await index.index(
       {
         conversation: id(n),
+        branch: 1,
         epoch,
-        messages: [
-          { entryId: 1, branch: 1, role: "assistant", timestamp: n, text },
-        ],
+        messages: [{ entryId: 1, role: "assistant", timestamp: n, text }],
         through: 1,
       },
       ctx,

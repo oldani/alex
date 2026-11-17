@@ -97,7 +97,6 @@ export function indexedMessage(entry: EntryRecord): IndexedMessage | undefined {
   if (!text.trim()) return undefined;
   return {
     entryId: entry.id,
-    branch: entry.conversationId,
     role: message.role,
     timestamp: message.timestamp,
     text,
@@ -105,26 +104,37 @@ export function indexedMessage(entry: EntryRecord): IndexedMessage | undefined {
 }
 
 type Feed = {
-  cursor(args: object, ctx: Ctx): Promise<{ through: number; epoch: string }>;
+  cursors(
+    args: object,
+    ctx: Ctx,
+  ): Promise<{
+    epoch: string;
+    branches: { branch: number; through: number }[];
+  }>;
   index(
-    batch: { epoch: string; messages: IndexedMessage[]; through: number },
+    batch: {
+      epoch: string;
+      branch: number;
+      messages: IndexedMessage[];
+      through: number;
+    },
     ctx: Ctx,
   ): Promise<{ accepted: boolean }>;
 };
 
 /**
- * Sends the entries after the server's cursor up to the newest committed when it started, branch by branch, a page at
- * a time; each call returns once the server committed it. Each branch sends only its own entries (after its fork
- * point): inherited ones belong to the branch that stores them.
- *
- * Entry IDs are store-wide and interleave across branches, so a page of one branch says nothing about the others'
- * entries below its last ID: every batch but the last keeps the cursor where the pass started, and only the pass's
- * last batch moves it to the pass's upper bound, with that batch's messages. Indexing is idempotent by entry ID, so an interrupted pass only repeats work. A
- * refused batch (the index was cleared) starts over from the new cursor.
+ * Sends each listed branch's entries after its cursor, up to its newest when the pass started, a page at a time; each
+ * call returns once the server committed it. A branch sends only its own entries (after its fork point): inherited
+ * ones belong to the branch that stores them. A branch's cursor stays where it was until its last page, so an
+ * interruption makes the next pass repeat that range (indexing is idempotent by entry ID). A refused batch (the index
+ * was cleared) starts over from the new cursors.
  */
 async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
   for (;;) {
-    const { through, epoch } = await feed.cursor({}, ctx);
+    const { epoch, branches: cursors } = await feed.cursors({}, ctx);
+    const indexed = new Map(
+      cursors.map(({ branch, through }) => [branch, through]),
+    );
     const { branches } = await branchesOf(durable, ctx);
     const listed = await durable.commit(async (tx) => {
       const found: { record: ConversationRecord; latest: number }[] = [];
@@ -136,22 +146,21 @@ async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
       }
       return found;
     }, ctx);
-    // A branch with nothing after the cursor has nothing to send.
-    const changed = listed.filter(({ latest }) => latest > through);
-    const upper = Math.max(0, ...changed.map(({ latest }) => latest));
-    if (upper <= through) return;
     let accepted = true;
-    let finished = false;
-    for (const [index, { record }] of changed.entries()) {
+    for (const { record, latest } of listed) {
+      const through = Math.max(
+        indexed.get(record.id) ?? 0,
+        record.parent?.at ?? 0,
+      );
+      if (latest <= through) continue;
       const conversation = await durable.conversation(record.id, ctx);
       if (!conversation) continue;
       let cursor: Cursor | undefined;
       do {
         const page = await conversation.entries(
           {
-            minEntryId: (Math.max(through, record.parent?.at ?? 0) +
-              1) as EntryId,
-            maxEntryId: upper as EntryId,
+            minEntryId: (through + 1) as EntryId,
+            maxEntryId: latest as EntryId,
             order: "ascending",
           },
           PAGE,
@@ -163,21 +172,19 @@ async function catchUp(durable: Harness, feed: Feed, ctx: Ctx) {
           const message = indexedMessage(entry);
           return message ? [message] : [];
         });
-        // The pass's last page moves the cursor with its messages, in one batch.
-        finished = index === changed.length - 1 && cursor === undefined;
-        if (messages.length || finished)
+        if (messages.length || cursor === undefined)
           ({ accepted } = await feed.index(
-            { epoch, messages, through: finished ? upper : through },
+            {
+              epoch,
+              branch: record.id,
+              messages,
+              through: cursor === undefined ? latest : through,
+            },
             ctx,
           ));
       } while (accepted && cursor !== undefined);
       if (!accepted) break;
     }
-    if (accepted && !finished)
-      ({ accepted } = await feed.index(
-        { epoch, messages: [], through: upper },
-        ctx,
-      ));
     if (accepted) return;
   }
 }
