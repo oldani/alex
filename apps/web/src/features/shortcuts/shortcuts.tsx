@@ -17,7 +17,6 @@ export type ShortcutId =
   | "next"
   | "project"
   | "model"
-  | "thinking"
   | "showThinking"
   | "tools"
   | "stop"
@@ -97,8 +96,9 @@ export function createShortcuts(
       ],
       !state.hasConversation,
     ),
-    row("model", "Cycle model", [{ key: "m", mod: true, shift: true }]),
-    row("thinking", "Cycle thinking", [{ key: "t", mod: true, shift: true }]),
+    row("model", "Choose model and thinking", [
+      { key: "m", mod: true, shift: true },
+    ]),
     row("showThinking", "Toggle thinking blocks", [
       { key: "h", mod: true, shift: true },
     ]),

@@ -64,6 +64,7 @@ export function ModelThinkingPicker({
   thinkingFor,
   onChange,
   returnFocus,
+  triggerRef,
   label = "Model and thinking",
   placeholder = "Model",
   variant = "ghost",
@@ -76,6 +77,7 @@ export function ModelThinkingPicker({
   thinkingFor: (model: ModelInfo) => ThinkingLevel;
   onChange: (model: ModelSelection, thinking?: ThinkingLevel) => void;
   returnFocus?: RefObject<HTMLElement | null>;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
   label?: string;
   placeholder?: string;
   variant?: "ghost" | "outline";
@@ -96,7 +98,10 @@ export function ModelThinkingPicker({
   const current =
     results.find((model) => keyOf(model) === activeKey) ?? results[0];
   const levelOf = (model: ModelInfo) =>
-    drafts[keyOf(model)] ?? thinkingFor(model);
+    drafts[keyOf(model)] ??
+    (value && keyOf(model) === keyOf(value) && thinking !== null
+      ? thinking
+      : thinkingFor(model));
 
   function onOpenChange(next: boolean) {
     setOpen(next);
@@ -120,6 +125,7 @@ export function ModelThinkingPicker({
 
   const trigger = (
     <Button
+      ref={triggerRef}
       type="button"
       variant={variant}
       size="sm"

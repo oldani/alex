@@ -210,6 +210,7 @@ export function Composer({
                     thinkingFor={choice.thinkingFor}
                     onChange={choice.choose}
                     returnFocus={inputRef}
+                    triggerRef={choice.modelPickerTrigger}
                   />
                   <Button
                     type="submit"

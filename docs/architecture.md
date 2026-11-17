@@ -272,7 +272,8 @@ Enter applies both, and Escape discards the draft model and thinking changes.
 Reopening starts from the saved selection. The current model starts at the
 conversation's thinking level; other models start at their remembered levels.
 There is no separate global shortcut for cycling thinking, avoiding browser
-and password-manager shortcut conflicts.
+and password-manager shortcut conflicts. The shortcut opens the same picker
+as the composer's model button, including its search and keyboard controls.
 
 The browser outbox shows a message at once. It then sends messages in order,
 each with a UUIDv7 request ID that makes `Chat.send` idempotent. A retry after

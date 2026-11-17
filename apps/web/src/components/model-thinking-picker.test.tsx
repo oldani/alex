@@ -91,6 +91,18 @@ it("walks models with ↑↓, sets only the highlighted model's thinking with �
   expect(document.querySelector("[cmdk-item]")).toBeNull();
 });
 
+it("discards thinking edits on Escape and starts fresh when reopened", async () => {
+  const onChange = vi.fn();
+  const { trigger, input } = await open({ models, value: models[0], onChange });
+  await press(input, "ArrowLeft");
+  expect(rows()[0]).toBe("Opuslow");
+  await press(input, "Escape");
+  expect(onChange).not.toHaveBeenCalled();
+  expect(document.querySelector("[cmdk-item]")).toBeNull();
+  await act(async () => trigger.click());
+  expect(rows()[0]).toBe("Opushigh");
+});
+
 it("searches provider names and model IDs, then returns the exact model selection", async () => {
   const onChange = vi.fn();
   const { input } = await open({

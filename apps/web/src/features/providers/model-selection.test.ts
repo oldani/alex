@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   clampThinking,
   modelKey,
-  nextItem,
   pickable,
   resolveChoice,
   selection,
@@ -91,27 +90,24 @@ describe("resolveChoice", () => {
   });
 });
 describe("model selection", () => {
-  it("clamps like pi-ai and cycles real lists, including empty lists", () => {
+  it("clamps like pi-ai, including empty lists", () => {
     expect(clampThinking(["off", "low", "high"], "medium")).toBe("high");
     expect(clampThinking(["off", "low"], "max")).toBe("low");
     expect(clampThinking(["off"], "medium")).toBe("off");
     expect(clampThinking([], "medium")).toBe("off");
-    expect(nextItem(["one", "two"], "two")).toBe("one");
-    expect(nextItem([], "missing")).toBeUndefined();
     expect(modelKey({ provider: "a/b", modelId: "c" })).not.toBe(
       modelKey({ provider: "a", modelId: "b/c" }),
     );
   });
-  it("cycles only enabled models, leaving a disabled current choice behind", () => {
+  it("offers enabled models plus a disabled current choice", () => {
     const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => ({
       ...model,
       id,
       enabled: id !== "b" && id !== "d",
     })) as [ModelInfo, ModelInfo, ModelInfo, ModelInfo];
     const models = [a, b, c, d];
-    expect(nextItem(pickable(models, a), a)).toBe(c);
-    expect(nextItem(pickable(models, c), c)).toBe(a);
+    expect(pickable(models, a)).toEqual([a, c]);
+    expect(pickable(models, c)).toEqual([a, c]);
     expect(pickable(models, b)).toEqual([a, b, c]);
-    expect(nextItem(pickable(models, b), b)).toBe(c);
   });
 });

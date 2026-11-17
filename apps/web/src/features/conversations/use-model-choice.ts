@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ModelInfo } from "@plugins/providers/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import { useProviders } from "@/features/providers/use-providers";
@@ -6,8 +6,6 @@ import {
   clampThinking,
   findModel,
   resolveChoice,
-  nextItem,
-  pickable,
   selection,
 } from "@/features/providers/model-selection";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -21,6 +19,7 @@ import type { ActiveConversation } from "./use-active-conversation";
 export function useModelChoice(active: ActiveConversation) {
   const { providers, models, settings, patchSettings, providersError, reload } =
     useProviders();
+  const modelPickerTrigger = useRef<HTMLButtonElement>(null);
   const [chosen, setChosen] = useState<ModelSelection>();
   const [chosenThinking, setChosenThinking] = useState<ThinkingLevel>();
   const existing = active.id !== undefined;
@@ -40,7 +39,6 @@ export function useModelChoice(active: ActiveConversation) {
     model: selectedModel,
     missing,
     thinking,
-    levels: thinkingLevels,
   } = resolveChoice({ models, requested, thinking: requestedThinking });
   const model = selectedModel ? selection(selectedModel) : null;
   const memory = settings?.thinkingByModel ?? [];
@@ -83,12 +81,6 @@ export function useModelChoice(active: ActiveConversation) {
     }
     if (thinking) remember(info, thinking);
   }
-  function setThinking(next: ThinkingLevel) {
-    if (existing)
-      guess({ thinking: next }, () => active.configure({ thinking: next }));
-    else setChosenThinking(next);
-    remember(selectedModel, next);
-  }
   return {
     models: models ?? [],
     modelsLoading: models === undefined,
@@ -105,24 +97,11 @@ export function useModelChoice(active: ActiveConversation) {
     },
     choose,
     thinkingFor,
-    /** The next model the picker offers; leaving a disabled current choice drops it from the cycle. */
-    cycleModel() {
-      const offered = models && pickable(models, selectedModel);
-      const next =
-        offered &&
-        (selectedModel ? nextItem(offered, selectedModel) : offered[0]);
-      if (next) choose(selection(next));
+    modelPickerTrigger,
+    openModelPicker() {
+      modelPickerTrigger.current?.click();
     },
     thinking: shownThinking,
-    thinkingLevels,
-    setThinking,
-    cycleThinking() {
-      const next =
-        shownThinking === null
-          ? thinkingLevels.find((level) => level !== "off")
-          : nextItem(thinkingLevels, shownThinking);
-      if (next) setThinking(next);
-    },
     /** Forget the local choice, for a fresh draft. */
     reset() {
       setChosen(undefined);

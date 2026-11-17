@@ -72,6 +72,3 @@ export function resolveChoice(input: {
     levels,
   };
 }
-export function nextItem<T>(items: readonly T[], current: T): T | undefined {
-  return items[(items.indexOf(current) + 1) % items.length];
-}

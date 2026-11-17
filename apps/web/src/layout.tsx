@@ -112,8 +112,7 @@ export function Layout() {
       project: () => {
         if (!active.conversation) open("project");
       },
-      model: choice.cycleModel,
-      thinking: choice.cycleThinking,
+      model: choice.openModelPicker,
       showThinking: toggleThinking,
       tools: toggleTools,
       stop: () => {
