@@ -1,12 +1,11 @@
 // Adapted from pi/apps/p2/plugins/status/worker.ts (MIT).
 import {
   LiveDoc,
-  ROOT_CONVERSATION_ID,
   type LiveState,
   type TaskGraph,
 } from "@earendil-works/pi-durable";
 import { defineFacet, inVariant, type Ctx } from "@alex/app/v1";
-import { harnessOf, workerOf } from "@alex/app/v1/worker";
+import { currentConversation, harnessOf, workerOf } from "@alex/app/v1/worker";
 import { ConversationStatus, StatusReport } from "./contract.ts";
 import { Conversations } from "../conversations/contract.ts";
 import { Chat } from "../chat/contract.ts";
@@ -41,7 +40,9 @@ export default defineFacet((host) => {
           .filter((task) => !task.background)
           .map((task) => task.kind),
       );
-      const live = await durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, ctx);
+      // Only the current branch runs: switching is refused while it does.
+      const current = await currentConversation(durable, ctx);
+      const live = await durable.snapshot(LiveDoc, current, ctx);
       const working = kinds.size > 0 || !!live?.run;
       const step = working ? stepOf(live, kinds) : undefined;
       const work = { working, ...(step ? { step } : {}) };
@@ -53,9 +54,12 @@ export default defineFacet((host) => {
       }
       if (working) return;
       // A settled run: report its answer once.
-      const page = await (
-        await durable.conversation(ROOT_CONVERSATION_ID, ctx)
-      )?.entries({ order: "descending" }, 20, undefined, ctx);
+      const page = await (await durable.conversation(current, ctx))?.entries(
+        { order: "descending" },
+        20,
+        undefined,
+        ctx,
+      );
       const answer = page?.items.find((entry) =>
         entry.model?.some((message) => message.role === "assistant"),
       )?.id;

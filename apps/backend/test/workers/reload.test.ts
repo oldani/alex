@@ -10,7 +10,7 @@ test("explicit titles rollout keeps the worker and running stream, next title us
 }, async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
-  const { conversationId: id, chat } = await f.create("Title this");
+  const { conversationId: id, chat, transcript } = await f.create("Title this");
   const path = join(f.root, "titles/titles.ts");
   const code = await readFile(path, "utf8");
   await writeFile(
@@ -30,7 +30,7 @@ test("explicit titles rollout keeps the worker and running stream, next title us
   await until(chat.meta, (v) => v.title === "Reloaded title", ctx);
   assert.equal(f.server.workers.generation(id), 1);
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );

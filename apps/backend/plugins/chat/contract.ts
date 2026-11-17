@@ -10,6 +10,7 @@ import {
   int,
   opt,
   arr,
+  nullable,
   oneOf,
   unknown,
   thinkingSchema,
@@ -21,6 +22,8 @@ import {
   type Static,
 } from "@alex/app/v1";
 const entryId = str({ pattern: "^[1-9][0-9]*$" });
+/** A branch: a Durable conversation ID in the worker's store, as a decimal string. */
+const branchId = entryId;
 export const viewSchema = unknown() as Schema<ConversationView>;
 export const entriesQuery = obj({
   min: opt(entryId),
@@ -40,7 +43,16 @@ export const configureSchema = obj({
   settled: opt(bool()),
 });
 export type ConfigureChange = Static<typeof configureSchema>;
-export const statsSchema = obj({ contextTokens: num(), cost: num() });
+/** The whole conversation's usage: every branch's spend. */
+export const statsSchema = obj({ tokens: num(), cost: num() });
+/** One branch's active context. */
+export const contextSchema = obj({ contextTokens: num() });
+/** The conversation's branches and the current one (where the next message goes). */
+export const branchesSchema = obj({
+  current: branchId,
+  branches: arr(obj({ id: branchId, label: nullable(str()) })),
+});
+export type ChatBranches = Static<typeof branchesSchema>;
 /** The composer's unsent text, shared by every device; `updatedAt` 0 before any save. */
 export const draftSchema = obj({
   text: str({ max: 1_000_000 }),
@@ -48,10 +60,10 @@ export const draftSchema = obj({
 });
 export type ChatDraft = Static<typeof draftSchema>;
 const state = {
-  view: viewSchema,
   meta: metaSchema,
   stats: statsSchema,
   draft: draftSchema,
+  branches: branchesSchema,
 };
 const methods = {
   send: method(
@@ -62,7 +74,6 @@ const methods = {
     }),
     obj({ submissionId: entryId }),
   ),
-  entries: method(entriesQuery, entriesPage),
   withdraw: method(obj({ submissionId: entryId })),
   /** Stops the run; queued inputs are withdrawn and their texts returned, for the composer. */
   stop: method(obj({}), obj({ restored: arr(str()) })),
@@ -87,7 +98,7 @@ export const DraftData = local("alex.chat-draft", {
     clearSent: method(obj({ text: str({ max: 1_000_000 }) })),
   },
 });
-/** The worker's root conversation, shared by every `Chat` holder. */
+/** The conversation in the worker, shared by every `Chat` holder: conversation-wide state and methods. */
 export const ChatData = local("alex.chat-conversation", {
   version: 1,
   params: { conversation: str() },
@@ -98,4 +109,21 @@ export const Chat = remote("alex.chat", {
   params: { conversation: str() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
+});
+const transcriptState = { view: viewSchema, context: contextSchema };
+const transcriptMethods = { entries: method(entriesQuery, entriesPage) };
+/** One branch's transcript in the worker, shared by every holder of it. */
+export const TranscriptData = local("alex.chat-transcript", {
+  version: 1,
+  params: { branch: str() },
+  members: { ...transcriptState, ...transcriptMethods },
+});
+/** One branch's transcript: its live view, its context size, and its history in pages. */
+export const Transcript = remote("alex.transcript", {
+  version: 1,
+  params: { conversation: str(), branch: branchId },
+  hostAddress: conversationHost,
+  variants: {
+    owner: { state: transcriptState, methods: transcriptMethods },
+  },
 });

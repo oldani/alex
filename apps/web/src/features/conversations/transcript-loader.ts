@@ -6,13 +6,13 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { Reference } from "@alex/app/v1";
-import type { Chat } from "@plugins/chat/contract";
-/** Inclusive entry bounds, scoped to this conversation's worker. */
+import type { Transcript } from "@plugins/chat/contract";
+/** Inclusive entry bounds, scoped to one branch of this conversation's worker. */
 export function entryLoader(
-  chat: Pick<Reference<typeof Chat>, "entries">,
+  transcript: Pick<Reference<typeof Transcript>, "entries">,
 ): EntryLoader {
   return async (query, limit, ctx) => {
-    const page = await chat.entries(
+    const page = await transcript.entries(
       {
         limit,
         ...(query.minEntryId !== undefined
@@ -42,17 +42,17 @@ const AROUND = 25;
  */
 export async function loadAround(
   transcript: ConversationTranscript,
-  chat: Pick<Reference<typeof Chat>, "entries">,
+  branch: Pick<Reference<typeof Transcript>, "entries">,
   view: ConversationView,
   entryId: number,
   ctx: Context,
 ) {
   const [earlier, later] = await Promise.all([
-    chat.entries(
+    branch.entries(
       { max: String(entryId), order: "descending", limit: AROUND },
       ctx,
     ),
-    chat.entries(
+    branch.entries(
       { min: String(entryId + 1), order: "ascending", limit: AROUND },
       ctx,
     ),

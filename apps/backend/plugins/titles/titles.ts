@@ -10,7 +10,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { textOf } from "@alex/app/v1";
-import { ConversationDoc } from "@alex/app/v1/worker";
+import { conversationMeta, metaDraft } from "@alex/app/v1/worker";
 
 const PROMPT =
   "Give a 3–6 word title for this request. Reply with the title only.\n\n";
@@ -74,10 +74,9 @@ export function createAlexTitles(report: (ctx: Context) => Promise<void>) {
       initial: () => ({ phase: "run" }),
       phases: {
         run: async (task, runtime, context) => {
-          const id = runtime.conversationId;
-          // Mark the attempt first: a restart or failure never asks twice.
+          // The title is the conversation's, whichever branch ran. Mark the attempt first: a restart or failure never asks twice.
           await runtime.commit(async (tx) => {
-            (await tx.doc(ConversationDoc, id)).titleAttempted = true;
+            (await metaDraft(tx)).titleAttempted = true;
           }, context);
           // Titles are best-effort; any failure keeps the first-line fallback.
           const title = await generateTitle(
@@ -86,7 +85,7 @@ export function createAlexTitles(report: (ctx: Context) => Promise<void>) {
             context,
           ).catch(() => undefined);
           await runtime.commit(async (tx) => {
-            const doc = await tx.doc(ConversationDoc, id);
+            const doc = await metaDraft(tx);
             // A rename or deletion while the request was running always wins.
             if (title && doc.titleSource === "auto") doc.title = title;
             return {
@@ -112,12 +111,9 @@ export function createAlexTitles(report: (ctx: Context) => Promise<void>) {
     hooks: [
       hook(GenerationTask, {
         afterRun: async (_run, api, context) => {
-          const doc = await api.snapshot(
-            ConversationDoc,
-            api.conversationId,
-            context,
-          );
+          const doc = await conversationMeta(api, context);
           if (doc?.titleSource !== "auto" || doc.titleAttempted) return;
+          // The run's branch: its fork-aware history starts with the conversation's first message.
           const page = await api.entries(
             { order: "ascending" },
             1,

@@ -28,7 +28,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
     /provider|model/i,
   );
   assert.equal(f.list.list.value.length, 0);
-  const { conversationId: id, chat } = await f.create();
+  const { conversationId: id, chat, transcript } = await f.create();
   await chat.configure({ title: "Kept through restart" }, ctx);
   await f.server.host.root(
     async (c) => {
@@ -64,7 +64,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
     ctx,
   );
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );

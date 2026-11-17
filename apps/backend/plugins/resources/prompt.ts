@@ -1,5 +1,5 @@
 import { defineExtension, section } from "@earendil-works/pi-durable";
-import { ConversationDoc as AlexConversationDoc } from "@alex/app/v1/worker";
+import { conversationMeta } from "@alex/app/v1/worker";
 import type { ResourceLoader } from "./loader.ts";
 import { renderProjectContext } from "./context-files.ts";
 import { formatSkillsForPrompt } from "./skills.ts";
@@ -99,10 +99,6 @@ async function resourceCwd(
 ) {
   const cwd = input.env?.cwd;
   if (!cwd) return null;
-  const doc = await input.read.snapshot(
-    AlexConversationDoc,
-    input.conversationId,
-    context,
-  );
+  const doc = await conversationMeta(input.read, context);
   return doc?.scratch ? null : cwd;
 }

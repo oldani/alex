@@ -12,7 +12,7 @@ import type { ActiveConversation } from "@/features/conversations/use-active-con
 import type { ModelChoice } from "@/features/conversations/use-model-choice";
 import type { SendMode } from "@/features/conversations/commands";
 import { useReplicaState } from "@/features/conversations/use-conversation";
-import { queue, textOf, usageTotals } from "@/features/conversations/selectors";
+import { queue, textOf } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
@@ -58,17 +58,21 @@ export function Composer({
   const git = useProjectGit(projectId);
   const { replica, running } = active;
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
-  const usage = useReplicaState(replica, (s) => s.view?.docs["pi.usage"]);
   const stats = useReplicaState(replica, (s) => s.stats);
+  const contextTokens = useReplicaState(
+    replica,
+    (s) => s.context?.contextTokens ?? 0,
+  );
   // A message sent from here shows as an outgoing message until the server shows it, not in the queue too.
   const queued = queue(inbox).filter(
     (item) => !active.pendingSubmissions.has(String(item.id)),
   );
-  const totals = usageTotals(usage);
+  // Spend is the whole conversation's, over every branch; context is the current branch's.
+  const totals = stats ?? { tokens: 0, cost: 0 };
   const context = {
-    tokens: stats?.contextTokens ?? 0,
+    tokens: contextTokens,
     percent: choice.selectedModel
-      ? ((stats?.contextTokens ?? 0) / choice.selectedModel.contextWindow) * 100
+      ? (contextTokens / choice.selectedModel.contextWindow) * 100
       : 0,
   };
   async function send(mode: SendMode = "steer") {

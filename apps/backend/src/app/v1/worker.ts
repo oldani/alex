@@ -17,7 +17,20 @@ import type { Liveness } from "#src/harness/liveness.ts";
 import type { Environments } from "#src/harness/environments.ts";
 export { createFileSearch } from "#plugins/projects/files.ts";
 export { ContextTally } from "#src/harness/conversation-stats.ts";
-export { ConversationDoc } from "#src/harness/conversation-doc.ts";
+export {
+  ConversationDoc,
+  type ConversationMeta,
+} from "#src/harness/conversation-doc.ts";
+export {
+  BranchesDoc,
+  branchesOf,
+  currentConversation,
+  conversationMeta,
+  metaDraft,
+  observeMeta,
+  isOriginalBranch,
+  type BranchesState,
+} from "#src/harness/branches-doc.ts";
 export const InputExpansions = keyedRegistry<(text: string) => string>(
   "alex.input-expansions",
 );

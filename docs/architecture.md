@@ -95,8 +95,24 @@ these request states.
 
 ## Conversation workers
 
-Each worker has its own Chord store and one Durable conversation, opened with
+Each worker has its own Chord store and one Durable store, opened with
 `StoreStorage.open(store, "alex.durable", ctx)` beside Chord's records. The
+store holds the conversation's branches: Durable conversations listed in the
+store-wide `alex.branches` doc, with the current branch where the next message
+goes. Conversation 1 is the original branch, and an absent doc is conversation 1
+alone. Code that means the branch that runs reads `currentConversation()` at
+each use; plugins can't import `ROOT_CONVERSATION_ID` (a Biome rule). The
+conversation-wide metadata (title, model, thinking, settled) lives on
+conversation 1's `alex.conversation` doc, read and written through
+`conversationMeta`, `metaDraft`, and `observeMeta`.
+
+Two contracts serve the page. `Chat` is conversation-wide: the metadata, the
+draft, the branches, usage over every branch (Durable's `usage()` total), and
+the methods that send, stop, and configure the current branch. `Transcript`
+is one branch: its live view, its context size, and its history in pages. The
+page holds the current branch's `Transcript` and keeps showing the previous one
+until the new one has its first view, so each branch's transcript cache stays
+its own. The
 worker opens Durable paused and calls `resume()` only after all plugin facets
 load. Replay would otherwise start before the tools and providers it needs exist.
 

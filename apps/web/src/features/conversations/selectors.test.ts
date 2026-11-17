@@ -15,7 +15,6 @@ import {
   runningTools,
   streaming,
   toItems,
-  usageTotals,
 } from "./selectors";
 function view(value: unknown): View {
   if (!viewValidator.check(value))
@@ -39,10 +38,9 @@ const usage = {
   },
 };
 describe("conversation selectors", () => {
-  it("empty, run, partial, tools, queue, failures, retries and totals", () => {
+  it("empty, run, partial, tools, queue, failures and retries", () => {
     expect(isBusy(undefined)).toBe(false);
     expect(queue(undefined)).toEqual([]);
-    expect(usageTotals(undefined)).toEqual({ tokens: 0, cost: 0 });
     const partial = fauxAssistantMessage("Streaming");
     const value = view({
       conversation: { id: 1 },
@@ -79,10 +77,6 @@ describe("conversation selectors", () => {
     ]);
     expect(failure(live)?.reason).toBe("model_error");
     expect(retry(live)?.at).toBe(100);
-    expect(usageTotals(value.docs["pi.usage"])).toEqual({
-      tokens: 44,
-      cost: 0.2,
-    });
   });
   it("pairs tool calls with live slots/results and preserves partial position keys", () => {
     const transcript = new ConversationTranscript(async () => ({ items: [] }));

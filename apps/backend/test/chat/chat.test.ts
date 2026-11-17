@@ -11,18 +11,20 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
 }, async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
-  const { conversationId: id, chat } = await f.create();
+  const { conversationId: id, chat, transcript } = await f.create();
   assert.equal(chat.variant, "owner");
   assert.ok(f.list.list.value.some((r) => r.id === id));
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );
+  // Usage covers the conversation: it grows with the answer.
+  await until(chat.stats, (stats) => stats.tokens > 0, ctx);
   await chat.configure({ title: "Renamed" }, ctx);
   assert.equal(chat.meta.value.title, "Renamed");
   assert.equal(f.list.list.value.find((r) => r.id === id)?.title, "Renamed");
-  const page = await chat.entries({ order: "ascending", limit: 1 }, ctx);
+  const page = await transcript.entries({ order: "ascending", limit: 1 }, ctx);
   assert.equal(page.items.length, 1);
   const second = await clientOf(f.server.host);
   t.after(() => second.client.close(ctx));
@@ -77,5 +79,19 @@ test("the draft is shared between devices and sending clears it", {
     ctx,
   );
   assert.equal(chat.draft.value.text, "Newer thought");
+  await chat.stop({}, ctx);
+});
+test("a new conversation has one branch; another branch can't be held", {
+  timeout: 30000,
+}, async (t) => {
+  const f = await workerFixture();
+  t.after(() => f.close());
+  const { conversationId: id, chat } = await f.create();
+  assert.deepEqual(chat.branches.value, {
+    current: "1",
+    branches: [{ id: "1", label: null }],
+  });
+  // The hold waits on the refused branch, failed with its cause, until it gives up.
+  await assert.rejects(f.transcript(id, "2", 2000), /Branch not found/);
   await chat.stop({}, ctx);
 });

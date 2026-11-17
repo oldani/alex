@@ -12,13 +12,13 @@ test("the live window trims while entries pages retain the entire worker history
     responses: 'Array.from({length:120},()=>fauxAssistantMessage("OK"))',
   });
   t.after(() => f.close());
-  const { chat } = await f.create("Page 0");
+  const { chat, transcript } = await f.create("Page 0");
   for (let index = 0; index < 56; index++) {
     const text = `Page ${index}`;
     if (index)
       await chat.send({ content: text, requestId: `page-${index}` }, ctx);
     await until(
-      chat.view,
+      transcript.view,
       (view) => {
         const at = view.entries.findIndex((e) =>
           e.model?.some((m) => m.role === "user" && m.content === text),
@@ -34,12 +34,12 @@ test("the live window trims while entries pages retain the entire worker history
       ctx,
     );
   }
-  assert.ok(chat.view.value.before);
-  assert.ok(chat.view.value.entries.length <= 100);
+  assert.ok(transcript.view.value.before);
+  assert.ok(transcript.view.value.entries.length <= 100);
   const users: string[] = [];
   let max: string | undefined;
   do {
-    const page = await chat.entries(
+    const page = await transcript.entries(
       { order: "descending", limit: 17, ...(max ? { max } : {}) },
       ctx,
     );

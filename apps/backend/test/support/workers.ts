@@ -6,7 +6,7 @@ import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
-import { Chat } from "#plugins/chat/contract.ts";
+import { Chat, Transcript } from "#plugins/chat/contract.ts";
 export async function workerFixture(
   options: {
     responses?: string;
@@ -41,12 +41,21 @@ export const PROVIDERS=[faux.provider];
   const { client } = await clientOf(server.host);
   const list = await client.get(Conversations, {}, ctx);
   if (list.variant !== "owner") throw new Error("Expected owner");
+  /** One branch's transcript of conversation `id`. */
+  const transcript = (id: string, branch = "1", readyTimeout?: number) =>
+    client.get(
+      Transcript,
+      { conversation: id, branch },
+      ctx,
+      readyTimeout === undefined ? {} : { readyTimeout },
+    );
   return {
     ...temp,
     server,
     client,
     list,
     root,
+    transcript,
     async create(content = "Hello", options: { projectId?: string } = {}) {
       const result = await list.create(
         {
@@ -66,6 +75,8 @@ export const PROVIDERS=[faux.provider];
           { conversation: result.conversationId },
           ctx,
         ),
+        /** The original branch's transcript. */
+        transcript: await transcript(result.conversationId),
       };
     },
     async close() {

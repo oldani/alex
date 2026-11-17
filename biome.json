@@ -55,6 +55,12 @@
             "noRestrictedImports": {
               "level": "error",
               "options": {
+                "paths": {
+                  "@earendil-works/pi-durable": {
+                    "importNames": ["ROOT_CONVERSATION_ID"],
+                    "message": "Use currentConversation() for the branch that runs, or the conversation-wide helpers in @alex/app/v1/worker."
+                  }
+                },
                 "patterns": [
                   {
                     "group": ["#*", "#*/**"],

@@ -29,9 +29,11 @@ async function fixture(t: test.TestContext) {
     }
     throw new Error(`No hit for ${query}`);
   };
-  const answered = async (chat: Awaited<ReturnType<typeof f.create>>["chat"]) =>
+  const answered = async (
+    transcript: Awaited<ReturnType<typeof f.create>>["transcript"],
+  ) =>
     until(
-      chat.view,
+      transcript.view,
       (view) =>
         !view.docs["pi.live"]?.run &&
         view.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
@@ -52,9 +54,9 @@ test("a word in one answer finds that conversation only; search answers with eve
 }, async (t) => {
   const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
-  await answered(one.chat);
+  await answered(one.transcript);
   const two = await f.create("And penguins?");
-  await answered(two.chat);
+  await answered(two.transcript);
   const walrus = await found("walrus migrates");
   assert.deepEqual(
     walrus.messages.map((hit) => [hit.conversation, hit.role]),
@@ -69,8 +71,8 @@ test("a word in one answer finds that conversation only; search answers with eve
   // The typed text of a user message is indexed too, and titles match by substring.
   const typed = await found("walruses");
   assert.equal(typed.messages[0]?.role, "user");
-  one.chat.release();
-  two.chat.release();
+  for (const held of [one.chat, one.transcript, two.chat, two.transcript])
+    held.release();
   await stopAll();
   assert.deepEqual(
     Object.values(f.server.workers.workers.state.value).filter(
@@ -96,7 +98,7 @@ test("a killed worker catches up automatically without duplicate search hits", {
 }, async (t) => {
   const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
-  await answered(one.chat);
+  await answered(one.transcript);
   await found("walrus migrates");
   const id = one.conversationId;
   // Drop the index's rows (the cursor goes to 0), then kill the worker: the next one catches up from the start.
@@ -119,5 +121,6 @@ test("a killed worker catches up automatically without duplicate search hits", {
   assert.equal(again.messages.length, 1);
   assert.equal((await search("walruses")).messages.length, 1);
   one.chat.release();
+  one.transcript.release();
   await stopAll();
 });

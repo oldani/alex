@@ -1,10 +1,9 @@
-import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { defineFacet, local, inVariant } from "@alex/app/v1";
 import {
   Extensions,
   harnessOf,
   workerOf,
-  ConversationDoc,
+  conversationMeta,
 } from "@alex/app/v1/worker";
 import { Conversations } from "../conversations/contract.ts";
 import { createAlexTitles } from "./titles.ts";
@@ -16,11 +15,7 @@ export default defineFacet((host) =>
       reports = self.get(Conversations, {});
     self.contribute(Extensions, {
       "alex.titles": createAlexTitles(async (context) => {
-        const doc = await harness().durable.snapshot(
-          ConversationDoc,
-          ROOT_CONVERSATION_ID,
-          context,
-        );
+        const doc = await conversationMeta(harness().durable, context);
         if (!doc) return;
         await worker().root(async (ctx) => {
           const target = inVariant(reports, "worker");

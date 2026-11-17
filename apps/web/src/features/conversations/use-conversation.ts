@@ -4,12 +4,17 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { watchStore } from "@earendil-works/chord/react";
 import type { NativeWatchable, Watchable } from "@earendil-works/chord/watch";
 import type { ChatMeta } from "@alex/app/v1";
-import { Chat, type ChatDraft } from "@plugins/chat/contract";
+import {
+  Chat,
+  Transcript as TranscriptContract,
+  type ChatBranches,
+  type ChatDraft,
+} from "@plugins/chat/contract";
 import {
   ConversationTranscript,
   type TranscriptItem,
 } from "@/lib/conversation-transcript";
-import { useOptionalHold } from "@/lib/chord";
+import { host, useOptionalHold } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import type { View, Transcript } from "./schemas";
 import { viewValidator } from "./schemas";
@@ -17,8 +22,12 @@ import { entryLoader, loadAround } from "./transcript-loader";
 export type Snapshot = {
   view?: View;
   meta?: ChatMeta;
-  stats?: { contextTokens: number; cost: number };
+  /** The whole conversation's usage, over every branch. */
+  stats?: { tokens: number; cost: number };
+  /** The current branch's context size. */
+  context?: { contextTokens: number } | undefined;
   draft?: ChatDraft;
+  branches?: ChatBranches;
   transcript?: Transcript;
   error?: string;
   ended?: boolean;
@@ -37,21 +46,102 @@ function follow<T>(
     if (value !== undefined) take(value);
   });
 }
-/** One held `Chat`'s state as a snapshot store, with its transcript merged from the view and paged by `entries`. */
-function createReplica(chat: Held<typeof Chat>) {
+type BranchFields = Pick<Snapshot, "view" | "context" | "transcript">;
+/**
+ * One branch's held `Transcript`, with its own transcript cache: a switch holds another part, so two branches'
+ * entries never mix.
+ */
+function branchPart(
+  conversation: string,
+  branch: string,
+  update: (part: BranchPart, patch: BranchFields & { error?: string }) => void,
+) {
+  const ref = host.hold(TranscriptContract, { conversation, branch }, ctx);
+  const transcript = new ConversationTranscript(entryLoader(ref));
+  const part = {
+    branch,
+    ref,
+    transcript,
+    /** What this branch shows, kept while another branch is shown. */
+    fields: {} as BranchFields,
+    /** Follows the transcript; `release` stops it and lets the hold go. */
+    connect() {
+      const stops = [
+        follow(ref.state, (state) => {
+          if (state.kind === "failed")
+            update(part, { error: state.cause.error.message });
+          else if (state.kind === "live") update(part, { error: "" });
+        }),
+        follow(ref.view, (value) => {
+          if (!viewValidator.check(value))
+            return update(part, { error: "Invalid conversation view" });
+          update(part, {
+            view: value,
+            transcript: { ...transcript.merge(value), docs: value.docs },
+          });
+        }),
+        follow(ref.context, (context) => update(part, { context })),
+      ];
+      return () => {
+        for (const stop of stops) stop();
+        ref.release();
+      };
+    },
+  };
+  return part;
+}
+type BranchPart = ReturnType<typeof branchPart>;
+/**
+ * One held `Chat`'s state as a snapshot store, merged with the current branch's transcript. When the current branch
+ * changes, the previous branch stays shown until the new one has its first view, so a switch never flashes blank.
+ */
+function createReplica(chat: Held<typeof Chat>, conversation: string) {
   let snapshot: Snapshot = {};
-  const transcript = new ConversationTranscript(entryLoader(chat));
   const listeners = new Set<() => void>();
   const update = (patch: Partial<Snapshot>) => {
     snapshot = { ...snapshot, ...patch };
     for (const listener of listeners) listener();
   };
+  let shown: { part: BranchPart; stop: () => void } | undefined;
+  let next: { part: BranchPart; stop: () => void } | undefined;
+  const fromPart = (
+    part: BranchPart,
+    { error, ...fields }: BranchFields & { error?: string },
+  ) => {
+    part.fields = { ...part.fields, ...fields };
+    if (next?.part === part && part.fields.view) {
+      // The new branch has its first view: show it, and let the old one go.
+      shown?.stop();
+      shown = next;
+      next = undefined;
+      return update({ context: undefined, ...part.fields });
+    }
+    if (shown?.part === part)
+      update(error === undefined ? fields : { ...fields, error });
+  };
+  function hold(branch: string) {
+    if ((next ?? shown)?.part.branch === branch) return;
+    next?.stop();
+    if (shown?.part.branch === branch) {
+      next = undefined;
+      return;
+    }
+    const part = branchPart(conversation, branch, fromPart);
+    const value = { part, stop: () => {} };
+    if (shown) next = value;
+    else shown = value;
+    value.stop = part.connect();
+  }
   async function load(gap?: Gap) {
+    const part = shown?.part;
+    if (!part) return;
     try {
       const result = gap
-        ? await transcript.fillGap(gap, ctx)
-        : await transcript.loadEarlier(ctx);
-      update({ transcript: { ...result, docs: snapshot.view?.docs ?? {} } });
+        ? await part.transcript.fillGap(gap, ctx)
+        : await part.transcript.loadEarlier(ctx);
+      fromPart(part, {
+        transcript: { ...result, docs: part.fields.view?.docs ?? {} },
+      });
     } catch (error) {
       update({ error: errorMessage(error) });
     }
@@ -67,20 +157,19 @@ function createReplica(chat: Held<typeof Chat>) {
             update({ state, ended: true, error: "Conversation deleted" });
           else update({ state, error: "" });
         }),
-        follow(chat.view, (value) => {
-          if (!viewValidator.check(value))
-            return update({ error: "Invalid conversation view" });
-          update({
-            view: value,
-            transcript: { ...transcript.merge(value), docs: value.docs },
-          });
-        }),
         follow(chat.meta, (meta) => update({ meta })),
         follow(chat.stats, (stats) => update({ stats })),
         follow(chat.draft, (draft) => update({ draft })),
+        follow(chat.branches, (branches) => {
+          update({ branches });
+          hold(branches.current);
+        }),
       ];
       return () => {
         for (const stop of stops) stop();
+        next?.stop();
+        shown?.stop();
+        next = shown = undefined;
       };
     },
     getSnapshot: () => snapshot,
@@ -94,11 +183,20 @@ function createReplica(chat: Held<typeof Chat>) {
     fillGap: (gap: Gap) => load(gap),
     /** Loads the entries around `entryId` (a search hit), leaving gaps to what was held. */
     async loadAround(entryId: number) {
-      const view = snapshot.view;
-      if (!view) return;
+      const part = shown?.part;
+      const view = part?.fields.view;
+      if (!part || !view) return;
       try {
-        const result = await loadAround(transcript, chat, view, entryId, ctx);
-        update({ transcript: { ...result, docs: snapshot.view?.docs ?? {} } });
+        const result = await loadAround(
+          part.transcript,
+          part.ref,
+          view,
+          entryId,
+          ctx,
+        );
+        fromPart(part, {
+          transcript: { ...result, docs: part.fields.view?.docs ?? {} },
+        });
       } catch (error) {
         update({ error: errorMessage(error) });
       }
@@ -112,9 +210,12 @@ export function useReplica(id: string | undefined): Replica | undefined {
     Chat,
     id === undefined ? undefined : { conversation: id },
   );
-  const replica = useMemo(() => chat && createReplica(chat), [chat]);
-  useEffect(() => replica?.connect(), [replica]);
-  return replica;
+  const replica = useMemo(
+    () => chat && id !== undefined && createReplica(chat, id),
+    [chat, id],
+  );
+  useEffect(() => (replica ? replica.connect() : undefined), [replica]);
+  return replica || undefined;
 }
 const noop = () => () => {};
 /**

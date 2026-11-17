@@ -12,13 +12,16 @@ test("codemode executes nested coding tools through Chat", {
     responses: `[fauxAssistantMessage(fauxToolCall("codemode",{code:${JSON.stringify(code)}}),{stopReason:"toolUse"}),fauxAssistantMessage("Done"),fauxAssistantMessage("Script title")]`,
   });
   t.after(() => f.close());
-  const { chat } = await f.create("Run a script");
+  const { transcript } = await f.create("Run a script");
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "toolResult")),
     ctx,
   );
-  const page = await chat.entries({ order: "ascending", limit: 100 }, ctx);
+  const page = await transcript.entries(
+    { order: "ascending", limit: 100 },
+    ctx,
+  );
   const result = page.items
     .flatMap((e) => e.model ?? [])
     .find((m) => m.role === "toolResult");

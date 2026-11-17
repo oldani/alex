@@ -14,9 +14,9 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
 }, async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
-  const { chat } = await f.create();
+  const { chat, transcript } = await f.create();
   await until(
-    chat.view,
+    transcript.view,
     (v) => !!(v.docs["pi.live"] as LiveState | undefined)?.run,
     ctx,
   );
@@ -25,7 +25,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
     ctx,
   );
   await until(
-    chat.view,
+    transcript.view,
     (v) =>
       (v.docs["pi.inbox"] as InboxState | undefined)?.items.some(
         (i) => String(i.id) === queued.submissionId,
@@ -34,7 +34,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
   );
   await chat.withdraw({ submissionId: queued.submissionId }, ctx);
   await until(
-    chat.view,
+    transcript.view,
     (v) =>
       !(v.docs["pi.inbox"] as InboxState | undefined)?.items.some(
         (i) => String(i.id) === queued.submissionId,
@@ -47,7 +47,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
   );
   // Placed messages carry their request ID, so the page reconciles its outbox by identity.
   await until(
-    chat.view,
+    transcript.view,
     (v) =>
       v.entries.some(
         (e) =>
@@ -63,14 +63,14 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
   const { restored } = await chat.stop({}, ctx);
   assert.ok(restored.includes("Back to me"), String(restored));
   await until(
-    chat.view,
+    transcript.view,
     (v) => !(v.docs["pi.live"] as LiveState | undefined)?.run,
     ctx,
   );
   const continued = await chat.continue({ requestId: "continue" }, ctx);
   assert.match(continued.submissionId, /^[1-9][0-9]*$/);
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );
@@ -100,8 +100,9 @@ test("project tools use the real cwd; deleting a conversation never removes the 
     ctx,
   );
   const chat = await f.client.get(Chat, { conversation: id }, ctx);
+  const transcript = await f.transcript(id);
   await until(
-    chat.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "toolResult")),
     ctx,
   );
@@ -117,9 +118,9 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
   t.after(() => f.close());
   await mkdir(join(f.home, "prompts"));
   await writeFile(join(f.home, "prompts/hello.md"), "Expanded $1");
-  const { chat } = await f.create("/hello world");
+  const { chat, transcript } = await f.create("/hello world");
   await until(
-    chat.view,
+    transcript.view,
     (v) =>
       v.entries.some((e) =>
         e.model?.some(
@@ -133,7 +134,7 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
     ctx,
   );
   await until(
-    chat.view,
+    transcript.view,
     (v) =>
       v.entries.some((e) =>
         e.model?.some(
@@ -147,6 +148,9 @@ test("scratch prompt templates expand at admission; slash text is otherwise sent
     chat.withdraw({ submissionId: "999999" }, ctx),
     /Queued message not found/,
   );
-  await assert.rejects(chat.entries({ min: "0" }, ctx), /expected to match/);
+  await assert.rejects(
+    transcript.entries({ min: "0" }, ctx),
+    /expected to match/,
+  );
   await chat.stop({}, ctx);
 });

@@ -37,6 +37,7 @@ export {
   eq,
   invalid,
   forbidden,
+  broken,
   PluginError,
   constant,
   json,
@@ -114,6 +115,7 @@ export {
 } from "./refs.ts";
 /** Alex domain error codes, safe to expose over links. */
 export type ErrorCode =
+  | "branch_not_found"
   | "commit_not_found"
   | "conversation_not_found"
   | "conversation_busy"

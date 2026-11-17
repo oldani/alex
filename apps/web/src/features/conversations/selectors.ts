@@ -27,15 +27,6 @@ export const failure = (live: Live) => live?.runFailure;
 export const retry = (live: Live) => live?.generation?.retry;
 export const queue = (inbox: Docs["pi.inbox"]) =>
   (inbox?.items ?? []).filter((item) => item.mode !== "write");
-export function usageTotals(usage: Docs["pi.usage"]) {
-  return Object.values(usage?.models ?? {}).reduce(
-    (total, model) => ({
-      tokens: total.tokens + model.totalTokens,
-      cost: total.cost + model.cost.total,
-    }),
-    { tokens: 0, cost: 0 },
-  );
-}
 /** The text parts of user content, for previews. */
 export const textOf = (content: UserMessage["content"]) =>
   typeof content === "string"

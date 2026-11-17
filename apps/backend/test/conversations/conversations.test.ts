@@ -63,8 +63,9 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
   );
   await until(early.state, (s) => s.kind === "live", ctx);
   if (early.variant !== "owner") throw new Error("owner");
+  const transcript = await f.transcript(id);
   const view = await until(
-    early.view,
+    transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );

@@ -3,7 +3,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   AssistantEntry,
-  ROOT_CONVERSATION_ID,
   type CommitObservation,
   type CommitPublication,
   type Conversation,
@@ -19,7 +18,7 @@ import {
   signalOf,
   type Ctx,
 } from "@alex/app/v1";
-import { harnessOf } from "@alex/app/v1/worker";
+import { currentConversation, harnessOf } from "@alex/app/v1/worker";
 import { type IndexedMessage, SearchFeed } from "./contract.ts";
 
 const PAGE = 200;
@@ -168,24 +167,19 @@ export default defineFacet((host) => {
       async () => new CommitSignal(harness().durable),
       (signal) => signal.close(),
     );
-    const root = self.open(
-      async (ctx) => {
-        const value = await harness().durable.conversation(
-          ROOT_CONVERSATION_ID,
-          ctx,
-        );
-        if (!value) throw new Error("Conversation missing");
-        return value;
-      },
-      () => {},
-    );
     // A watch is not an audit log: scan history at start and after every entry commit, so crashes lose nothing.
     self.onLive(async (ctx) => {
       const signal = signalOf(ctx);
       while (!signal.aborted) {
         const seen = commits.value.version;
         try {
-          await catchUp(root.value, feed(), ctx);
+          const durable = harness().durable;
+          const conversation = await durable.conversation(
+            await currentConversation(durable, ctx),
+            ctx,
+          );
+          if (!conversation) throw new Error("Conversation missing");
+          await catchUp(conversation, feed(), ctx);
         } catch (error) {
           if (signal.aborted) return;
           // The server was unreachable or reloading: ask for its cursor again and retry the range.

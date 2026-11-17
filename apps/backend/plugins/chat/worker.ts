@@ -4,7 +4,8 @@ import {
   configure,
   LiveDoc,
   InboxDoc,
-  ROOT_CONVERSATION_ID,
+  type CommitPublication,
+  type ConversationId,
   type EntryId,
   type SubmissionId,
   type UsageState,
@@ -16,6 +17,7 @@ import {
   requireOwner,
   ownerMethods,
   domainError,
+  broken,
   inVariant,
   textOf,
   type AlexPrincipal,
@@ -29,15 +31,23 @@ import {
   HarnessConfig,
   InputGates,
   InputExpansions,
-  ConversationDoc,
   ContextTally,
+  BranchesDoc,
+  branchesOf,
+  currentConversation,
+  metaDraft,
+  observeMeta,
+  type BranchesState,
 } from "@alex/app/v1/worker";
 import {
   Chat,
   ChatData,
   DraftData,
+  Transcript,
+  TranscriptData,
   draftSchema,
   CHAT_METHODS,
+  type ChatBranches,
   type ConfigureChange,
 } from "./contract.ts";
 import {
@@ -63,6 +73,80 @@ const Draft = defineState("alex.draft", {
   initial: () => ({ text: "", updatedAt: 0 }),
   checkpointWhen: () => true,
 });
+/** One branch's transcript: its view, its context size, and its history in pages. */
+const serveTranscript: Factory<typeof TranscriptData, AlexPrincipal> = (
+  params,
+  self,
+) => {
+  const harness = harnessOf(self);
+  const branch = Number(params.branch) as ConversationId;
+  // Fixed by the params: a cached handle is safe here, unlike in `ChatData`.
+  const conversation = self.open(
+    async (ctx) => {
+      const durable = harness().durable;
+      const { branches } = await branchesOf(durable, ctx);
+      const found =
+        branches.some((each) => each.conversation === branch) &&
+        (await durable.conversation(branch, ctx));
+      if (!found)
+        throw broken(domainError("branch_not_found", "Branch not found"));
+      return found;
+    },
+    () => {},
+  );
+  const view = self.follow((observer, ctx) =>
+    harness().durable.observeConversation(branch, observer, ctx),
+  );
+  const context = self.writable({ contextTokens: 0 });
+  const tally = new ContextTally();
+  let counted = false;
+  self.on(view, async ({ value }, ctx) => {
+    if (!counted || !tally.advance(value)) {
+      tally.reset(await conversation.value.context(ctx));
+      counted = true;
+      tally.advance(view.value);
+    }
+    context.set({ contextTokens: tally.stats.contextTokens });
+  });
+  return {
+    view,
+    context: self.derive([context], ([value]) => value),
+    entries: async (input, ctx) => {
+      const order = input.order ?? "descending";
+      const page = await conversation.value.entries(
+        {
+          order,
+          ...(input.min ? { minEntryId: Number(input.min) as EntryId } : {}),
+          ...(input.max ? { maxEntryId: Number(input.max) as EntryId } : {}),
+        },
+        input.limit ?? 50,
+        undefined,
+        ctx,
+      );
+      const last = page.items.at(-1),
+        next = last && last.id + (order === "descending" ? -1 : 1);
+      return {
+        items: page.items,
+        ...(page.next && next ? { next: String(next) } : {}),
+      };
+    },
+  };
+};
+/** The store's spend over every branch, as the composer shows it. */
+function totals(usage: UsageState) {
+  return Object.values(usage.models).reduce(
+    (total, model) => ({
+      tokens: total.tokens + model.totalTokens,
+      cost: total.cost + model.cost.total,
+    }),
+    { tokens: 0, cost: 0 },
+  );
+}
+/** Whether a commit changed a document of `kind`. */
+const changes = (publication: CommitPublication, kind: string) =>
+  publication.changes.some(
+    (change) => change.type === "document" && change.record.kind === kind,
+  );
 const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   const harness = harnessOf(self),
     worker = workerOf(self);
@@ -72,46 +156,65 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   const catalog = self.get(Conversations, {});
   const status = self.get(StatusReport, {});
   const drafts = self.get(DraftData, {});
-  const root = self.open(
-    async (ctx) => {
-      const c = await harness().durable.conversation(ROOT_CONVERSATION_ID, ctx);
-      if (!c) throw new Error("Conversation missing");
-      return c;
-    },
-    () => {},
-  );
-  const view = self.follow((observer, ctx) =>
-    harness().durable.observeConversation(ROOT_CONVERSATION_ID, observer, ctx),
-  );
   const document = self.follow((observer, ctx) =>
-    harness().durable.observeDoc(
-      ConversationDoc,
-      ROOT_CONVERSATION_ID,
-      observer,
-      ctx,
-    ),
+    observeMeta(harness().durable, observer, ctx),
   );
   const meta = self.derive([document], ([value]): ChatMeta => {
     if (!value) throw new Error("Metadata missing");
     const { titleAttempted: _attempted, ...meta } = value;
     return meta;
   });
-  const stats = self.writable({ contextTokens: 0, cost: 0 });
-  const tally = new ContextTally();
-  let counted = false;
-  self.on(view, async ({ value }, ctx) => {
-    if (!counted || !tally.advance(value)) {
-      tally.reset(await root.value.context(ctx));
-      counted = true;
-      tally.advance(view.value);
-    }
-    const usage = value.docs["pi.usage"] as UsageState | undefined;
-    const cost = Object.values(usage?.models ?? {}).reduce(
-      (sum, model) => sum + model.cost.total,
-      0,
-    );
-    stats.set({ contextTokens: tally.stats.contextTokens, cost });
+  const stats = self.writable({ tokens: 0, cost: 0 });
+  const listed = self.writable<BranchesState | undefined>(undefined);
+  // Usage and branches, read again after each commit that changes them. An absent `alex.branches` can't be observed
+  // as a document, so both follow the store's commits.
+  self.open(
+    async (ctx) => {
+      const durable = harness().durable;
+      let reads = Promise.resolve();
+      const read = (fn: () => Promise<void>) => {
+        reads = reads.then(fn).catch((error) => {
+          if (!ctx.abortSignal?.aborted)
+            console.error("chat: reading usage or branches failed", error);
+        });
+        return reads;
+      };
+      const readUsage = () =>
+        read(async () => stats.set(totals(await durable.usage(ctx))));
+      const readBranches = () =>
+        read(async () => listed.set(await branchesOf(durable, ctx)));
+      const observation = durable.observeCommits({
+        advance: (publication) => {
+          if (changes(publication, "pi.usage")) void readUsage();
+          if (changes(publication, BranchesDoc.definition.kind))
+            void readBranches();
+        },
+        end: () => {},
+      });
+      void readUsage();
+      await readBranches();
+      return observation;
+    },
+    (observation) => observation.detach(),
+  );
+  const branches = self.derive([listed], ([value]): ChatBranches => {
+    if (!value) throw new Error("Branches unread");
+    return {
+      current: String(value.current),
+      branches: value.branches.map(({ conversation, label }) => ({
+        id: String(conversation),
+        label,
+      })),
+    };
   });
+  /** The branch that runs, read at each use: switching changes it. */
+  async function running(ctx: Ctx) {
+    const durable = harness().durable;
+    const id = await currentConversation(durable, ctx);
+    const conversation = await durable.conversation(id, ctx);
+    if (!conversation) throw new Error("Conversation missing");
+    return conversation;
+  }
   /** Mirrors the metadata into the catalog, awaited, so the sidebar shows a change before its call answers. */
   async function report(ctx: Ctx, activity: boolean) {
     const { title, titleSource, settled, model, thinking } = meta.value;
@@ -147,9 +250,6 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         "Connect this model's provider in Settings",
       );
   }
-  function entryId<T extends number>(value: string) {
-    return Number(value) as T;
-  }
   /** Runs a work-starting method: the worker stays alive meanwhile, and status is pushed before it answers. */
   async function started<T>(ctx: Ctx, fn: () => Promise<T>) {
     return worker().liveness.call(async () => {
@@ -160,48 +260,52 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     });
   }
   return {
-    view,
     meta,
     stats: self.derive([stats], ([value]) => value),
     draft: drafts.draft,
+    branches,
     saveDraft: (input, ctx) => drafts.save(input, ctx),
     send: (input, ctx) =>
       started(ctx, async () => {
         for (const gate of gates.value.values()) await gate(ctx);
         await requireModel(meta.value.model);
-        const { submissionId, fresh } = await root.value.commit(async (tx) => {
-          const previous = await tx.submissionByRequest(
-            ROOT_CONVERSATION_ID,
-            input.requestId,
-          );
-          let content = input.content;
-          if (!previous) {
-            const expand = (text: string) => {
-              for (const expansion of expansions.value.values())
-                text = expansion(text);
-              return text;
-            };
-            content =
-              typeof content === "string"
-                ? expand(content)
-                : content.map((part, index) =>
-                    index === 0 && part.type === "text"
-                      ? { ...part, text: expand(part.text) }
-                      : part,
-                  );
-          }
-          if (previous) return { submissionId: previous.id, fresh: false };
-          (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled = false;
-          const id = await root.value.submit(tx, {
-            type: "input",
-            content,
-            requestId: input.requestId,
-            // Placed carrying its request ID: a page finds its own message in the transcript by identity.
-            entry: { kind: USER_ENTRY, data: { requestId: input.requestId } },
-            ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
-          });
-          return { submissionId: id, fresh: true };
-        }, ctx);
+        const conversation = await running(ctx);
+        const { submissionId, fresh } = await conversation.commit(
+          async (tx) => {
+            const previous = await tx.submissionByRequest(
+              conversation.id,
+              input.requestId,
+            );
+            let content = input.content;
+            if (!previous) {
+              const expand = (text: string) => {
+                for (const expansion of expansions.value.values())
+                  text = expansion(text);
+                return text;
+              };
+              content =
+                typeof content === "string"
+                  ? expand(content)
+                  : content.map((part, index) =>
+                      index === 0 && part.type === "text"
+                        ? { ...part, text: expand(part.text) }
+                        : part,
+                    );
+            }
+            if (previous) return { submissionId: previous.id, fresh: false };
+            (await metaDraft(tx)).settled = false;
+            const id = await conversation.submit(tx, {
+              type: "input",
+              content,
+              requestId: input.requestId,
+              // Placed carrying its request ID: a page finds its own message in the transcript by identity.
+              entry: { kind: USER_ENTRY, data: { requestId: input.requestId } },
+              ...(input.whenBusy ? { whenBusy: input.whenBusy } : {}),
+            });
+            return { submissionId: id, fresh: true };
+          },
+          ctx,
+        );
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
         if (fresh) await drafts.clearSent({ text: textOf(input.content) }, ctx);
@@ -209,9 +313,10 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       }),
     configure: async (change: ConfigureChange, ctx) => {
       if (change.model) await requireModel(change.model);
-      await root.value.commit(async (tx) => {
-        const doc = await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID);
-        if (change.settled && (await tx.doc(LiveDoc, ROOT_CONVERSATION_ID)).run)
+      const conversation = await running(ctx);
+      await conversation.commit(async (tx) => {
+        const doc = await metaDraft(tx);
+        if (change.settled && (await tx.doc(LiveDoc, conversation.id)).run)
           throw domainError(
             "conversation_busy",
             "Stop the conversation before settling it",
@@ -223,7 +328,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         if (change.settled !== undefined) doc.settled = change.settled;
         if (change.model) doc.model = change.model;
         if (change.thinking) doc.thinking = change.thinking;
-        await configure(tx, ROOT_CONVERSATION_ID, {
+        await configure(tx, conversation.id, {
           ...(change.model ? { model: change.model } : {}),
           ...(change.thinking ? { thinkingLevel: change.thinking } : {}),
         });
@@ -234,9 +339,10 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     stop: async (_, ctx) => {
       // Conversation.abort() discards queued inputs: withdraw them first, so their texts go back to the composer.
       const restored: string[] = [];
+      const conversation = await running(ctx);
       const inbox = await harness().durable.snapshot(
         InboxDoc,
-        ROOT_CONVERSATION_ID,
+        conversation.id,
         ctx,
       );
       for (const item of inbox?.items ?? []) {
@@ -244,52 +350,34 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         const result = await harness().durable.abortSubmission(
           item.id,
           ctx,
-          ROOT_CONVERSATION_ID,
+          conversation.id,
         );
         const text = textOf(item.content as UserMessage["content"]);
         if (result === "aborted" && text.trim()) restored.push(text);
       }
-      await root.value.abort(ctx);
+      await conversation.abort(ctx);
       await status.push({}, ctx);
       return { restored };
     },
     continue: ({ requestId }, ctx) =>
       started(ctx, async () => {
         await requireModel(meta.value.model);
-        const submissionId = await root.value.commit(async (tx) => {
-          (await tx.doc(ConversationDoc, ROOT_CONVERSATION_ID)).settled = false;
-          return root.value.submit(tx, { type: "continue", requestId });
+        const conversation = await running(ctx);
+        const submissionId = await conversation.commit(async (tx) => {
+          (await metaDraft(tx)).settled = false;
+          return conversation.submit(tx, { type: "continue", requestId });
         }, ctx);
         return { submissionId: String(submissionId) };
       }),
     withdraw: async ({ submissionId }, ctx) => {
       const result = await harness().durable.abortSubmission(
-        entryId<SubmissionId>(submissionId),
+        Number(submissionId) as SubmissionId,
         ctx,
-        ROOT_CONVERSATION_ID,
+        await currentConversation(harness().durable, ctx),
       );
       if (result === "not_found")
         throw domainError("submission_not_found", "Queued message not found");
       return null;
-    },
-    entries: async (input, ctx) => {
-      const order = input.order ?? "descending";
-      const page = await root.value.entries(
-        {
-          order,
-          ...(input.min ? { minEntryId: entryId<EntryId>(input.min) } : {}),
-          ...(input.max ? { maxEntryId: entryId<EntryId>(input.max) } : {}),
-        },
-        input.limit ?? 50,
-        undefined,
-        ctx,
-      );
-      const last = page.items.at(-1),
-        next = last && last.id + (order === "descending" ? -1 : 1);
-      return {
-        items: page.items,
-        ...(page.next && next ? { next: String(next) } : {}),
-      };
     },
   };
 };
@@ -316,6 +404,19 @@ export default defineFacet((host) => {
     };
   });
   host.serve(ChatData, serve);
+  host.serve(TranscriptData, serveTranscript);
+  host.serve(Transcript, ({ conversation: _, branch }, principal, self) => {
+    requireOwner(principal);
+    const data = self.get(TranscriptData, { branch });
+    return {
+      variant: "owner",
+      members: {
+        view: data.view,
+        context: data.context,
+        ...ownerMethods(data, ["entries"]),
+      },
+    };
+  });
   host.serve(Chat, ({ conversation }, principal, self) => {
     // The server relays an owner's create; owners reach the rest through their own link.
     if (principal.kind !== "server") requireOwner(principal);
@@ -327,10 +428,10 @@ export default defineFacet((host) => {
     return {
       variant: "owner",
       members: {
-        view: data.view,
         meta: data.meta,
         stats: data.stats,
         draft: data.draft,
+        branches: data.branches,
         ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
       },
     };
