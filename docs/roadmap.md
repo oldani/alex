@@ -7,35 +7,15 @@ with `../pi/` point into the pi checkout that the
 
 ## Hot reload
 
-The owner applies backend plugin changes without a restart, through
-**Settings → Developer → Apply changes** or `npm run reload`. The work is done
-when these hold:
+Alex applies its own changes, so the owner can use one running Alex to build
+Alex. When a conversation finishes a change, its agent calls `apply_changes`,
+which rebuilds the web app, reloads changed plugins, or restarts the server
+under a supervisor. The [self-update plan](plans/self-update.md) waits for
+approval.
 
-- Saving a file alone reloads nothing.
-- Apply builds the changed plugins and rolls them out to the server, then to
-  each running worker. A conversation keeps streaming unless its own plugin
-  changed.
-- The result lists each host, including partial failures. A plugin that fails
-  keeps its old code on that host and stays marked as changed.
-- A change to base code or dependencies shows **Restart needed** instead.
-- A reload request without the owner-key proof gets 401.
-
-One decision is open. A provider login can last ten minutes. Either a reload of
-the providers plugin cancels the login with a message to retry, or login moves
-to base code.
-
-The planned commits are:
-
-1. `feat(reload): apply plugin changes across server and workers`. The
-   coordinator lives in base code, so that reloading the developer plugin can't
-   replace it during a rollout.
-2. `feat(web): developer settings with apply changes`.
-3. `test: every plugin builds as a facet`.
-
-For reference, see these files under `../pi/packages/chord/`:
+For Chord's reload, see these files under `../pi/packages/chord/`:
 `src/node/plugins/README.md`, section 21 of `docs/design.md`, and the examples
-`33-reload.ts`, `36-plugin-failures`, and `43-rollout`. p2's version is in
-`../pi/apps/p2/src/hosts/dev.ts` and `../pi/apps/p2/scripts/reload.mjs`.
+`33-reload.ts`, `36-plugin-failures`, and `43-rollout`.
 
 ## Product features
 
