@@ -33,6 +33,37 @@ test("catalog and status reads do not start workers", async (t) => {
   assert.equal(statuses.variant, "owner");
   assert.deepEqual(server.workers.workers.state.value, {});
 });
+test("the catalog's start removes worker and scratch folders without a row", async (t) => {
+  const temp = await temporaryHome();
+  const orphans = ["workers/conversation", "scratch"].map((dir) =>
+    join(temp.home, dir, uuidv7()),
+  );
+  for (const dir of orphans) await mkdir(dir, { recursive: true });
+  const server = await createServer(readConfig({ ALEX_HOME: temp.home }), {
+    listen: false,
+    lock: false,
+    fetchModelCatalogs: false,
+  });
+  const { client } = await clientOf(server.host);
+  t.after(async () => {
+    await client.close(ctx);
+    await server.close();
+    await temp.close();
+  });
+  await client.get(Conversations, {}, ctx);
+  for (const dir of orphans)
+    for (let tries = 0; ; tries++) {
+      if (
+        await access(dir).then(
+          () => false,
+          () => true,
+        )
+      )
+        break;
+      if (tries > 100) assert.fail(`${dir} was kept`);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+});
 test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", {
   timeout: 30000,
 }, async (t) => {

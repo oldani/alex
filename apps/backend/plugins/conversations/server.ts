@@ -35,7 +35,6 @@ import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
 import { SearchIndex } from "../search/contract.ts";
-import { StatusStore } from "../status/contract.ts";
 import {
   Catalog,
   Conversations,
@@ -72,8 +71,7 @@ export default defineFacet((host) => {
     const info = self.get(ServerInfo, {}),
       projects = self.get(ProjectData, {}),
       // Deleting forgets its hits. The index reaches this catalog only per use (its rebuild), never declared.
-      search = self.get(SearchIndex, {}),
-      status = self.get(StatusStore, {});
+      search = self.get(SearchIndex, {});
     const registry = self.registry(ConversationWorkers);
     const workers = () => {
       const w = registry.value.get("default");
@@ -230,12 +228,16 @@ export default defineFacet((host) => {
       string,
       { requestId: string; result: ReturnType<typeof createOnce> }
     >();
+    // Folders whose row is gone: a delete that failed after removing its row.
     self.onLive(async (ctx) => {
-      const dir = join(info.home.value, "workers/conversation");
-      const entries = await readdir(dir).catch(() => []);
-      for (const id of entries)
-        if (!(await rows.get({ id }, ctx)))
-          await rm(join(dir, id), { recursive: true, force: true });
+      const home = info.home.value;
+      for (const dir of [
+        join(home, "workers/conversation"),
+        join(home, "scratch"),
+      ])
+        for (const id of await readdir(dir).catch(() => []))
+          if (!(await rows.get({ id }, ctx)))
+            await rm(join(dir, id), { recursive: true, force: true });
     });
     return {
       list: self.derive([list], ([values]) => values.map(decode)),
@@ -297,34 +299,36 @@ export default defineFacet((host) => {
         return null;
       },
       deleteSettled: async (_, call) => {
+        // Runs to the end even if the page goes away. Settling requires an idle conversation, and a send reopens it.
         const ctx = withoutAbortSignal(call);
-        const ids: string[] = [];
-        let after: string | undefined;
+        let deleted = 0,
+          failure: unknown,
+          after: string | undefined;
         do {
+          // Keyset pages by ID: deleting rows already read leaves the cursor valid.
           const page = await rows.page(
             settled,
             500,
             ctx,
             after ? { after } : {},
           );
-          for (const { id } of page.items)
-            if (!status.statuses.value[id]?.working) ids.push(id);
+          for (const { id } of page.items) {
+            // Reopened since the page was read: kept.
+            const removed = await self.tx(async (tx) => {
+              const value = await tx.get(rows, { id });
+              if (value?.settled) await tx.delete(rows, { id });
+              return value?.settled ? value : undefined;
+            }, ctx);
+            if (!removed) continue;
+            deleted++;
+            // The row is gone either way; what a failure leaves behind, the next start sweeps.
+            await removeData(id, removed.scratch, ctx).catch((error) => {
+              failure ??= error;
+            });
+          }
           after = page.next;
         } while (after);
-
-        let deleted = 0;
-        for (const id of ids) {
-          const removed = await self.tx(async (tx) => {
-            const value = await tx.get(rows, { id });
-            // A conversation may have been reopened or started since the scan.
-            if (!value?.settled || status.statuses.value[id]?.working) return;
-            await tx.delete(rows, { id });
-            return value;
-          }, ctx);
-          if (!removed) continue;
-          await removeData(id, removed.scratch, ctx);
-          deleted++;
-        }
+        if (failure) throw failure;
         return { deleted };
       },
       retryWorker: async ({ id }, ctx) => {

@@ -201,9 +201,13 @@ tells a deleted conversation from a crashed one.
 **Delete all settled…** appears above the conversations in the expanded
 **Settled** section and asks for confirmation.
 The server scans the whole catalog, not just the live list or the current
-project filter, and skips rows that are no longer settled or are reported as
-working. Deletion removes conversation data and search hits, including any
-conversation-owned scratch folder, but leaves project folders untouched.
+project filter, and skips rows that are no longer settled. Settling requires an
+idle conversation and a send reopens it, so a settled row is never working.
+Deletion removes conversation data and search hits, including any
+conversation-owned scratch folder, but leaves project folders untouched. A
+failure doesn't stop the batch; the call reports it at the end. The catalog's
+start removes `workers/conversation/<id>` and `scratch/<id>` folders whose row
+is gone, which covers a deletion that failed after removing the row.
 
 The page picks the conversation ID, a UUIDv7, before it creates the
 conversation. The page can then open the conversation and hold `Chat` while the

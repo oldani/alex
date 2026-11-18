@@ -18,6 +18,11 @@ type State =
   | { kind: "closed"; deleted?: number }
   | { kind: "confirm" | "deleting" | "failed" };
 
+const summary = (deleted: number) =>
+  deleted === 0
+    ? "No settled conversations to delete."
+    : `Deleted ${deleted} settled conversation${deleted === 1 ? "" : "s"}.`;
+
 export function DeleteSettledConversations() {
   const [state, setState] = useState<State>({ kind: "closed" });
   const deleting = state.kind === "deleting";
@@ -49,13 +54,7 @@ export function DeleteSettledConversations() {
         Delete all settled…
       </AlertDialogTrigger>
       <p role="status" className="px-2 text-xs text-muted-foreground">
-        {deleted === 0
-          ? "No settled conversations to delete."
-          : deleted === 1
-            ? "Deleted 1 settled conversation."
-            : deleted !== undefined
-              ? `Deleted ${deleted} settled conversations.`
-              : null}
+        {deleted !== undefined && summary(deleted)}
       </p>
       <AlertDialogContent>
         <AlertDialogHeader>

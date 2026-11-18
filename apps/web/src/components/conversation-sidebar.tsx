@@ -420,7 +420,7 @@ export function ConversationSidebar({
                       </Badge>
                     </CollapsibleTrigger>
                     <CollapsibleContent>
-                      {group.status === "settled" && list.loaded && (
+                      {group.status === "settled" && (
                         <DeleteSettledConversations />
                       )}
                       <SidebarMenu>
