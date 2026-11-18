@@ -92,7 +92,7 @@ export default defineFacet(host=>{
         thinking: "off",
       };
     },
-    { idleMs: 300 },
+    { checkout: temp.home, idleMs: 300 },
   );
   let client: ReturnType<typeof createHost> | undefined;
   t.after(async () => {

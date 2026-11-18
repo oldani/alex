@@ -36,7 +36,11 @@ import {
   ConversationWorkers,
   Updates,
 } from "./app/v1/server.ts";
-import { createUpdates, type UpdateCommands } from "./hosts/updates.ts";
+import {
+  CHECKOUT,
+  createUpdates,
+  type UpdateCommands,
+} from "./hosts/updates.ts";
 import { openPlugins, SERVER_PACKAGES } from "./hosts/plugins.ts";
 import { reportReady, supervisor, type Supervisor } from "./hosts/restart.ts";
 import { OwnerAccess, privateWrite } from "./auth/owner-access.ts";
@@ -135,6 +139,7 @@ export async function createServer(
       }),
       (host) => host.close(ctx),
     );
+    const checkout = options.updates?.checkout ?? CHECKOUT;
     const workers = resources.add(
       conversationWorkers(
         host,
@@ -145,7 +150,10 @@ export async function createServer(
             async (c) => (await c.get(Catalog, {})).meta({ id }, c),
             context,
           ),
-        options.idleMs === undefined ? {} : { idleMs: options.idleMs },
+        {
+          checkout,
+          ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
+        },
       ),
       (workers) => workers.close(ctx),
     );
@@ -171,6 +179,7 @@ export async function createServer(
       webDist: config.webDist,
       supervisor: options.supervisor,
       ...options.updates,
+      checkout,
     });
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);

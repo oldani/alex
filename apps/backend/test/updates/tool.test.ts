@@ -47,36 +47,15 @@ const toolTexts = (items: EntryRecord[]) =>
     ),
   );
 
-test("the agent applies a plugin edit with apply_changes", {
-  timeout: 30000,
-}, async (t) => {
-  const f = await workerFixture({
-    tokensPerSecond: 100000,
-    responses: `[${applyCall},${answer("Done")},${answer("Title")}]`,
-    updates: { commands: passing },
-  });
-  t.after(() => f.close());
-  const path = join(f.root, "titles/titles.ts");
-  const code = await readFile(path, "utf8");
-  await writeUntilMarked(
-    path,
-    () => code.replace("doc.title = title;", "doc.title = title.trim();"),
-    () => f.server.plugins.state.value.dirty.includes("@alex/titles"),
-  );
-  const { conversationId: id } = await f.create("Apply it");
-  assert.deepEqual(toolTexts(await entries(f, id, "Done")), [
-    "The web app wasn't checked: ALEX_WEB_DIST points outside this checkout.\n@alex/titles: applied",
-  ]);
-});
-
-test("conversations in the checkout get the development section; others don't", {
-  timeout: 30000,
-}, async (t) => {
+/** A fixture whose Alex checkout is a temporary folder, with a project inside it. */
+async function checkoutFixture(
+  t: { after(fn: () => unknown): void },
+  options: Parameters<typeof workerFixture>[0] = {},
+) {
   const checkout = await temporaryHome();
   t.after(() => checkout.close());
   const f = await workerFixture({
-    tokensPerSecond: 100000,
-    responses: `[${answer("One")},${answer("Title")}]`,
+    ...options,
     updates: { commands: passing, checkout: checkout.home },
   });
   t.after(() => f.close());
@@ -84,21 +63,53 @@ test("conversations in the checkout get the development section; others don't", 
   await mkdir(folder);
   const projects = await f.client.get(Projects, {}, ctx);
   const project = await projects.add({ path: folder }, ctx);
+  return { f, projectId: project.id };
+}
+
+test("the agent applies a plugin edit with apply_changes", {
+  timeout: 30000,
+}, async (t) => {
+  const { f, projectId } = await checkoutFixture(t, {
+    tokensPerSecond: 100000,
+    responses: `[${applyCall},${answer("Done")},${answer("Title")}]`,
+  });
+  const path = join(f.root, "titles/titles.ts");
+  const code = await readFile(path, "utf8");
+  await writeUntilMarked(
+    path,
+    () => code.replace("doc.title = title;", "doc.title = title.trim();"),
+    () => f.server.plugins.state.value.dirty.includes("@alex/titles"),
+  );
+  const { conversationId: id } = await f.create("Apply it", { projectId });
+  assert.deepEqual(toolTexts(await entries(f, id, "Done")), [
+    "The web app wasn't checked: ALEX_WEB_DIST points outside this checkout.\n@alex/titles: applied",
+  ]);
+});
+
+test("only conversations in the checkout get apply_changes and its section", {
+  timeout: 30000,
+}, async (t) => {
+  const { f, projectId } = await checkoutFixture(t, {
+    tokensPerSecond: 100000,
+    responses: `[${answer("One")},${answer("Title")}]`,
+  });
   // Each worker has its own faux provider, which answers "One" first.
   const sections = async (id: string) =>
     (await entries(f, id, "One"))
       .flatMap((e) => e.model ?? [])
       .find((m) => m.role === "system");
-  const inside = await f.create("In the checkout", { projectId: project.id });
+  const inside = await f.create("In the checkout", { projectId });
   const system = await sections(inside.conversationId);
   assert.equal(system?.role, "system");
   if (system?.role !== "system") return;
   assert.match(system.sections?.alex_development ?? "", /call apply_changes/);
+  assert.match(system.sections?.tools ?? "", /- apply_changes:/);
   const scratch = await f.create("Somewhere else");
   const other = await sections(scratch.conversationId);
   assert.equal(other?.role, "system");
   if (other?.role !== "system") return;
   assert.equal(other.sections?.alex_development, undefined);
+  assert.doesNotMatch(JSON.stringify(other.sections), /apply_changes/);
 });
 
 test("a base change restarts Alex, and the conversation continues on the new server", {
@@ -112,21 +123,19 @@ test("a base change restarts Alex, and the conversation continues on the new ser
   const restarted = new Promise<readonly string[]>((resolve) => {
     restart = resolve;
   });
-  const f = await workerFixture({
+  const { f, projectId } = await checkoutFixture(t, {
     idleMs: 300,
     tokensPerSecond: 4,
     responses: `[${applyCall},${answer("Done after the restart")},${answer("Title")}]`,
     base: [base],
-    updates: { commands: passing },
     supervisor: { restart: (resume) => restart(resume) },
   });
-  t.after(() => f.close());
   await writeUntilMarked(
     base,
     (attempt) => `export const version = ${attempt + 2};\n`,
     () => f.server.plugins.state.value.base,
   );
-  const { conversationId: id } = await f.create("Apply it");
+  const { conversationId: id } = await f.create("Apply it", { projectId });
   const resume = await restarted;
   assert.deepEqual(resume, [id]);
   await f.restart(resume);

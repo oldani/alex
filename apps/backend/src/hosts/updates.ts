@@ -23,7 +23,7 @@ import type { ConversationWorkers } from "./conversation-workers.ts";
 import type { Supervisor } from "./restart.ts";
 
 /** The repository root this server runs from. */
-const CHECKOUT = fileURLToPath(new URL("../../../../", import.meta.url));
+export const CHECKOUT = fileURLToPath(new URL("../../../../", import.meta.url));
 const COMMAND_TIMEOUT_MS = 10 * 60_000;
 const OUTPUT_TAIL = 8 * 1024;
 const WORKER_PREFIX = "conversation|";
@@ -105,8 +105,6 @@ export type PluginOutcome = Extract<
   { kind: "applied" }
 >["plugins"][number];
 export type Updates = {
-  /** The checkout this server runs from: the repository root. */
-  readonly checkout: string;
   /** The web build pages should run, or `null` when none is built. */
   webBuild(): string | null;
   subscribe(listener: () => void): () => void;
@@ -169,11 +167,10 @@ export function createUpdates(options: {
   supervisor: Supervisor | undefined;
   /** Runs `npm run typecheck`, then `vite build`; tests pass fakes. */
   commands?: UpdateCommands;
-  /** The repository root; tests pass another folder. */
-  checkout?: string;
+  /** The repository root: `CHECKOUT`, or another folder in tests. */
+  checkout: string;
 }): Updates {
-  const { plugins, host, workers, supervisor } = options;
-  const checkout = options.checkout ?? CHECKOUT;
+  const { plugins, host, workers, supervisor, checkout } = options;
   const commands = options.commands ?? npmCommands(checkout);
   const startedAt = Date.now();
   const listeners = new Set<() => void>();
@@ -292,7 +289,6 @@ export function createUpdates(options: {
   }
 
   return {
-    checkout,
     webBuild: () => webBuild,
     subscribe(listener) {
       listeners.add(listener);

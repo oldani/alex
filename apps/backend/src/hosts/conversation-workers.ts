@@ -63,7 +63,11 @@ export function conversationWorkers(
   plugins: Plugins,
   home: string,
   meta: (id: string, ctx: Context) => Promise<ChatMeta>,
-  options: { idleMs?: number } = {},
+  options: {
+    /** The repository root this server runs from, told to every worker. */
+    checkout: string;
+    idleMs?: number;
+  },
 ) {
   const realHome = realpathSync(home);
   const logs = join(home, "logs");
@@ -144,6 +148,7 @@ export function conversationWorkers(
           conversation: id,
           generation: generation(id),
           meta: value,
+          checkout: options.checkout,
         };
         return init;
       },

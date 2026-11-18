@@ -40,6 +40,8 @@ export type WorkerInit = {
   conversation: string;
   generation: number;
   meta: ChatMeta;
+  /** The Alex checkout the server runs from: conversations working in it get the self-update tools. */
+  checkout: string;
 };
 export const Extensions = keyedRegistry<Extension>("alex.extensions");
 /** Model access and harness settings, read at each use. The providers plugin contributes the one value. */

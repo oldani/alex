@@ -19,11 +19,6 @@ export default defineFacet((host) => {
       return {
         variant: "worker",
         members: {
-          checkout: followNative(
-            self,
-            () => () => {},
-            () => updates().checkout,
-          ),
           apply: async (_, ctx) => {
             if (ctx.principal?.kind !== "worker")
               throw forbidden("Worker required");

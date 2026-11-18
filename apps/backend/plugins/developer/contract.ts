@@ -48,15 +48,11 @@ export type ApplyResult = Static<typeof applyResultSchema>;
 
 /** Alex developing itself: the web build pages should run, and applying changes for a conversation's agent. */
 export const Developer = remote("alex.developer", {
-  version: 2,
+  version: 3,
   params: {},
   hostAddress: serverHost,
   variants: {
     owner: { state: { webBuild: nullable(str()) } },
-    worker: {
-      /** The repository root the server runs from. */
-      state: { checkout: str() },
-      methods: { apply: method(obj({}), applyResultSchema) },
-    },
+    worker: { methods: { apply: method(obj({}), applyResultSchema) } },
   },
 });
