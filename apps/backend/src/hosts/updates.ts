@@ -18,6 +18,7 @@ import {
   signalOf,
   type AlexPrincipal,
 } from "#src/app/v1/index.ts";
+import type { ApplyResult } from "#plugins/developer/contract.ts";
 import type { ConversationWorkers } from "./conversation-workers.ts";
 import type { Supervisor } from "./restart.ts";
 
@@ -68,15 +69,15 @@ export type UpdateCommands = {
   buildWeb(context: Context): Promise<CommandResult>;
 };
 
-/** Runs `npm args` in the checkout; the last 8 KiB of its combined output. */
-function npm(args: readonly string[], context: Context) {
+/** Runs `npm args` in `cwd`; the last 8 KiB of its combined output. */
+function npm(cwd: string, args: readonly string[], context: Context) {
   return new Promise<CommandResult>((done) => {
     let output = "";
     const keep = (chunk: Buffer) => {
       output = (output + chunk.toString()).slice(-OUTPUT_TAIL);
     };
     const child = spawn("npm", args, {
-      cwd: CHECKOUT,
+      cwd,
       stdio: ["ignore", "pipe", "pipe"],
       signal: AbortSignal.any([
         signalOf(context),
@@ -92,33 +93,17 @@ function npm(args: readonly string[], context: Context) {
   });
 }
 
-const npmCommands: UpdateCommands = {
-  typecheck: (context) => npm(["run", "typecheck"], context),
+const npmCommands = (checkout: string): UpdateCommands => ({
+  typecheck: (context) => npm(checkout, ["run", "typecheck"], context),
   buildWeb: (context) =>
-    npm(["exec", "-w", "@alex/web", "--", "vite", "build"], context),
-};
+    npm(checkout, ["exec", "-w", "@alex/web", "--", "vite", "build"], context),
+});
 
-export type PluginOutcome = {
-  plugin: string;
-  /** `skipped`: not applied because another plugin failed to build. */
-  outcome: "applied" | "removed" | "failed" | "skipped";
-  /** Build errors as `file:line:column: message`, or a host's error. */
-  errors?: string[];
-};
-export type ApplyResult =
-  /** Nothing changed since this server started or last applied. */
-  | { kind: "current"; startedAt: number; webSkipped?: true }
-  /** A check failed; nothing was applied. `output` is the tail of the command's output. */
-  | { kind: "refused"; check: "typecheck" | "web"; output: string }
-  | {
-      kind: "applied";
-      web: boolean;
-      /** The web build is outside this checkout (`ALEX_WEB_DIST`): web changes weren't looked for. */
-      webSkipped?: true;
-      plugins: PluginOutcome[];
-      /** The server restarts once the answer is sent. */
-      restarting: boolean;
-    };
+export type { ApplyResult };
+export type PluginOutcome = Extract<
+  ApplyResult,
+  { kind: "applied" }
+>["plugins"][number];
 export type Updates = {
   /** The checkout this server runs from: the repository root. */
   readonly checkout: string;
@@ -184,14 +169,17 @@ export function createUpdates(options: {
   supervisor: Supervisor | undefined;
   /** Runs `npm run typecheck`, then `vite build`; tests pass fakes. */
   commands?: UpdateCommands;
+  /** The repository root; tests pass another folder. */
+  checkout?: string;
 }): Updates {
   const { plugins, host, workers, supervisor } = options;
-  const commands = options.commands ?? npmCommands;
+  const checkout = options.checkout ?? CHECKOUT;
+  const commands = options.commands ?? npmCommands(checkout);
   const startedAt = Date.now();
   const listeners = new Set<() => void>();
   // Web changes are applied only to the checkout's own build.
   const ownWeb =
-    resolve(options.webDist) === resolve(CHECKOUT, "apps/web/dist");
+    resolve(options.webDist) === resolve(checkout, "apps/web/dist");
   let webBuild = readBuildRecord(options.webDist)?.id ?? null;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -304,7 +292,7 @@ export function createUpdates(options: {
   }
 
   return {
-    checkout: CHECKOUT,
+    checkout,
     webBuild: () => webBuild,
     subscribe(listener) {
       listeners.add(listener);

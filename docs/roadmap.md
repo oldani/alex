@@ -5,18 +5,6 @@ an owner-approved spec, and it lands as its own tested commit. Paths that start
 with `../pi/` point into the pi checkout that the
 [repository rules](../AGENTS.md#pi-packages) describe.
 
-## Hot reload
-
-Alex applies its own changes, so the owner can use one running Alex to build
-Alex. When a conversation finishes a change, its agent calls `apply_changes`,
-which rebuilds the web app, reloads changed plugins, or restarts the server
-under a supervisor. The [self-update plan](plans/self-update.md) waits for
-approval.
-
-For Chord's reload, see these files under `../pi/packages/chord/`:
-`src/node/plugins/README.md`, section 21 of `docs/design.md`, and the examples
-`33-reload.ts`, `36-plugin-failures`, and `43-rollout`.
-
 ## Product features
 
 The Durable examples named below are in

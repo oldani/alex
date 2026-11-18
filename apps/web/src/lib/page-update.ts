@@ -99,7 +99,7 @@ export class PageUpdate {
 /** Keeps this page on the server's web build. */
 export function usePageUpdate() {
   const { ref } = useContract(Developer, {});
-  const build = useWatch(ref?.webBuild);
+  const build = useWatch(ref?.variant === "owner" ? ref.webBuild : undefined);
   const [update] = useState(
     () =>
       new PageUpdate({

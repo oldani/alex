@@ -3,8 +3,9 @@ import test from "node:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
+import { writeUntilMarked } from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
-import { until } from "#src/app/v1/index.ts";
+import { expectVariant, until } from "#src/app/v1/index.ts";
 import { Updates } from "#src/app/v1/server.ts";
 import type { UpdateCommands } from "#src/hosts/updates.ts";
 import { Developer } from "#plugins/developer/contract.ts";
@@ -21,13 +22,25 @@ async function updatesOf(f: Fixture) {
   assert.ok(updates);
   return updates;
 }
-/** Replaces `from` with `to` in a copied plugin's file, then waits until the watcher marks the plugin. */
+/** Replaces `from` with `to` in a copied plugin's file, until the watcher marks the plugin. */
 async function change(f: Fixture, file: string, from: string, to: string) {
   const path = join(f.root, file);
   const code = await readFile(path, "utf8");
   assert.ok(code.includes(from), `${file} has ${from}`);
-  await writeFile(path, code.replace(from, to));
+  const plugin = `@alex/${file.split("/")[0]}`;
+  await writeUntilMarked(
+    path,
+    () => code.replace(from, to),
+    () => f.server.plugins.state.value.dirty.includes(plugin),
+  );
 }
+/** Changes base code until the watcher marks it. */
+const changeBase = (f: Fixture, path: string) =>
+  writeUntilMarked(
+    path,
+    (attempt) => `export const version = ${attempt + 2};\n`,
+    () => f.server.plugins.state.value.base,
+  );
 /** A stand-in for base code, so a test never writes to the real `src/`. */
 async function baseFile(t: { after(fn: () => unknown): void }) {
   const temp = await temporaryHome();
@@ -36,15 +49,13 @@ async function baseFile(t: { after(fn: () => unknown): void }) {
   await writeFile(path, "export const version = 1;\n");
   return path;
 }
-const marked = (f: Fixture, plugin: string) =>
-  until(f.server.plugins.state, (s) => s.dirty.includes(plugin), ctx);
 
 test("nothing changed: current; a failed typecheck applies nothing", {
   timeout: 30000,
 }, async (t) => {
   let typecheck = { ok: true, output: "" };
   const f = await workerFixture({
-    updateCommands: { ...passing, typecheck: async () => typecheck },
+    updates: { commands: { ...passing, typecheck: async () => typecheck } },
   });
   t.after(() => f.close());
   const updates = await updatesOf(f);
@@ -52,7 +63,6 @@ test("nothing changed: current; a failed typecheck applies nothing", {
   assert.equal(current.kind, "current");
   typecheck = { ok: false, output: "src/a.ts(1,1): error TS2322" };
   await change(f, "titles/titles.ts", "doc.title = title;", "doc.title = 1;");
-  await marked(f, "@alex/titles");
   assert.deepEqual(await updates.apply(ctx), {
     kind: "refused",
     check: "typecheck",
@@ -64,10 +74,13 @@ test("nothing changed: current; a failed typecheck applies nothing", {
 test("plugin edits go live on the server and in running workers", {
   timeout: 30000,
 }, async (t) => {
-  const f = await workerFixture({ updateCommands: passing });
+  const f = await workerFixture({ updates: { commands: passing } });
   t.after(() => f.close());
   const { chat } = await f.create("Title this");
-  const developer = await f.client.get(Developer, {}, ctx);
+  const developer = expectVariant(
+    await f.client.get(Developer, {}, ctx),
+    "owner",
+  );
   await change(
     f,
     "titles/titles.ts",
@@ -80,8 +93,6 @@ test("plugin edits go live on the server and in running workers", {
     "() => updates().webBuild(),",
     '() => "edited",',
   );
-  await marked(f, "@alex/titles");
-  await marked(f, "@alex/developer");
   const result = await (await updatesOf(f)).apply(ctx);
   assert.equal(result.kind, "applied");
   if (result.kind !== "applied") return;
@@ -102,10 +113,9 @@ test("plugin edits go live on the server and in running workers", {
 test("a plugin that fails to build is reported, and nothing is rolled out", {
   timeout: 30000,
 }, async (t) => {
-  const f = await workerFixture({ updateCommands: passing });
+  const f = await workerFixture({ updates: { commands: passing } });
   t.after(() => f.close());
   await change(f, "titles/titles.ts", "doc.title = title;", "doc.title = (;");
-  await marked(f, "@alex/titles");
   const result = await (await updatesOf(f)).apply(ctx);
   assert.equal(result.kind, "applied");
   if (result.kind !== "applied") return;
@@ -125,7 +135,7 @@ test("base changes restart through the supervisor, with the running conversation
   const f = await workerFixture({
     tokensPerSecond: 1,
     base: [base],
-    updateCommands: passing,
+    updates: { commands: passing },
     supervisor: { restart: (resume) => restarts.push(resume) },
   });
   t.after(() => f.close());
@@ -135,8 +145,7 @@ test("base changes restart through the supervisor, with the running conversation
     (s) => s[`conversation|${id}`]?.status === "running",
     ctx,
   );
-  await writeFile(base, "export const version = 2;\n");
-  await until(f.server.plugins.state, (s) => s.base, ctx);
+  await changeBase(f, base);
   const result = await (await updatesOf(f)).apply(ctx);
   assert.deepEqual(result, {
     kind: "applied",
@@ -153,10 +162,12 @@ test("base changes without a supervisor are refused", {
   timeout: 30000,
 }, async (t) => {
   const base = await baseFile(t);
-  const f = await workerFixture({ base: [base], updateCommands: passing });
+  const f = await workerFixture({
+    base: [base],
+    updates: { commands: passing },
+  });
   t.after(() => f.close());
-  await writeFile(base, "export const version = 2;\n");
-  await until(f.server.plugins.state, (s) => s.base, ctx);
+  await changeBase(f, base);
   await assert.rejects((await updatesOf(f)).apply(ctx), {
     code: "restart_unavailable",
   });

@@ -129,6 +129,39 @@ Then it applies them in order, and stops at the first failure:
 Reloading the providers plugin, or a restart, ends a sign-in in progress with
 "Sign-in was cancelled because Alex updated. Start it again."
 
+### The agent applies changes
+
+Saving a file applies nothing, because a watcher can't tell when an edit that
+spans several files is finished. The `developer` plugin's worker facet gives
+every conversation the `apply_changes` tool, which calls `Developer.apply` on
+the server, and so `Updates.apply`. The tool answers one line per part: the web
+build, each plugin's outcome with its errors indented, and whether Alex
+restarts. It reports an error when a plugin failed or was skipped.
+
+The tool is `replay: "safe"`. A restart can cut the call off before its
+result is stored, so Durable runs it again on the new server, which finds
+nothing changed and answers that Alex is up to date. The conversation then
+continues on its own, because the new server wakes its worker.
+
+A conversation whose folder is the checkout, or inside it, also gets the
+`alex_development` prompt section, which tells the agent to call
+`apply_changes` once a change is done and tested. The worker reads the
+checkout from the `Developer` worker variant, because the worker base runs
+from a bundle under `<ALEX_HOME>/cache/`.
+
+Applying ships every change in the checkout, another conversation's
+unfinished edit included. Known limits:
+
+- A change to `scripts/supervisor.ts` itself applies only when the owner runs
+  `npm start` again.
+- A dependency change needs `npm install` before apply.
+- Reloading the `developer` plugin's server facet can cut off the answer of
+  the call that applies it, after Chord's five-second drain. The rollout still
+  finishes, and calling `apply_changes` again tells the agent where it stands.
+- A restart stops every running conversation for a few seconds. Each resumes
+  from where Durable left it. Tools that aren't replay safe report
+  `interrupted`, as after a crash.
+
 ## The server owns shared state
 
 Host-lifetime `local` objects own the shared tables and natives. Owner-only

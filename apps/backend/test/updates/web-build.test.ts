@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createServer } from "#src/server.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
 import { Developer } from "#plugins/developer/contract.ts";
+import { expectVariant } from "#src/app/v1/index.ts";
 
 test("owners read the web build that pages should run", async (t) => {
   const temp = await temporaryHome();
@@ -30,6 +31,9 @@ test("owners read the web build that pages should run", async (t) => {
   });
   const { client } = await clientOf(server.host);
   t.after(() => client.close(ctx));
-  const developer = await client.get(Developer, {}, ctx);
+  const developer = expectVariant(
+    await client.get(Developer, {}, ctx),
+    "owner",
+  );
   assert.equal(developer.webBuild.value, "build-1");
 });

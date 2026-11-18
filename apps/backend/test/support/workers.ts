@@ -21,7 +21,7 @@ export async function workerFixture(
     supervisor?: Supervisor;
     /** The base code to watch instead of Alex's own. */
     base?: readonly string[];
-    updateCommands?: UpdateCommands;
+    updates?: { commands?: UpdateCommands; checkout?: string };
   } = {},
 ) {
   const temp = await temporaryHome();
@@ -54,9 +54,7 @@ export const PROVIDERS=[faux.provider];
         resume,
         ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
         ...(options.supervisor ? { supervisor: options.supervisor } : {}),
-        ...(options.updateCommands
-          ? { updateCommands: options.updateCommands }
-          : {}),
+        ...(options.updates ? { updates: options.updates } : {}),
       },
     );
     const { client } = await clientOf(server.host);

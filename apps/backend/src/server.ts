@@ -94,8 +94,8 @@ export async function createServer(
     resume?: readonly string[];
     /** The supervisor that restarts this server; `undefined` when none runs it. */
     supervisor?: Supervisor | undefined;
-    /** How applying changes typechecks and builds the web app; tests pass fakes. */
-    updateCommands?: UpdateCommands;
+    /** How applying changes typechecks and builds the web app, and the checkout it applies; tests pass fakes. */
+    updates?: { commands?: UpdateCommands; checkout?: string };
   } = {},
 ) {
   await privateDirectory(config.home);
@@ -170,7 +170,7 @@ export async function createServer(
       workers,
       webDist: config.webDist,
       supervisor: options.supervisor,
-      ...(options.updateCommands ? { commands: options.updateCommands } : {}),
+      ...options.updates,
     });
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);
