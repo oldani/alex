@@ -9,7 +9,6 @@
     "#support/*": "./test/support/*"
   },
   "scripts": {
-    "dev": "node scripts/supervisor.ts src/server.ts",
     "start": "node scripts/supervisor.ts src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "tsx --test 'test/**/*.test.ts'"

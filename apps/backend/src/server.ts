@@ -13,12 +13,7 @@ import {
   withAbortSignal,
 } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import {
-  createHttp,
-  Http,
-  Authenticators,
-  type HttpContribution,
-} from "@earendil-works/chord/http";
+import { createHttp, Http, Authenticators } from "@earendil-works/chord/http";
 import { processLock } from "@earendil-works/chord/workers";
 import { arr, compile, str } from "@earendil-works/pi-schema";
 import {
@@ -49,16 +44,6 @@ import { webRoutes } from "./web/routes.ts";
 import { readConfig, localOrigin, type Config } from "./config.ts";
 
 const ctx = BACKGROUND_CONTEXT;
-/** Vite rewrites Host to the backend and supplies these fixed headers on loopback only. */
-const viteRelay: NonNullable<HttpContribution["relays"]>[number] = {
-  name: "alex.vite",
-  verify: (request) =>
-    request.headers.get("x-alex-vite") === "1" &&
-    request.headers.get("x-forwarded-host") === "localhost:5173" &&
-    request.headers.get("x-forwarded-proto") === "http"
-      ? { origin: "http://localhost:5173" }
-      : undefined,
-};
 /** Closes every resource in reverse order of opening, even when one fails. */
 function closers() {
   const stack: (() => unknown)[] = [];
@@ -208,7 +193,6 @@ export async function createServer(
       });
       self.contribute(Http, {
         hosts: config.allowedHosts,
-        relays: [viteRelay],
         csp: {
           // Highlights compiles its bundled lexer without enabling JavaScript eval.
           "script-src": ["'wasm-unsafe-eval'"],
@@ -299,8 +283,6 @@ async function main() {
     const { token } = server.access.issueToken();
     await privateWrite(join(config.home, "owner-token.txt"), `${token}\n`);
     process.stdout.write(`Alex: open ${localOrigin(config)}/owner#${token}\n`);
-    if (process.env.NODE_ENV !== "production")
-      process.stdout.write(`Dev: open http://localhost:5173/owner#${token}\n`);
     if (config.publicUrl)
       process.stdout.write(`Alex: open ${config.publicUrl}/owner#${token}\n`);
   } catch (error) {

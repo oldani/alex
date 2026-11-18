@@ -198,7 +198,8 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     }),
   });
   assert.equal(minted.status, 200);
-  const dev = await request("/signin", {
+  // There is no Vite relay: its headers no longer change the origin.
+  const relayed = await request("/signin", {
     headers: {
       Host: "127.0.0.1:3000",
       "x-forwarded-host": "localhost:5173",
@@ -207,7 +208,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
       Origin: "http://localhost:5173",
     },
   });
-  assert.equal(dev.status, 200);
+  assert.equal(relayed.status, 403);
   assert.equal(
     (await stat(join(temp.home, "server/store.sqlite"))).mode & 0o777,
     0o600,

@@ -4,13 +4,6 @@ The web app uses Vite, React, Tailwind v4, and shadcn with Base UI, the Rhea
 style, Zinc base colors, and a Teal theme. [Architecture](../../docs/architecture.md)
 explains the backend that it talks to.
 
-## Development proxy
-
-`vite.config.ts` proxies `/chord`, `/owner`, `/signin`, and `/signout` to
-`http://127.0.0.1:3000` with fixed relay headers. The browser therefore keeps
-the `http://localhost:5173` origin and its cookies. In production, the backend
-serves the built app on one origin.
-
 ## Chord client
 
 `src/lib/chord.ts` owns the client host and the `/chord` WebSocket.

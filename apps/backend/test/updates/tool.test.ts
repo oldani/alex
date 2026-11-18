@@ -82,7 +82,7 @@ test("the agent applies a plugin edit with apply_changes", {
   );
   const { conversationId: id } = await f.create("Apply it", { projectId });
   assert.deepEqual(toolTexts(await entries(f, id, "Done")), [
-    "The web app wasn't checked: ALEX_WEB_DIST points outside this checkout.\n@alex/titles: applied",
+    "@alex/titles: applied",
   ]);
 });
 
@@ -147,6 +147,6 @@ test("a base change restarts Alex, and the conversation continues on the new ser
   const texts = toolTexts(await entries(f, id, "Done after the restart"));
   assert.match(
     texts[0] ?? "",
-    /Restarting Alex\. This conversation continues on its own afterwards\./,
+    /^Restart requested\. This conversation continues on the new server once it is ready\.$/,
   );
 });

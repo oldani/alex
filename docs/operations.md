@@ -24,6 +24,21 @@ owner link. If a restarted server fails to start, the supervisor prints
 `Alex failed to start` and exits. Fix the error, then run `npm start` again.
 A server that crashes after it started isn't restarted either.
 
+## Change Alex with Alex
+
+Work on Alex in a conversation whose project is this checkout:
+
+1. Edit and test, as for any project.
+2. The agent calls `apply_changes`. It typechecks, then rebuilds the web app,
+   reloads changed plugins, or restarts the server, whichever the change
+   needs. A failed check applies nothing, and the agent can fix it and call
+   the tool again.
+3. If the tool says the web app was rebuilt, refresh open pages. Pages never
+   reload by themselves.
+
+After pulling changes or editing while Alex was stopped, run `npm run build`,
+then `npm start`.
+
 ## Open Alex on a phone
 
 Alex is not a multi-user sandbox. Keep `HOST` on loopback, and never use

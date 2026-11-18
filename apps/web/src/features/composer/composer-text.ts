@@ -8,16 +8,6 @@ import { useSyncExternalStore } from "react";
 export const NEW_DRAFT = "alex.new-draft";
 type Text = { value: string; listeners: Set<() => void> };
 const texts = new Map<string, Text>();
-const anyListeners = new Set<() => void>();
-/** Every key that has had a composer text: conversation IDs and `NEW_DRAFT`. */
-export const composerKeys = () => [...texts.keys()];
-/** Calls `listener` when any composer text changes. */
-export function subscribeComposerTexts(listener: () => void): () => void {
-  anyListeners.add(listener);
-  return () => {
-    anyListeners.delete(listener);
-  };
-}
 function text(key: string) {
   let value = texts.get(key);
   if (!value) {
@@ -33,7 +23,7 @@ export function setComposerText(key: string, value: string) {
   const entry = text(key);
   if (entry.value === value) return;
   entry.value = value;
-  for (const listener of [...entry.listeners, ...anyListeners]) listener();
+  for (const listener of [...entry.listeners]) listener();
 }
 /** Puts `restored` texts back in front of what is typed now, each its own paragraph. */
 export function restoreComposerText(key: string, restored: readonly string[]) {

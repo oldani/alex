@@ -3,7 +3,6 @@ import {
   bool,
   lit,
   method,
-  nullable,
   num,
   obj,
   oneOf,
@@ -17,42 +16,51 @@ import {
 
 const pluginOutcome = obj({
   plugin: str(),
-  /** `skipped`: not applied because another plugin failed to build. */
-  outcome: oneOf(["applied", "removed", "failed", "skipped"] as const),
+  outcome: oneOf(["applied", "removed", "failed"] as const),
   /** Build errors as `file:line:column: message`, or a host's error. */
   errors: opt(arr(str())),
 });
-/**
- * What applying changes did (`src/hosts/updates.ts`). `webSkipped`: the web build is outside this checkout
- * (`ALEX_WEB_DIST`), so web changes weren't looked for.
- */
+/** What applying changes did (`src/hosts/updates.ts`). */
 export const applyResultSchema = union([
   /** Nothing changed since this server started or last applied. */
-  obj({ kind: lit("current"), startedAt: num(), webSkipped: opt(lit(true)) }),
-  /** A check failed; nothing was applied. `output` is the tail of the command's output. */
+  obj({ kind: lit("current"), startedAt: num() }),
+  /** Base code changed, and no supervisor runs this server to restart it. Nothing was applied. */
+  obj({ kind: lit("refused"), check: lit("supervisor") }),
+  /** A plugin failed to build. Nothing was applied. */
+  obj({
+    kind: lit("refused"),
+    check: lit("plugins"),
+    plugins: arr(pluginOutcome),
+  }),
+  /** A command failed; nothing was applied. `output` is the tail of its output. */
   obj({
     kind: lit("refused"),
     check: oneOf(["typecheck", "web"] as const),
     output: str(),
   }),
-  /** `restarting`: the server restarts once the answer is sent. */
+  /**
+   * `web`: a new web build is served. `restartRequested`: the supervisor was asked to replace the server once the
+   * answer is sent; the new server loads every plugin from disk.
+   */
   obj({
     kind: lit("applied"),
     web: bool(),
-    webSkipped: opt(lit(true)),
     plugins: arr(pluginOutcome),
-    restarting: bool(),
+    restartRequested: bool(),
   }),
 ]);
 export type ApplyResult = Static<typeof applyResultSchema>;
+export type PluginOutcome = Extract<
+  ApplyResult,
+  { kind: "applied" }
+>["plugins"][number];
 
-/** Alex developing itself: the web build pages should run, and applying changes for a conversation's agent. */
+/** Applying changes to the running Alex, for the agent of a conversation that works on Alex's checkout. */
 export const Developer = remote("alex.developer", {
-  version: 3,
+  version: 4,
   params: {},
   hostAddress: serverHost,
   variants: {
-    owner: { state: { webBuild: nullable(str()) } },
     worker: { methods: { apply: method(obj({}), applyResultSchema) } },
   },
 });

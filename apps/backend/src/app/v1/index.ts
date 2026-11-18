@@ -145,8 +145,7 @@ export type ErrorCode =
   | "permission_denied"
   | "git_unavailable"
   | "bad_path"
-  | "folder_not_found"
-  | "restart_unavailable";
+  | "folder_not_found";
 /** A safe domain error that crosses links: `PluginError` with a known code. */
 export const domainError = (
   code: ErrorCode,

@@ -180,32 +180,13 @@ export class Outbox {
 }
 
 const outboxes = new Map<string, Outbox>();
-const outboxListeners = new Set<() => void>();
-const notifyOutboxes = () => {
-  for (const listener of [...outboxListeners]) listener();
-};
 
 /** The outbox of conversation `id`, kept for the page's life. */
 export function outboxOf(id: string): Outbox {
   let outbox = outboxes.get(id);
   if (!outbox) {
     outbox = new Outbox();
-    outbox.subscribe(notifyOutboxes);
     outboxes.set(id, outbox);
   }
   return outbox;
-}
-
-/** Whether the server accepted every message of every outbox: none is waiting to be sent. */
-export const allOutboxesSent = () =>
-  [...outboxes.values()].every((outbox) =>
-    outbox.snapshot().every((message) => message.sent),
-  );
-
-/** Calls `listener` when any outbox changes. */
-export function subscribeOutboxes(listener: () => void): () => void {
-  outboxListeners.add(listener);
-  return () => {
-    outboxListeners.delete(listener);
-  };
 }

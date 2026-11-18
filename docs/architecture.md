@@ -40,10 +40,16 @@ plugins.
 
 ## Alex updates itself
 
-The owner uses one running Alex to build Alex. `npm start` runs the server
-under `apps/backend/scripts/supervisor.ts`, which imports only `node:` modules
-so that it never needs a reload itself. The supervisor forks
-`src/server.ts` and talks to it over the IPC channel:
+The owner uses one running Alex to build Alex. A fresh checkout starts with
+`npm run build && npm start`. After that the loop is: edit, test, let the agent
+call `apply_changes`, and refresh open pages if the web app changed. There is
+no separate dev server, and pages never reload by themselves.
+
+### The supervisor
+
+`npm start` runs the server under `apps/backend/scripts/supervisor.ts`, which
+imports only `node:` modules so that it never needs a reload itself. The
+supervisor forks `src/server.ts` and talks to it over the IPC channel:
 
 - The server sends `{ type: "ready" }` once it listens. A server that exits
   before then stops the supervisor with exit code 1. One that exits later ends
@@ -59,33 +65,6 @@ again: it holds the worker-served `ConversationWorker` contract once for each,
 then releases it. A worker stays alive while Durable has work, and its runs
 continue from where they stopped.
 
-### Pages follow the web build
-
-`vite build` never empties `apps/web/dist/`. The `build-record.ts` Vite plugin
-gives each build a random ID, which the page knows as `__ALEX_BUILD__`, and
-writes `dist/.alex-build.json`:
-
-- `id`, the build ID.
-- `inputs`, the SHA-256 of every file the build read: each module of the
-  bundle outside `node_modules`, including the backend contracts it imports,
-  plus `index.html`, the Vite config, `package.json` files, the lockfile, and
-  `public/`.
-- `files`, the assets it wrote, and `previous`, the build before's.
-
-The build then deletes the assets that neither build wrote, so a page that
-still runs the previous build can load its lazy chunks. The server reads
-`index.html` at each request, so a finished build is served at once.
-
-The updates coordinator, `src/hosts/updates.ts`, knows the build pages should
-run, and the `developer` plugin serves it to owners as `Developer.webBuild`.
-When it names another build than the page's, `lib/page-update.ts` reloads the
-page as soon as it can lose nothing: every outbox message is accepted, no
-conversation is being created, and every composer text is empty or saved as
-its conversation's draft. The new-conversation text is never saved, so it must
-be empty. Until then the page checks again when any of those change, when the
-page is hidden, and every five seconds. Under Vite's dev server the build ID is
-`null`, and the page never reloads.
-
 ### Applying changes
 
 The updates coordinator, `src/hosts/updates.ts`, applies every change in the
@@ -95,36 +74,49 @@ to `apply` run one at a time; a second call waits, then applies what is left.
 
 It finds the changes from three sources:
 
-- **Plugins.** Chord's marks: `dirty`, `install`, and `set`. The coordinator
-  builds these plugins first, which changes nothing that runs. A `set` mark
-  whose build finds nothing new counts as no change.
+- **Plugins.** Chord's `dirty` and `install` marks, plus additions and removals
+  counted against the plugins the hosts run, not against Chord's last
+  discovery. A refused apply therefore leaves an added or deleted plugin for
+  the next one. The coordinator builds these plugins first, which changes
+  nothing that runs.
 - **Base code.** Chord's `base` mark. Base code is `apps/backend/src/`, the
   root and backend `package.json` files, the lockfile, and every file the
   worker base bundle read.
-- **Web.** The hash of each input in the build record, compared with the file
-  now. A missing record counts as a change. Only the checkout's own
-  `apps/web/dist` is checked; with `ALEX_WEB_DIST` elsewhere, the result says
-  `webSkipped`.
+- **Web.** One hash over the paths and bytes of the web build's inputs: the
+  web app's `src/`, `public/`, `index.html`, config and package files, the
+  lockfile, `src/app/v1`, and every plugin's `contract.ts`. Additions and
+  deletions change it too. The server takes the first hash when it starts,
+  because `npm run build && npm start` serves a build of the checkout as it is.
 
-Then it applies them in order, and stops at the first failure:
+Then it applies them in order. Every refusal comes before the first step that
+changes what runs, so a refused apply leaves Alex as it was and is safe to
+retry:
 
 1. Nothing changed: `current`, with the server's start time.
-2. `npm run typecheck`. A failure is `refused` with `check: "typecheck"` and
-   the last 8 KiB of output, and nothing is applied.
-3. If the web changed, `vite build`. A failure is `refused` with
-   `check: "web"`.
-4. If base code changed, the coordinator asks the supervisor for a restart
+2. Base code changed without a supervisor: `refused` with
+   `check: "supervisor"`.
+3. A plugin failed to build: `refused` with `check: "plugins"` and each failed
+   plugin's errors.
+4. `npm run typecheck`. A failure is `refused` with `check: "typecheck"` and
+   the last 8 KiB of output.
+5. If the web changed, `vite build --outDir` into a temporary folder that
+   nothing serves. A failure, or a build without `index.html`, is `refused`
+   with `check: "web"`.
+6. The new web build goes live. Its hashed assets are copied into
+   `dist/assets` first, then its other files, and `index.html` last, each
+   through a rename, so a request never sees a page whose assets are missing.
+   Assets that no build wrote for seven days are deleted; until then, tabs
+   that stay open can still load their lazy chunks.
+7. If base code changed, the coordinator asks the supervisor for a restart
    with the conversations whose workers are starting or running, and answers
-   `applied` with `restarting: true`. The new server loads every plugin and
-   the new web build from disk. Without a supervisor, apply fails with
-   `restart_unavailable`.
-5. Otherwise, changed plugins roll out to the server, then to every running
-   worker. If any facet failed to build, nothing rolls out: those plugins are
-   `failed` with their build errors, and the others are `skipped`. A plugin a
-   host failed to load is `failed` with that host's error and keeps its old
-   code. Chord keeps a failed plugin dirty.
-6. A new web build is published to pages, even when a plugin failed, because
-   the server serves it already.
+   `applied` with `restartRequested: true`. The new server loads every plugin
+   from disk.
+8. Otherwise, changed plugins roll out to the server, then to every running
+   worker. A plugin a host failed to load is `failed` with that host's error
+   and keeps its old code. Chord keeps a failed plugin dirty.
+
+A plain `npm run build` empties `dist/`, including the assets that open tabs
+may still need.
 
 Reloading the providers plugin, or a restart, ends a sign-in in progress with
 "Sign-in was cancelled because Alex updated. Start it again."
@@ -143,14 +135,16 @@ conversation's folder never changes, so the worker decides once, when it
 starts.
 
 `apply_changes` calls `Developer.apply` on the server, and so
-`Updates.apply`. The tool answers one line per part: the web build, each
-plugin's outcome with its errors indented, and whether Alex restarts. It
-reports an error when a plugin failed or was skipped.
+`Updates.apply`. The tool answers one line per part: whether the web app was
+rebuilt, with a reminder to refresh open pages, each plugin's outcome with its
+errors indented, and whether a restart was requested. It says "restart
+requested", not "restarted": only the new server knows that it started.
 
 The tool is `replay: "safe"`. A restart can cut the call off before its
 result is stored, so Durable runs it again on the new server, which finds
-nothing changed and answers that Alex is up to date. The conversation then
-continues on its own, because the new server wakes its worker.
+nothing changed and answers that Alex is up to date, with the new server's
+start time. The conversation then continues on its own, because the new
+server wakes its worker.
 
 Applying ships every change in the checkout, another conversation's
 unfinished edit included. Known limits:
@@ -158,6 +152,8 @@ unfinished edit included. Known limits:
 - A change to `scripts/supervisor.ts` itself applies only when the owner runs
   `npm start` again.
 - A dependency change needs `npm install` before apply.
+- Changes made while Alex was stopped apply only after `npm run build`, then
+  `npm start`.
 - Reloading the `developer` plugin's server facet can cut off the answer of
   the call that applies it, after Chord's five-second drain. The rollout still
   finishes, and calling `apply_changes` again tells the agent where it stands.

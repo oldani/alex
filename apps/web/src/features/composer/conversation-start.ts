@@ -50,8 +50,6 @@ export class ConversationStarts {
     };
   };
   snapshot = (): readonly Start[] => this.#starts;
-  /** Whether a creation is waiting or running. */
-  pending = () => this.#starts.length > 0;
   /** The pending start of conversation `id`. */
   find = (id: string | undefined) =>
     this.#starts.find((start) => start.id === id);

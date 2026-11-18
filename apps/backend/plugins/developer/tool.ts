@@ -7,49 +7,53 @@ import {
 } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import type { Context } from "@alex/app/v1/node";
-import type { ApplyResult } from "./contract.ts";
+import type { ApplyResult, PluginOutcome } from "./contract.ts";
 
-/** What the agent reads for `result`; `isError` when a plugin failed. */
+const pluginLines = (plugins: readonly PluginOutcome[]) =>
+  plugins.flatMap(({ plugin, outcome, errors }) => [
+    `${plugin}: ${outcome}`,
+    ...(errors ?? []).map((error) => `  ${error}`),
+  ]);
+
+/** What the agent reads for `result`; `isError` when nothing was applied or a plugin failed. */
 export function resultText(result: ApplyResult, now = Date.now()) {
   switch (result.kind) {
     case "current":
       return {
-        text: [
-          `Alex is up to date. The server started ${Math.max(0, Math.round((now - result.startedAt) / 1000))} seconds ago.`,
-          ...(result.webSkipped ? [WEB_SKIPPED] : []),
-        ].join("\n"),
+        text: `Alex is up to date. The server started ${Math.max(0, Math.round((now - result.startedAt) / 1000))} seconds ago.`,
         isError: false,
       };
-    case "refused":
-      return {
-        text: `Nothing applied: the ${result.check === "typecheck" ? "typecheck" : "web build"} failed.\n\n${result.output}`,
-        isError: true,
-      };
+    case "refused": {
+      const reason =
+        result.check === "supervisor"
+          ? "Nothing applied: server code changed, and this Alex doesn't run under the supervisor that restarts it. The owner can stop it and run npm start."
+          : result.check === "plugins"
+            ? [
+                "Nothing applied: a plugin failed to build.",
+                ...pluginLines(result.plugins),
+              ].join("\n")
+            : `Nothing applied: the ${result.check === "typecheck" ? "typecheck" : "web build"} failed.\n\n${result.output}`;
+      return { text: reason, isError: true };
+    }
     case "applied": {
       const lines = [
-        ...(result.web ? ["Web app rebuilt; open pages reload."] : []),
-        ...(result.webSkipped ? [WEB_SKIPPED] : []),
-        ...result.plugins.flatMap(({ plugin, outcome, errors }) => [
-          `${plugin}: ${outcome === "skipped" ? "skipped, because another plugin failed to build" : outcome}`,
-          ...(errors ?? []).map((error) => `  ${error}`),
-        ]),
-        ...(result.restarting
+        ...(result.web
+          ? ["Web app rebuilt. Refresh open pages to load it."]
+          : []),
+        ...pluginLines(result.plugins),
+        ...(result.restartRequested
           ? [
-              "Restarting Alex. This conversation continues on its own afterwards.",
+              "Restart requested. This conversation continues on the new server once it is ready.",
             ]
           : []),
       ];
       return {
         text: lines.join("\n") || "Nothing to apply.",
-        isError: result.plugins.some(
-          (each) => each.outcome === "failed" || each.outcome === "skipped",
-        ),
+        isError: result.plugins.some((each) => each.outcome === "failed"),
       };
     }
   }
 }
-const WEB_SKIPPED =
-  "The web app wasn't checked: ALEX_WEB_DIST points outside this checkout.";
 
 /** The tool and its section; the worker facet contributes them only to conversations in the checkout. */
 export function createDeveloperExtension(
