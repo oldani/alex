@@ -37,9 +37,7 @@ export function resultText(result: ApplyResult, now = Date.now()) {
     }
     case "applied": {
       const lines = [
-        ...(result.web
-          ? ["Web app rebuilt. Refresh open pages to load it."]
-          : []),
+        ...(result.web ? ["Web app rebuilt. Open pages reload onto it."] : []),
         ...pluginLines(result.plugins),
         ...(result.restartRequested
           ? [

@@ -42,7 +42,7 @@ Without a project, Alex uses a private scratch folder.
 
 Use Alex to work on Alex. Open a conversation in this checkout, then edit, test,
 and let the agent call `apply_changes`. It applies the change to the running
-Alex. If the web app changed, refresh open pages to load it.
+Alex. If the web app changed, open pages reload onto the new build.
 
 ## Next steps
 

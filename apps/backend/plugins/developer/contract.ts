@@ -3,6 +3,7 @@ import {
   bool,
   lit,
   method,
+  nullable,
   num,
   obj,
   oneOf,
@@ -55,12 +56,17 @@ export type PluginOutcome = Extract<
   { kind: "applied" }
 >["plugins"][number];
 
-/** Applying changes to the running Alex, for the agent of a conversation that works on Alex's checkout. */
+/**
+ * Alex applying its own changes: the web build pages should run, for owners, and applying changes, for the agent of
+ * a conversation that works on Alex's checkout.
+ */
 export const Developer = remote("alex.developer", {
-  version: 4,
+  version: 5,
   params: {},
   hostAddress: serverHost,
   variants: {
+    /** `webBuild`: the entry script the served `index.html` loads; `null` without a build. */
+    owner: { state: { webBuild: nullable(str()) } },
     worker: { methods: { apply: method(obj({}), applyResultSchema) } },
   },
 });

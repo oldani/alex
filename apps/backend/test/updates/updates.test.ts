@@ -5,12 +5,16 @@ import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { writeUntilMarked } from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
-import { until } from "#src/app/v1/index.ts";
+import { expectVariant, until } from "#src/app/v1/index.ts";
 import { Updates } from "#src/app/v1/server.ts";
 import type { CommandResult, UpdateCommands } from "#src/hosts/updates.ts";
 import { Projects } from "#plugins/projects/contract.ts";
+import { Developer } from "#plugins/developer/contract.ts";
 
 type After = { after(fn: () => unknown): void };
+/** A built page that loads `/assets/<name>.js`. */
+const page = (name: string) =>
+  `<script>window.theme=true</script><script type="module" crossorigin src="/assets/${name}.js"></script>`;
 const ok: CommandResult = { ok: true, output: "" };
 const passing: UpdateCommands = {
   typecheck: async () => ok,
@@ -185,18 +189,25 @@ test("web builds are staged; a failed one changes nothing served", {
         await mkdir(join(outDir, "assets"), { recursive: true });
         await writeFile(join(outDir, "assets/new.js"), "new");
         if (build === "fail") return { ok: false, output: "vite failed" };
-        await writeFile(join(outDir, "index.html"), "new");
+        await writeFile(join(outDir, "index.html"), page("new"));
         return ok;
       },
     },
   });
   const dist = join(f.home, "dist");
   await mkdir(join(dist, "assets"), { recursive: true });
-  await writeFile(join(dist, "index.html"), "old");
+  await writeFile(join(dist, "index.html"), page("old"));
   await writeFile(join(dist, "assets/old.js"), "old");
   await writeFile(join(dist, "assets/ancient.js"), "ancient");
   const longAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000);
   await utimes(join(dist, "assets/ancient.js"), longAgo, longAgo);
+  // Open pages learn of the new build, and reload onto it.
+  const developer = expectVariant(
+    await f.client.get(Developer, {}, ctx),
+    "owner",
+  );
+  // The server started before this test wrote its build.
+  assert.equal(developer.webBuild.value, null);
   const exists = (file: string) =>
     stat(join(dist, file)).then(
       () => true,
@@ -210,7 +221,7 @@ test("web builds are staged; a failed one changes nothing served", {
     check: "web",
     output: "vite failed",
   });
-  assert.equal(await readFile(join(dist, "index.html"), "utf8"), "old");
+  assert.equal(await readFile(join(dist, "index.html"), "utf8"), page("old"));
   assert.equal(await exists("assets/new.js"), false);
   assert.equal(await exists("assets/ancient.js"), true);
 
@@ -221,7 +232,8 @@ test("web builds are staged; a failed one changes nothing served", {
     plugins: [],
     restartRequested: false,
   });
-  assert.equal(await readFile(join(dist, "index.html"), "utf8"), "new");
+  assert.equal(await readFile(join(dist, "index.html"), "utf8"), page("new"));
+  await until(developer.webBuild, (v) => v === "/assets/new.js", ctx);
   assert.equal(await exists("assets/new.js"), true);
   // Open tabs may still load the earlier build's chunks; only long-unused ones go.
   assert.equal(await exists("assets/old.js"), true);

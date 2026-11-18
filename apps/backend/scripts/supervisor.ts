@@ -35,11 +35,13 @@ let closing = false;
 function start(resume: readonly string[]) {
   started++;
   ready = false;
+  // Set here only: a supervisor started from inside Alex inherits Alex's own values.
+  const { ALEX_RESTARTED: _restarted, ...inherited } = process.env;
   const current = fork(entry as string, [], {
     stdio: "inherit",
     execArgv: ["--env-file-if-exists=.env", "--import", "tsx"],
     env: {
-      ...process.env,
+      ...inherited,
       ALEX_SUPERVISED: "1",
       ALEX_RESUME: JSON.stringify(resume),
       ...(started > 1 ? { ALEX_RESTARTED: "1" } : {}),

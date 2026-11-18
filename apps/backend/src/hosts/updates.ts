@@ -133,6 +133,18 @@ async function publishWeb(staging: string, dist: string) {
   }
 }
 
+/**
+ * The served web build: the entry script that `dist/index.html` loads, such as `/assets/index-Ab12.js`. Its name has
+ * the build's hash; `null` without a build.
+ */
+export async function servedEntry(dist: string): Promise<string | null> {
+  const html = await readFile(join(dist, "index.html"), "utf8").catch(() => "");
+  for (const [tag] of html.matchAll(/<script\b[^>]*>/g))
+    if (/\btype="module"/.test(tag))
+      return /\bsrc="([^"]+)"/.exec(tag)?.[1] ?? null;
+  return null;
+}
+
 export type CommandResult = { ok: boolean; output: string };
 export type UpdateCommands = {
   typecheck(context: Context): Promise<CommandResult>;
@@ -185,6 +197,9 @@ const npmCommands = (checkout: string): UpdateCommands => ({
 });
 
 export type Updates = {
+  /** The web build pages should run (`servedEntry`); open pages reload when it changes. */
+  webBuild(): string | null;
+  subscribe(listener: () => void): () => void;
   /** Applies every change. Calls run one at a time: a second call waits for the first, then applies what is left. */
   apply(context: Context): Promise<ApplyResult>;
 };
@@ -256,6 +271,15 @@ export function createUpdates(options: {
   /** The plugins the hosts run: the loaded set until a rollout changes it. Read at the first apply, after load. */
   let running: Set<string> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
+  let webBuild: string | null = null;
+  const listeners = new Set<() => void>();
+  const readWebBuild = async () => {
+    const entry = await servedEntry(webDist);
+    if (entry === webBuild) return;
+    webBuild = entry;
+    for (const listener of [...listeners]) listener();
+  };
+  void readWebBuild();
   const discovered = () =>
     new Set(plugins.discovery.plugins.map((plugin) => plugin.name));
 
@@ -344,6 +368,7 @@ export function createUpdates(options: {
         // From here on, the change is live.
         await publishWeb(staging, webDist);
         servedWeb = Promise.resolve(fingerprint);
+        await readWebBuild();
       } finally {
         await rm(staging, { recursive: true, force: true });
       }
@@ -369,6 +394,13 @@ export function createUpdates(options: {
   }
 
   return {
+    webBuild: () => webBuild,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     apply(context) {
       const run = queue.then(() => apply(context));
       queue = run.catch(() => {});

@@ -42,8 +42,8 @@ plugins.
 
 The owner uses one running Alex to build Alex. A fresh checkout starts with
 `npm run build && npm start`. After that the loop is: edit, test, let the agent
-call `apply_changes`, and refresh open pages if the web app changed. There is
-no separate dev server, and pages never reload by themselves.
+call `apply_changes`. Open pages reload onto a new web build by themselves.
+There is no separate dev server.
 
 ### The supervisor
 
@@ -118,6 +118,26 @@ retry:
 A plain `npm run build` empties `dist/`, including the assets that open tabs
 may still need.
 
+### Pages reload onto a new build
+
+A web build is named by the entry script its `index.html` loads, such as
+`/assets/index-Ab12.js`, whose name carries the build's hash. The coordinator
+reads it from the served `index.html` when it starts and after each publish,
+and the `developer` plugin serves it to owners as `Developer.webBuild`. The
+page names its own build by the module script in its document.
+
+When the two differ, `lib/page-update.ts` reloads the page, whatever it holds.
+Runs live in the workers, and drafts are saved on the server, so a reload loses
+at most the last half-second of typing, a new conversation's unsent text, and
+what is only on screen, such as the scroll position or an open dialog. A hidden
+page reloads at once; a visible one after a second, so the owner sees why the
+screen changed. A page in the background, such as an installed app on a phone,
+reloads when it reconnects. Each tab reloads at most once per build, which
+keeps a stale page from reloading in a loop.
+
+A new build that crashes at startup reaches every open page. The owner
+accepted that risk: the agent tests before it applies.
+
 Reloading the providers plugin, or a restart, ends a sign-in in progress with
 "Sign-in was cancelled because Alex updated. Start it again."
 
@@ -136,7 +156,7 @@ starts.
 
 `apply_changes` calls `Developer.apply` on the server, and so
 `Updates.apply`. The tool answers one line per part: whether the web app was
-rebuilt, with a reminder to refresh open pages, each plugin's outcome with its
+rebuilt, each plugin's outcome with its
 errors indented, and whether a restart was requested. It says "restart
 requested", not "restarted": only the new server knows that it started.
 
