@@ -210,9 +210,6 @@ deleted. Nothing is written to the project folder.
   namespaces in the `CodemodeNamespaces` registry
   (`@alex/app/v1/worker`), which the codemode plugin reads at each prompt and
   script.
-- Older conversations hold calls to the single `artifact` tool with an
-  `action`, which these tools replaced. Their cards still render.
-
 - New artifacts are HTML only. Markdown artifacts written before that still
   read, list, and delete, but writes and edits to them are refused, and their
   cards render them with the app's `Markdown` component.
@@ -268,7 +265,8 @@ inside the frame.
   `{ channel: "alex-artifact", type }`.
 
 In the transcript, each direct write or edit shows a card for the version it
-wrote. Codemode shows the same cards below the script. Cards keep showing the
+wrote. Codemode shows the same cards below the script. Old `artifact` calls
+appear as ordinary tool calls, without a preview. Cards keep showing the
 version they were created with. An HTML card holds a
 sandboxed frame that follows the page's height from 120 px to
 70% of the viewport. The page accepts a frame message only when its source is

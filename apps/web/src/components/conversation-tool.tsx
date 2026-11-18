@@ -200,6 +200,10 @@ function Script({ code, expanded }: { code: string; expanded: boolean }) {
   );
 }
 
+function isArtifactWrite(name: string) {
+  return name === "artifact_write" || name === "artifact_edit";
+}
+
 function CodemodeTool({ item, expanded }: ToolProps) {
   const error = item.result?.isError ?? false;
   const [open, setOpen] = useState(expanded || error);
@@ -208,9 +212,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   const failed = calls.filter((call) => call.status === "error").length;
   // The script's writes and edits, each shown as the version it wrote.
   const artifacts = calls.flatMap((call) => {
-    // artifact_write and artifact_edit, and the single `artifact` tool of older scripts.
-    const artifact =
-      call.name.startsWith("artifact") && artifactOf(call.details);
+    const artifact = isArtifactWrite(call.name) && artifactOf(call.details);
     return artifact && !artifact.deleted ? [artifact] : [];
   });
   const code =
@@ -333,15 +335,8 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   );
 }
 
-/** The version a direct write or edit wrote, including old calls to the single `artifact` tool. */
 function writtenArtifact(item: ToolItem) {
-  const { name, arguments: args } = item.call;
-  const writes =
-    name === "artifact_write" ||
-    name === "artifact_edit" ||
-    (name === "artifact" &&
-      (args.action === "write" || args.action === "edit"));
-  if (!writes) return undefined;
+  if (!isArtifactWrite(item.call.name)) return undefined;
   if (item.result?.isError) return undefined;
   return artifactOf(item.result?.details ?? item.slot?.details);
 }

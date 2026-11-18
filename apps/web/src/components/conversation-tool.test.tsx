@@ -221,10 +221,7 @@ describe("artifact cards", () => {
       vi.unstubAllGlobals();
     }
   }
-  function direct(
-    name: string,
-    args: Record<string, string> = { id: "chart" },
-  ): ToolItem {
+  function direct(name: string): ToolItem {
     return {
       kind: "toolCall",
       key: "a",
@@ -232,7 +229,7 @@ describe("artifact cards", () => {
         type: "toolCall",
         id: "a",
         name,
-        arguments: args,
+        arguments: { id: "chart" },
       },
       result: {
         role: "toolResult",
@@ -246,14 +243,10 @@ describe("artifact cards", () => {
     };
   }
 
-  it.each(["artifact_write", "artifact_edit", "artifact"])(
+  it.each(["artifact_write", "artifact_edit"])(
     "shows the version %s wrote",
     (name) => {
-      const html = render(
-        name === "artifact"
-          ? direct(name, { action: "write", id: "chart" })
-          : direct(name),
-      );
+      const html = render(direct(name));
       expect(html).toContain("artifact · Chart v2");
       expect(html).toContain('sandbox="allow-scripts');
       expect(html).toContain(
@@ -268,9 +261,6 @@ describe("artifact cards", () => {
       "Artifact deleted",
     );
     expect(render(direct("artifact_read"))).not.toContain("<iframe");
-    expect(
-      render(direct("artifact", { action: "read", id: "chart" })),
-    ).not.toContain("<iframe");
   });
 
   it("shows each artifact a codemode script wrote", () => {
@@ -283,7 +273,13 @@ describe("artifact cards", () => {
         status: "ok",
         details: { artifact: chart },
       },
-      { key: "cm/c2", name: "bash", args: "{}", status: "ok" },
+      {
+        key: "cm/c2",
+        name: "artifact_read",
+        args: "{}",
+        status: "ok",
+        details: { artifact: chart },
+      },
     ];
     const html = render(value);
     expect(html.match(/<iframe/g)?.length).toBe(1);
