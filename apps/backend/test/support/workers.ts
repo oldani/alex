@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 import { createServer } from "#src/server.ts";
 import type { Supervisor } from "#src/hosts/restart.ts";
+import type { UpdateCommands } from "#src/hosts/updates.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
@@ -18,6 +19,9 @@ export async function workerFixture(
     /** Changes the copied plugins before the server starts. */
     prepare?: (root: string) => Promise<void>;
     supervisor?: Supervisor;
+    /** The base code to watch instead of Alex's own. */
+    base?: readonly string[];
+    updateCommands?: UpdateCommands;
   } = {},
 ) {
   const temp = await temporaryHome();
@@ -36,15 +40,23 @@ export const PROVIDERS=[faux.provider];
   await options.prepare?.(root);
   const open = async (resume: readonly string[] = []) => {
     const server = await createServer(
-      readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
+      readConfig({
+        ALEX_HOME: temp.home,
+        PORT: String(options.port ?? 3000),
+        // Outside the checkout: applying never builds the web app.
+        ALEX_WEB_DIST: join(temp.home, "dist"),
+      }),
       {
         listen: options.listen ?? false,
         lock: false,
         fetchModelCatalogs: false,
-        plugins: openPlugins(root),
+        plugins: openPlugins(root, options.base ? { base: options.base } : {}),
         resume,
         ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
         ...(options.supervisor ? { supervisor: options.supervisor } : {}),
+        ...(options.updateCommands
+          ? { updateCommands: options.updateCommands }
+          : {}),
       },
     );
     const { client } = await clientOf(server.host);

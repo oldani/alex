@@ -86,6 +86,49 @@ be empty. Until then the page checks again when any of those change, when the
 page is hidden, and every five seconds. Under Vite's dev server the build ID is
 `null`, and the page never reloads.
 
+### Applying changes
+
+The updates coordinator, `src/hosts/updates.ts`, applies every change in the
+checkout at once. It is base code, contributed under the `Updates` registry,
+so that reloading a plugin can't replace the code that runs the rollout. Calls
+to `apply` run one at a time; a second call waits, then applies what is left.
+
+It finds the changes from three sources:
+
+- **Plugins.** Chord's marks: `dirty`, `install`, and `set`. The coordinator
+  builds these plugins first, which changes nothing that runs. A `set` mark
+  whose build finds nothing new counts as no change.
+- **Base code.** Chord's `base` mark. Base code is `apps/backend/src/`, the
+  root and backend `package.json` files, the lockfile, and every file the
+  worker base bundle read.
+- **Web.** The hash of each input in the build record, compared with the file
+  now. A missing record counts as a change. Only the checkout's own
+  `apps/web/dist` is checked; with `ALEX_WEB_DIST` elsewhere, the result says
+  `webSkipped`.
+
+Then it applies them in order, and stops at the first failure:
+
+1. Nothing changed: `current`, with the server's start time.
+2. `npm run typecheck`. A failure is `refused` with `check: "typecheck"` and
+   the last 8 KiB of output, and nothing is applied.
+3. If the web changed, `vite build`. A failure is `refused` with
+   `check: "web"`.
+4. If base code changed, the coordinator asks the supervisor for a restart
+   with the conversations whose workers are starting or running, and answers
+   `applied` with `restarting: true`. The new server loads every plugin and
+   the new web build from disk. Without a supervisor, apply fails with
+   `restart_unavailable`.
+5. Otherwise, changed plugins roll out to the server, then to every running
+   worker. If any facet failed to build, nothing rolls out: those plugins are
+   `failed` with their build errors, and the others are `skipped`. A plugin a
+   host failed to load is `failed` with that host's error and keeps its old
+   code. Chord keeps a failed plugin dirty.
+6. A new web build is published to pages, even when a plugin failed, because
+   the server serves it already.
+
+Reloading the providers plugin, or a restart, ends a sign-in in progress with
+"Sign-in was cancelled because Alex updated. Start it again."
+
 ## The server owns shared state
 
 Host-lifetime `local` objects own the shared tables and natives. Owner-only

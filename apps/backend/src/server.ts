@@ -36,7 +36,7 @@ import {
   ConversationWorkers,
   Updates,
 } from "./app/v1/server.ts";
-import { createUpdates } from "./hosts/updates.ts";
+import { createUpdates, type UpdateCommands } from "./hosts/updates.ts";
 import { openPlugins, SERVER_PACKAGES } from "./hosts/plugins.ts";
 import { reportReady, supervisor, type Supervisor } from "./hosts/restart.ts";
 import { OwnerAccess, privateWrite } from "./auth/owner-access.ts";
@@ -94,6 +94,8 @@ export async function createServer(
     resume?: readonly string[];
     /** The supervisor that restarts this server; `undefined` when none runs it. */
     supervisor?: Supervisor | undefined;
+    /** How applying changes typechecks and builds the web app; tests pass fakes. */
+    updateCommands?: UpdateCommands;
   } = {},
 ) {
   await privateDirectory(config.home);
@@ -162,7 +164,14 @@ export async function createServer(
       ),
       (http) => http.close(ctx),
     );
-    const updates = createUpdates({ webDist: config.webDist });
+    const updates = createUpdates({
+      plugins,
+      host,
+      workers,
+      webDist: config.webDist,
+      supervisor: options.supervisor,
+      ...(options.updateCommands ? { commands: options.updateCommands } : {}),
+    });
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);
       serveKeyed(facets, ConversationWorkers);
@@ -222,7 +231,13 @@ export async function createServer(
       ctx,
     );
     if (options.listen !== false) await http.listening(ctx);
-    void workers.workers.build();
+    // A change to a file the worker base was built from restarts the server too.
+    void workers.workers
+      .build()
+      .then((built) => {
+        if (built.kind === "built") return plugins.watchBase(built.inputs);
+      })
+      .catch((error) => console.error("plugins", error));
     for (const conversation of options.resume ?? [])
       void host
         .get(ConversationWorker, { conversation }, ctx)

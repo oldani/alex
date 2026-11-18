@@ -5,6 +5,8 @@ import type { LoginEvent, LoginPrompt, LoginState } from "./contract.ts";
 import { PluginError, invalid } from "@alex/app/v1";
 import type { ProviderService } from "./service.js";
 
+/** Why a sign-in ended when its flows closed: Alex reloaded this plugin, restarted, or stopped. */
+const UPDATED = "Sign-in was cancelled because Alex updated. Start it again.";
 function httpsUrl(value: string) {
   try {
     const url = new URL(value);
@@ -108,11 +110,7 @@ export function createLogins(
   /** For public API calls; internal callbacks hold their `Login` directly. */
   function get(id: string) {
     const login = logins.get(id);
-    if (!login)
-      throw new PluginError(
-        "login_not_found",
-        "Login not found. Start sign-in again.",
-      );
+    if (!login) throw new PluginError("login_not_found", UPDATED);
     return login;
   }
   function publish(id: string, login: Login) {
@@ -273,7 +271,8 @@ export function createLogins(
     },
     async close() {
       for (const [id, login] of logins) {
-        cancelLogin(id, login);
+        finish(id, login, { status: "failed", message: UPDATED });
+        login.controller.abort();
         clearTimeout(login.expiry);
         if (login.removal) clearTimeout(login.removal);
       }
