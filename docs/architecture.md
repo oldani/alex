@@ -38,9 +38,26 @@ Host code, scripts, and tests use the subpath imports `#src/*`, `#plugins/*`,
 and `#support/*` instead of `../` paths. A Biome rule rejects `#` imports in
 plugins.
 
-Chord's watcher marks changed plugins, but nothing applies the changes yet.
-The server also builds the worker base once at startup. Any backend change
-therefore needs a restart until [hot reload](roadmap.md#hot-reload) lands.
+## Alex updates itself
+
+The owner uses one running Alex to build Alex. `npm start` runs the server
+under `apps/backend/scripts/supervisor.ts`, which imports only `node:` modules
+so that it never needs a reload itself. The supervisor forks
+`src/server.ts` and talks to it over the IPC channel:
+
+- The server sends `{ type: "ready" }` once it listens. A server that exits
+  before then stops the supervisor with exit code 1. One that exits later ends
+  the supervisor with its exit code.
+- The server sends `{ type: "restart", resume }` to be replaced. The supervisor
+  sends `SIGTERM`, then `SIGKILL` after 10 seconds, and forks a new server with
+  `ALEX_RESTARTED=1` and `ALEX_RESUME` set to the JSON list `resume`.
+  A restarted server prints no new owner link.
+
+`resume` lists the conversations whose workers were starting or running.
+Durable keeps every run, so the new server only has to start those workers
+again: it holds the worker-served `ConversationWorker` contract once for each,
+then releases it. A worker stays alive while Durable has work, and its runs
+continue from where they stopped.
 
 ## The server owns shared state
 

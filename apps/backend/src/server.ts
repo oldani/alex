@@ -20,7 +20,14 @@ import {
   type HttpContribution,
 } from "@earendil-works/chord/http";
 import { processLock } from "@earendil-works/chord/workers";
-import { createHost, defineFacet, Server, serveKeyed } from "./app/v1/index.ts";
+import { arr, compile, str } from "@earendil-works/pi-schema";
+import {
+  ConversationWorker,
+  createHost,
+  defineFacet,
+  Server,
+  serveKeyed,
+} from "./app/v1/index.ts";
 import { Catalog } from "#plugins/conversations/contract.ts";
 import { conversationWorkers } from "./hosts/conversation-workers.ts";
 import {
@@ -29,6 +36,7 @@ import {
   ConversationWorkers,
 } from "./app/v1/server.ts";
 import { openPlugins, SERVER_PACKAGES } from "./hosts/plugins.ts";
+import { reportReady, supervisor, type Supervisor } from "./hosts/restart.ts";
 import { OwnerAccess, privateWrite } from "./auth/owner-access.ts";
 import { authRoutes } from "./auth/routes.ts";
 import { webRoutes } from "./web/routes.ts";
@@ -80,6 +88,10 @@ export async function createServer(
     idleMs?: number;
     /** Fetch model catalogs from pi.dev (default). Tests turn it off to stay offline. */
     fetchModelCatalogs?: boolean;
+    /** Conversations whose workers ran before a restart: their workers start again, and Durable resumes their runs. */
+    resume?: readonly string[];
+    /** The supervisor that restarts this server; `undefined` when none runs it. */
+    supervisor?: Supervisor | undefined;
   } = {},
 ) {
   await privateDirectory(config.home);
@@ -206,6 +218,13 @@ export async function createServer(
     );
     if (options.listen !== false) await http.listening(ctx);
     void workers.workers.build();
+    for (const conversation of options.resume ?? [])
+      void host
+        .get(ConversationWorker, { conversation }, ctx)
+        .then((ref) => ref.release())
+        .catch((error) =>
+          console.error(`Can't resume conversation ${conversation}`, error),
+        );
     return {
       host,
       http,
@@ -220,10 +239,34 @@ export async function createServer(
     throw error;
   }
 }
+const resumeList = compile(arr(str()));
 async function main() {
   const config = readConfig(process.env);
-  const server = await createServer(config);
+  const resume: unknown = JSON.parse(process.env.ALEX_RESUME ?? "[]");
+  if (!resumeList.check(resume)) throw new Error("Invalid ALEX_RESUME");
+  const server = await createServer(config, {
+    resume,
+    supervisor: supervisor(),
+  });
   try {
+    let closing = false;
+    const shutdown = () => {
+      if (closing) return;
+      closing = true;
+      void server
+        .close()
+        .catch((error) => {
+          console.error(error);
+          process.exitCode = 1;
+        })
+        // The supervisor's IPC channel would keep this process alive.
+        .finally(() => process.connected && process.disconnect?.());
+    };
+    process.once("SIGINT", shutdown);
+    process.once("SIGTERM", shutdown);
+    reportReady();
+    // A restart keeps the owner's sessions; a new token each time would only clutter the terminal.
+    if (process.env.ALEX_RESTARTED === "1") return;
     const { token } = server.access.issueToken();
     await privateWrite(join(config.home, "owner-token.txt"), `${token}\n`);
     process.stdout.write(`Alex: open ${localOrigin(config)}/owner#${token}\n`);
@@ -231,17 +274,6 @@ async function main() {
       process.stdout.write(`Dev: open http://localhost:5173/owner#${token}\n`);
     if (config.publicUrl)
       process.stdout.write(`Alex: open ${config.publicUrl}/owner#${token}\n`);
-    let closing = false;
-    const shutdown = () => {
-      if (closing) return;
-      closing = true;
-      void server.close().catch((error) => {
-        console.error(error);
-        process.exitCode = 1;
-      });
-    };
-    process.once("SIGINT", shutdown);
-    process.once("SIGTERM", shutdown);
   } catch (error) {
     await server.close();
     throw error;
@@ -251,4 +283,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   void main().catch((error) => {
     console.error(error);
     process.exitCode = 1;
+    if (process.connected) process.disconnect?.();
   });

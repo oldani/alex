@@ -9,14 +9,23 @@ import {
   type Ctx as ChordCtx,
   type Self as ChordSelf,
 } from "@earendil-works/chord";
+import { remote, str } from "@earendil-works/chord";
 import {
   principalKey,
   revokedBy,
   isOwner,
+  conversationHost,
   type AlexPrincipal,
   type Revocation,
 } from "#src/hosts/identities.ts";
 export * from "#src/hosts/identities.ts";
+/** Held by the server to start a conversation's worker, as after a restart; it has no members. */
+export const ConversationWorker = remote("alex.conversation-worker", {
+  version: 1,
+  params: { conversation: str() },
+  hostAddress: conversationHost,
+  variants: { server: {} },
+});
 export {
   modelSchema,
   contentSchema,

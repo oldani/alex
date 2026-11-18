@@ -17,6 +17,13 @@ Protect owner links, `auth.json`, `owner-key`, and backups like passwords.
 On a machine without a screen, run `npm run owner-link`, or read the newest
 token from `<ALEX_HOME>/owner-token.txt`.
 
+`npm start` runs Alex under a small supervisor,
+`apps/backend/scripts/supervisor.ts`. When Alex applies a change to its own
+base code, the supervisor restarts the server, and the new server prints no new
+owner link. If a restarted server fails to start, the supervisor prints
+`Alex failed to start` and exits. Fix the error, then run `npm start` again.
+A server that crashes after it started isn't restarted either.
+
 ## Open Alex on a phone
 
 Alex is not a multi-user sandbox. Keep `HOST` on loopback, and never use

@@ -3,6 +3,7 @@ import { cp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 import { createServer } from "#src/server.ts";
+import type { Supervisor } from "#src/hosts/restart.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
@@ -16,6 +17,7 @@ export async function workerFixture(
     tokensPerSecond?: number;
     /** Changes the copied plugins before the server starts. */
     prepare?: (root: string) => Promise<void>;
+    supervisor?: Supervisor;
   } = {},
 ) {
   const temp = await temporaryHome();
@@ -32,19 +34,25 @@ export const PROVIDERS=[faux.provider];
 `,
   );
   await options.prepare?.(root);
-  const server = await createServer(
-    readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
-    {
-      listen: options.listen ?? false,
-      lock: false,
-      fetchModelCatalogs: false,
-      plugins: openPlugins(root),
-      ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
-    },
-  );
-  const { client } = await clientOf(server.host);
-  const list = await client.get(Conversations, {}, ctx);
-  if (list.variant !== "owner") throw new Error("Expected owner");
+  const open = async (resume: readonly string[] = []) => {
+    const server = await createServer(
+      readConfig({ ALEX_HOME: temp.home, PORT: String(options.port ?? 3000) }),
+      {
+        listen: options.listen ?? false,
+        lock: false,
+        fetchModelCatalogs: false,
+        plugins: openPlugins(root),
+        resume,
+        ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
+        ...(options.supervisor ? { supervisor: options.supervisor } : {}),
+      },
+    );
+    const { client } = await clientOf(server.host);
+    const list = await client.get(Conversations, {}, ctx);
+    if (list.variant !== "owner") throw new Error("Expected owner");
+    return { server, client, list };
+  };
+  let { server, client, list } = await open();
   /** One branch's transcript of conversation `id`. */
   const transcript = (id: string, branch = "1", readyTimeout?: number) =>
     client.get(
@@ -55,11 +63,23 @@ export const PROVIDERS=[faux.provider];
     );
   return {
     ...temp,
-    server,
-    client,
-    list,
+    get server() {
+      return server;
+    },
+    get client() {
+      return client;
+    },
+    get list() {
+      return list;
+    },
     root,
     transcript,
+    /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
+    async restart(resume: readonly string[]) {
+      await client.close(ctx);
+      await server.close();
+      ({ server, client, list } = await open(resume));
+    },
     async create(content = "Hello", options: { projectId?: string } = {}) {
       const result = await list.create(
         {

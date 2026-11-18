@@ -3,7 +3,13 @@ import type { Store } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Harness } from "@earendil-works/pi-durable";
 import { StoreStorage } from "@earendil-works/pi-durable/storage/store";
-import { defineFacet, serveKeyed, until } from "#src/app/v1/index.ts";
+import {
+  ConversationWorker,
+  defineFacet,
+  forbidden,
+  serveKeyed,
+  until,
+} from "#src/app/v1/index.ts";
 import {
   Extensions,
   HarnessConfig,
@@ -31,6 +37,11 @@ export function workerCore(
     serveKeyed(host, InputGates);
     serveKeyed(host, InputExpansions);
     host.serve(WorkerProcess, { compose: (table) => table[0]?.value });
+    // The server holds it to start this worker; Durable keeps it alive while work remains.
+    host.serve(ConversationWorker, (_, principal) => {
+      if (principal.kind !== "server") throw forbidden("Server only");
+      return { variant: "server", members: {} };
+    });
     facet.contribute(WorkerProcess, { init, liveness, root });
     host.serve(HarnessNative, { compose: (table) => table[0]?.value });
     host.serve(HarnessHost, (_, self) => {

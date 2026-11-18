@@ -9,8 +9,8 @@
     "#support/*": "./test/support/*"
   },
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=.env --import tsx src/server.ts",
-    "start": "tsx --env-file-if-exists=.env src/server.ts",
+    "dev": "node scripts/supervisor.ts src/server.ts",
+    "start": "node scripts/supervisor.ts src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "tsx --test 'test/**/*.test.ts'"
   },
