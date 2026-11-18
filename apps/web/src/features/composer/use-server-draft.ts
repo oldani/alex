@@ -11,15 +11,40 @@ import {
   receive,
   saved,
 } from "./draft-sync";
+import { composerKeys, NEW_DRAFT, readComposerText } from "./composer-text";
 
 const SAVE_AFTER_MS = 500;
 /** Each conversation's sync state, kept with its composer text for the page's life. */
 const syncs = new Map<string, DraftSync>();
 const syncOf = (id: string) => syncs.get(id) ?? initialSync;
+const listeners = new Set<() => void>();
+function setSync(id: string, sync: DraftSync) {
+  syncs.set(id, sync);
+  for (const listener of [...listeners]) listener();
+}
 
 /** After a send: the composer is empty and the worker clears the server's draft, so there is nothing to save. */
 export function sentDraft(id: string) {
-  syncs.set(id, saved(syncOf(id), ""));
+  setSync(id, saved(syncOf(id), ""));
+}
+
+/**
+ * Whether every composer text is empty or saved as its conversation's server draft. The new-conversation text is never
+ * saved, so it must be empty.
+ */
+export function draftsSaved() {
+  return composerKeys().every((key) => {
+    const text = readComposerText(key);
+    return key === NEW_DRAFT ? !text.trim() : !dirty(syncOf(key), text);
+  });
+}
+
+/** Calls `listener` when a draft is saved or adopted. */
+export function subscribeDrafts(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 /**
  * Keeps the composer's text and the conversation's server draft (`Chat.draft`) together by revision: a newer server
@@ -37,7 +62,7 @@ export function useServerDraft(
   useEffect(() => {
     if (!id || !server) return;
     const { sync, adopt } = receive(syncOf(id), server, text);
-    syncs.set(id, sync);
+    setSync(id, sync);
     if (adopt !== undefined) setText(adopt);
   }, [id, server, text, setText]);
   useEffect(() => {
@@ -45,7 +70,7 @@ export function useServerDraft(
     const timer = setTimeout(() => {
       const chat = replica.chat;
       if (chat.variant !== "owner") return;
-      syncs.set(id, saved(syncOf(id), text));
+      setSync(id, saved(syncOf(id), text));
       // A lost save is retried by the next keystroke; the local text stays either way.
       void chat.saveDraft({ text }, BACKGROUND_CONTEXT).catch(() => {});
     }, SAVE_AFTER_MS);

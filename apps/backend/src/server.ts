@@ -34,7 +34,9 @@ import {
   ServerInfo,
   OwnerAccesses,
   ConversationWorkers,
+  Updates,
 } from "./app/v1/server.ts";
+import { createUpdates } from "./hosts/updates.ts";
 import { openPlugins, SERVER_PACKAGES } from "./hosts/plugins.ts";
 import { reportReady, supervisor, type Supervisor } from "./hosts/restart.ts";
 import { OwnerAccess, privateWrite } from "./auth/owner-access.ts";
@@ -160,10 +162,13 @@ export async function createServer(
       ),
       (http) => http.close(ctx),
     );
+    const updates = createUpdates({ webDist: config.webDist });
     const core = defineFacet((facets, self) => {
       serveKeyed(facets, OwnerAccesses);
       serveKeyed(facets, ConversationWorkers);
       self.contribute(ConversationWorkers, { default: workers });
+      serveKeyed(facets, Updates);
+      self.contribute(Updates, { default: updates });
       facets.serve(ServerInfo, () => ({
         home: constant(config.home),
         port: constant(config.port),

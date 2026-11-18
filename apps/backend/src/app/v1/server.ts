@@ -14,6 +14,9 @@ export type { WorkerInit } from "./worker.ts";
 export const ConversationWorkers = keyedRegistry<
   import("#src/hosts/conversation-workers.ts").ConversationWorkers
 >("alex.conversation-workers");
+/** The coordinator that applies changes to Alex's own code. */
+export const Updates =
+  keyedRegistry<import("#src/hosts/updates.ts").Updates>("alex.updates");
 export { Http, Authenticators } from "@earendil-works/chord/http";
 export { linkOrigin } from "#src/config.ts";
 export const ServerInfo = local("alex.server-info", {

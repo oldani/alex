@@ -3,11 +3,15 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { buildRecord } from "./build-record.ts";
 
 export default defineConfig({
   // ESM workers keep unused Pierre backends lazy instead of bundling one large IIFE.
   worker: { format: "es" },
+  // Open pages keep loading the previous build's chunks; the build record prunes older ones.
+  build: { emptyOutDir: false },
   plugins: [
+    buildRecord(),
     react(),
     tailwindcss(),
     VitePWA({

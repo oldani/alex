@@ -59,6 +59,33 @@ again: it holds the worker-served `ConversationWorker` contract once for each,
 then releases it. A worker stays alive while Durable has work, and its runs
 continue from where they stopped.
 
+### Pages follow the web build
+
+`vite build` never empties `apps/web/dist/`. The `build-record.ts` Vite plugin
+gives each build a random ID, which the page knows as `__ALEX_BUILD__`, and
+writes `dist/.alex-build.json`:
+
+- `id`, the build ID.
+- `inputs`, the SHA-256 of every file the build read: each module of the
+  bundle outside `node_modules`, including the backend contracts it imports,
+  plus `index.html`, the Vite config, `package.json` files, the lockfile, and
+  `public/`.
+- `files`, the assets it wrote, and `previous`, the build before's.
+
+The build then deletes the assets that neither build wrote, so a page that
+still runs the previous build can load its lazy chunks. The server reads
+`index.html` at each request, so a finished build is served at once.
+
+The updates coordinator, `src/hosts/updates.ts`, knows the build pages should
+run, and the `developer` plugin serves it to owners as `Developer.webBuild`.
+When it names another build than the page's, `lib/page-update.ts` reloads the
+page as soon as it can lose nothing: every outbox message is accepted, no
+conversation is being created, and every composer text is empty or saved as
+its conversation's draft. The new-conversation text is never saved, so it must
+be empty. Until then the page checks again when any of those change, when the
+page is hidden, and every five seconds. Under Vite's dev server the build ID is
+`null`, and the page never reloads.
+
 ## The server owns shared state
 
 Host-lifetime `local` objects own the shared tables and natives. Owner-only
