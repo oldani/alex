@@ -129,10 +129,9 @@ page names its own build by the module script in its document.
 When the two differ, `lib/page-update.ts` reloads the page, whatever it holds.
 Runs live in the workers, and drafts are saved on the server, so a reload loses
 at most the last half-second of typing, a new conversation's unsent text, and
-what is only on screen, such as the scroll position or an open dialog. A hidden
-page reloads at once; a visible one after a second, so the owner sees why the
-screen changed. A page in the background, such as an installed app on a phone,
-reloads when it reconnects. Each tab reloads at most once per build, which
+what is only on screen, such as the scroll position or an open dialog. The
+page reloads as soon as it learns of the new build. A page in the background,
+such as an installed app on a phone, learns of it when it reconnects. Each tab reloads at most once per build, which
 keeps a stale page from reloading in a loop.
 
 A new build that crashes at startup reaches every open page. The owner

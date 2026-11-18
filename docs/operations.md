@@ -34,7 +34,7 @@ Work on Alex in a conversation whose project is this checkout:
    needs. A failed check applies nothing, and the agent can fix it and call
    the tool again.
 3. If the web app was rebuilt, every open page and installed app reloads onto
-   it within about a second, or as soon as it's opened again.
+   it at once, or as soon as it's opened again.
 
 After pulling changes or editing while Alex was stopped, run `npm run build`,
 then `npm start`.

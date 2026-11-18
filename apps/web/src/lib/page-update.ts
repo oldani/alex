@@ -1,14 +1,13 @@
 /**
  * Reloads the page when the server serves another web build. A build is named by the entry script its `index.html`
  * loads, which carries the build's hash. The page reloads whatever it holds: runs live in the workers, and drafts on the
- * server. It reloads at once while hidden, and after a moment while visible, so the owner sees why the screen changed.
+ * server.
  */
 import { useEffect } from "react";
 import { useWatch } from "@earendil-works/chord/react";
 import { Developer } from "@plugins/developer/contract";
 import { useContract } from "@/lib/chord";
 
-const VISIBLE_DELAY_MS = 1000;
 const RELOADED = "alex-build-reload";
 
 /** The entry script this page loaded, or `null` when it has none (tests). */
@@ -44,12 +43,7 @@ export function usePageUpdate() {
   useEffect(() => {
     if (!shouldReload(pageBuild(), served, sessionStorage.getItem(RELOADED)))
       return;
-    const reload = () => {
-      sessionStorage.setItem(RELOADED, served);
-      location.reload();
-    };
-    if (document.visibilityState === "hidden") return reload();
-    const timer = setTimeout(reload, VISIBLE_DELAY_MS);
-    return () => clearTimeout(timer);
+    sessionStorage.setItem(RELOADED, served);
+    location.reload();
   }, [served]);
 }
