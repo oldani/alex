@@ -199,7 +199,8 @@ The sidebar's live query on `alex.catalog:conversations` holds the newest 500
 rows. `page` returns older rows. `get` reads any row, which is how the page
 tells a deleted conversation from a crashed one.
 
-The sidebar’s **Settled → Delete all settled…** action asks for confirmation.
+**Delete all settled…** appears above the conversations in the expanded
+**Settled** section and asks for confirmation.
 The server scans the whole catalog, not just the live list or the current
 project filter, and skips rows that are no longer settled or are reported as
 working. Deletion removes conversation data and search hits, including any

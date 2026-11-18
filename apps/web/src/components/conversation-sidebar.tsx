@@ -423,14 +423,14 @@ export function ConversationSidebar({
                       </Badge>
                     </CollapsibleTrigger>
                     <CollapsibleContent>
+                      {group.status === "settled" && list.loaded && (
+                        <DeleteSettledConversations />
+                      )}
                       <SidebarMenu>
                         {list.visible
                           .filter((row) => row.status === group.status)
                           .map(renderConversation)}
                       </SidebarMenu>
-                      {group.status === "settled" && list.loaded && (
-                        <DeleteSettledConversations />
-                      )}
                     </CollapsibleContent>
                   </SidebarGroup>
                 </Collapsible>
