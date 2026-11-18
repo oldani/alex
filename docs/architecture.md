@@ -195,8 +195,7 @@ of every browser.
 and follow-up messages, and whether it compacts automatically with Durable's
 thresholds. Workers read the settings at each turn.
 
-The sidebar's live query on `alex.catalog:conversations` holds the newest 500
-rows. `page` returns older rows. `get` reads any row, which is how the page
+The sidebar header uses the app icon at `/icon-192.png`; the same image is the browser favicon and Apple touch icon. The sidebar's live query on `alex.catalog:conversations` holds the newest 500 rows. `page` returns older rows. `get` reads any row, which is how the page
 tells a deleted conversation from a crashed one.
 
 **Delete all settled…** appears above the conversations in the expanded

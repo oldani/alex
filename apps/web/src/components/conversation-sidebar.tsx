@@ -151,15 +151,12 @@ export function ConversationSidebar({
       <SidebarHeader className="safe-top">
         <div className="flex items-center justify-between px-2 py-4">
           <div className="flex items-center gap-2">
-            <span
+            <img
+              src="/icon-192.png"
+              alt=""
               aria-hidden="true"
-              className="relative grid size-7 place-items-center rounded-lg bg-foreground text-2xl font-semibold text-background"
-            >
-              a
-              <span className="absolute -right-1 -top-2 text-sm text-foreground">
-                ✳
-              </span>
-            </span>
+              className="size-10 rounded-lg"
+            />
             <strong className="text-lg tracking-tight">alex</strong>
           </div>
           <Button
