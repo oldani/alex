@@ -5,7 +5,6 @@ import { Harness } from "@earendil-works/pi-durable";
 import { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 import { defineFacet, serveKeyed, until } from "#src/app/v1/index.ts";
 import {
-  CodemodeNamespaces,
   Extensions,
   HarnessConfig,
   InputGates,
@@ -28,7 +27,6 @@ export function workerCore(
 ) {
   return defineFacet((host, facet) => {
     serveKeyed(host, Extensions);
-    serveKeyed(host, CodemodeNamespaces);
     host.serve(HarnessConfig, { compose: (table) => table[0]?.value });
     serveKeyed(host, InputGates);
     serveKeyed(host, InputExpansions);

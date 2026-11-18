@@ -1,4 +1,4 @@
-// The agent's artifact tools: one per action, callable directly or through code mode's `artifact` namespace.
+// The agent's artifact tools: one per action, callable directly or from codemode.
 // The store they write through lives in `worker.ts`.
 import {
   defineExtension,
@@ -6,7 +6,6 @@ import {
   type ToolExecutionApi,
   type ToolExecutionResult,
 } from "@earendil-works/pi-durable";
-import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
 import {
   arr,
   int,
@@ -56,20 +55,6 @@ export type ArtifactStore = {
     context: Context,
   ): Promise<ArtifactRef>;
   remove(id: string, context: Context): Promise<ArtifactRef>;
-};
-
-/** The tools' group in code mode: listed with its description; `describeNamespace("artifact")` gives the rest. */
-export const ARTIFACT_NAMESPACE: CodemodeNamespace = {
-  name: "artifact",
-  prefix: "artifact_",
-  description:
-    "HTML pages for the owner to look at or interact with: a chart, a tool, a prototype, a visual report. The owner sees each version in the conversation, beside it, or full screen; don't paste the page into your reply. Long text alone isn't a reason for an artifact.",
-  instructions: [
-    "artifact_write creates a page, or adds the next version of `id`. artifact_edit applies exact replacements to the latest version (each old text must occur exactly once). Every version is kept, and older ones stay visible in the conversation.",
-    "`path` copies an .html file's current text from the conversation folder; later changes to the file don't reach the artifact.",
-    'A page runs in a sandboxed frame. Make it self-contained: inline CSS and JavaScript, or https CDN links. Forms work, but a submission goes nowhere: handle submit in JavaScript and call event.preventDefault(). Popups and target="_blank" links are blocked; alert and confirm work.',
-    "Keep a page under 2 MiB.",
-  ].join("\n"),
 };
 
 const id = str({ pattern: ARTIFACT_ID });
@@ -296,7 +281,7 @@ export function createArtifactExtension(store: ArtifactStore) {
       artifactTool<WriteArgs>({
         name: "artifact_write",
         description:
-          "Shows an HTML chart, prototype, or visual report in the conversation. Creates a new artifact (its id made from the title) or the next version of `id`. Give exactly one of content or path, up to 2 MiB. The page runs in a sandboxed frame: handle form submissions in JavaScript; navigation on submit and popups are blocked. Return a short reply rather than pasting the page.",
+          "Shows an HTML chart, prototype, or visual report in the conversation. Creates a new artifact (its id made from the title) or the next version of `id`. Give exactly one of content or path, up to 2 MiB. Prefer inline CSS and JavaScript or HTTPS resources. The page runs in a sandboxed frame: handle form submissions in JavaScript; navigation on submit and popups are blocked. Return a short reply rather than pasting the page.",
         parameters: writeArgs,
         output: artifactRef,
         run: (args, api, context) =>

@@ -8,7 +8,7 @@ import {
   requireOwner,
 } from "@alex/app/v1";
 import type { Context } from "@alex/app/v1/node";
-import { CodemodeNamespaces, Extensions } from "@alex/app/v1/worker";
+import { Extensions } from "@alex/app/v1/worker";
 import { hook, ToolTask } from "@earendil-works/pi-durable";
 import {
   ArtifactData,
@@ -22,7 +22,6 @@ import { Artifacts, ArtifactVersions } from "./tables.ts";
 import {
   applyEdits,
   checkContent,
-  ARTIFACT_NAMESPACE,
   createArtifactExtension,
   freeId,
   type ArtifactStore,
@@ -212,7 +211,6 @@ export default defineFacet((host) => {
       },
     };
     const extension = createArtifactExtension(store);
-    self.contribute(CodemodeNamespaces, { artifact: ARTIFACT_NAMESPACE });
     self.contribute(Extensions, {
       "alex.artifacts": {
         ...extension,

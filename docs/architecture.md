@@ -204,12 +204,6 @@ them as `tools.artifact_write(...)`. The `artifacts` worker plugin keeps the pag
 the worker's store, so they belong to the conversation and go when it is
 deleted. Nothing is written to the project folder.
 
-- The tools form code mode's `artifact` namespace. The `codemode` prompt
-  section lists the namespace with its description, which says when to write a
-  page, and `describeNamespace("artifact")` gives the rest. Plugins name their
-  namespaces in the `CodemodeNamespaces` registry
-  (`@alex/app/v1/worker`), which the codemode plugin reads at each prompt and
-  script.
 - New artifacts are HTML only. Markdown artifacts written before that still
   read, list, and delete, but writes and edits to them are refused, and their
   cards render them with the app's `Markdown` component.
