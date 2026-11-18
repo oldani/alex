@@ -1,5 +1,5 @@
-// The agent's artifact tools, for code mode (`tools.artifact_write(...)`): one per action, grouped in the `artifact`
-// namespace, so the model's own tool list stays short. The store they write through lives in `worker.ts`.
+// The agent's artifact tools: one per action, callable directly or through code mode's `artifact` namespace.
+// The store they write through lives in `worker.ts`.
 import {
   defineExtension,
   defineTool,
@@ -228,7 +228,7 @@ function answer(
   };
 }
 
-/** One of the tools: code mode only; a failure is an error result with its message. */
+/** A failure is an error result with its message. */
 function artifactTool<A>(tool: {
   name: string;
   description: string;
@@ -245,7 +245,6 @@ function artifactTool<A>(tool: {
     description: tool.description,
     parameters: tool.parameters,
     structuredOutputSchema: tool.output,
-    callers: ["tools"],
     // Reads have no effect; writes and edits find the version their task wrote, so a rerun never writes twice.
     replay: "safe",
     async execute(args, api, context) {
@@ -269,7 +268,7 @@ function artifactTool<A>(tool: {
 
 /**
  * A write or edit: a recovered task answers what it wrote without reading its inputs again (a copied file may be gone),
- * and a running script's card shows the version as soon as it lands.
+ * and the transcript shows the version as soon as it lands.
  */
 async function appending(
   store: ArtifactStore,
@@ -297,7 +296,7 @@ export function createArtifactExtension(store: ArtifactStore) {
       artifactTool<WriteArgs>({
         name: "artifact_write",
         description:
-          "Writes an HTML page: a new artifact (its id made from the title), or the next version of `id`. Give content or path. Returns its id and version.",
+          "Shows an HTML chart, prototype, or visual report in the conversation. Creates a new artifact (its id made from the title) or the next version of `id`. Give exactly one of content or path, up to 2 MiB. The page runs in a sandboxed frame: handle form submissions in JavaScript; navigation on submit and popups are blocked. Return a short reply rather than pasting the page.",
         parameters: writeArgs,
         output: artifactRef,
         run: (args, api, context) =>

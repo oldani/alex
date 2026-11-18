@@ -11,7 +11,7 @@ import { ConversationArtifacts } from "#plugins/artifacts/contract.ts";
 /** A faux answer calling `name` with `args`, as the fixture's `responses` source. */
 const call = (name: string, args: object) =>
   `fauxAssistantMessage(fauxToolCall(${JSON.stringify(name)},${JSON.stringify(args)}),{stopReason:"toolUse"})`;
-/** A faux answer running `code` in code mode: the artifact tools are for scripts. */
+/** A faux answer running `code` in code mode. */
 const script = (code: string) => call("codemode", { code });
 const answer = (text: string) =>
   `fauxAssistantMessage(${JSON.stringify(text)})`;
@@ -52,6 +52,48 @@ const nestedDetails = (result: { details?: unknown } | undefined) =>
   (
     (result?.details ?? { calls: [] }) as { calls: { details?: unknown }[] }
   ).calls.map((call) => call.details);
+
+test("the model can write, edit, read, list, and delete artifacts directly", {
+  timeout: 30000,
+}, async (t) => {
+  const id = "chart";
+  const f = await workerFixture({
+    tokensPerSecond: 100000,
+    responses: responses(
+      call("artifact_write", { title: "Chart", content: "<p>one</p>" }),
+      call("artifact_edit", { id, edits: [{ old: "one", new: "two" }] }),
+      call("artifact_read", { id, version: 1 }),
+      call("artifact_list", {}),
+      call("artifact_delete", { id }),
+      answer("Done"),
+      answer("Title"),
+    ),
+  });
+  t.after(() => f.close());
+  const { conversationId, transcript } = await f.create("Make a chart");
+  const tools = await results(transcript, "Done");
+  assert.deepEqual(
+    tools.map((tool) => [tool.toolName, tool.isError]),
+    [
+      ["artifact_write", false],
+      ["artifact_edit", false],
+      ["artifact_read", false],
+      ["artifact_list", false],
+      ["artifact_delete", false],
+    ],
+  );
+  const ref = { id, kind: "html", title: "Chart" };
+  assert.deepEqual(tools[0]?.details, { artifact: { ...ref, version: 1 } });
+  assert.deepEqual(tools[1]?.details, { artifact: { ...ref, version: 2 } });
+  assert.match(text(tools[2]), /<p>one<\/p>/);
+  assert.match(text(tools[3]), /chart \(html, v2\): Chart/);
+  const artifacts = await f.client.get(
+    ConversationArtifacts,
+    { conversation: conversationId },
+    ctx,
+  );
+  assert.equal(artifacts.artifacts.value[0]?.deleted, true);
+});
 
 test("scripts write and edit versions; a failed edit writes none", {
   timeout: 30000,

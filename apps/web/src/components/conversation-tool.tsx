@@ -333,17 +333,15 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   );
 }
 
-/**
- * The version a direct `artifact` write or edit wrote, once it has its details. The model called that single tool
- * before artifacts moved to code mode's `artifact_*` tools; its cards stay in older conversations.
- */
+/** The version a direct write or edit wrote, including old calls to the single `artifact` tool. */
 function writtenArtifact(item: ToolItem) {
   const { name, arguments: args } = item.call;
-  if (
-    name !== "artifact" ||
-    (args.action !== "write" && args.action !== "edit")
-  )
-    return undefined;
+  const writes =
+    name === "artifact_write" ||
+    name === "artifact_edit" ||
+    (name === "artifact" &&
+      (args.action === "write" || args.action === "edit"));
+  if (!writes) return undefined;
   if (item.result?.isError) return undefined;
   return artifactOf(item.result?.details ?? item.slot?.details);
 }

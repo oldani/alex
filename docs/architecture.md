@@ -199,9 +199,8 @@ the initial bundle.
 
 The agent writes HTML pages for the owner to look at or use through five
 tools: `artifact_write`, `artifact_edit`, `artifact_read`, `artifact_list`, and
-`artifact_delete`. They are for code mode only (`callers: ["tools"]`), so the
-model's own tool list stays short, and scripts call them as
-`tools.artifact_write(...)`. The `artifacts` worker plugin keeps the pages in
+`artifact_delete`. The model can call each tool directly, and scripts can call
+them as `tools.artifact_write(...)`. The `artifacts` worker plugin keeps the pages in
 the worker's store, so they belong to the conversation and go when it is
 deleted. Nothing is written to the project folder.
 
@@ -268,8 +267,9 @@ inside the frame.
   Escape the page didn't handle itself, to the parent as
   `{ channel: "alex-artifact", type }`.
 
-In the transcript, a codemode card shows a card below the script for each
-version its script wrote, so older cards keep showing what they showed. An HTML card holds a
+In the transcript, each direct write or edit shows a card for the version it
+wrote. Codemode shows the same cards below the script. Cards keep showing the
+version they were created with. An HTML card holds a
 sandboxed frame that follows the page's height from 120 px to
 70% of the viewport. The page accepts a frame message only when its source is
 that frame's window. A card loads its frame once it comes within one viewport

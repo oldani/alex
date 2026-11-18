@@ -221,20 +221,23 @@ describe("artifact cards", () => {
       vi.unstubAllGlobals();
     }
   }
-  function direct(action: string): ToolItem {
+  function direct(
+    name: string,
+    args: Record<string, string> = { id: "chart" },
+  ): ToolItem {
     return {
       kind: "toolCall",
       key: "a",
       call: {
         type: "toolCall",
         id: "a",
-        name: "artifact",
-        arguments: { action, id: "chart" },
+        name,
+        arguments: args,
       },
       result: {
         role: "toolResult",
         toolCallId: "a",
-        toolName: "artifact",
+        toolName: name,
         content: [{ type: "text", text: "Wrote artifact" }],
         details: { artifact: chart },
         isError: false,
@@ -243,19 +246,31 @@ describe("artifact cards", () => {
     };
   }
 
-  it("shows the version a direct write wrote, as older conversations have them", () => {
-    const html = render(direct("write"));
-    expect(html).toContain("artifact · Chart v2");
-    expect(html).toContain('sandbox="allow-scripts');
-    expect(html).toContain(
-      'src="/artifact-frame?conversation=c-1&amp;id=chart&amp;version=2"',
-    );
-    expect(html).toContain("Open in new tab");
-  });
+  it.each(["artifact_write", "artifact_edit", "artifact"])(
+    "shows the version %s wrote",
+    (name) => {
+      const html = render(
+        name === "artifact"
+          ? direct(name, { action: "write", id: "chart" })
+          : direct(name),
+      );
+      expect(html).toContain("artifact · Chart v2");
+      expect(html).toContain('sandbox="allow-scripts');
+      expect(html).toContain(
+        'src="/artifact-frame?conversation=c-1&amp;id=chart&amp;version=2"',
+      );
+      expect(html).toContain("Open in new tab");
+    },
+  );
 
   it("says when the artifact was deleted, and keeps reads as plain calls", () => {
-    expect(render(direct("edit"), state(true))).toContain("Artifact deleted");
-    expect(render(direct("read"))).not.toContain("<iframe");
+    expect(render(direct("artifact_edit"), state(true))).toContain(
+      "Artifact deleted",
+    );
+    expect(render(direct("artifact_read"))).not.toContain("<iframe");
+    expect(
+      render(direct("artifact", { action: "read", id: "chart" })),
+    ).not.toContain("<iframe");
   });
 
   it("shows each artifact a codemode script wrote", () => {
