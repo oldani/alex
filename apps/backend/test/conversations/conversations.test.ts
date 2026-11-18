@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Projects } from "#plugins/projects/contract.ts";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
@@ -99,4 +102,49 @@ test("an answer marks a conversation unread until markRead reaches it", {
     answered.lastAnswer,
   );
   await chat.stop({}, ctx);
+});
+test("bulk deletion removes settled chats and scratch data, but leaves reopened chats and project files", {
+  timeout: 30000,
+}, async (t) => {
+  const f = await workerFixture({ tokensPerSecond: 0 });
+  t.after(() => f.close());
+  const path = join(f.home, "project");
+  await mkdir(path);
+  const source = join(path, "source.txt");
+  await writeFile(source, "Keep this");
+  const projects = await f.client.get(Projects, {}, ctx);
+  const project = await projects.add({ path }, ctx);
+  const scratch = await f.create("Scratch conversation");
+  const inProject = await f.create("Project conversation", {
+    projectId: project.id,
+  });
+  const reopened = await f.create("Reopened conversation");
+
+  for (const { chat, transcript } of [scratch, inProject, reopened]) {
+    await until(
+      transcript.view,
+      (v) =>
+        !v.docs["pi.live"]?.run &&
+        v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
+      ctx,
+    );
+    await chat.configure({ settled: true }, ctx);
+  }
+  await reopened.chat.configure({ settled: false }, ctx);
+  const scratchPath = join(f.home, "scratch", scratch.conversationId);
+  await writeFile(join(scratchPath, "scratch.txt"), "Discard this");
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 2 });
+  for (const { conversationId: id } of [scratch, inProject]) {
+    await assert.rejects(f.list.get({ id }, ctx), /not found/i);
+    await assert.rejects(access(join(f.home, "workers", "conversation", id)), {
+      code: "ENOENT",
+    });
+  }
+  await assert.rejects(access(scratchPath), { code: "ENOENT" });
+  assert.equal(await readFile(source, "utf8"), "Keep this");
+  assert.equal(
+    (await f.list.get({ id: reopened.conversationId }, ctx)).settled,
+    false,
+  );
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 0 });
 });

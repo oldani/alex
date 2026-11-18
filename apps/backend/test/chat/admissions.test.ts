@@ -108,7 +108,8 @@ test("project tools use the real cwd; deleting a conversation never removes the 
   );
   assert.equal((await readFile(join(cwd, "tool-cwd.txt"), "utf8")).trim(), cwd);
   await chat.stop({}, ctx);
-  await f.list.delete({ id }, ctx);
+  await chat.configure({ settled: true }, ctx);
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
   assert.ok((await stat(cwd)).isDirectory());
 });
 test("scratch prompt templates expand at admission; slash text is otherwise sent as typed", {

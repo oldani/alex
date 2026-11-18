@@ -33,7 +33,7 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   await chat.stop({}, ctx);
   await chat.configure({ settled: true }, ctx);
   assert.equal(f.list.list.value.find((r) => r.id === id)?.settled, true);
-  await f.list.delete({ id }, ctx);
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
   assert.ok(!f.list.list.value.some((r) => r.id === id));
   assert.equal(
     await stat(join(f.home, "workers/conversation", id)).catch(() => null),

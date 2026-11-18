@@ -33,8 +33,8 @@ export const updateConversation = (id: string, change: ConfigureChange) =>
   chat(id, (ref) => ref.configure(change, ctx));
 export const markRead = (id: string, through: number) =>
   catalog((ref) => ref.markRead({ id, through }, ctx));
-export const deleteConversation = (id: string) =>
-  catalog((ref) => ref.delete({ id }, ctx));
+export const deleteSettledConversations = () =>
+  catalog((ref) => ref.deleteSettled({}, ctx));
 export const retryWorker = (id: string) =>
   catalog((ref) => ref.retryWorker({ id }, ctx));
 /** Continues at `entry` with pi's rules: the branch it switched to, and the picked user message's text. */

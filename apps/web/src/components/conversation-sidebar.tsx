@@ -2,6 +2,7 @@ import { useRef, useState, type RefObject } from "react";
 import { useMessageSearch } from "@/features/search/use-message-search";
 import { useSearchTarget } from "@/features/search/use-search-target";
 import { SearchResults } from "@/components/search-results";
+import { DeleteSettledConversations } from "@/components/delete-settled-conversations";
 import { cn } from "@/lib/utils";
 import {
   Check,
@@ -427,6 +428,9 @@ export function ConversationSidebar({
                           .filter((row) => row.status === group.status)
                           .map(renderConversation)}
                       </SidebarMenu>
+                      {group.status === "settled" && list.loaded && (
+                        <DeleteSettledConversations />
+                      )}
                     </CollapsibleContent>
                   </SidebarGroup>
                 </Collapsible>

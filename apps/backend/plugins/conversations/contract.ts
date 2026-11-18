@@ -61,7 +61,7 @@ const methods = {
     obj({ id: idSchema, title: str({ min: 1, max: 160, pattern: "\\S" }) }),
   ),
   settle: method(obj({ id: idSchema, settled: bool() })),
-  delete: method(obj({ id: idSchema })),
+  deleteSettled: method(obj({}), obj({ deleted: int({ min: 0 }) })),
   /** Marks the conversation read through entry `through` (the newest the page showed); never moves back. */
   markRead: method(obj({ id: idSchema, through: int({ min: 0 }) })),
   retryWorker: method(obj({ id: idSchema })),

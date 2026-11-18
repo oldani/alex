@@ -199,6 +199,12 @@ The sidebar's live query on `alex.catalog:conversations` holds the newest 500
 rows. `page` returns older rows. `get` reads any row, which is how the page
 tells a deleted conversation from a crashed one.
 
+The sidebar’s **Settled → Delete all settled…** action asks for confirmation.
+The server scans the whole catalog, not just the live list or the current
+project filter, and skips rows that are no longer settled or are reported as
+working. Deletion removes conversation data and search hits, including any
+conversation-owned scratch folder, but leaves project folders untouched.
+
 The page picks the conversation ID, a UUIDv7, before it creates the
 conversation. The page can then open the conversation and hold `Chat` while the
 create call runs. A repeated create with the same request ID returns the

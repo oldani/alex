@@ -49,7 +49,7 @@ async function fixture(t: test.TestContext, rows: CatalogRow[]) {
             create: unused,
             rename: unused,
             settle: unused,
-            delete: unused,
+            deleteSettled: unused,
             markRead: unused,
             retryWorker: unused,
             get: unused,

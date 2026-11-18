@@ -55,6 +55,7 @@ test("a word in one answer finds that conversation only; search answers with eve
   const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
   await answered(one.transcript);
+  await one.chat.configure({ settled: true }, ctx);
   const two = await f.create("And penguins?");
   await answered(two.transcript);
   const walrus = await found("walrus migrates");
@@ -87,7 +88,7 @@ test("a word in one answer finds that conversation only; search answers with eve
     stopped.messages.every((hit) => hit.conversation === one.conversationId),
   );
   assert.deepEqual(Object.keys(f.server.workers.workers.state.value), []);
-  await f.list.delete({ id: one.conversationId }, ctx);
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
   const after = await search("walrus");
   assert.deepEqual(after.messages, []);
   assert.deepEqual(after.conversations, []);

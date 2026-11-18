@@ -147,7 +147,8 @@ return "edited v" + e.version + " " + failed;`;
   );
   // The artifacts live in the worker's folder: deleting the conversation deletes them.
   await artifacts.release();
-  await f.list.delete({ id }, ctx);
+  await f.list.settle({ id, settled: true }, ctx);
+  assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
   assert.equal(
     await stat(join(f.home, "workers/conversation", id)).catch(() => null),
     null,

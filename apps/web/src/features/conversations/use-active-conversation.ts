@@ -188,7 +188,6 @@ export function useActiveConversation(
     continueRun: () => run(commands.continueRun),
     withdraw: (submissionId: string) =>
       run((id) => commands.withdraw(id, submissionId)),
-    remove: () => run(commands.deleteConversation),
     /** Queues `text` in the outbox: it shows at once and is sent whenever the conversation is connected. */
     submit: (text: string, mode: commands.SendMode) => {
       setError("");
