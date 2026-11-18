@@ -5,6 +5,7 @@ import type {
   HarnessSettings,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import type { CodemodeNamespace } from "@earendil-works/pi-durable/codemode";
 import {
   defineRegistry,
   local,
@@ -42,6 +43,10 @@ export type WorkerInit = {
   meta: ChatMeta;
 };
 export const Extensions = keyedRegistry<Extension>("alex.extensions");
+/** Code mode's groups of tools, by name prefix: a plugin whose tools are for scripts names its group here. */
+export const CodemodeNamespaces = keyedRegistry<CodemodeNamespace>(
+  "alex.codemode-namespaces",
+);
 /** Model access and harness settings, read at each use. The providers plugin contributes the one value. */
 export type ModelConfig = {
   models: () => Models;

@@ -208,7 +208,9 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   const failed = calls.filter((call) => call.status === "error").length;
   // The script's writes and edits, each shown as the version it wrote.
   const artifacts = calls.flatMap((call) => {
-    const artifact = call.name === "artifact" && artifactOf(call.details);
+    // artifact_write and artifact_edit, and the single `artifact` tool of older scripts.
+    const artifact =
+      call.name.startsWith("artifact") && artifactOf(call.details);
     return artifact && !artifact.deleted ? [artifact] : [];
   });
   const code =
@@ -331,7 +333,10 @@ function CodemodeTool({ item, expanded }: ToolProps) {
   );
 }
 
-/** The version an `artifact` write or edit wrote, once it has its details. */
+/**
+ * The version a direct `artifact` write or edit wrote, once it has its details. The model called that single tool
+ * before artifacts moved to code mode's `artifact_*` tools; its cards stay in older conversations.
+ */
 function writtenArtifact(item: ToolItem) {
   const { name, arguments: args } = item.call;
   if (

@@ -31,11 +31,11 @@ async function artifactTool() {
   const extension = [...plugin.contributions(Extensions)]
     .flatMap((entry) => Object.values(entry.value))
     .find((value) => value.name === "alex.artifacts");
-  const tool = extension?.tools?.find((each) => each.name === "artifact");
-  assert.ok(tool);
   const env = new NodeExecutionEnv({ cwd });
-  const run = (task: number, args: Record<string, unknown>) =>
-    tool.execute(
+  const run = (task: number, name: string, args: Record<string, unknown>) => {
+    const tool = extension?.tools?.find((each) => each.name === name);
+    assert.ok(tool);
+    return tool.execute(
       args,
       {
         taskId: task,
@@ -46,6 +46,7 @@ async function artifactTool() {
       } as unknown as ToolExecutionApi,
       ctx,
     );
+  };
   return {
     cwd,
     data,
@@ -61,28 +62,26 @@ test("a recovered task answers the version it wrote; another task with the same 
   const f = await artifactTool();
   t.after(() => f.close());
   await writeFile(join(f.cwd, "page.html"), "<p>one</p>");
-  const write = { action: "write", path: "page.html", title: "Page" };
-  const first = await f.run(7, write);
+  const write = { path: "page.html", title: "Page" };
+  const first = await f.run(7, "artifact_write", write);
   assert.equal(first.isError, undefined);
   // The task restarts after its version committed, and the file is gone by then.
   await rm(join(f.cwd, "page.html"));
-  const again = await f.run(7, write);
+  const again = await f.run(7, "artifact_write", write);
   assert.deepEqual(again.details, first.details);
   assert.equal(again.isError, undefined);
 
   const edit = {
-    action: "edit",
     id: "page",
     edits: [{ old: "one", new: "two" }],
   };
-  assert.equal((await f.run(8, edit)).isError, undefined);
+  assert.equal((await f.run(8, "artifact_edit", edit)).isError, undefined);
   assert.deepEqual(
-    (await f.run(8, edit)).details,
-    (await f.run(8, edit)).details,
+    (await f.run(8, "artifact_edit", edit)).details,
+    (await f.run(8, "artifact_edit", edit)).details,
   );
   // Task 9 reuses the model's call ID: it is its own call.
-  const other = await f.run(9, {
-    action: "write",
+  const other = await f.run(9, "artifact_write", {
     id: "page",
     content: "<p>three</p>",
   });

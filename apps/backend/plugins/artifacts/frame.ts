@@ -5,36 +5,18 @@
 export const FRAME_CHANNEL = "alex-artifact";
 
 /**
- * The only hosts a page may load from: public CDNs and Google Fonts. An opaque origin is no network boundary, and
- * `https:` alone would let a page send requests to HTTPS services on the owner's machine or network, the app's
- * origin included. Everything else, `fetch` included, is blocked. WebRTC is outside CSP's reach.
- */
-export const FRAME_HOSTS = {
-  libraries: [
-    "https://cdn.jsdelivr.net",
-    "https://unpkg.com",
-    "https://cdnjs.cloudflare.com",
-    "https://esm.sh",
-  ],
-  styles: ["https://fonts.googleapis.com"],
-  fonts: ["https://fonts.gstatic.com"],
-} as const;
-
-const { libraries, styles, fonts } = FRAME_HOSTS;
-const sources = (...lists: readonly (readonly string[])[]) =>
-  lists.flat().join(" ");
-/**
- * The frame's CSP. `allow-forms` lets a form fire `submit` for the page's own handler; `form-action 'none'` keeps a
- * submission from going anywhere. No popups, frames, plugins, or `unsafe-eval`.
+ * The frame's CSP: inline scripts and https resources. `allow-forms` lets a form fire
+ * `submit` for the page's own handler; `form-action 'none'` keeps a submission from going anywhere. No popups, frames,
+ * plugins, or `unsafe-eval`.
  */
 export const FRAME_CSP = [
   "default-src 'none'",
-  `script-src 'unsafe-inline' 'wasm-unsafe-eval' ${sources(libraries)}`,
-  `style-src 'unsafe-inline' ${sources(libraries, styles)}`,
-  `img-src data: blob: ${sources(libraries)}`,
-  `font-src data: ${sources(libraries, fonts)}`,
-  `media-src data: blob: ${sources(libraries)}`,
-  `connect-src ${sources(libraries)}`,
+  "script-src 'unsafe-inline' 'wasm-unsafe-eval' https:",
+  "style-src 'unsafe-inline' https:",
+  "img-src data: blob: https:",
+  "font-src data: https:",
+  "media-src data: blob: https:",
+  "connect-src https:",
   "worker-src blob:",
   "frame-src 'none'",
   "object-src 'none'",

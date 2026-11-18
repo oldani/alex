@@ -1,6 +1,11 @@
 // Adapted from pi/apps/p2/plugins/codemode/worker.ts (MIT).
 import { defineFacet, local } from "@alex/app/v1";
-import { Extensions, harnessOf, workerOf } from "@alex/app/v1/worker";
+import {
+  CodemodeNamespaces,
+  Extensions,
+  harnessOf,
+  workerOf,
+} from "@alex/app/v1/worker";
 import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import { RunningCalls } from "./calls.ts";
@@ -28,10 +33,15 @@ export default defineFacet((host) =>
           await running.cancel(harness().durable, context);
       },
     );
-    // The tool reads the sandbox when a script starts: a running script keeps the sandbox it started on.
+    const namespaces = self.registry(CodemodeNamespaces);
+    // The tool reads the sandbox when a script starts: a running script keeps the sandbox it started on. Namespaces
+    // are read at each prompt and script, so a plugin's group comes and goes with it.
     const extension = createCodemodeExtension({
       get sandbox() {
         return sandbox.value;
+      },
+      get namespaces() {
+        return [...namespaces.value.values()];
       },
     });
     self.contribute(Extensions, {

@@ -197,11 +197,22 @@ the initial bundle.
 
 ## Artifacts are snapshots in the worker
 
-The agent writes HTML pages for the owner to look at or use through one tool,
-`artifact`, whose `action` is `write`, `edit`, `read`, `list`, or
-`delete`. The `artifacts` worker plugin keeps them in the worker's store, so
-they belong to the conversation and go when it is deleted. Nothing is written
-to the project folder.
+The agent writes HTML pages for the owner to look at or use through five
+tools: `artifact_write`, `artifact_edit`, `artifact_read`, `artifact_list`, and
+`artifact_delete`. They are for code mode only (`callers: ["tools"]`), so the
+model's own tool list stays short, and scripts call them as
+`tools.artifact_write(...)`. The `artifacts` worker plugin keeps the pages in
+the worker's store, so they belong to the conversation and go when it is
+deleted. Nothing is written to the project folder.
+
+- The tools form code mode's `artifact` namespace. The `codemode` prompt
+  section lists the namespace with its description, which says when to write a
+  page, and `describeNamespace("artifact")` gives the rest. Plugins name their
+  namespaces in the `CodemodeNamespaces` registry
+  (`@alex/app/v1/worker`), which the codemode plugin reads at each prompt and
+  script.
+- Older conversations hold calls to the single `artifact` tool with an
+  `action`, which these tools replaced. Their cards still render.
 
 - New artifacts are HTML only. Markdown artifacts written before that still
   read, list, and delete, but writes and edits to them are refused, and their
@@ -211,20 +222,21 @@ to the project folder.
   changes to the file don't reach the artifact.
 - A write without an ID makes one from the title, a lowercase slug, adding
   `-2`, `-3`, and so on when the slug is taken. A write with an ID adds its next
-  version. `edit` applies exact replacements to the latest
+  version. An edit applies exact replacements to the latest
   version: each `old` must occur exactly once, or nothing is written.
 - A version holds at most 2 MiB of UTF-8 (`artifact_too_large`).
 - Each version records the Durable task that wrote it, which a recovered task
   keeps. A write or edit first looks for its task's version and answers it
   without reading its inputs again, since a copied file may be gone by then, so
-  the tool is replay safe. The model's call ID isn't the identity: another task
+  the tools are replay safe. The model's call ID isn't the identity: another task
   may reuse it, and writes its own version.
 - Write and edit append through one step that adds the version row and
   advances the artifact, in the transaction that checks the task's version
   again.
 - Delete only marks the artifact deleted and keeps its versions. Writing to the
   ID again brings it back.
-- Every action answers `{ id, kind, title, version }` as structured output,
+- Every tool but `artifact_list` answers `{ id, kind, title, version }` as
+  structured output,
   for codemode scripts, and as `details.artifact`, for the transcript's cards.
   Codemode keeps no nested results. A nested call's version also records the
   task that made the call, so the plugin's `afterTool` hook finds the script's
@@ -248,19 +260,16 @@ inside the frame.
   its own handler; `form-action 'none'` keeps a submission from going anywhere.
   `frame-ancestors 'self'` lets only the app frame it, and the app's own CSP
   adds `frame-src 'self'`.
-- An opaque origin is no network boundary, so the CSP names every host a page
-  may reach: four public CDNs (`FRAME_HOSTS` in `plugins/artifacts/frame.ts`)
-  and Google Fonts. Everything else is blocked, `fetch` included, so a page
-  can't send requests to services on the owner's machine or network or to the
-  app's origin. A browser check confirmed this, with no connection reaching a
-  loopback service. WebRTC is outside CSP's reach.
+- A page may load https resources such as CDN libraries, and `fetch` https
+  URLs. The opaque origin keeps it from the owner's cookie and the app, but it
+  isn't a network boundary: a page can send requests to https services on the
+  owner's machine or network.
 - One script runs before the page's own. It posts the content height, and an
   Escape the page didn't handle itself, to the parent as
   `{ channel: "alex-artifact", type }`.
 
-In the transcript, an `artifact` write or edit shows a card for the version it
-wrote, so older cards keep showing what they showed. A codemode card shows one
-below the script for each nested write or edit. An HTML card holds a
+In the transcript, a codemode card shows a card below the script for each
+version its script wrote, so older cards keep showing what they showed. An HTML card holds a
 sandboxed frame that follows the page's height from 120 px to
 70% of the viewport. The page accepts a frame message only when its source is
 that frame's window. A card loads its frame once it comes within one viewport

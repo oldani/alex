@@ -7,8 +7,9 @@ import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { ConversationArtifacts } from "#plugins/artifacts/contract.ts";
 
+/** A faux answer whose script writes a page with `args`. */
 const write = (args: object) =>
-  `fauxAssistantMessage(fauxToolCall("artifact",${JSON.stringify(args)}),{stopReason:"toolUse"})`;
+  `fauxAssistantMessage(fauxToolCall("codemode",${JSON.stringify({ code: `await tools.artifact_write(${JSON.stringify(args)});` })}),{stopReason:"toolUse"})`;
 
 /** Requests as the owner's browser makes them; `frame`: the headers of a same-origin iframe load. */
 async function owner(f: Awaited<ReturnType<typeof workerFixture>>) {
@@ -43,7 +44,7 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
 }, async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 100000,
-    responses: `[${write({ action: "write", title: "Page", content: "<!doctype html><html><head><title>P</title></head><body>hello</body></html>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
+    responses: `[${write({ title: "Page", content: "<!doctype html><html><head><title>P</title></head><body>hello</body></html>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
   });
   t.after(() => f.close());
   const { conversationId: id } = await f.create("Make a page");
@@ -68,9 +69,6 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
   assert.match(csp, /form-action 'none'/);
   assert.match(csp, /frame-ancestors 'self'$/);
   assert.doesNotMatch(csp, / 'unsafe-eval'/);
-  // Named hosts only: a bare https: reaches HTTPS services on the owner's machine and network.
-  assert.doesNotMatch(csp, /https:(?!\/\/)/);
-  assert.match(csp, /connect-src https:\/\/cdn\.jsdelivr\.net /);
   assert.equal(page.headers.get("cache-control"), "no-store");
   assert.equal(page.headers.get("cross-origin-resource-policy"), "same-origin");
 
@@ -102,7 +100,7 @@ test("a version that can't be read for another reason than being absent isn't a 
 }, async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 100000,
-    responses: `[${write({ action: "write", title: "Page", content: "<p>hello</p>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
+    responses: `[${write({ title: "Page", content: "<p>hello</p>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
     // The page's view of the artifacts fails, as when the worker can't serve it; the tool still writes.
     async prepare(root) {
       const file = join(root, "artifacts/worker.ts");

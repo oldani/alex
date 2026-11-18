@@ -243,7 +243,7 @@ describe("artifact cards", () => {
     };
   }
 
-  it("shows the version a write wrote, in a sandboxed frame", () => {
+  it("shows the version a direct write wrote, as older conversations have them", () => {
     const html = render(direct("write"));
     expect(html).toContain("artifact · Chart v2");
     expect(html).toContain('sandbox="allow-scripts');
@@ -263,7 +263,7 @@ describe("artifact cards", () => {
     value.nested = [
       {
         key: "cm/c1",
-        name: "artifact",
+        name: "artifact_write",
         args: "{}",
         status: "ok",
         details: { artifact: chart },
