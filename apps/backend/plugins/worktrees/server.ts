@@ -4,6 +4,7 @@ import {
   domainError,
   eq,
   int,
+  forbidden,
   invalid,
   PluginError,
   ownerMethods,
@@ -21,14 +22,20 @@ import {
   privateDirectory,
   realpath,
   relative,
-  rm,
+  randomUUID,
+  rmdir,
   withoutAbortSignal,
   type Context,
 } from "@alex/app/v1/node";
 import { ServerInfo } from "@alex/app/v1/server";
 import { ProjectData } from "../projects/contract.ts";
 import { StatusStore } from "../status/contract.ts";
-import { WorktreeData, Worktrees, type Worktree } from "./contract.ts";
+import {
+  WorktreeData,
+  Worktrees,
+  type Worktree,
+  type WorktreeStatus,
+} from "./contract.ts";
 import * as git from "./git.ts";
 
 /** One worktree per conversation, keyed by its ID. `removed` rows stay as tombstones for the conversation's page. */
@@ -76,6 +83,8 @@ const toWorktree = (row: Row, home: string, missing: boolean): Worktree => ({
   missing: row.state === "ready" && missing,
   createdAt: row.createdAt,
 });
+/** How long an admission holds off a removal when its worker never releases it. */
+const LEASE_MS = 60_000;
 const cwdOf = (row: Row) =>
   row.subdir ? join(row.path, row.subdir) : row.path;
 
@@ -104,7 +113,18 @@ export default defineFacet((host) => {
     );
     /** The `<id>` folder that holds the worktree's checkout. */
     const holder = (id: string) => join(info.home.value, "worktrees", id);
-    /** Mutations of one ID, one at a time. */
+    /** Removes the `<id>` folder once it is empty; one that still holds anything stays. */
+    async function dropHolder(id: string) {
+      await rmdir(holder(id)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT")
+          console.error(`worktrees: kept ${holder(id)} (${error.code})`);
+      });
+    }
+    const pruned = (row: Row) =>
+      git
+        .prune(row.repo)
+        .catch((error) => console.error("worktrees: prune failed", error));
+    /** Mutations and admissions of one ID, one at a time. */
     const chains = new Map<string, Promise<unknown>>();
     function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
       const next = (chains.get(id) ?? Promise.resolve())
@@ -118,36 +138,51 @@ export default defineFacet((host) => {
         });
       return next;
     }
-    /** IDs whose worktree a create call made in this process: only those roll back. */
-    const created = new Set<string>();
-    /** Deletes the git branch a failed create made, unless something moved it since. */
-    async function dropBranch(row: Row) {
-      if ((await git.branchCommit(row.repo, row.branch)) === row.baseCommit)
-        await git.deleteBranch(row.repo, row.branch);
+    /**
+     * Admissions in progress, by conversation: each lasts from its gate until its input committed and the worker
+     * reported its status. A lease the worker never released (it crashed) lapses.
+     */
+    const leases = new Map<string, Map<string, number>>();
+    function leased(id: string) {
+      const held = leases.get(id);
+      if (!held) return false;
+      const now = Date.now();
+      for (const [lease, until] of held) if (until <= now) held.delete(lease);
+      if (!held.size) leases.delete(id);
+      return held.size > 0;
     }
-    /** Undoes a create that has no conversation: its checkout, its git branch if unmoved, its folder, its row. */
-    async function undo(row: Row, ctx: Context) {
-      if (await git.isWorkTree(row.path))
-        await git.remove(row.repo, row.path, true);
-      else await git.prune(row.repo);
-      await rm(holder(row.id), { recursive: true, force: true });
-      await dropBranch(row);
-      await self.tx((tx) => tx.delete(rows, { id: row.id }), ctx);
-    }
+    /** Whether the conversation works, or input to it is being admitted. */
+    const busy = (id: string) =>
+      !!statuses.statuses.value[id]?.working || leased(id);
+    const busyError = () =>
+      domainError(
+        "worktree_busy",
+        "The conversation is working. Stop it first.",
+      );
     async function ready(id: string, ctx: Context) {
       const row = await rows.get({ id }, ctx);
       if (row?.state !== "ready")
         throw domainError("worktree_not_found", "Worktree not found");
       return row;
     }
-    async function status(row: Row) {
+    async function status(row: Row): Promise<WorktreeStatus> {
+      if (!(await isFolder(row.path)))
+        return {
+          changes: 0,
+          ignored: 0,
+          uniqueCommits: await git.uniqueCommits(row.repo, row.branch),
+          head: row.branch,
+        };
       return {
-        changes: (await isFolder(row.path)) ? await git.changes(row.path) : 0,
+        changes: await git.changes(row.path),
+        ignored: await git.ignored(row.path),
         uniqueCommits: await git.uniqueCommits(row.repo, row.branch),
+        head: await git.head(row.path),
       };
     }
-    // A `creating` row means Alex stopped during a create. A finished checkout is kept for the owner; anything else
-    // is git's half-made metadata, which goes. Nothing else is removed at startup.
+    // A `creating` row means Alex stopped during a create. Only a folder that isn't there proves git made nothing:
+    // then git's metadata is pruned and the row goes. Anything else is kept, `ready`, for the owner to decide in
+    // Settings. The git branch always stays: that it exists doesn't prove Alex made it.
     self.onLive(async (ctx) => {
       const page = await rows.page(
         query(Rows)
@@ -158,12 +193,15 @@ export default defineFacet((host) => {
       );
       for (const row of page.items)
         try {
-          if (await git.isWorkTree(row.path))
+          if ((await git.probe(row.path)) === "absent") {
+            await pruned(row);
+            await dropHolder(row.id);
+            await self.tx((tx) => tx.delete(rows, { id: row.id }), ctx);
+          } else
             await self.tx(
               (tx) => tx.update(rows, { id: row.id }, { state: "ready" }),
               ctx,
             );
-          else await undo(row, ctx);
         } catch (error) {
           console.error(`worktrees: couldn't recover ${row.id}`, error);
         }
@@ -179,6 +217,7 @@ export default defineFacet((host) => {
               return {
                 worktree: toWorktree(existing, home.value, false),
                 cwd: cwdOf(existing),
+                created: false,
               };
             throw invalid("args", "Conversation ID already has a worktree");
           }
@@ -216,7 +255,7 @@ export default defineFacet((host) => {
             await privateDirectory(holder(id));
             await git.add(repo, row.path, branch, row.baseCommit);
           } catch (error) {
-            await undo(row, ctx).catch((cleanup) =>
+            await undoFailedAdd(row, ctx).catch((cleanup) =>
               console.error(`worktrees: couldn't undo ${id}`, cleanup),
             );
             if (error instanceof PluginError) throw error;
@@ -229,21 +268,39 @@ export default defineFacet((host) => {
             (tx) => tx.update(rows, { id }, { state: "ready" }),
             ctx,
           );
-          created.add(id);
           return {
             worktree: toWorktree({ ...row, state: "ready" }, home.value, false),
             cwd: cwdOf(row),
+            created: true,
           };
         }),
       rollback: ({ id }, call) =>
         serial(id, async () => {
-          if (!created.delete(id)) return null;
           const ctx = withoutAbortSignal(call);
           const row = await rows.get({ id }, ctx);
-          if (row?.state === "ready")
-            await undo(row, ctx).catch((error) =>
-              console.error(`worktrees: couldn't roll back ${id}`, error),
-            );
+          if (row?.state !== "ready") return null;
+          try {
+            // Only a checkout exactly as git made it goes: on its git branch, at its base, nothing changed or ignored.
+            const kept =
+              (await git.probe(row.path)) !== "worktree" ||
+              (await git.branchCommit(row.repo, row.branch)) !==
+                row.baseCommit ||
+              (await status(row).then(
+                (now) =>
+                  now.head !== row.branch || now.changes > 0 || now.ignored > 0,
+              ));
+            if (kept) {
+              console.error(`worktrees: kept ${id}; it isn't a fresh checkout`);
+              return null;
+            }
+            await git.remove(row.repo, row.path, false);
+            await pruned(row);
+            await dropHolder(id);
+            await git.deleteBranch(row.repo, row.branch);
+            await self.tx((tx) => tx.delete(rows, { id }), ctx);
+          } catch (error) {
+            console.error(`worktrees: couldn't roll back ${id}`, error);
+          }
           return null;
         }),
       status: async ({ id }, ctx) => status(await ready(id, ctx)),
@@ -251,14 +308,24 @@ export default defineFacet((host) => {
         serial(id, async () => {
           const ctx = withoutAbortSignal(call);
           const row = await ready(id, ctx);
-          if (statuses.statuses.value[id]?.working)
+          // Admissions run on this chain too: none starts until this removal ends, and a refused one sees the tombstone.
+          if (busy(id)) throw busyError();
+          const present = await git.probe(row.path);
+          if (present === "unknown")
             throw domainError(
-              "worktree_busy",
-              "The conversation is working. Stop it first.",
+              "worktree_failed",
+              `${row.path} isn't the worktree's checkout any more. Remove it by hand.`,
             );
           const now = await status(row);
+          if (now.head !== row.branch)
+            throw domainError(
+              "worktree_moved",
+              `The worktree is ${now.head === null ? "on a detached HEAD" : `on git branch "${now.head}"`}, not "${row.branch}". Switch it back to "${row.branch}", or keep its commits on a branch, before you remove it.`,
+              now,
+            );
           if (
             now.changes > confirmed.changes ||
+            now.ignored > confirmed.ignored ||
             (deleteBranch && now.uniqueCommits > confirmed.uniqueCommits)
           )
             throw domainError(
@@ -266,15 +333,13 @@ export default defineFacet((host) => {
               "The worktree changed since you looked",
               now,
             );
-          if (await isFolder(row.path))
+          // Git's reads took time: a run reported meanwhile still stops this.
+          if (busy(id)) throw busyError();
+          if (present === "worktree")
             await git.remove(row.repo, row.path, now.changes > 0);
-          else await git.prune(row.repo);
-          await rm(holder(id), { recursive: true, force: true });
-          let branchDeleted = false;
-          if (deleteBranch && (await git.branchExists(row.repo, row.branch))) {
-            await git.deleteBranch(row.repo, row.branch);
-            branchDeleted = true;
-          }
+          await pruned(row);
+          await dropHolder(id);
+          // The checkout is gone: the tombstone is written before the optional git branch cleanup.
           await self.tx(
             (tx) =>
               tx.update(
@@ -284,13 +349,75 @@ export default defineFacet((host) => {
               ),
             ctx,
           );
-          return { branchDeleted };
+          if (!deleteBranch || !(await git.branchExists(row.repo, row.branch)))
+            return { branchDeleted: false };
+          try {
+            await git.deleteBranch(row.repo, row.branch);
+            return { branchDeleted: true };
+          } catch (error) {
+            return {
+              branchDeleted: false,
+              branchKept: `Worktree removed. Git branch "${row.branch}" was kept: ${error instanceof Error ? error.message : String(error)}`,
+            };
+          }
         }),
+      admit: ({ id }, ctx) =>
+        serial(id, async () => {
+          const row = await rows.get({ id }, ctx);
+          if (row && (row.state !== "ready" || !(await isFolder(row.path))))
+            throw domainError(
+              "worktree_removed",
+              "This conversation's worktree was removed. Start a new conversation.",
+            );
+          const lease = randomUUID();
+          const held = leases.get(id) ?? new Map<string, number>();
+          leases.set(id, held.set(lease, Date.now() + LEASE_MS));
+          return { lease };
+        }),
+      endAdmission: async ({ id, lease }) => {
+        leases.get(id)?.delete(lease);
+        leased(id);
+        return null;
+      },
     };
+    /** Undoes a create whose `git worktree add` failed. The git branch didn't exist when this call began. */
+    async function undoFailedAdd(row: Row, ctx: Context) {
+      const present = await git.probe(row.path).catch(() => "unknown" as const);
+      if (present === "unknown") {
+        // Something is there that git can't account for: kept, for the owner.
+        await self.tx(
+          (tx) => tx.update(rows, { id: row.id }, { state: "ready" }),
+          ctx,
+        );
+        return;
+      }
+      if (present === "worktree") await git.remove(row.repo, row.path, true);
+      await pruned(row);
+      await dropHolder(row.id);
+      if ((await git.branchCommit(row.repo, row.branch)) === row.baseCommit)
+        await git.deleteBranch(row.repo, row.branch);
+      await self.tx((tx) => tx.delete(rows, { id: row.id }), ctx);
+    }
   });
   host.serve(Worktrees, (_, principal, self) => {
-    requireOwner(principal);
     const data = self.get(WorktreeData, {});
+    if (principal.kind === "worker")
+      return {
+        variant: "worker",
+        members: {
+          admit: (_input, ctx) => {
+            const caller = ctx.principal;
+            if (caller?.kind !== "worker") throw forbidden("Worker required");
+            return data.admit({ id: caller.conversation }, ctx);
+          },
+          endAdmission: ({ lease }, ctx) => {
+            const caller = ctx.principal;
+            if (caller?.kind !== "worker") throw forbidden("Worker required");
+            return data.endAdmission({ id: caller.conversation, lease }, ctx);
+          },
+        },
+      };
+    requireOwner(principal);
     return {
       variant: "owner",
       members: {

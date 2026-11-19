@@ -5,6 +5,7 @@ export {
   relative,
   isAbsolute,
   sep,
+  resolve,
 } from "node:path";
 export { randomUUID } from "node:crypto";
 export { runGit } from "./node/git-process.ts";
@@ -20,6 +21,7 @@ export {
 export {
   readdir,
   rm,
+  rmdir,
   mkdir,
   realpath,
   stat,

@@ -4,6 +4,8 @@ import {
   int,
   local,
   method,
+  nullable,
+  opt,
   newWorktreeSchema,
   obj,
   oneOf,
@@ -34,38 +36,59 @@ export const worktree = obj({
   createdAt: int(),
 });
 export type Worktree = Static<typeof worktree>;
-export const worktreeStatus = obj({
+/** What removing a worktree would lose, as the owner confirms it. */
+const losses = {
   /** Porcelain entries, untracked files included. */
   changes: int({ min: 0 }),
+  /** Ignored files and folders, such as `.env` or `node_modules/`: removing deletes them too. */
+  ignored: int({ min: 0 }),
   /** Commits of the git branch that no other branch or remote ref holds. */
   uniqueCommits: int({ min: 0 }),
+};
+export const worktreeStatus = obj({
+  ...losses,
+  /** The git branch the checkout is on (`null`: a detached HEAD). Removal needs it to be the worktree's own. */
+  head: nullable(str()),
 });
 export type WorktreeStatus = Static<typeof worktreeStatus>;
+export const confirmedLosses = obj(losses);
+export type ConfirmedLosses = Static<typeof confirmedLosses>;
 const status = method(obj({ id }), worktreeStatus);
 const remove = method(
   obj({
     id,
     deleteBranch: bool(),
-    /** What the owner saw and confirmed; more of either is refused as `worktree_changed`. */
-    confirmed: worktreeStatus,
+    /** What the owner saw and confirmed; more of any is refused as `worktree_changed`. */
+    confirmed: confirmedLosses,
   }),
-  obj({ branchDeleted: bool() }),
+  obj({
+    branchDeleted: bool(),
+    /** Why the git branch was kept although the owner asked to delete it; the checkout is gone either way. */
+    branchKept: opt(str()),
+  }),
 );
+const lease = obj({ lease: str() });
 const worktrees = arr(worktree);
 export const WorktreeData = local("alex.worktree-data", {
   version: 1,
   params: {},
   members: {
     worktrees,
-    /** Idempotent by `id`: a ready row with the same git branch answers itself. */
+    /** Idempotent by `id`: a ready row with the same git branch answers itself, with `created: false`. */
     create: method(
       obj({ id, projectId: str(), worktree: newWorktreeSchema }),
-      obj({ worktree, cwd: str() }),
+      obj({ worktree, cwd: str(), created: bool() }),
     ),
-    /** Rolls back the create of `id` whose conversation failed to start. */
+    /**
+     * Removes the worktree `id` that a create made (`created: true`) for a conversation whose start was refused
+     * before any input was admitted. It removes nothing unless the checkout is still exactly as git made it.
+     */
     rollback: method(obj({ id })),
     status,
     remove,
+    /** Admits input to conversation `id`: refused once its worktree is gone; a removal waits for the end of its admission. */
+    admit: method(obj({ id: str() }), lease),
+    endAdmission: method(obj({ id: str(), lease: str() })),
   },
 });
 export const Worktrees = remote("alex.worktrees", {
@@ -76,6 +99,13 @@ export const Worktrees = remote("alex.worktrees", {
     owner: {
       state: { worktrees },
       methods: { status, remove },
+    },
+    /** A worker admits its own conversation's input; the conversation comes from its principal. */
+    worker: {
+      methods: {
+        admit: method(obj({}), lease),
+        endAdmission: method(lease),
+      },
     },
   },
 });

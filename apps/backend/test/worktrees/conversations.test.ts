@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { until } from "@alex/app/v1";
+import { expectVariant, until } from "@alex/app/v1";
 import { ctx } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { workerFixture } from "#support/workers.ts";
@@ -30,7 +30,10 @@ async function setup(
     await repo.close();
   });
   const projects = await f.client.get(Projects, {}, ctx);
-  const worktrees = await f.client.get(Worktrees, {}, ctx);
+  const worktrees = expectVariant(
+    await f.client.get(Worktrees, {}, ctx),
+    "owner",
+  );
   return { f, repo, projects, worktrees };
 }
 
@@ -137,10 +140,32 @@ test("worktrees: subfolders, the project folder by default, rollback, and a busy
   await until(statuses.statuses, (s) => s[id]?.working === true, ctx);
   await assert.rejects(
     worktrees.remove(
-      { id, deleteBranch: false, confirmed: { changes: 0, uniqueCommits: 0 } },
+      {
+        id,
+        deleteBranch: false,
+        confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
+      },
       ctx,
     ),
     /Stop it first/,
   );
   await working.chat.stop({}, ctx);
+  await until(statuses.statuses, (s) => s[id]?.working === false, ctx);
+  await worktrees.remove(
+    {
+      id,
+      deleteBranch: true,
+      confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
+    },
+    ctx,
+  );
+  // A page that still holds the conversation can't send to it: the worker refuses the input.
+  const chat = expectVariant(working.chat, "owner");
+  await assert.rejects(
+    chat.send(
+      { content: "After removal", requestId: "late", whenBusy: "steer" },
+      ctx,
+    ),
+    (error: Error & { code?: string }) => error.code === "worktree_removed",
+  );
 });

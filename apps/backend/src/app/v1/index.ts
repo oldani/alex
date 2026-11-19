@@ -135,6 +135,8 @@ export type ErrorCode =
   | "worktree_not_found"
   | "worktree_busy"
   | "worktree_changed"
+  | "worktree_moved"
+  | "worktree_removed"
   | "commit_not_found"
   | "conversation_not_found"
   | "conversation_busy"

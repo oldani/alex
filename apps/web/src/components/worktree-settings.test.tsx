@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { PluginError } from "@alex/app/v1";
 import type { Worktree, WorktreeStatus } from "@plugins/worktrees/contract";
-import { removeWorktree } from "@/features/worktrees/commands";
+import { removeWorktree, worktreeStatus } from "@/features/worktrees/commands";
 import { RemoveWorktreeDialog } from "./worktree-settings";
 
 vi.mock("@/features/worktrees/commands", () => ({
@@ -24,19 +24,23 @@ const worktree: Worktree = {
   missing: false,
   createdAt: 1,
 };
-let closed = 0;
-function Harness({ initial }: { initial: WorktreeStatus }) {
-  const [status, setStatus] = useState(initial);
+const status = (change: Partial<WorktreeStatus> = {}): WorktreeStatus => ({
+  changes: 0,
+  ignored: 0,
+  uniqueCommits: 0,
+  head: worktree.branch,
+  ...change,
+});
+let closed: unknown[] = [];
+function Harness() {
   const [open, setOpen] = useState(true);
   return (
     <RemoveWorktreeDialog
       worktree={open ? worktree : undefined}
-      loaded={{ status }}
-      onClose={() => {
-        closed++;
+      onClose={(result) => {
+        closed.push(result);
         setOpen(false);
       }}
-      onStatus={(_, next) => setStatus(next)}
     />
   );
 }
@@ -45,13 +49,15 @@ let root: ReturnType<typeof createRoot> | undefined;
 afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
-  closed = 0;
+  closed = [];
   vi.mocked(removeWorktree).mockReset();
+  vi.mocked(worktreeStatus).mockReset();
 });
 async function render(initial: WorktreeStatus) {
+  vi.mocked(worktreeStatus).mockResolvedValueOnce(initial);
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root?.render(<Harness initial={initial} />));
+  await act(async () => root?.render(<Harness />));
 }
 const dialog = () => document.querySelector('[role="alertdialog"]');
 const checkbox = () => document.querySelector<HTMLElement>('[role="checkbox"]');
@@ -63,31 +69,34 @@ const button = (label: string) => {
   return found;
 };
 
-it("deletes the git branch by default only when no other ref holds its commits", async () => {
+it("reads fresh numbers, and deletes the git branch by default only when no other ref holds its commits", async () => {
   vi.mocked(removeWorktree).mockResolvedValue({ branchDeleted: true });
-  await render({ changes: 0, uniqueCommits: 0 });
+  await render(status());
+  expect(worktreeStatus).toHaveBeenCalledExactlyOnceWith("w");
   expect(checkbox()?.getAttribute("aria-checked")).toBe("true");
   await act(async () => button("Remove worktree").click());
   expect(removeWorktree).toHaveBeenCalledExactlyOnceWith({
     id: "w",
     deleteBranch: true,
-    confirmed: { changes: 0, uniqueCommits: 0 },
+    confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
   });
-  expect(closed).toBe(1);
+  expect(closed).toEqual([{ branchDeleted: true }]);
 });
 
-it("says what is lost, and asks again with the new numbers when the worktree changed", async () => {
+it("says what is lost, ignored files included, and asks again with the new numbers when the worktree changed", async () => {
   vi.mocked(removeWorktree)
     .mockRejectedValueOnce(
-      new PluginError("worktree_changed", "changed", {
-        changes: 3,
-        uniqueCommits: 2,
-      }),
+      new PluginError(
+        "worktree_changed",
+        "changed",
+        status({ changes: 3, ignored: 1, uniqueCommits: 2 }),
+      ),
     )
     .mockResolvedValueOnce({ branchDeleted: false });
-  await render({ changes: 1, uniqueCommits: 2 });
+  await render(status({ changes: 1, uniqueCommits: 2 }));
   expect(checkbox()?.getAttribute("aria-checked")).toBe("false");
   expect(dialog()?.textContent).toContain("1 uncommitted change will be lost");
+  expect(dialog()?.textContent).not.toContain("ignored");
   expect(dialog()?.textContent).not.toContain("no other branch");
   await act(async () => checkbox()?.click());
   expect(dialog()?.textContent).toContain(
@@ -96,21 +105,30 @@ it("says what is lost, and asks again with the new numbers when the worktree cha
   await act(async () => checkbox()?.click());
 
   await act(async () => button("Discard changes and remove").click());
-  expect(closed).toBe(0);
+  expect(closed).toEqual([]);
   expect(dialog()?.textContent).toContain("changed since you looked");
   expect(dialog()?.textContent).toContain("3 uncommitted changes will be lost");
+  expect(dialog()?.textContent).toContain(
+    "1 ignored file or folder, such as .env or node_modules, will be deleted",
+  );
   await act(async () => button("Discard changes and remove").click());
   expect(vi.mocked(removeWorktree).mock.calls.map(([input]) => input)).toEqual([
     {
       id: "w",
       deleteBranch: false,
-      confirmed: { changes: 1, uniqueCommits: 2 },
+      confirmed: { changes: 1, ignored: 0, uniqueCommits: 2 },
     },
     {
       id: "w",
       deleteBranch: false,
-      confirmed: { changes: 3, uniqueCommits: 2 },
+      confirmed: { changes: 3, ignored: 1, uniqueCommits: 2 },
     },
   ]);
-  expect(closed).toBe(1);
+  expect(closed).toHaveLength(1);
+});
+
+it("won't remove a checkout that left its git branch", async () => {
+  await render(status({ head: null }));
+  expect(dialog()?.textContent).toContain("on a detached HEAD");
+  expect(button("Remove worktree").disabled).toBe(true);
 });

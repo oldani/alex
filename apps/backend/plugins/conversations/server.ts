@@ -11,6 +11,7 @@ import {
   requireOwner,
   ownerMethods,
   domainError,
+  PluginError,
   forbidden,
   invalid,
   inVariant,
@@ -67,6 +68,9 @@ const RowsV1 = defineTable("conversations", {
 const Rows = evolveTable(RowsV1, (t) =>
   t.add("requestId", str({ default: "" })),
 );
+/** Refusals a send gives before it admits anything, so the conversation never ran. */
+const refusedBeforeAdmission = (error: unknown) =>
+  error instanceof PluginError && error.code === "model_unavailable";
 export default defineFacet((host) => {
   host.serve(Catalog, (_, self) => {
     const info = self.get(ServerInfo, {}),
@@ -183,13 +187,16 @@ export default defineFacet((host) => {
           );
         cwd = project.path;
       }
+      // Whether this call made the worktree: only then may its failure take the worktree back.
+      let created = false;
       if (input.worktree && input.projectId)
-        cwd = (
-          await worktrees.create(
-            { id, projectId: input.projectId, worktree: input.worktree },
-            withoutAbortSignal(ctx),
-          )
-        ).cwd;
+        ({ cwd, created } = await worktrees.create(
+          { id, projectId: input.projectId, worktree: input.worktree },
+          withoutAbortSignal(ctx),
+        ));
+      /** Rolls back this call's worktree; the worktrees plugin also keeps any checkout that isn't fresh. */
+      const rollback = (cleanup: Context) =>
+        created ? worktrees.rollback({ id }, cleanup) : Promise.resolve(null);
       const content = textOf(input.content);
       try {
         const fresh = await self.tx(async (tx) => {
@@ -220,10 +227,13 @@ export default defineFacet((host) => {
         }, ctx);
         if (!fresh) return retried(input, ctx);
       } catch (error) {
-        await worktrees.rollback({ id }, withoutAbortSignal(ctx));
+        await rollback(withoutAbortSignal(ctx));
         throw error;
       }
       added(id);
+      // Set once the send is under way: after that, a failure can come after the input was admitted (a status
+      // report that failed), so only a refusal that comes before admission still proves no work happened.
+      let sending = false;
       try {
         if (!input.projectId) await privateDirectory(cwd);
         // A page's early hold may have given up waiting for this row: start its worker again.
@@ -232,12 +242,23 @@ export default defineFacet((host) => {
           "failed"
         )
           await workers().retry(id, ctx);
-        return await retried(input, ctx);
+        const target = await chat(id, ctx);
+        sending = true;
+        const { submissionId } = await target.send(
+          {
+            content: input.content,
+            requestId: input.requestId,
+            whenBusy: "steer",
+          },
+          withoutAbortSignal(ctx),
+        );
+        return { conversationId: id, submissionId };
       } catch (error) {
         const cleanup = withoutAbortSignal(ctx);
         await self.tx((tx) => tx.delete(rows, { id }), cleanup);
         await removeData(id, !input.projectId, cleanup);
-        await worktrees.rollback({ id }, cleanup);
+        // An ambiguous failure keeps the worktree: it shows in Settings as **Conversation deleted**.
+        if (!sending || refusedBeforeAdmission(error)) await rollback(cleanup);
         throw error;
       }
     }

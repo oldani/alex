@@ -324,27 +324,50 @@ without a project never get one. The choice lives in the draft's URL
 - **Writes to `.git`.** Alex writes to a project's `.git` only for worktrees:
   `git worktree add/remove/prune`, and `git branch -D` when the owner asks.
 - **Creating.** `WorktreeData.create` is idempotent by ID: a ready row with the
-  same git branch answers itself. Mutations of one ID run one at a time. A row
-  is `creating` until git finishes. If git fails, the same call removes what
-  it made. If the conversation's first send fails, `rollback` removes the
-  worktree and its git branch (if it hasn't moved), because no conversation
-  ever used it.
-- **Crash recovery.** At start, a `creating` row whose folder is a finished
-  work tree becomes `ready` and shows in Settings. Otherwise only git's
-  half-made metadata, the unmoved git branch, and the empty folder go. Startup
-  never removes a finished worktree.
+  same git branch answers itself, with `created: false`. Mutations and
+  admissions of one ID run one at a time. A row is `creating` until git
+  finishes. If `git worktree add` fails, the same call removes what it made;
+  the git branch goes only if it didn't exist when the call began.
+- **Rollback needs proof.** `Conversations.create` rolls back only a worktree
+  its own call created, and only when the start provably admitted nothing:
+  it failed before the send, or the send refused with `model_unavailable`.
+  Any later failure is ambiguous (a status report can fail after the input
+  committed), so the worktree stays, shown in Settings as **Conversation
+  deleted**. `rollback` itself removes only a checkout exactly as git made
+  it: on its git branch, at its base, with no changes or ignored files.
+- **Crash recovery.** At start, only a `creating` row whose folder isn't there
+  proves git made nothing: git's metadata is pruned and the row goes. Any
+  other `creating` row becomes `ready` and shows in Settings. Startup never
+  deletes a git branch, since its existence doesn't prove Alex made it, and
+  removes the `<id>` folder only when it is empty.
+- **Admission.** The `worktrees` worker facet contributes an input gate. Each
+  send or continue asks the server to `admit` it, which refuses with
+  `worktree_removed` once the worktree is removed or its folder is gone, so a
+  page that still holds the conversation can't send to it. An admission holds
+  a lease until the input committed and the worker reported its status; a
+  lease a crashed worker never ended lapses after 60 seconds. Removal runs on
+  the same per-ID chain and refuses while the conversation works or a lease is
+  held, checked again after git's reads. A run that Durable resumes after a
+  restart starts without admission.
 - **Removal only from Settings.** Deleting a conversation, also through
   **Delete all settled…**, leaves its worktree; Settings then shows
-  **Conversation deleted**. **Settings → Worktrees** lists each worktree with
-  its uncommitted changes and the commits no other branch or remote ref
-  holds. **Remove…** is refused while the conversation works
-  (`worktree_busy`). It keeps the git branch unless the owner checks **Also
-  delete branch**, which starts checked only without unique commits. The
-  server counts again and refuses more changes or commits than the owner
-  confirmed (`worktree_changed`), and the dialog asks again with the new
-  numbers. A removed row stays as `removed`, so the conversation shows
-  **Worktree removed** (or **Worktree folder not found** for a folder deleted
-  by hand) and can't send.
+  **Conversation deleted**. **Settings → Worktrees** lists each worktree.
+  **Remove…** reads its status when the dialog opens: uncommitted changes,
+  ignored files and folders (such as `.env` or `node_modules/`, which removal
+  deletes too), the commits no other branch or remote ref holds, and the git
+  branch the checkout is on. A checkout on another git branch or a detached
+  HEAD can't be removed (`worktree_moved`) until it is back on its own,
+  because its commits wouldn't be counted. Removal is refused while the
+  conversation works (`worktree_busy`). It keeps the git branch unless the
+  owner checks **Also delete branch**, which starts checked only without
+  unique commits. The server counts again and refuses more changes, ignored
+  files, or commits than the owner confirmed (`worktree_changed`), and the
+  dialog asks again with the new numbers. Once the checkout is gone, the row
+  becomes `removed`, before the optional git branch cleanup: if git refuses
+  to delete the branch, such as when it's checked out elsewhere, the removal
+  still succeeds and says the branch was kept. A removed row stays, so the
+  conversation shows **Worktree removed** (or **Worktree folder not found**
+  for a folder deleted by hand) and can't send.
 - **Branches share it.** Every `/tree` branch of the conversation works in
   the same worktree on the same git branch. Picking an earlier point doesn't
   revert files. In UI text next to a worktree, "branch" means the git branch.

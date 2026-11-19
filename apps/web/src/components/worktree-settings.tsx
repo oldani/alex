@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FolderGit2, RefreshCw } from "lucide-react";
+import { FolderGit2 } from "lucide-react";
 import { PluginError } from "@alex/app/v1";
 import type { Worktree, WorktreeStatus } from "@plugins/worktrees/contract";
 import type { ProjectsData } from "@/features/projects/use-projects";
@@ -36,8 +36,6 @@ import { Spinner } from "@/components/ui/spinner";
 
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
-/** A worktree's status, as loaded: the numbers, or why they couldn't be read. */
-type Loaded = { status?: WorktreeStatus; error?: string };
 /** A conversation's title, `null` once it is known to be deleted. */
 type Titles = Record<string, string | null>;
 
@@ -54,27 +52,9 @@ export function WorktreeSettings({
   onOpenConversation: (id: string) => void;
 }) {
   const ready = worktrees.worktrees.filter((w) => w.state === "ready");
-  const [statuses, setStatuses] = useState<Record<string, Loaded>>({});
   const [fetched, setFetched] = useState<Titles>({});
   const [removing, setRemoving] = useState<Worktree>();
-  async function load(id: string) {
-    setStatuses((all) => ({ ...all, [id]: {} }));
-    try {
-      const status = await worktreeStatus(id);
-      setStatuses((all) => ({ ...all, [id]: { status } }));
-    } catch (error) {
-      setStatuses((all) => ({ ...all, [id]: { error: errorMessage(error) } }));
-    }
-  }
-  const missingStatus = ready
-    .filter((w) => !(w.id in statuses))
-    .map((w) => w.id)
-    .join(",");
-  // Loaded when the section opens, and for each worktree that appears while it is open.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the IDs without a status.
-  useEffect(() => {
-    for (const id of missingStatus.split(",").filter(Boolean)) void load(id);
-  }, [missingStatus]);
+  const [notice, setNotice] = useState("");
   const unknownTitles = ready
     .filter((w) => !listed.has(w.id) && !(w.id in fetched))
     .map((w) => w.id)
@@ -112,6 +92,11 @@ export function WorktreeSettings({
   );
   return (
     <>
+      {notice && (
+        <Alert>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      )}
       {worktrees.error && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-col items-start gap-3">
@@ -145,10 +130,11 @@ export function WorktreeSettings({
                 key={worktree.id}
                 worktree={worktree}
                 title={title(worktree.id)}
-                loaded={statuses[worktree.id]}
-                onRefresh={() => void load(worktree.id)}
                 onOpen={() => onOpenConversation(worktree.id)}
-                onRemove={() => setRemoving(worktree)}
+                onRemove={() => {
+                  setNotice("");
+                  setRemoving(worktree);
+                }}
               />
             ))}
           </SettingsGroup>
@@ -163,11 +149,10 @@ export function WorktreeSettings({
       )}
       <RemoveWorktreeDialog
         worktree={removing}
-        loaded={removing && statuses[removing.id]}
-        onClose={() => setRemoving(undefined)}
-        onStatus={(id, status) =>
-          setStatuses((all) => ({ ...all, [id]: { status } }))
-        }
+        onClose={(result) => {
+          setRemoving(undefined);
+          if (result?.branchKept) setNotice(result.branchKept);
+        }}
       />
     </>
   );
@@ -176,20 +161,15 @@ export function WorktreeSettings({
 function WorktreeRow({
   worktree,
   title,
-  loaded,
-  onRefresh,
   onOpen,
   onRemove,
 }: {
   worktree: Worktree;
   /** `null` once the conversation is known to be deleted; `undefined` while unknown. */
   title: string | null | undefined;
-  loaded: Loaded | undefined;
-  onRefresh: () => void;
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const status = loaded?.status;
   return (
     <Item>
       <ItemMedia
@@ -211,28 +191,6 @@ function WorktreeRow({
         </ItemDescription>
         <ItemDescription className="truncate">
           {title === null ? "Conversation deleted" : (title ?? "…")}
-        </ItemDescription>
-        <ItemDescription className="flex items-center gap-1">
-          {status ? (
-            <span>
-              {plural(status.changes, "uncommitted change")} ·{" "}
-              {plural(status.uniqueCommits, "commit")} only on this git branch
-            </span>
-          ) : loaded?.error ? (
-            <span className="text-destructive">{loaded.error}</span>
-          ) : (
-            <span className="flex items-center gap-2">
-              <Spinner /> Checking changes…
-            </span>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Refresh ${worktree.branch}`}
-            onClick={onRefresh}
-          >
-            <RefreshCw />
-          </Button>
         </ItemDescription>
       </ItemContent>
       <ItemFooter className="justify-start gap-2">
@@ -258,31 +216,45 @@ function WorktreeRow({
 }
 
 /**
- * Confirms removing `worktree`, saying what it loses. The server checks the numbers again and refuses more than the
- * owner confirmed (`worktree_changed`); the dialog then shows the new numbers and asks again.
+ * Confirms removing `worktree`, saying what it loses, from numbers read when it opens. The server reads them again
+ * and refuses more than the owner confirmed (`worktree_changed`); the dialog then shows the new numbers and asks
+ * again. A checkout that left its git branch can't be removed until it's back on it.
  */
 export function RemoveWorktreeDialog({
   worktree,
-  loaded,
   onClose,
-  onStatus,
 }: {
   worktree: Worktree | undefined;
-  loaded: Loaded | undefined;
-  onClose: () => void;
-  onStatus: (id: string, status: WorktreeStatus) => void;
+  /** With the removal's result, or nothing when cancelled. */
+  onClose: (result?: { branchDeleted: boolean; branchKept?: string }) => void;
 }) {
-  const status = loaded?.status;
+  const [status, setStatus] = useState<WorktreeStatus>();
   const [deleteBranch, setDeleteBranch] = useState<boolean>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [changed, setChanged] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each opening starts over.
+  const id = worktree?.id;
+  // Each opening starts over from fresh numbers.
   useEffect(() => {
+    setStatus(undefined);
     setDeleteBranch(undefined);
     setError("");
     setChanged(false);
-  }, [worktree?.id]);
+    if (!id) return;
+    let current = true;
+    worktreeStatus(id).then(
+      (value) => {
+        if (current) setStatus(value);
+      },
+      (reason) => {
+        if (current) setError(errorMessage(reason));
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [id]);
+  const moved = !!worktree && !!status && status.head !== worktree.branch;
   // The git branch goes too by default only when no other ref holds its commits.
   const deleting = deleteBranch ?? status?.uniqueCommits === 0;
   async function confirm() {
@@ -290,20 +262,20 @@ export function RemoveWorktreeDialog({
     setBusy(true);
     setError("");
     try {
-      await removeWorktree({
-        id: worktree.id,
-        deleteBranch: deleting,
-        confirmed: status,
-      });
-      onClose();
+      const { changes, ignored, uniqueCommits } = status;
+      onClose(
+        await removeWorktree({
+          id: worktree.id,
+          deleteBranch: deleting,
+          confirmed: { changes, ignored, uniqueCommits },
+        }),
+      );
     } catch (reason) {
-      if (reason instanceof PluginError && reason.code === "worktree_changed") {
-        onStatus(worktree.id, reason.details as WorktreeStatus);
-        setChanged(true);
-      } else if (
-        reason instanceof PluginError &&
-        reason.code === "worktree_busy"
-      )
+      const code = reason instanceof PluginError ? reason.code : undefined;
+      if (code === "worktree_changed" || code === "worktree_moved") {
+        setStatus((reason as PluginError).details as WorktreeStatus);
+        setChanged(code === "worktree_changed");
+      } else if (code === "worktree_busy")
         setError("Stop the conversation first.");
       else setError(errorMessage(reason));
     } finally {
@@ -331,20 +303,35 @@ export function RemoveWorktreeDialog({
           </p>
         )}
         {!status ? (
-          loaded?.error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {loaded.error}
-            </p>
-          ) : (
+          !error && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <Spinner /> Checking changes…
             </p>
           )
+        ) : moved ? (
+          <p role="alert" className="text-sm text-destructive">
+            The worktree is{" "}
+            {status.head === null
+              ? "on a detached HEAD"
+              : `on git branch ${status.head}`}
+            , not {worktree?.branch}. Switch it back to {worktree?.branch}, or
+            keep its commits on a branch, before you remove it.
+          </p>
         ) : (
           <>
             {status.changes > 0 && (
               <p className="text-sm text-destructive">
                 {plural(status.changes, "uncommitted change")} will be lost.
+              </p>
+            )}
+            {status.ignored > 0 && (
+              <p className="text-sm text-destructive">
+                {plural(
+                  status.ignored,
+                  "ignored file or folder",
+                  "ignored files or folders",
+                )}
+                , such as .env or node_modules, will be deleted.
               </p>
             )}
             <Field orientation="horizontal">
@@ -374,12 +361,12 @@ export function RemoveWorktreeDialog({
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <Button
             variant="destructive"
-            disabled={busy || !status}
+            disabled={busy || !status || moved}
             onClick={() => void confirm()}
           >
             {busy
               ? "Removing…"
-              : status && status.changes > 0
+              : status && (status.changes > 0 || status.ignored > 0)
                 ? "Discard changes and remove"
                 : "Remove worktree"}
           </Button>

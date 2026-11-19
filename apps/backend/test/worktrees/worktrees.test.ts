@@ -3,7 +3,7 @@ import test from "node:test";
 import { access, chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
-import { until } from "@alex/app/v1";
+import { expectVariant, until } from "@alex/app/v1";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
@@ -25,7 +25,10 @@ async function open(home: string) {
   });
   const { client } = await clientOf(server.host);
   const data = await server.host.get(WorktreeData, {}, ctx);
-  const worktrees = await client.get(Worktrees, {}, ctx);
+  const worktrees = expectVariant(
+    await client.get(Worktrees, {}, ctx),
+    "owner",
+  );
   const projects = await client.get(Projects, {}, ctx);
   return {
     server,
@@ -94,7 +97,11 @@ test("create checks out a new git branch in ALEX_HOME, once per ID", async (t) =
     f.repo.git("-C", created.worktree.path, ...args);
   assert.equal(await inTree("symbolic-ref", "--short", "HEAD"), "alex/first");
   assert.equal(await inTree("rev-parse", "HEAD"), head);
-  assert.deepEqual(await f.create({ id, branch: "alex/first" }), created);
+  assert.equal(created.created, true);
+  assert.deepEqual(await f.create({ id, branch: "alex/first" }), {
+    ...created,
+    created: false,
+  });
   await assert.rejects(f.create({ id, branch: "alex/other" }), /already/);
   await until(
     f.alex.worktrees.worktrees,
@@ -135,13 +142,13 @@ test("a git branch based on a remote ref has no upstream", async (t) => {
 test("remove: confirmed numbers, the git branch, and a folder deleted by hand", async (t) => {
   const f = await fixture(t);
   const { worktrees } = f.alex;
-  const zero = { changes: 0, uniqueCommits: 0 };
+  const zero = { changes: 0, ignored: 0, uniqueCommits: 0 };
 
   const clean = await f.create({ branch: "alex/clean" });
-  assert.deepEqual(
-    await worktrees.status({ id: clean.worktree.id }, ctx),
-    zero,
-  );
+  assert.deepEqual(await worktrees.status({ id: clean.worktree.id }, ctx), {
+    ...zero,
+    head: "alex/clean",
+  });
   assert.deepEqual(
     await worktrees.remove(
       { id: clean.worktree.id, deleteBranch: true, confirmed: zero },
@@ -154,13 +161,12 @@ test("remove: confirmed numbers, the git branch, and a folder deleted by hand", 
     false,
   );
   assert.equal(await f.repo.git("branch", "--list", "alex/clean"), "");
-  const removed = await until(
+  await until(
     worktrees.worktrees,
     (rows) =>
       rows.some((r) => r.id === clean.worktree.id && r.state === "removed"),
     ctx,
   );
-  assert.ok(removed);
   await assert.rejects(
     worktrees.status({ id: clean.worktree.id }, ctx),
     /not found/,
@@ -169,31 +175,46 @@ test("remove: confirmed numbers, the git branch, and a folder deleted by hand", 
   const dirty = await f.create({ branch: "alex/dirty" });
   const id = dirty.worktree.id;
   const inTree = (...args: string[]) => f.repo.git("-C", dirty.cwd, ...args);
-  await writeFile(join(dirty.cwd, "c.txt"), "c\n");
-  await inTree("add", "c.txt");
-  await inTree("commit", "-qm", "c");
+  await writeFile(join(dirty.cwd, ".gitignore"), ".env\n");
+  await inTree("add", ".gitignore");
+  await inTree("commit", "-qm", "ignore");
   await writeFile(join(dirty.cwd, "a.txt"), "changed\n");
   await writeFile(join(dirty.cwd, "new.txt"), "new\n");
+  await writeFile(join(dirty.cwd, ".env"), "SECRET=1\n");
   const status = await worktrees.status({ id }, ctx);
-  assert.deepEqual(status, { changes: 2, uniqueCommits: 1 });
+  assert.deepEqual(status, {
+    changes: 2,
+    ignored: 1,
+    uniqueCommits: 1,
+    head: "alex/dirty",
+  });
+  const { head: _head, ...seen } = status;
   await assert.rejects(
     worktrees.remove({ id, deleteBranch: false, confirmed: zero }, ctx),
     (error: Error & { code?: string; details?: unknown }) =>
       error.code === "worktree_changed" &&
       JSON.stringify(error.details) === JSON.stringify(status),
   );
-  // Without deleting the git branch, its commits don't count.
+  // An ignored `.env` the owner didn't confirm is refused too.
   await assert.rejects(
     worktrees.remove(
-      { id, deleteBranch: true, confirmed: { changes: 2, uniqueCommits: 0 } },
+      { id, deleteBranch: false, confirmed: { ...seen, ignored: 0 } },
       ctx,
     ),
     /changed/,
   );
-  assert.equal(await exists(dirty.cwd), true);
+  // Without deleting the git branch, its commits don't count.
+  await assert.rejects(
+    worktrees.remove(
+      { id, deleteBranch: true, confirmed: { ...seen, uniqueCommits: 0 } },
+      ctx,
+    ),
+    /changed/,
+  );
+  assert.equal(await exists(join(dirty.cwd, ".env")), true);
   assert.deepEqual(
     await worktrees.remove(
-      { id, deleteBranch: false, confirmed: { changes: 2, uniqueCommits: 0 } },
+      { id, deleteBranch: false, confirmed: { ...seen, uniqueCommits: 0 } },
       ctx,
     ),
     { branchDeleted: false },
@@ -219,6 +240,66 @@ test("remove: confirmed numbers, the git branch, and a folder deleted by hand", 
     ctx,
   );
   assert.ok(!(await f.repo.git("worktree", "list")).includes(gone.worktree.id));
+});
+
+test("remove refuses a checkout that left its git branch, and keeps a git branch git won't delete", async (t) => {
+  const f = await fixture(t);
+  const { worktrees } = f.alex;
+  const zero = { changes: 0, ignored: 0, uniqueCommits: 0 };
+  // A clean detached checkout with a commit no branch holds: the git branch itself has none.
+  const detached = await f.create({ branch: "alex/detached" });
+  const inTree = (...args: string[]) => f.repo.git("-C", detached.cwd, ...args);
+  await inTree("checkout", "-q", "--detach");
+  await inTree("commit", "-q", "--allow-empty", "-m", "only here");
+  const status = await worktrees.status({ id: detached.worktree.id }, ctx);
+  assert.deepEqual(status, { ...zero, head: null });
+  await assert.rejects(
+    worktrees.remove(
+      { id: detached.worktree.id, deleteBranch: true, confirmed: zero },
+      ctx,
+    ),
+    (error: Error & { code?: string }) => error.code === "worktree_moved",
+  );
+  assert.equal(await exists(detached.cwd), true);
+
+  // Checked out in the main checkout too, the git branch outlives its worktree.
+  const shared = await f.create({ branch: "alex/shared" });
+  await f.repo.git("checkout", "-q", "--ignore-other-worktrees", "alex/shared");
+  const removed = await worktrees.remove(
+    { id: shared.worktree.id, deleteBranch: true, confirmed: zero },
+    ctx,
+  );
+  assert.equal(removed.branchDeleted, false);
+  assert.match(
+    removed.branchKept ?? "",
+    /Worktree removed\. Git branch "alex\/shared" was kept/,
+  );
+  assert.equal(await exists(shared.cwd), false);
+  await until(
+    worktrees.worktrees,
+    (rows) =>
+      rows.some((r) => r.id === shared.worktree.id && r.state === "removed"),
+    ctx,
+  );
+});
+
+test("rollback removes only a checkout exactly as git made it", async (t) => {
+  const f = await fixture(t);
+  const fresh = await f.create({ branch: "alex/fresh" });
+  await f.alex.data.rollback({ id: fresh.worktree.id }, ctx);
+  assert.equal(
+    await exists(join(f.home, "worktrees", fresh.worktree.id)),
+    false,
+  );
+  assert.equal(await f.repo.git("branch", "--list", "alex/fresh"), "");
+  const used = await f.create({ branch: "alex/used" });
+  await writeFile(join(used.cwd, "work.txt"), "work\n");
+  await f.alex.data.rollback({ id: used.worktree.id }, ctx);
+  assert.equal(await exists(join(used.cwd, "work.txt")), true);
+  assert.equal(
+    (await f.alex.worktrees.status({ id: used.worktree.id }, ctx)).changes,
+    1,
+  );
 });
 
 test("startup keeps a finished checkout, prunes a half-made one, and leaves missing folders", {
@@ -272,6 +353,30 @@ test("startup keeps a finished checkout, prunes a half-made one, and leaves miss
     rows.some((r) => r.id === halfMade),
     false,
   );
-  assert.equal(await f.repo.git("branch", "--list", "alex/half"), "");
+  // That the git branch exists doesn't prove Alex made it: it stays.
+  assert.equal(await f.repo.git("branch", "--list", "alex/half"), "alex/half");
   assert.ok(!(await f.repo.git("worktree", "list")).includes(halfMade));
+});
+
+test("an admission in progress holds off a removal, and a removed worktree admits nothing", async (t) => {
+  const f = await fixture(t);
+  const zero = { changes: 0, ignored: 0, uniqueCommits: 0 };
+  const { worktree } = await f.create({ branch: "alex/admitted" });
+  const { lease } = await f.alex.data.admit({ id: worktree.id }, ctx);
+  await assert.rejects(
+    f.alex.worktrees.remove(
+      { id: worktree.id, deleteBranch: false, confirmed: zero },
+      ctx,
+    ),
+    (error: Error & { code?: string }) => error.code === "worktree_busy",
+  );
+  await f.alex.data.endAdmission({ id: worktree.id, lease }, ctx);
+  await f.alex.worktrees.remove(
+    { id: worktree.id, deleteBranch: false, confirmed: zero },
+    ctx,
+  );
+  await assert.rejects(
+    f.alex.data.admit({ id: worktree.id }, ctx),
+    (error: Error & { code?: string }) => error.code === "worktree_removed",
+  );
 });

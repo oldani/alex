@@ -3,16 +3,31 @@ import {
   section,
   type Extension,
 } from "@earendil-works/pi-durable";
-import { defineFacet, local } from "@alex/app/v1";
+import { readFileSync } from "node:fs";
+import {
+  defineFacet,
+  expectVariant,
+  local,
+  type Ctx,
+  type Reference,
+} from "@alex/app/v1";
 import {
   dirname,
   isAbsolute,
   join,
   relative,
-  runGit,
+  resolve,
   sep,
+  withoutAbortSignal,
+  type Context,
 } from "@alex/app/v1/node";
-import { Extensions, WorkerProcess } from "@alex/app/v1/worker";
+import { Extensions, InputGates, WorkerProcess } from "@alex/app/v1/worker";
+import { Worktrees } from "./contract.ts";
+
+type WorkerWorktrees = Extract<
+  Reference<typeof Worktrees>,
+  { variant: "worker" }
+>;
 
 const WorktreePrompt = local("alex.worktree-prompt", {
   version: 1,
@@ -30,9 +45,30 @@ function inside(parent: string, path: string) {
     !isAbsolute(rest)
   );
 }
-async function git(cwd: string, args: string[]) {
-  const result = await runGit(args, { cwd });
-  return result.code === 0 ? result.stdout.toString().trim() : null;
+/**
+ * The worktree `cwd` works in, if it is under `<home>/worktrees/<id>/<repo name>`: its git branch and the main
+ * checkout, read from git's files, so it is known before the first turn without running git.
+ */
+function worktreeOf(home: string, cwd: string) {
+  const holder = join(home, "worktrees");
+  if (!inside(holder, cwd)) return undefined;
+  const [id, name] = relative(holder, cwd).split(sep);
+  if (!id || !name) return undefined;
+  const root = join(holder, id, name);
+  try {
+    const link = readFileSync(join(root, ".git"), "utf8").trim();
+    if (!link.startsWith("gitdir: ")) return undefined;
+    const gitDir = resolve(root, link.slice("gitdir: ".length));
+    const head = readFileSync(join(gitDir, "HEAD"), "utf8").trim();
+    const ref = "ref: refs/heads/";
+    const common = readFileSync(join(gitDir, "commondir"), "utf8").trim();
+    return {
+      branch: head.startsWith(ref) ? head.slice(ref.length) : undefined,
+      main: dirname(resolve(gitDir, common)),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /** The `worktree` prompt section; its text stays the same across turns, so it keeps the prompt cache. */
@@ -40,25 +76,34 @@ export function worktreeSection(cwd: string, branch: string, main: string) {
   return `This conversation works in its own git worktree at \`${cwd}\`, on git branch \`${branch}\`. The project's main checkout is at \`${main}\`. Make your changes here, not there, and don't switch git branches in this worktree. The worktree started without untracked files such as dependencies or \`.env\`; install or create what you need. Commit your work on this branch.`;
 }
 
-/** A conversation working in a worktree (under `<ALEX_HOME>/worktrees/`) learns where it is and what that means. */
+/**
+ * A conversation working in a worktree (under `<ALEX_HOME>/worktrees/`) learns where it is and what that means, and
+ * its input is admitted only while the worktree is there: the server refuses it once removed, and holds a removal
+ * off while input is being admitted.
+ */
 export default defineFacet((host) =>
   host.serve(WorktreePrompt, (_, self) => {
     const parts = self.registry(WorkerProcess);
+    /** In a worktree: the worker's parts. Read at each use; a conversation's folder never changes. */
+    const inWorktree = () => {
+      const worker = parts.value;
+      return worker &&
+        inside(join(worker.init.home, "worktrees"), worker.init.meta.cwd)
+        ? worker
+        : undefined;
+    };
+    // The gate exists from the start and decides at each call, so no send comes before it.
     const extensions = self.writable<Readonly<Record<string, Extension>>>({});
     self.contribute(Extensions, extensions);
-    // A conversation's folder never changes, so this is decided once, when the worker's parts are known.
+    // Synchronous, with no git process to wait for: set as this object activates, before any turn.
     self.open(
       async () => {
-        const worker = parts.value;
+        const worker = inWorktree();
         if (!worker) return;
         const { cwd } = worker.init.meta;
-        if (!inside(join(worker.init.home, "worktrees"), cwd)) return;
-        const [commonDir, branch] = await Promise.all([
-          git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
-          git(cwd, ["symbolic-ref", "--short", "HEAD"]),
-        ]);
-        if (!commonDir || !branch) return;
-        const text = worktreeSection(cwd, branch, dirname(commonDir));
+        const found = worktreeOf(worker.init.home, cwd);
+        if (!found?.branch) return;
+        const text = worktreeSection(cwd, found.branch, found.main);
         extensions.set({
           "alex.worktree": defineExtension({
             name: "alex.worktree",
@@ -68,6 +113,30 @@ export default defineFacet((host) =>
       },
       () => {},
     );
+    self.contribute(InputGates, {
+      "alex.worktree": async (context) => {
+        const worker = inWorktree();
+        if (!worker) return;
+        /** Calls the server's `Worktrees` as this worker, which names its own conversation. */
+        const server = <T>(
+          fn: (ref: WorkerWorktrees, ctx: Ctx) => Promise<T>,
+          on: Context,
+        ) =>
+          worker.root(
+            async (ctx) =>
+              fn(expectVariant(await ctx.get(Worktrees, {}), "worker"), ctx),
+            on,
+          );
+        const { lease } = await server(
+          (ref, ctx) => ref.admit({}, ctx),
+          context,
+        );
+        return () =>
+          server(async (ref, ctx) => {
+            await ref.endAdmission({ lease }, ctx);
+          }, withoutAbortSignal(context));
+      },
+    });
     return {};
   }),
 );

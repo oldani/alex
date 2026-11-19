@@ -53,8 +53,12 @@ export const HarnessConfig = defineRegistry<
   ModelConfig,
   ModelConfig | undefined
 >("alex.harness-config", { version: 1 });
-export const InputGates =
-  keyedRegistry<(ctx: Ctx) => Promise<void>>("alex.input-gates");
+/**
+ * Admits input (a send or a continue) before it commits: throwing refuses it. A gate may return a release, which runs
+ * once the input committed and the worker reported its status, or once admitting failed.
+ */
+export type InputGate = (ctx: Ctx) => Promise<void | (() => Promise<void>)>;
+export const InputGates = keyedRegistry<InputGate>("alex.input-gates");
 export const HarnessHost = local("alex.harness-host", {
   version: 1,
   params: {},

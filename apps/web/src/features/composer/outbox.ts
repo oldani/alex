@@ -13,7 +13,11 @@ import { isChordError, PluginError } from "@earendil-works/chord";
 import type { RenderItem } from "@/features/conversations/selectors";
 
 /** Plugin error codes that refuse a message for good: retrying cannot help. */
-const REFUSING_CODES = new Set(["model_unavailable", "conversation_deleted"]);
+const REFUSING_CODES = new Set([
+  "model_unavailable",
+  "conversation_deleted",
+  "worktree_removed",
+]);
 /** Whether a send's `error` refuses the message (it goes back to the composer); anything else is retried. */
 export const refused = (error: unknown) =>
   isChordError(error, "invalid") ||

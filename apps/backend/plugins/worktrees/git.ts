@@ -1,5 +1,5 @@
 import { domainError, type ErrorCode } from "@alex/app/v1";
-import { realpath, runGit } from "@alex/app/v1/node";
+import { realpath, runGit, stat } from "@alex/app/v1/node";
 
 /** Runs git in `cwd`: its stdout, or `null` when it exits nonzero. */
 async function run(cwd: string, args: string[], timeoutMs?: number) {
@@ -33,14 +33,25 @@ export async function topLevel(cwd: string) {
   const result = await run(cwd, ["rev-parse", "--show-toplevel"]);
   return result.ok ? result.stdout.trimEnd() : null;
 }
-/** Whether `path` is the root of a work tree that git finished creating (not a folder inside another one). */
-export async function isWorkTree(path: string) {
-  const root = await topLevel(path).catch(() => null);
-  return (
-    root !== null &&
-    (await realpath(root).catch(() => root)) ===
-      (await realpath(path).catch(() => path))
+/**
+ * What is at `path`: `absent` (nothing there), `worktree` (the root of a work tree git finished creating), or
+ * `unknown` (something is there, but git couldn't say it is that work tree). Only `absent` proves git made nothing.
+ */
+export async function probe(path: string) {
+  const exists = await stat(path).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
   );
+  if (!exists) return "absent" as const;
+  const root = await topLevel(path).catch(() => null);
+  if (root === null) return "unknown" as const;
+  return (await realpath(root).catch(() => root)) ===
+    (await realpath(path).catch(() => path))
+    ? ("worktree" as const)
+    : ("unknown" as const);
 }
 export async function validBranch(repo: string, name: string) {
   await must(
@@ -101,6 +112,7 @@ export async function prune(repo: string) {
     "git prune failed",
   );
 }
+/** Removes the checkout at `path`; `force` also discards changes and untracked files. */
 export async function remove(repo: string, path: string, force: boolean) {
   await must(
     repo,
@@ -108,7 +120,35 @@ export async function remove(repo: string, path: string, force: boolean) {
     "worktree_failed",
     "Couldn't remove the worktree",
   );
-  await prune(repo);
+}
+/** Ignored files and folders in `path`, such as `.env` or `node_modules/`; an ignored folder counts once. */
+export async function ignored(path: string) {
+  const output = await must(
+    path,
+    [
+      "ls-files",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--directory",
+      "-z",
+    ],
+    "worktree_failed",
+    "Couldn't list the worktree's ignored files",
+  );
+  return output.split("\0").filter(Boolean).length;
+}
+/** The git branch checked out at `path`, or `null` for a detached HEAD. */
+export async function head(path: string) {
+  const result = await run(path, ["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (result.ok) return result.stdout.trim();
+  // `symbolic-ref -q` exits 1 for a detached HEAD; anything else is a git failure.
+  const detached = await run(path, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (detached.ok) return null;
+  throw domainError(
+    "worktree_failed",
+    `Couldn't read the worktree's HEAD: ${result.stderr || detached.stderr}`,
+  );
 }
 /** Porcelain entries in `path`, untracked files included. */
 export async function changes(path: string) {

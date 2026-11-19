@@ -293,13 +293,28 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         "Connect this model's provider in Settings",
       );
   }
-  /** Runs a work-starting method: the worker stays alive meanwhile, and status is pushed before it answers. */
+  /**
+   * Runs a work-starting method behind the input gates: the worker stays alive meanwhile, and status is pushed
+   * before it answers. A gate's release runs after that, so what a gate holds off covers the run's start.
+   */
   async function started<T>(ctx: Ctx, fn: () => Promise<T>) {
     return worker().liveness.call(async () => {
-      const result = await fn();
-      await report(ctx, true);
-      await status.push({}, ctx);
-      return result;
+      const releases: (() => Promise<void>)[] = [];
+      try {
+        for (const gate of gates.value.values()) {
+          const release = await gate(ctx);
+          if (release) releases.push(release);
+        }
+        const result = await fn();
+        await report(ctx, true);
+        await status.push({}, ctx);
+        return result;
+      } finally {
+        for (const release of releases)
+          await release().catch((error) =>
+            console.error("chat: releasing an input gate failed", error),
+          );
+      }
     });
   }
   /** Runs a branch change: the catalog and the status follow the new current branch before it answers. */
@@ -329,7 +344,6 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       ),
     send: (input, ctx) =>
       started(ctx, async () => {
-        for (const gate of gates.value.values()) await gate(ctx);
         await requireModel(meta.value.model);
         const { submissionId, fresh } = await onCurrent(
           ctx,
