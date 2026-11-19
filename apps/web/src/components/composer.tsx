@@ -231,7 +231,7 @@ export function Composer({
                   <Button
                     type="submit"
                     size="icon-sm"
-                    className="rounded-full"
+                    className="rounded-full pointer-coarse:size-11"
                     aria-label={running ? "Steer" : "Send"}
                     disabled={!draft.trim() || pending || !!disabledReason}
                     aria-busy={pending}

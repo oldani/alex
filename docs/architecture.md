@@ -537,7 +537,8 @@ a dropped connection therefore never sends twice. A refusal, or six failed
 tries, puts the text back in the composer.
 
 Sending while a run goes on steers it. Alt+Enter queues a follow-up instead,
-and Escape stops the run.
+and Escape stops the run. The composer's Send/Steer button has a 44 × 44 px
+tap target on devices with a coarse primary pointer.
 
 Drafts live in the worker as the `alex.draft` state, so a draft follows the
 owner between devices. An accepted send clears the draft only if the draft
