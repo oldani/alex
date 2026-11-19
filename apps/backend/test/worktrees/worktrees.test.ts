@@ -66,8 +66,10 @@ async function fixture(t: test.TestContext) {
         {
           id: options.id ?? uuidv7(),
           projectId: project.id,
-          base: options.base ?? "main",
-          branch: options.branch ?? `alex/${crypto.randomUUID().slice(0, 8)}`,
+          worktree: {
+            base: options.base ?? "main",
+            branch: options.branch ?? `alex/${crypto.randomUUID().slice(0, 8)}`,
+          },
         },
         ctx,
       );

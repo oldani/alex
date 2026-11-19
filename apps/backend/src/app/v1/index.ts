@@ -32,7 +32,9 @@ export {
   metaFields,
   metaSchema,
   textOf,
+  newWorktreeSchema,
   type ChatMeta,
+  type NewWorktree,
 } from "./input.ts";
 export {
   remote,

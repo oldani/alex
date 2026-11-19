@@ -4,6 +4,7 @@ import {
   int,
   local,
   method,
+  newWorktreeSchema,
   obj,
   oneOf,
   remote,
@@ -33,13 +34,6 @@ export const worktree = obj({
   createdAt: int(),
 });
 export type Worktree = Static<typeof worktree>;
-/** What a new conversation's worktree starts from: a base ref, and the new git branch's name. */
-const newWorktreeFields = {
-  base: str({ min: 1 }),
-  branch: str({ min: 1, max: 200 }),
-};
-export const newWorktree = obj(newWorktreeFields);
-export type NewWorktree = Static<typeof newWorktree>;
 export const worktreeStatus = obj({
   /** Porcelain entries, untracked files included. */
   changes: int({ min: 0 }),
@@ -65,7 +59,7 @@ export const WorktreeData = local("alex.worktree-data", {
     worktrees,
     /** Idempotent by `id`: a ready row with the same git branch answers itself. */
     create: method(
-      obj({ id, projectId: str(), ...newWorktreeFields }),
+      obj({ id, projectId: str(), worktree: newWorktreeSchema }),
       obj({ worktree, cwd: str() }),
     ),
     /** Rolls back the create of `id` whose conversation failed to start. */

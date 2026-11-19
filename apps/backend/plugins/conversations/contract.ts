@@ -16,6 +16,7 @@ import {
   contentSchema,
   metaFields,
   metaSchema,
+  newWorktreeSchema,
   type Static,
 } from "@alex/app/v1";
 export const idSchema = str({
@@ -50,6 +51,8 @@ export const createSchema = obj({
   thinking: thinkingSchema,
   content: contentSchema,
   requestId: str({ min: 1, max: 200 }),
+  /** Starts the conversation in a new git worktree of the project; absent, it works in the project folder. */
+  worktree: opt(newWorktreeSchema),
 });
 export type CreateInput = Static<typeof createSchema>;
 const methods = {

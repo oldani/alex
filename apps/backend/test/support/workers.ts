@@ -90,15 +90,23 @@ export const PROVIDERS=[faux.provider];
       await server.close();
       ({ server, client, list } = await open(resume));
     },
-    async create(content = "Hello", options: { projectId?: string } = {}) {
+    async create(
+      content = "Hello",
+      options: {
+        projectId?: string;
+        worktree?: { base: string; branch: string };
+        modelId?: string;
+      } = {},
+    ) {
       const result = await list.create(
         {
           id: uuidv7(),
           projectId: options.projectId ?? null,
-          model: { provider: "faux", modelId: "faux-1" },
+          model: { provider: "faux", modelId: options.modelId ?? "faux-1" },
           thinking: "off",
           content,
           requestId: crypto.randomUUID(),
+          ...(options.worktree ? { worktree: options.worktree } : {}),
         },
         ctx,
       );

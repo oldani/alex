@@ -170,7 +170,7 @@ export default defineFacet((host) => {
     });
     return {
       worktrees,
-      create: ({ id, projectId, base, branch }, call) =>
+      create: ({ id, projectId, worktree: { base, branch } }, call) =>
         serial(id, async () => {
           const ctx = withoutAbortSignal(call);
           const existing = await rows.get({ id }, ctx);

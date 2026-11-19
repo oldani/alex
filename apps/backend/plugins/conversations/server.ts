@@ -35,6 +35,7 @@ import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
 import { SearchIndex } from "../search/contract.ts";
+import { WorktreeData } from "../worktrees/contract.ts";
 import {
   Catalog,
   Conversations,
@@ -71,7 +72,8 @@ export default defineFacet((host) => {
     const info = self.get(ServerInfo, {}),
       projects = self.get(ProjectData, {}),
       // Deleting forgets its hits. The index reaches this catalog only per use (its rebuild), never declared.
-      search = self.get(SearchIndex, {});
+      search = self.get(SearchIndex, {}),
+      worktrees = self.get(WorktreeData, {});
     const registry = self.registry(ConversationWorkers);
     const workers = () => {
       const w = registry.value.get("default");
@@ -97,6 +99,7 @@ export default defineFacet((host) => {
         throw domainError("conversation_not_found", "Conversation not found");
       return decode(value);
     }
+    /** Removes a conversation's data and scratch folder. Its worktree stays: only the owner removes one, in Settings. */
     async function removeData(id: string, scratch: boolean, ctx: Context) {
       await workers().forget(id, ctx);
       await search.forget({ conversation: id }, ctx);
@@ -141,10 +144,30 @@ export default defineFacet((host) => {
       waiting.delete(resolve);
       if (!waiting.size && awaited.get(id) === waiting) awaited.delete(id);
     }
+    /** Answers a retry of the create that made row `id`: the first create's send is idempotent by its request ID. */
+    async function retried(input: CreateInput, ctx: Ctx) {
+      const { submissionId } = await (await chat(input.id, ctx)).send(
+        {
+          content: input.content,
+          requestId: input.requestId,
+          whenBusy: "steer",
+        },
+        withoutAbortSignal(ctx),
+      );
+      return { conversationId: input.id, submissionId };
+    }
     /** Creates conversation `input.id`, or answers a retry of the same request. */
     async function createOnce(input: CreateInput, ctx: Ctx) {
       const { id } = input,
         home = info.home.value;
+      const existing = await rows.get({ id }, ctx);
+      if (existing) {
+        if (existing.requestId !== input.requestId)
+          throw invalid("args", "Conversation ID already in use");
+        return retried(input, ctx);
+      }
+      if (input.worktree && !input.projectId)
+        throw invalid("args", "A worktree needs a project");
       let cwd = join(home, "scratch", id);
       if (input.projectId) {
         const project = projects.projects.value.find(
@@ -160,46 +183,47 @@ export default defineFacet((host) => {
           );
         cwd = project.path;
       }
+      if (input.worktree && input.projectId)
+        cwd = (
+          await worktrees.create(
+            { id, projectId: input.projectId, worktree: input.worktree },
+            withoutAbortSignal(ctx),
+          )
+        ).cwd;
       const content = textOf(input.content);
-      const fresh = await self.tx(async (tx) => {
-        const existing = await tx.get(rows, { id });
-        if (existing) {
-          // A retry after a lost answer: the first create's send is idempotent by its request ID.
-          if (existing.requestId !== input.requestId)
-            throw invalid("args", "Conversation ID already in use");
-          return false;
-        }
-        await tx.put(rows, {
-          id,
-          title:
-            content.trim().split("\n")[0]?.slice(0, 80) || "New conversation",
-          titleSource: "auto",
-          projectId: input.projectId ?? "",
-          cwd,
-          scratch: !input.projectId,
-          model: input.model,
-          thinking: input.thinking,
-          settled: false,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          lastAnswer: 0,
-          readThrough: 0,
-          requestId: input.requestId,
-        });
-        return true;
-      }, ctx);
-      if (fresh) added(id);
-      else {
-        const { submissionId } = await (await chat(id, ctx)).send(
-          {
-            content: input.content,
+      try {
+        const fresh = await self.tx(async (tx) => {
+          const existing = await tx.get(rows, { id });
+          if (existing) {
+            if (existing.requestId !== input.requestId)
+              throw invalid("args", "Conversation ID already in use");
+            return false;
+          }
+          await tx.put(rows, {
+            id,
+            title:
+              content.trim().split("\n")[0]?.slice(0, 80) || "New conversation",
+            titleSource: "auto",
+            projectId: input.projectId ?? "",
+            cwd,
+            scratch: !input.projectId,
+            model: input.model,
+            thinking: input.thinking,
+            settled: false,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            lastAnswer: 0,
+            readThrough: 0,
             requestId: input.requestId,
-            whenBusy: "steer",
-          },
-          withoutAbortSignal(ctx),
-        );
-        return { conversationId: id, submissionId };
+          });
+          return true;
+        }, ctx);
+        if (!fresh) return retried(input, ctx);
+      } catch (error) {
+        await worktrees.rollback({ id }, withoutAbortSignal(ctx));
+        throw error;
       }
+      added(id);
       try {
         if (!input.projectId) await privateDirectory(cwd);
         // A page's early hold may have given up waiting for this row: start its worker again.
@@ -208,19 +232,12 @@ export default defineFacet((host) => {
           "failed"
         )
           await workers().retry(id, ctx);
-        const { submissionId } = await (await chat(id, ctx)).send(
-          {
-            content: input.content,
-            requestId: input.requestId,
-            whenBusy: "steer",
-          },
-          withoutAbortSignal(ctx),
-        );
-        return { conversationId: id, submissionId };
+        return await retried(input, ctx);
       } catch (error) {
         const cleanup = withoutAbortSignal(ctx);
         await self.tx((tx) => tx.delete(rows, { id }), cleanup);
         await removeData(id, !input.projectId, cleanup);
+        await worktrees.rollback({ id }, cleanup);
         throw error;
       }
     }
@@ -228,7 +245,7 @@ export default defineFacet((host) => {
       string,
       { requestId: string; result: ReturnType<typeof createOnce> }
     >();
-    // Folders whose row is gone: a delete that failed after removing its row.
+    // Folders whose row is gone: a delete that failed after removing its row. Worktrees stay; only the owner removes one.
     self.onLive(async (ctx) => {
       const home = info.home.value;
       for (const dir of [
@@ -321,7 +338,7 @@ export default defineFacet((host) => {
             }, ctx);
             if (!removed) continue;
             deleted++;
-            // The row is gone either way; what a failure leaves behind, the next start sweeps.
+            // The row is gone either way; what a failure leaves behind, the next start sweeps. A worktree stays.
             await removeData(id, removed.scratch, ctx).catch((error) => {
               failure ??= error;
             });

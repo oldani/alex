@@ -49,3 +49,9 @@ export function textOf(
         .flatMap((p) => (p.type === "text" && "text" in p ? [p.text] : []))
         .join("\n");
 }
+/** What a new conversation's worktree starts from: a base ref, and the new git branch's name. */
+export const newWorktreeSchema = obj({
+  base: str({ min: 1 }),
+  branch: str({ min: 1, max: 200 }),
+});
+export type NewWorktree = Static<typeof newWorktreeSchema>;
