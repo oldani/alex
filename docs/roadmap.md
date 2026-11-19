@@ -26,9 +26,9 @@ The Durable examples named below are in
    approves. Chosen tools ask for approval, tests run after edits, and
    **Continue** appears at the turn limit. See `26-plan-mode.ts` and
    `44-approval-gate.ts`.
-5. **Git branches and worktrees.** Branch selection refuses a dirty tree.
-   Worktrees live in `<ALEX_HOME>/worktrees/<id>`. Deleting a worktree never
-   drops unmerged work without confirmation.
+5. **Git branches.** Branch selection in the main checkout refuses a dirty
+   tree. Worktrees landed (see the architecture doc); they live in
+   `<ALEX_HOME>/worktrees/<id>/<repo name>`.
 6. **Terminal.** `!cmd` adds the output to the context, and `!!cmd` only shows
    it. An xterm.js terminal runs on a worker PTY. See
    `../pi/apps/p2/plugins/terminals/`.

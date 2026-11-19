@@ -215,6 +215,9 @@ create call runs. A repeated create with the same request ID returns the
 existing row. If the first send fails, Alex removes the row, the worker data,
 and any scratch folder.
 
+Deleting a conversation leaves its worktree: only the owner removes one, in
+**Settings → Worktrees**.
+
 Alex never deletes a project folder. Removing a project deletes only its row.
 Its conversations keep the `cwd` they started with, and the sidebar labels them
 "Project removed".
@@ -300,11 +303,68 @@ and a bottom sheet on a phone, and it works fully from the keyboard. To go
 back, the owner picks the previous branch's last answer. A search result in
 another branch switches to that branch first.
 
+## Worktrees give a conversation its own checkout
+
+When the owner starts a conversation in a git project, the new-conversation
+page offers **Project folder**, the default, or **New worktree**. A worktree
+lets several agents work on one repository at once without touching each
+other's files or the owner's checkout. Folder projects and conversations
+without a project never get one. The choice lives in the draft's URL
+(`?worktree=1`), and the base and git branch name in the page.
+
+- **One per conversation.** The `worktrees` plugin's `alex.worktree-data`
+  table is keyed by the conversation's ID. `Conversations.create` with a
+  `worktree` makes a new git branch with
+  `git worktree add --no-track -b <branch> <path> <base commit>`, so a branch
+  based on `origin/main` never pushes to `main`. The default name is
+  `alex/<short>`, 8 hex characters from the end of the conversation's ID. The
+  folder is `<ALEX_HOME>/worktrees/<id>/<repo name>`, and a project in a
+  subfolder of its repository works in the same subfolder of the worktree. A
+  conversation's `cwd` never changes, so it never moves into or out of one.
+- **Writes to `.git`.** Alex writes to a project's `.git` only for worktrees:
+  `git worktree add/remove/prune`, and `git branch -D` when the owner asks.
+- **Creating.** `WorktreeData.create` is idempotent by ID: a ready row with the
+  same git branch answers itself. Mutations of one ID run one at a time. A row
+  is `creating` until git finishes. If git fails, the same call removes what
+  it made. If the conversation's first send fails, `rollback` removes the
+  worktree and its git branch (if it hasn't moved), because no conversation
+  ever used it.
+- **Crash recovery.** At start, a `creating` row whose folder is a finished
+  work tree becomes `ready` and shows in Settings. Otherwise only git's
+  half-made metadata, the unmoved git branch, and the empty folder go. Startup
+  never removes a finished worktree.
+- **Removal only from Settings.** Deleting a conversation, also through
+  **Delete all settled…**, leaves its worktree; Settings then shows
+  **Conversation deleted**. **Settings → Worktrees** lists each worktree with
+  its uncommitted changes and the commits no other branch or remote ref
+  holds. **Remove…** is refused while the conversation works
+  (`worktree_busy`). It keeps the git branch unless the owner checks **Also
+  delete branch**, which starts checked only without unique commits. The
+  server counts again and refuses more changes or commits than the owner
+  confirmed (`worktree_changed`), and the dialog asks again with the new
+  numbers. A removed row stays as `removed`, so the conversation shows
+  **Worktree removed** (or **Worktree folder not found** for a folder deleted
+  by hand) and can't send.
+- **Branches share it.** Every `/tree` branch of the conversation works in
+  the same worktree on the same git branch. Picking an earlier point doesn't
+  revert files. In UI text next to a worktree, "branch" means the git branch.
+- **The agent knows.** The `worktrees` worker facet adds a `worktree` prompt
+  section, decided once from the `cwd`. It names the worktree, its git
+  branch, and the main checkout, and says the worktree started without
+  untracked files such as `node_modules` or `.env`. Context files above the
+  worktree come from the main repository's ancestors (see
+  [configuration](configuration.md#resource-locations)).
+- **No `apply_changes`.** A worktree of Alex's own checkout isn't inside the
+  checkout, so it doesn't get `apply_changes`. That is correct: applying ships
+  the main checkout, not the worktree.
+
 ## Files and changes come from plain git
 
 The `files` worker plugin shows the conversation folder and its git state, the
 way a source control view does. It runs read-only git through `runGit` with
-`GIT_OPTIONAL_LOCKS=0`, so Alex never writes to the project's `.git`. Alex
+`GIT_OPTIONAL_LOCKS=0`, so it never writes to the project's `.git`. Only the
+`worktrees` plugin writes there (see
+[Worktrees](#worktrees-give-a-conversation-its-own-checkout)). Alex
 doesn't attribute changes to a conversation and doesn't take snapshots. The
 panel shows what git shows.
 
