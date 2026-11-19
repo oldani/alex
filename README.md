@@ -46,7 +46,8 @@ Alex. If the web app changed, open pages reload onto the new build.
 
 ## Next steps
 
-- [Run and manage Alex](docs/operations.md): production, phones, and recovery.
+- [Run and manage Alex](docs/operations.md): start and stop the macOS
+  background service, connect a phone over Tailscale, and recover access.
 - [Configuration](docs/configuration.md): commands, environment variables, and files.
 - [Architecture](docs/architecture.md): how the pieces fit and why.
 - [Repository rules](AGENTS.md): conventions and checks for changes.
