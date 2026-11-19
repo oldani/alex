@@ -9,14 +9,32 @@ import { outboxOf, refused } from "./outbox";
 import { NEW_DRAFT, restoreComposerText } from "./composer-text";
 
 /** Creates queued new conversations while the page is connected; a refused one goes back to the new-chat page. */
-export function useConversationStarts(onError: (message: string) => void) {
+/** Refusals about the worktree a new conversation asked for: shown beside its git branch field. */
+const WORKTREE_CODES = new Set([
+  "branch_exists",
+  "branch_invalid",
+  "branch_not_found",
+  "worktree_failed",
+  "not_git",
+]);
+export const worktreeRefusal = (error: unknown) =>
+  error instanceof PluginError && WORKTREE_CODES.has(error.code);
+
+export function useConversationStarts(
+  onError: (message: string) => void,
+  /** A refused start that asked for a worktree: its fields, and the refusal when it was about the worktree. */
+  onWorktree: (
+    worktree: { base: string; branch: string },
+    error: string,
+  ) => void,
+) {
   const [location, navigate] = useLocation();
   const connection = useSyncExternalStore(
     subscribeConnection,
     connectionSnapshot,
   );
-  const latest = useRef({ location, navigate, onError });
-  latest.current = { location, navigate, onError };
+  const latest = useRef({ location, navigate, onError, onWorktree });
+  latest.current = { location, navigate, onError, onWorktree };
   const connected = connection.kind === "connected";
   useEffect(() => {
     if (!connected) {
@@ -32,6 +50,7 @@ export function useConversationStarts(onError: (message: string) => void) {
           thinking: start.thinking,
           content: start.message.text,
           requestId: start.message.id,
+          ...(start.worktree ? { worktree: start.worktree } : {}),
         });
         // Shown until the transcript shows it; later messages already wait in this outbox.
         outboxOf(start.id).add({
@@ -42,15 +61,22 @@ export function useConversationStarts(onError: (message: string) => void) {
       },
       refused: (error) =>
         refused(error) ||
-        (error instanceof PluginError && error.code === "project_missing"),
+        (error instanceof PluginError && error.code === "project_missing") ||
+        worktreeRefusal(error),
       restore(start, error) {
         restoreComposerText(NEW_DRAFT, [start.message.text]);
-        const { location, navigate, onError } = latest.current;
+        const { location, navigate, onError, onWorktree } = latest.current;
         if (location === `/c/${start.id}`)
           navigate(
-            `/?project=${encodeURIComponent(start.projectId ?? "none")}`,
+            `/?project=${encodeURIComponent(start.projectId ?? "none")}${start.worktree ? "&worktree=1" : ""}`,
           );
-        onError(errorMessage(error));
+        const refusedWorktree = !!start.worktree && worktreeRefusal(error);
+        if (start.worktree)
+          onWorktree(
+            start.worktree,
+            refusedWorktree ? errorMessage(error) : "",
+          );
+        if (!refusedWorktree) onError(errorMessage(error));
       },
     });
     return () => conversationStarts.connect(undefined);

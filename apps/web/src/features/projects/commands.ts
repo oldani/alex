@@ -29,3 +29,7 @@ export const gitStatus = (id: string, signal: AbortSignal) =>
   withContract(Projects, {}, (ref) =>
     ref.git({ id }, withAbortSignal(signal, BACKGROUND_CONTEXT)),
   );
+export const projectBranches = (id: string, signal: AbortSignal) =>
+  withContract(Projects, {}, (ref) =>
+    ref.branches({ id }, withAbortSignal(signal, BACKGROUND_CONTEXT)),
+  );

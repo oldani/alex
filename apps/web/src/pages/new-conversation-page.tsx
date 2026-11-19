@@ -4,6 +4,7 @@ import type { Workspace } from "@/features/conversations/use-workspace";
 import type { OverlayBinding } from "@/lib/overlay";
 import { Composer } from "@/components/composer";
 import { ProjectPicker } from "@/components/project-picker";
+import { WorktreeChoice } from "@/components/worktree-choice";
 
 export function NewConversationPage({
   ws,
@@ -43,9 +44,10 @@ export function NewConversationPage({
               "What should we build?"
             )}
           </h1>
-          <div className="text-sm text-muted-foreground">
+          <div className="flex flex-col items-center gap-1 text-sm text-muted-foreground">
+            <WorktreeChoice worktree={ws.worktree} />
             {ws.project ? (
-              <>
+              <span>
                 Or{" "}
                 <button
                   type="button"
@@ -54,7 +56,7 @@ export function NewConversationPage({
                 >
                   start without a project
                 </button>
-              </>
+              </span>
             ) : (
               <>No project attached. {picker}</>
             )}

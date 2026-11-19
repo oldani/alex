@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useProjects } from "@/features/projects/use-projects";
+import { useWorktrees } from "@/features/worktrees/use-worktrees";
+import { useWorktreeDraft } from "@/features/worktrees/use-worktree-draft";
 import { addProject as addRealProject } from "@/features/projects/commands";
 import { uuidv7 } from "@/lib/ids";
 import { conversationStarts } from "@/features/composer/conversation-start";
@@ -25,10 +27,14 @@ export function useWorkspace() {
   const active = useActiveConversation(list, projects);
   const choice = useModelChoice(active);
   const [, navigate] = useLocation();
-  const requested = new URLSearchParams(useSearch()).get("project");
+  const search = new URLSearchParams(useSearch());
+  const requested = search.get("project");
   const [draftId, setDraftId] = useState(0);
   const [createError, setCreateError] = useState("");
-  useConversationStarts(setCreateError);
+  useConversationStarts(setCreateError, (fields, reason) =>
+    worktree.restore(fields, reason),
+  );
+  const worktrees = useWorktrees();
   const projectId = active.conversation
     ? active.conversation.projectId
     : requested === "none"
@@ -37,17 +43,31 @@ export function useWorkspace() {
   const project = projects.projects.find((row) => row.id === projectId);
   const source = resourceSource(active.id, projectId);
   const resources = useResources(source);
+  // A new conversation in a git project may work in its own worktree; the URL keeps the choice, not its fields.
+  const worktree = useWorktreeDraft({
+    projectId,
+    available: !active.id && project?.kind === "git",
+    enabled: search.get("worktree") === "1",
+    setEnabled: (enabled) => goToDraft(projectId, enabled),
+  });
+  /** The worktree of the open conversation, if it has or had one. */
+  const activeWorktree = worktrees.of(active.id);
 
-  const goToDraft = (next: string | null) =>
-    navigate(`/?project=${encodeURIComponent(next ?? "none")}`);
+  const goToDraft = (next: string | null, inWorktree = false) =>
+    navigate(
+      `/?project=${encodeURIComponent(next ?? "none")}${inWorktree ? "&worktree=1" : ""}`,
+    );
   const select = (id: string) => navigate(`/c/${encodeURIComponent(id)}`);
   function setProject(next: string | null) {
-    if (!active.id) goToDraft(next);
+    if (active.id) return;
+    worktree.reset();
+    goToDraft(next);
   }
   function newChat() {
     choice.reset();
     setDraftId((value) => value + 1);
     setCreateError("");
+    worktree.reset();
     active.clearError();
     const only = list.filter.length === 1 ? list.filter[0] : undefined;
     goToDraft(only === undefined ? projectId : only === "none" ? null : only);
@@ -61,10 +81,11 @@ export function useWorkspace() {
     }
     setCreateError("");
     // The page chooses the ID and opens the conversation at once; its create runs whenever the page is connected.
-    const id = uuidv7();
+    const { id, worktree: fields } = worktree.take();
     conversationStarts.add({
       id,
       projectId,
+      worktree: fields,
       model,
       thinking: choice.thinking,
       message: outgoingMessage(uuidv7(), text, mode),
@@ -83,7 +104,9 @@ export function useWorkspace() {
       project?.missing ||
       (!active.id && projectId && !project && !projects.projectsLoading);
     if (projectGone) return "Project folder not found. Choose another project.";
-    return "";
+    if (activeWorktree?.state === "removed" || activeWorktree?.missing)
+      return "This conversation's worktree was removed. Start a new conversation.";
+    return active.id ? "" : worktree.blocked();
   }
   return {
     projects,
@@ -92,6 +115,10 @@ export function useWorkspace() {
     choice,
     project,
     projectId,
+    worktrees,
+    /** The new conversation's worktree choice. */
+    worktree,
+    activeWorktree,
     /** Where the composer's `@` files, commands, and the Resources panel come from. */
     source,
     resources,

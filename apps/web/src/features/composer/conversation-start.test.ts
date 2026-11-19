@@ -4,6 +4,7 @@ import { ConversationStarts, type Start } from "./conversation-start";
 const start = (id: string): Start => ({
   id,
   projectId: null,
+  worktree: null,
   model: { provider: "faux", modelId: "faux-1" },
   thinking: "off",
   message: {
@@ -18,12 +19,12 @@ const wait = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 describe("conversation starts", () => {
   it("waits for a connection, then retries a lost create with the same ID and request ID", async () => {
     const starts = new ConversationStarts({ retryDelay: () => 1 });
-    starts.add(start("a"));
+    starts.add({ ...start("a"), worktree: { base: "main", branch: "alex/a" } });
     expect(starts.find("a")?.id).toBe("a");
     const tries: string[] = [];
     starts.connect({
       create: async (value) => {
-        tries.push(`${value.id}/${value.message.id}`);
+        tries.push(`${value.id}/${value.message.id}/${value.worktree?.branch}`);
         if (tries.length === 1) throw new Error("connection lost");
         return { submissionId: "1" };
       },
@@ -31,7 +32,7 @@ describe("conversation starts", () => {
       restore: () => {},
     });
     await wait();
-    expect(tries).toEqual(["a/request-a", "a/request-a"]);
+    expect(tries).toEqual(["a/request-a/alex/a", "a/request-a/alex/a"]);
     expect(starts.snapshot()).toEqual([]);
   });
 

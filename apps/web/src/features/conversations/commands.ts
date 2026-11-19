@@ -21,6 +21,7 @@ export const createConversation = (input: {
   thinking: ThinkingLevel;
   content: string;
   requestId: string;
+  worktree?: { base: string; branch: string };
 }) => catalog((ref) => ref.create(input, ctx));
 export const getConversation = (id: string) =>
   catalog((ref) => ref.get({ id }, ctx));

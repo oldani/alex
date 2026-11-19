@@ -15,6 +15,8 @@ import { GIVE_UP, type Outgoing, retryDelay } from "./outbox";
 export type Start = {
   readonly id: string;
   readonly projectId: string | null;
+  /** A new git worktree to work in, or `null` for the project folder. */
+  readonly worktree: { readonly base: string; readonly branch: string } | null;
   readonly model: ModelSelection;
   readonly thinking: ThinkingLevel;
   readonly message: Outgoing;
