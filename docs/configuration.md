@@ -73,7 +73,10 @@ fix it.
 | Context files    | `<ALEX_HOME>/AGENTS.md` and context files from project ancestors                         |
 
 When two skills or templates share a name, the earlier source wins. Scratch
-conversations use only the global sources. Alex checks for changes at most
+conversations use only the global sources. A conversation in a worktree under
+`<ALEX_HOME>/worktrees` reads the context files in the worktree up to its
+root, then those above the main repository's root, as if it worked in the
+project folder. Alex checks for changes at most
 every two seconds.
 
 ## Owner sessions

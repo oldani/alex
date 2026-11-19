@@ -10,6 +10,8 @@ import { Projects } from "#plugins/projects/contract.ts";
 import { ConversationFiles } from "#plugins/files/contract.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
 import { Worktrees } from "#plugins/worktrees/contract.ts";
+import { worktreeSection } from "#plugins/worktrees/worker.ts";
+import type { EntryRecord } from "@earendil-works/pi-durable";
 
 const exists = (path: string) =>
   access(path).then(
@@ -69,6 +71,17 @@ test("a conversation in a worktree works on its own git branch, and outlives del
       !v.docs["pi.live"]?.run &&
       v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
+  );
+  const items = (
+    await transcript.entries({ order: "ascending", limit: 200 }, ctx)
+  ).items as EntryRecord[];
+  const system = items
+    .flatMap((e) => e.model ?? [])
+    .find((m) => m.role === "system");
+  assert.ok(system?.role === "system");
+  assert.equal(
+    system.sections?.worktree,
+    `<worktree>\n${worktreeSection(cwd, "alex/work", project.path)}\n</worktree>`,
   );
   await chat.configure({ settled: true }, ctx);
   assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });

@@ -132,8 +132,26 @@ function findShadowedContextFile(cwd: string): string | undefined {
 }
 
 /**
+ * Where a linked worktree outside its main repository continues above its own root: the main repository's parent,
+ * so the context files above the repository still apply (a worktree under `<ALEX_HOME>/worktrees` would lose them).
+ */
+function outsideWorktree(cwd: string) {
+  const gitPaths = findGitPaths(cwd);
+  if (!gitPaths) return undefined;
+  const commonGitDir = canonicalizePath(gitPaths.commonGitDir);
+  const worktreeRoot = canonicalizePath(gitPaths.repoDir);
+  const mainRepoRoot = dirname(commonGitDir);
+  if (isPathWithin(mainRepoRoot, worktreeRoot)) return undefined;
+  // A bare layout or a submodule has no checked-out main worktree there.
+  if (!pathsEqual(canonicalizePath(join(mainRepoRoot, ".git")), commonGitDir))
+    return undefined;
+  return { root: gitPaths.repoDir, continueAt: dirname(mainRepoRoot) };
+}
+
+/**
  * The global context file in `globalDir`, then, unless `cwd` is null, one per directory from the filesystem root
- * down to `cwd` (outermost first), each file once by realpath.
+ * down to `cwd` (outermost first), each file once by realpath. Above a linked worktree outside its main repository,
+ * the directories are the main repository's ancestors.
  */
 export function loadContextFiles(options: {
   globalDir: string;
@@ -152,6 +170,7 @@ export function loadContextFiles(options: {
   const ancestors: ContextFile[] = [];
   let currentDir = resolve(options.cwd);
   const shadowed = findShadowedContextFile(currentDir);
+  const outside = outsideWorktree(currentDir);
   while (true) {
     const file = loadContextFileFromDir(currentDir, track);
     // Compare the directory's real path, not the file's: a worktree AGENTS.md that symlinks to the main repo's
@@ -170,7 +189,10 @@ export function loadContextFiles(options: {
         seen.add(key);
       }
     }
-    const parentDir = dirname(currentDir);
+    const parentDir =
+      outside && pathsEqual(currentDir, outside.root)
+        ? outside.continueAt
+        : dirname(currentDir);
     if (parentDir === currentDir) break;
     currentDir = parentDir;
   }
