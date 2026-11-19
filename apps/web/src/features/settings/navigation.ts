@@ -1,6 +1,11 @@
 import { createContext, useContext } from "react";
 
-export type SettingsSection = "general" | "providers" | "projects" | "devices";
+export type SettingsSection =
+  | "general"
+  | "providers"
+  | "projects"
+  | "worktrees"
+  | "devices";
 
 /** A page opened from a section: one provider, a sign-in, one device, or a new device link. */
 export type SettingsDetail =

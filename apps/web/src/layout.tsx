@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu } from "lucide-react";
 import { Route, Switch } from "wouter";
 import { usePageState } from "@earendil-works/chord/react";
@@ -92,6 +92,10 @@ export function Layout() {
       ? active.conversation.id
       : undefined;
   const waiting = list.visible.filter((row) => row.status === "waiting");
+  const titles = useMemo(
+    () => new Map(list.conversations.map((row) => [row.id, row.title])),
+    [list.conversations],
+  );
   const shortcuts = createShortcuts(
     {
       new: () => {
@@ -141,6 +145,7 @@ export function Layout() {
       <ConversationSidebar
         list={list}
         projects={ws.projects}
+        worktreeBranch={(id) => ws.worktrees.of(id)?.branch}
         activeId={active.id}
         onSelect={ws.select}
         onNewChat={ws.newChat}
@@ -169,7 +174,15 @@ export function Layout() {
                   Toggle sidebar <ShortcutKbd id="sidebar" />
                 </TooltipContent>
               </Tooltip>
-              <ConversationHeader key={active.id ?? "new"} active={active} />
+              <ConversationHeader
+                key={active.id ?? "new"}
+                active={active}
+                worktree={ws.activeWorktree}
+                onManageWorktrees={() => {
+                  setSettingsSection("worktrees");
+                  open("settings");
+                }}
+              />
             </header>
             {(ws.error || saveError) && (
               <p role="alert" className="px-3 py-2 text-sm text-destructive">
@@ -208,6 +221,12 @@ export function Layout() {
         setSection={setSettingsSection}
         projects={ws.projects}
         onAddProject={() => open("folder")}
+        worktrees={ws.worktrees}
+        titles={titles}
+        onOpenConversation={(id) => {
+          setOverlay("none");
+          ws.select(id);
+        }}
       />
       <FolderBrowser
         {...bind("folder")}

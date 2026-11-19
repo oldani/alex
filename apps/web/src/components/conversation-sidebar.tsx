@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/collapsible";
 
 export function ConversationSidebar({
+  worktreeBranch,
   list,
   projects,
   activeId,
@@ -60,6 +61,8 @@ export function ConversationSidebar({
 }: {
   list: ConversationList;
   projects: ProjectsData;
+  /** A worktree conversation's git branch by its ID. */
+  worktreeBranch: (id: string) => string | undefined;
   activeId: string | undefined;
   onSelect: (id: string) => void;
   onNewChat: () => void;
@@ -117,6 +120,8 @@ export function ConversationSidebar({
             <span className="sr-only">{conversation.status}. </span>
             <span className="max-w-full truncate pr-20 font-medium text-muted-foreground">
               {list.projectName(conversation.projectId)}
+              {worktreeBranch(conversation.id) &&
+                ` · ${worktreeBranch(conversation.id)}`}
             </span>
             <span
               className={cn(

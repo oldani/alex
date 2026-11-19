@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FolderGit2,
+  GitBranch,
   Plug,
   Settings2,
   Smartphone,
@@ -26,6 +27,8 @@ import { GeneralSettings } from "@/components/general-settings";
 import { ProviderPage, ProviderSettings } from "@/components/provider-settings";
 import { ProviderSignIn } from "@/components/provider-sign-in";
 import { ProjectSettings } from "@/components/project-settings";
+import { WorktreeSettings } from "@/components/worktree-settings";
+import type { WorktreesData } from "@/features/worktrees/use-worktrees";
 import {
   AddDevicePage,
   DevicePage,
@@ -63,6 +66,7 @@ const sections = [
   { id: "general", label: "General", Icon: Settings2 },
   { id: "providers", label: "Providers", Icon: Plug },
   { id: "projects", label: "Projects", Icon: FolderGit2 },
+  { id: "worktrees", label: "Worktrees", Icon: GitBranch },
   { id: "devices", label: "Devices", Icon: Smartphone },
 ] as const;
 const labelOf = (id: SettingsSection) =>
@@ -76,6 +80,10 @@ type Props = {
   setSection: (value: SettingsSection | null) => void;
   projects: ProjectsData;
   onAddProject: () => void;
+  worktrees: WorktreesData;
+  /** Titles of the conversations the page has listed, by ID. */
+  titles: ReadonlyMap<string, string>;
+  onOpenConversation: (id: string) => void;
 };
 
 /**
@@ -112,6 +120,9 @@ function SettingsBody({
   setSection,
   projects,
   onAddProject,
+  worktrees,
+  titles,
+  onOpenConversation,
   back,
 }: Omit<Props, "open" | "setOpen"> & {
   back: React.RefObject<() => boolean>;
@@ -254,6 +265,13 @@ function SettingsBody({
                   projects={projects}
                   onAddProject={onAddProject}
                 />
+              ) : shown === "worktrees" ? (
+                <WorktreeSettings
+                  worktrees={worktrees}
+                  projects={projects}
+                  titles={titles}
+                  onOpenConversation={onOpenConversation}
+                />
               ) : shown === "devices" ? (
                 <DevicesSettings />
               ) : (
@@ -261,7 +279,11 @@ function SettingsBody({
                   <h2 className="-mb-1 px-1 text-3xl font-bold tracking-tight">
                     Settings
                   </h2>
-                  <SectionList projects={projects} onOpen={openSection} />
+                  <SectionList
+                    projects={projects}
+                    worktrees={worktrees}
+                    onOpen={openSection}
+                  />
                 </>
               )}
             </div>
@@ -275,9 +297,11 @@ function SettingsBody({
 /** A phone's first page: every section with a one-line summary of what's in it. */
 function SectionList({
   projects,
+  worktrees,
   onOpen,
 }: {
   projects: ProjectsData;
+  worktrees: WorktreesData;
   onOpen: (id: SettingsSection) => void;
 }) {
   const { settings, models, providers } = useProviders();
@@ -289,6 +313,7 @@ function SectionList({
   const connected = providers?.filter((p) => p.stored).length;
   const count = projects.projects.length;
   const missing = projects.projects.filter((p) => p.missing).length;
+  const ready = worktrees.worktrees.filter((w) => w.state === "ready").length;
   const summary: Record<SettingsSection, string | undefined> = {
     general:
       settings &&
@@ -304,6 +329,9 @@ function SectionList({
     projects: projects.projectsLoading
       ? undefined
       : `${count} ${count === 1 ? "project" : "projects"}${missing ? ` · ${missing} missing` : ""}`,
+    worktrees: worktrees.loading
+      ? undefined
+      : `${ready} ${ready === 1 ? "worktree" : "worktrees"}`,
     devices: devices && `${devices.length} signed in`,
   };
   return (

@@ -62,7 +62,8 @@ export function DeleteSettledConversations() {
           <AlertDialogDescription>
             This permanently deletes settled conversations across all projects,
             even those hidden by filters. Their artifacts and scratch folders
-            will be deleted. Project files will stay.
+            will be deleted. Project files will stay. Worktrees stay too. Remove
+            them in Settings → Worktrees.
           </AlertDialogDescription>
         </AlertDialogHeader>
         {state.kind === "failed" && (

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ListTree } from "lucide-react";
+import { GitBranch, ListTree } from "lucide-react";
+import type { Worktree } from "@plugins/worktrees/contract";
+import { CopyPathButton } from "@/features/worktrees/copy-path-button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +19,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-export function ConversationHeader({ active }: { active: ActiveConversation }) {
+export function ConversationHeader({
+  active,
+  worktree,
+  onManageWorktrees,
+}: {
+  active: ActiveConversation;
+  /** The conversation's worktree, if it has or had one. */
+  worktree: Worktree | undefined;
+  onManageWorktrees: () => void;
+}) {
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -82,6 +98,9 @@ export function ConversationHeader({ active }: { active: ActiveConversation }) {
             Project removed
           </span>
         )}
+        {worktree && (
+          <WorktreeChip worktree={worktree} onManage={onManageWorktrees} />
+        )}
       </div>
       <BranchesButton active={active} />
       <ArtifactsButton />
@@ -119,5 +138,71 @@ function BranchesButton({ active }: { active: ActiveConversation }) {
       </TooltipTrigger>
       <TooltipContent>Branches</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** The conversation's git worktree: its git branch, or why it is gone; its popover has the path. */
+function WorktreeChip({
+  worktree,
+  onManage,
+}: {
+  worktree: Worktree;
+  onManage: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const gone =
+    worktree.state === "removed"
+      ? "Worktree removed"
+      : worktree.missing
+        ? "Worktree folder not found"
+        : "";
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="max-w-48 min-w-0 shrink text-muted-foreground"
+            aria-label={
+              gone
+                ? `${gone}, git branch ${worktree.branch}`
+                : `Worktree on git branch ${worktree.branch}`
+            }
+          />
+        }
+      >
+        <GitBranch data-icon="inline-start" />
+        <span className="truncate">{gone || worktree.branch}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+        <div className="flex flex-col gap-1">
+          <p className="font-medium">
+            {gone || "This conversation works in its own worktree"}
+          </p>
+          <p className="text-muted-foreground">
+            Git branch <code>{worktree.branch}</code>, from{" "}
+            <code>{worktree.base}</code>
+          </p>
+          <p className="break-all text-muted-foreground">
+            {worktree.displayPath}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!gone && <CopyPathButton path={worktree.path} />}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setOpen(false);
+              onManage();
+            }}
+          >
+            Manage worktrees
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

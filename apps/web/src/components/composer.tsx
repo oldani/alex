@@ -15,6 +15,7 @@ import type { SendMode } from "@/features/conversations/commands";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { queue, textOf } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
+import { useConversationFiles } from "@/features/files/use-conversation-files";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,22 @@ export function Composer({
   useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
-  const git = useProjectGit(projectId);
+  // A draft shows the project checkout's git branch; a conversation, its own folder's (a worktree has its own).
+  const projectGit = useProjectGit(active.id ? null : projectId);
+  const files = useConversationFiles();
+  const git = active.id
+    ? {
+        status: files.repo
+          ? {
+              branch: files.repo.branch,
+              head: files.repo.head?.slice(0, 7) ?? "",
+              dirty: files.changes.length > 0,
+            }
+          : undefined,
+        error: undefined,
+        refresh: () => {},
+      }
+    : projectGit;
   const { replica, running } = active;
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
   const stats = useReplicaState(replica, (s) => s.stats);
