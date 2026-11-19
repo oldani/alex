@@ -30,6 +30,7 @@ export {
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
 export { createGit } from "#src/projects/git.ts";
+export { followMissingFolders, isFolder } from "#src/fs/missing-folders.ts";
 export {
   listDirectories,
   canonicalHome,

@@ -19,7 +19,8 @@ A commit changes storage when it changes anything that reaches disk:
 - A stored name: a table name, the `local(...)` object that owns a table or
   state, a state name, a doc kind, a task name, an entry kind, or the
   `alex.durable` storage prefix.
-- The format or layout of a file in `ALEX_HOME` (see
+- The format or layout of a file in `ALEX_HOME`, including the
+  `worktrees/<id>/<repo name>/` checkouts (see
   [configuration](configuration.md#files-in-alex_home)).
 - A browser `localStorage` value.
 
@@ -36,6 +37,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.settings-data` table `settings` (v4), `value` (v4)                       | Chord table, JSON column | `plugins/settings/storage.ts`                                               |
 | `alex.catalog` table `conversations` (v2), `model` (v1)                        | Chord table, JSON column | `plugins/conversations/server.ts`                                           |
 | `alex.project-data` table `projects` (v1)                                      | Chord table              | `plugins/projects/server.ts`                                                |
+| `alex.worktree-data` table `worktrees` (v1)                                    | Chord table              | `plugins/worktrees/server.ts`                                               |
 | `alex.provider-data` table `provider_meta` (v1)                                | Chord table              | `plugins/providers/server.ts`                                               |
 | `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)              | Chord table, JSON column | `plugins/providers/server.ts`                                               |
 | `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker | Chord tables             | `plugins/artifacts/tables.ts`                                               |

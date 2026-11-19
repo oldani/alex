@@ -15,7 +15,8 @@ import {
   randomUUID,
   basename,
   realpath,
-  stat,
+  isFolder as folder,
+  followMissingFolders,
   canonicalHome,
   expandPath,
   displayPath,
@@ -47,12 +48,6 @@ type Row = {
   kind: string;
   last_used_at: number;
 };
-const MISSING_POLL_MS = 10_000;
-const folder = async (path: string) =>
-  stat(path).then(
-    (i) => i.isDirectory(),
-    () => false,
-  );
 const toProject = (r: Row, home: string, missing: boolean): Project => ({
   id: r.id,
   name: r.name,
@@ -84,51 +79,9 @@ export default defineFacet((host) => {
         }),
       () => {},
     );
-    // Folder existence, polled and re-read when the listing changes; reads never overlap.
-    const missing = self.follow(async (observer, ctx) => {
-      const read = async () =>
-        Object.fromEntries(
-          await Promise.all(
-            listing.value.map(
-              async (r) => [r.path, !(await folder(r.path))] as const,
-            ),
-          ),
-        );
-      let stopped = false;
-      let reading: Promise<void> | undefined;
-      let again = false;
-      const changed = () => {
-        if (reading) {
-          again = true;
-          return;
-        }
-        reading = (async () => {
-          do {
-            again = false;
-            const value = await read().catch(() => undefined);
-            if (value && !stopped)
-              observer.advance(
-                { kind: "value", value, ops: [["r", value]], retired: false },
-                ctx,
-              );
-          } while (again && !stopped);
-          reading = undefined;
-        })();
-      };
-      const watch = await listing.watch(ctx);
-      watch.start(async () => changed());
-      const timer = setInterval(changed, MISSING_POLL_MS);
-      timer.unref();
-      return {
-        value: await read(),
-        detach: async () => {
-          stopped = true;
-          clearInterval(timer);
-          await watch.stop();
-          await reading;
-        },
-      };
-    });
+    const missing = followMissingFolders(self, listing, (rows) =>
+      rows.map((r) => r.path),
+    );
     // Row changes publish in the transaction's commit, not after an asynchronous filesystem poll.
     const projects = self.derive([listing, missing], ([rows, missing]) =>
       rows.map((r) => toProject(r, home.value, missing[r.path] ?? false)),
