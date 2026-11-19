@@ -39,6 +39,9 @@ The Durable examples named below are in
 
 ## Later, in no order
 
+- Hands-free mode: talk to the current conversation from a phone and hear its
+  answers, with local models in a Swift helper. The approved plan is
+  [plans/hands-free.md](plans/hands-free.md).
 - Artifacts, next steps: page errors sent back to the agent with the owner's
   next message, saved page state through a `postMessage` bridge, selections
   that go with the next message, and agent checks such as screenshots. p2's
