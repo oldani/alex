@@ -72,8 +72,3 @@ it("starts in the project folder, and a new worktree defaults to the current git
   expect(latest?.branch).not.toBe(shown?.branch);
   expect(defaultBranchName(taken?.id ?? "")).toBe(taken?.worktree?.branch);
 });
-
-it("isn't offered for a folder project", async () => {
-  await render(false);
-  expect(container.textContent).toBe("");
-});

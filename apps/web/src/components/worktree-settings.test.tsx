@@ -69,20 +69,6 @@ const button = (label: string) => {
   return found;
 };
 
-it("reads fresh numbers, and deletes the git branch by default only when no other ref holds its commits", async () => {
-  vi.mocked(removeWorktree).mockResolvedValue({ branchDeleted: true });
-  await render(status());
-  expect(worktreeStatus).toHaveBeenCalledExactlyOnceWith("w");
-  expect(checkbox()?.getAttribute("aria-checked")).toBe("true");
-  await act(async () => button("Remove worktree").click());
-  expect(removeWorktree).toHaveBeenCalledExactlyOnceWith({
-    id: "w",
-    deleteBranch: true,
-    confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
-  });
-  expect(closed).toEqual([{ branchDeleted: true }]);
-});
-
 it("says what is lost, ignored files included, and asks again with the new numbers when the worktree changed", async () => {
   vi.mocked(removeWorktree)
     .mockRejectedValueOnce(
@@ -125,10 +111,4 @@ it("says what is lost, ignored files included, and asks again with the new numbe
     },
   ]);
   expect(closed).toHaveLength(1);
-});
-
-it("won't remove a checkout that left its git branch", async () => {
-  await render(status({ head: null }));
-  expect(dialog()?.textContent).toContain("on a detached HEAD");
-  expect(button("Remove worktree").disabled).toBe(true);
 });

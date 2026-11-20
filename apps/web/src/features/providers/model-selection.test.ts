@@ -1,6 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
-  clampThinking,
   modelKey,
   pickable,
   resolveChoice,
@@ -20,94 +19,74 @@ const model: ModelInfo = {
   cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
   enabled: true,
 };
-describe("resolveChoice", () => {
-  it("leaves both choices blank without defaults", () => {
-    expect(
-      resolveChoice({ models: [model], requested: null, thinking: null }),
-    ).toEqual({
-      model: undefined,
-      missing: undefined,
-      thinking: null,
-      levels: [],
-    });
-  });
-  it("uses an available default", () => {
-    expect(
-      resolveChoice({
-        models: [model],
-        requested: selection(model),
-        thinking: "low",
-      }),
-    ).toEqual({
-      model,
-      missing: undefined,
-      thinking: "low",
-      levels: model.thinkingLevels,
-    });
-  });
-  it("names an unavailable default without choosing another model", () => {
-    const requested = { provider: "test", modelId: "missing" };
-    expect(
-      resolveChoice({ models: [model], requested, thinking: "high" }),
-    ).toEqual({
-      model: undefined,
-      missing: requested,
-      thinking: null,
-      levels: [],
-    });
-  });
-  it("uses off for a model without reasoning", () => {
-    const plain = {
-      ...model,
-      reasoning: false,
-      thinkingLevels: ["off"],
-    } satisfies ModelInfo;
-    expect(
-      resolveChoice({
-        models: [plain],
-        requested: selection(plain),
-        thinking: null,
-      }).thinking,
-    ).toBe("off");
-  });
-  it("clamps a chosen level to the model's levels", () => {
-    expect(
-      resolveChoice({
-        models: [model],
-        requested: selection(model),
-        thinking: "medium",
-      }).thinking,
-    ).toBe("high");
-  });
-  it("does not choose a level for a reasoning model", () => {
-    expect(
-      resolveChoice({
-        models: [model],
-        requested: selection(model),
-        thinking: undefined,
-      }).thinking,
-    ).toBeNull();
-  });
+
+it("resolves stored model and thinking choices without choosing for the owner", () => {
+  const plain: ModelInfo = {
+    ...model,
+    reasoning: false,
+    thinkingLevels: ["off"],
+  };
+  const missing = { provider: "test", modelId: "missing" };
+  const blank = {
+    model: undefined,
+    missing: undefined,
+    thinking: null,
+    levels: [],
+  };
+  const picked = (
+    model: ModelInfo,
+    thinking: ReturnType<typeof resolveChoice>["thinking"],
+  ) => ({ model, missing: undefined, thinking, levels: model.thinkingLevels });
+  const cases: [
+    string,
+    Parameters<typeof resolveChoice>[0],
+    ReturnType<typeof resolveChoice>,
+  ][] = [
+    [
+      "no defaults",
+      { models: [model], requested: null, thinking: null },
+      blank,
+    ],
+    [
+      "available default",
+      { models: [model], requested: selection(model), thinking: "low" },
+      picked(model, "low"),
+    ],
+    [
+      "missing default",
+      { models: [model], requested: missing, thinking: "high" },
+      { ...blank, missing },
+    ],
+    [
+      "no reasoning",
+      { models: [plain], requested: selection(plain), thinking: null },
+      picked(plain, "off"),
+    ],
+    [
+      "unsupported level",
+      { models: [model], requested: selection(model), thinking: "medium" },
+      picked(model, "high"),
+    ],
+    [
+      "no thinking choice",
+      { models: [model], requested: selection(model), thinking: undefined },
+      picked(model, null),
+    ],
+  ];
+  for (const [name, input, expected] of cases)
+    expect(resolveChoice(input), name).toEqual(expected);
 });
-describe("model selection", () => {
-  it("clamps like pi-ai, including empty lists", () => {
-    expect(clampThinking(["off", "low", "high"], "medium")).toBe("high");
-    expect(clampThinking(["off", "low"], "max")).toBe("low");
-    expect(clampThinking(["off"], "medium")).toBe("off");
-    expect(clampThinking([], "medium")).toBe("off");
-    expect(modelKey({ provider: "a/b", modelId: "c" })).not.toBe(
-      modelKey({ provider: "a", modelId: "b/c" }),
-    );
-  });
-  it("offers enabled models plus a disabled current choice", () => {
-    const [a, b, c, d] = ["a", "b", "c", "d"].map((id) => ({
-      ...model,
-      id,
-      enabled: id !== "b" && id !== "d",
-    })) as [ModelInfo, ModelInfo, ModelInfo, ModelInfo];
-    const models = [a, b, c, d];
-    expect(pickable(models, a)).toEqual([a, c]);
-    expect(pickable(models, c)).toEqual([a, c]);
-    expect(pickable(models, b)).toEqual([a, b, c]);
-  });
+
+it("offers enabled models and a disabled current choice, with distinct identities", () => {
+  const a = { ...model, id: "a" };
+  const b = { ...model, id: "b", enabled: false };
+  const c = { ...model, id: "c" };
+  const d = { ...model, id: "d", enabled: false };
+  const models = [a, b, c, d];
+  expect(pickable(models, a)).toEqual([a, c]);
+  expect(pickable(models, c)).toEqual([a, c]);
+  expect(pickable(models, b)).toEqual([a, b, c]);
+  expect(modelKey({ provider: "a/b", modelId: "c" })).not.toBe(
+    modelKey({ provider: "a", modelId: "b/c" }),
+  );
 });

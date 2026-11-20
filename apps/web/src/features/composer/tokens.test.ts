@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import {
   applyFileCompletion,
   atToken,
@@ -7,129 +7,72 @@ import {
   slashQuery,
 } from "./tokens";
 
-const at = (text: string) => atToken(text, text.length);
-
-describe("atToken", () => {
-  it("finds a reference at a word start", () => {
-    expect(at("@")).toEqual({ start: 0, query: "", quoted: false });
-    expect(at("look at @src/ma")).toEqual({
-      start: 8,
-      query: "src/ma",
-      quoted: false,
-    });
-    expect(at("line\n@../x")).toEqual({
-      start: 5,
-      query: "../x",
-      quoted: false,
-    });
-  });
-  it("ignores @ inside a word, such as an email address", () => {
-    expect(at("me@example.com")).toBeUndefined();
-    expect(at("plain text")).toBeUndefined();
-  });
-  it("accepts opening wrappers before the reference", () => {
-    expect(at("(see @src")).toEqual({ start: 5, query: "src", quoted: false });
-  });
-  it("reads a quoted reference with spaces", () => {
-    expect(at('open @"my dir/no')).toEqual({
-      start: 5,
-      query: "my dir/no",
-      quoted: true,
-    });
-  });
-  it("is done once the quote closes or a space follows", () => {
-    expect(at('@"my file.ts" ')).toBeUndefined();
-    expect(at("@src/a.ts ")).toBeUndefined();
-  });
-  it("splits on CJK punctuation but not CJK letters", () => {
-    expect(at("看看，@src")).toEqual({ start: 3, query: "src", quoted: false });
-    expect(at("看看@src")).toBeUndefined();
-  });
-  it("uses only the text before the cursor", () => {
-    expect(atToken("@src rest", 2)).toEqual({
-      start: 0,
-      query: "s",
-      quoted: false,
-    });
-  });
+it("finds @ references only at token boundaries before the cursor", () => {
+  const cases: [string, number, ReturnType<typeof atToken>][] = [
+    ["@", 1, { start: 0, query: "", quoted: false }],
+    ["look at @src/ma", 15, { start: 8, query: "src/ma", quoted: false }],
+    ["line\n@../x", 10, { start: 5, query: "../x", quoted: false }],
+    ["me@example.com", 14, undefined],
+    ["plain text", 10, undefined],
+    ["(see @src", 9, { start: 5, query: "src", quoted: false }],
+    ['open @"my dir/no', 16, { start: 5, query: "my dir/no", quoted: true }],
+    ['@"my file.ts" ', 14, undefined],
+    ["@src/a.ts ", 10, undefined],
+    ["看看，@src", 7, { start: 3, query: "src", quoted: false }],
+    ["看看@src", 6, undefined],
+    ["@src rest", 2, { start: 0, query: "s", quoted: false }],
+  ];
+  for (const [text, cursor, expected] of cases) {
+    expect(atToken(text, cursor), text).toEqual(expected);
+  }
 });
 
-describe("applyFileCompletion", () => {
-  it("inserts a file with a trailing space", () => {
-    const text = "fix @ma please";
-    const token = atToken(text, 7);
-    expect(token).toBeDefined();
-    if (!token) return;
+it("completes files and directories, quoting and positioning the cursor", () => {
+  const cases = [
+    [
+      "fix @ma please",
+      7,
+      "src/main.ts",
+      "file",
+      "fix @src/main.ts  please",
+      17,
+    ],
+    ["@sr", 3, "src/", "directory", "@src/", 5],
+    ["@my", 3, "my file.ts", "file", '@"my file.ts" ', 14],
+    ["@my", 3, "my dir/", "directory", '@"my dir/"', 9],
+    ['@"my d"', 6, "my dir/", "directory", '@"my dir/"', 9],
+  ] as const;
+  for (const [text, cursor, path, kind, completed, end] of cases) {
+    const token = atToken(text, cursor);
+    if (!token) throw new Error(`No token in ${text}`);
     expect(
-      applyFileCompletion("fix @ma please", 7, token, {
-        path: "src/main.ts",
-        kind: "file",
-      }),
-    ).toEqual({ text: "fix @src/main.ts  please", cursor: 17 });
-  });
-  it("keeps completing inside a directory", () => {
-    const token = at("@sr");
-    if (!token) throw new Error("no token");
-    expect(
-      applyFileCompletion("@sr", 3, token, { path: "src/", kind: "directory" }),
-    ).toEqual({ text: "@src/", cursor: 5 });
-  });
-  it("quotes paths with spaces and leaves the cursor inside a quoted directory", () => {
-    const token = at("@my");
-    if (!token) throw new Error("no token");
-    expect(
-      applyFileCompletion("@my", 3, token, {
-        path: "my file.ts",
-        kind: "file",
-      }),
-    ).toEqual({ text: '@"my file.ts" ', cursor: 14 });
-    expect(
-      applyFileCompletion("@my", 3, token, {
-        path: "my dir/",
-        kind: "directory",
-      }),
-    ).toEqual({ text: '@"my dir/"', cursor: 9 });
-  });
-  it("reuses a closing quote already after the cursor", () => {
-    const text = '@"my d"';
-    const token = atToken(text, 6);
-    if (!token) throw new Error("no token");
-    expect(
-      applyFileCompletion(text, 6, token, {
-        path: "my dir/",
-        kind: "directory",
-      }),
-    ).toEqual({ text: '@"my dir/"', cursor: 9 });
-  });
+      applyFileCompletion(text, cursor, token, { path, kind }),
+      text,
+    ).toEqual({ text: completed, cursor: end });
+  }
 });
 
-describe("referenceSegments", () => {
-  it("splits references from text", () => {
-    expect(referenceSegments('read @a.ts and @"b c.md", mail x@y.z')).toEqual([
-      { text: "read ", reference: false },
-      { text: "@a.ts", reference: true },
-      { text: " and ", reference: false },
-      { text: '@"b c.md"', reference: true },
-      { text: ", mail x@y.z", reference: false },
-    ]);
-  });
+it("splits references from text without treating email as a reference", () => {
+  expect(referenceSegments('read @a.ts and @"b c.md", mail x@y.z')).toEqual([
+    { text: "read ", reference: false },
+    { text: "@a.ts", reference: true },
+    { text: " and ", reference: false },
+    { text: '@"b c.md"', reference: true },
+    { text: ", mail x@y.z", reference: false },
+  ]);
 });
 
-describe("slash commands", () => {
-  it("opens the menu only while typing the first word", () => {
-    expect(slashQuery("/mo", 3)).toBe("mo");
-    expect(slashQuery("/model gpt", 10)).toBeUndefined();
-    expect(slashQuery("hi /x", 5)).toBeUndefined();
-  });
-  it("parses the name and arguments", () => {
-    expect(parseSlash("/rename  New title ")).toEqual({
-      name: "rename",
-      args: "New title",
-    });
-    expect(parseSlash("/skill:review\nsrc/a.ts")).toEqual({
-      name: "skill:review",
-      args: "src/a.ts",
-    });
-    expect(parseSlash("/")).toBeUndefined();
-  });
+it("opens the slash menu only in the first word and parses commands and arguments", () => {
+  for (const [text, cursor, query] of [
+    ["/mo", 3, "mo"],
+    ["/model gpt", 10, undefined],
+    ["hi /x", 5, undefined],
+  ] as const)
+    expect(slashQuery(text, cursor), text).toBe(query);
+  for (const [text, command] of [
+    ["/rename  New title ", { name: "rename", args: "New title" }],
+    ["/skill:review\nsrc/a.ts", { name: "skill:review", args: "src/a.ts" }],
+    ["/", undefined],
+  ] as const)
+    expect(parseSlash(text), text).toEqual(command);
 });

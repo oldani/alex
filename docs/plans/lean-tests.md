@@ -259,6 +259,11 @@ every file still passes when run in any order; `conversation-tool.test.tsx`
 uses `vi.mock`, which can leak between files. Skip this if anything flakes,
 because 0.7s isn't worth it.
 
+Tried without isolation after the web cuts. Three shuffled runs passed
+(seeds 17, 51 and 89), but durations ranged from 1.1s to 1.8s versus about
+1.2s with isolation. Keep isolation: no consistent gain justifies adding
+risk from global changes and mocks.
+
 ## Phase 2: cut and merge
 
 Rule for each cut: before deleting a test, list its assertions and check that
@@ -379,7 +384,10 @@ delete the rest:
 
 Approved by the owner on 2026-11-20.
 
-Result: about 147 → 95 tests and 38 → 28 files.
+The current baseline had grown to 39 files and 137 tests. After the cuts,
+33 files and 105 tests run. The voice timing cases added since the plan
+stay covered. The cached-query component scenario now checks the late
+answer as planned and retains the failed-refresh assertion.
 
 ## Phase 3: keep it lean
 

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
-import { type Panel, parentOf, usePanel } from "@/lib/panel";
+import { type Panel, parentOf, readPanel, usePanel } from "@/lib/panel";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -40,6 +40,20 @@ it("steps into views and back out without changing the address", async () => {
   expect(api.panel).toEqual({ view: "files" });
   // A history entry keeps its view, as it does across a reload.
   expect(JSON.stringify(history.state)).toContain('"view":"files"');
+  await act(async () => api.open({ view: "artifacts" }));
+  await act(async () => api.open({ view: "artifact", id: "chart" }));
+  const artifactLength = history.length;
+  await act(async () =>
+    api.replace({ view: "artifact", id: "chart", version: 1 }),
+  );
+  expect(history.length).toBe(artifactLength);
+  expect(api.panel).toEqual({ view: "artifact", id: "chart", version: 1 });
+  await act(async () => {
+    const back = popped();
+    api.leave({ view: "artifacts" });
+    await back;
+  });
+  expect(api.panel).toEqual({ view: "artifacts" });
   act(() => root.unmount());
 });
 
@@ -59,24 +73,43 @@ it("goes up in place when the entry wasn't opened from its parent", async () => 
   act(() => root.unmount());
 });
 
-it("changes an artifact's version in place and keeps where Back goes", async () => {
-  history.replaceState(null, "", "/c/abc");
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  await act(async () => root.render(<Probe />));
-  await act(async () => api.open({ view: "artifacts" }));
-  await act(async () => api.open({ view: "artifact", id: "chart" }));
-  const length = history.length;
-  await act(async () =>
-    api.replace({ view: "artifact", id: "chart", version: 1 }),
-  );
-  expect(history.length).toBe(length);
-  expect(api.panel).toEqual({ view: "artifact", id: "chart", version: 1 });
-  await act(async () => {
-    const back = popped();
-    api.leave({ view: "artifacts" });
-    await back;
+it("validates restored file and artifact panels and reads their parents", () => {
+  expect(readPanel({ view: "files", path: "src/a #.ts" })).toEqual({
+    view: "files",
+    path: "src/a #.ts",
   });
-  expect(api.panel).toEqual({ view: "artifacts" });
-  act(() => root.unmount());
+  expect(readPanel({ view: "commit", hash: "abc1234" })).toEqual({
+    view: "commit",
+    hash: "abc1234",
+  });
+  expect(readPanel({ view: "commit", hash: "HEAD" })).toBeNull();
+  expect(readPanel({ view: "files", path: "" })).toBeNull();
+  expect(readPanel({ view: "tab" })).toBeNull();
+  expect(readPanel("files")).toBeNull();
+  expect(parentOf({ view: "files", path: "a" })).toEqual({ view: "files" });
+  expect(parentOf({ view: "changes" })).toBeNull();
+  expect(parentOf({ view: "commit", hash: "abc1234", path: "a" })).toEqual({
+    view: "commit",
+    hash: "abc1234",
+  });
+  expect(parentOf({ view: "commit", hash: "abc1234" })).toEqual({
+    view: "changes",
+  });
+  expect(readPanel({ view: "artifacts" })).toEqual({ view: "artifacts" });
+  expect(
+    readPanel({ view: "artifact", id: "chart-2", version: 3, full: true }),
+  ).toEqual({ view: "artifact", id: "chart-2", version: 3, full: true });
+  expect(readPanel({ view: "artifact", id: "chart", full: false })).toEqual({
+    view: "artifact",
+    id: "chart",
+  });
+  expect(readPanel({ view: "artifact", id: "Bad Id" })).toBeNull();
+  expect(readPanel({ view: "artifact", id: "a", version: 0 })).toBeNull();
+  expect(
+    parentOf({ view: "artifact", id: "a", version: 2, full: true }),
+  ).toEqual({ view: "artifact", id: "a", version: 2 });
+  expect(parentOf({ view: "artifact", id: "a" })).toEqual({
+    view: "artifacts",
+  });
+  expect(parentOf({ view: "artifacts" })).toBeNull();
 });
