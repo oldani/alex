@@ -9,6 +9,7 @@
     "#support/*": "./test/support/*"
   },
   "scripts": {
+    "voice:try": "tsx scripts/voice-try.ts",
     "start": "node scripts/supervisor.ts src/server.ts",
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "test": "tsx --test 'test/**/*.test.ts'"

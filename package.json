@@ -11,6 +11,7 @@
     "packages/*"
   ],
   "scripts": {
+    "voice:try": "npm run voice:try -w @alex/backend --",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",
     "format": "biome check --write .",

@@ -373,6 +373,10 @@ Behavior:
   - the helper's resident memory after `ready` and its peak, sampled every
     200 ms with `ps -o rss= -p <pid>`.
 
+The helper is exercised independently with `npm run voice:try -- <file.wav>`.
+The command uses the model cache for the configured `ALEX_HOME`; set it to a
+temporary directory to measure a cold model load without touching your home.
+
 There's no automated test: CI doesn't build Swift or download models. Step 2
 tests the protocol against a fake helper. Run `voice:try` on the owner's Mac
 twice, once fresh and once with the models cached. Put the numbers in the
