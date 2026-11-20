@@ -31,6 +31,7 @@ function infoFacet(home: string) {
       publicUrl: constant(null),
       allowedHosts: constant([]),
       fetchModelCatalogs: constant(false),
+      missingFolderPollMs: constant(50),
     })),
   );
 }

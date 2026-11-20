@@ -82,6 +82,7 @@ export async function createServer(
     voiceIdleMs?: number;
     /** Fetch model catalogs from pi.dev (default). Tests turn it off to stay offline. */
     fetchModelCatalogs?: boolean;
+    missingFolderPollMs?: number;
     /** Conversations whose workers ran before a restart: their workers start again, and Durable resumes their runs. */
     resume?: readonly string[];
     /** The supervisor that restarts this server; `undefined` when none runs it. */
@@ -182,6 +183,7 @@ export async function createServer(
         publicUrl: constant(config.publicUrl ?? null),
         allowedHosts: constant(config.allowedHosts),
         fetchModelCatalogs: constant(options.fetchModelCatalogs ?? true),
+        missingFolderPollMs: constant(options.missingFolderPollMs ?? 10_000),
       }));
       facets.serve(VoiceSettings, () => ({
         command: constant(config.voiceHelper ?? null),

@@ -52,7 +52,9 @@ conversation's `cwd`.
 The [`worktrees` plugin](../apps/backend/plugins/worktrees) gives a
 conversation its own Git checkout. Deleting the conversation leaves the
 worktree for the owner to remove. The `files` plugin reads Git state without
-writing to `.git` or attributing changes to the agent.
+writing to `.git` or attributing changes to the agent. Projects and worktrees
+check for missing folders every 10 seconds by default; server fixtures can
+set a shorter interval.
 
 ## Plugins define features and contracts
 

@@ -79,8 +79,11 @@ export default defineFacet((host) => {
         }),
       () => {},
     );
-    const missing = followMissingFolders(self, listing, (rows) =>
-      rows.map((r) => r.path),
+    const missing = followMissingFolders(
+      self,
+      listing,
+      () => info.missingFolderPollMs.value,
+      (rows) => rows.map((r) => r.path),
     );
     // Row changes publish in the transaction's commit, not after an asynchronous filesystem poll.
     const projects = self.derive([listing, missing], ([rows, missing]) =>

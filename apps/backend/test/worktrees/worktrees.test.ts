@@ -22,6 +22,7 @@ async function open(home: string) {
     listen: false,
     lock: false,
     fetchModelCatalogs: false,
+    missingFolderPollMs: 50,
   });
   const { client } = await clientOf(server.host);
   const data = await server.host.get(WorktreeData, {}, ctx);

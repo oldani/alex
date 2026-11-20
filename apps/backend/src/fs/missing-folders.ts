@@ -2,8 +2,6 @@ import { stat } from "node:fs/promises";
 import type { Watchable } from "@earendil-works/chord";
 import type { Self } from "#src/app/v1/index.ts";
 
-const POLL_MS = 10_000;
-
 /** Whether `path` is an existing directory. */
 export const isFolder = async (path: string) =>
   stat(path).then(
@@ -12,13 +10,14 @@ export const isFolder = async (path: string) =>
   );
 
 /**
- * Which of the `paths` of `source` are not folders, by path: polled every 10 seconds and read again when `source`
+ * Which of the `paths` of `source` are not folders, by path: polled at the given interval and read again when `source`
  * changes. Reads never overlap; a change during a read reads again once it ends. `source` is a query or another
  * source a follow can watch while it attaches (not a derive).
  */
 export function followMissingFolders<T>(
   self: Pick<Self, "follow">,
   source: Watchable<T>,
+  pollMs: () => number,
   paths: (value: T) => readonly string[],
 ): Watchable<Record<string, boolean>> {
   return self.follow(async (observer, ctx) => {
@@ -54,7 +53,7 @@ export function followMissingFolders<T>(
     };
     const watch = await source.watch(ctx);
     watch.start(async () => changed());
-    const timer = setInterval(changed, POLL_MS);
+    const timer = setInterval(changed, pollMs());
     timer.unref();
     return {
       value: await read(),

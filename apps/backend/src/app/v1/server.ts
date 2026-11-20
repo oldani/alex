@@ -37,7 +37,7 @@ export function requireHttpOwner(ctx: { principal?: unknown }) {
   return { kind: "owner", device: principal.device } as const;
 }
 export const ServerInfo = local("alex.server-info", {
-  version: 4,
+  version: 5,
   params: {},
   members: {
     home: str(),
@@ -46,6 +46,7 @@ export const ServerInfo = local("alex.server-info", {
     allowedHosts: arr(str()),
     /** Whether the providers plugin fetches model catalogs from pi.dev; tests turn it off. */
     fetchModelCatalogs: bool(),
+    missingFolderPollMs: int(),
   },
 });
 /** Host configuration for the voice helper. */

@@ -103,8 +103,11 @@ export default defineFacet((host) => {
       async () => canonicalHome(),
       () => {},
     );
-    const missing = followMissingFolders(self, listing, (rows) =>
-      rows.filter((r) => r.state === "ready").map((r) => r.path),
+    const missing = followMissingFolders(
+      self,
+      listing,
+      () => info.missingFolderPollMs.value,
+      (rows) => rows.filter((r) => r.state === "ready").map((r) => r.path),
     );
     const worktrees = self.derive([listing, missing], ([rows, missing]) =>
       rows
