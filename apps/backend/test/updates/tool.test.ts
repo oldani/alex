@@ -66,9 +66,7 @@ async function checkoutFixture(
   return { f, projectId: project.id };
 }
 
-test("the agent applies a plugin edit with apply_changes", {
-  timeout: 30000,
-}, async (t) => {
+test("the agent applies a plugin edit with apply_changes", async (t) => {
   const { f, projectId } = await checkoutFixture(t, {
     tokensPerSecond: 100000,
     responses: `[${applyCall},${answer("Done")},${answer("Title")}]`,
@@ -86,9 +84,7 @@ test("the agent applies a plugin edit with apply_changes", {
   ]);
 });
 
-test("only conversations in the checkout get apply_changes and its section", {
-  timeout: 30000,
-}, async (t) => {
+test("only conversations in the checkout get apply_changes and its section", async (t) => {
   const { f, projectId } = await checkoutFixture(t, {
     tokensPerSecond: 100000,
     responses: `[${answer("One")},${answer("Title")}]`,
@@ -112,9 +108,7 @@ test("only conversations in the checkout get apply_changes and its section", {
   assert.doesNotMatch(JSON.stringify(other.sections), /apply_changes/);
 });
 
-test("a base change restarts Alex, and the conversation continues on the new server", {
-  timeout: 60000,
-}, async (t) => {
+test("a base change restarts Alex, and the conversation continues on the new server", async (t) => {
   const temp = await temporaryHome();
   t.after(() => temp.close());
   const base = join(temp.home, "base.ts");

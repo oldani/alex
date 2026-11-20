@@ -67,9 +67,7 @@ const tokens = (usage: unknown) =>
     0,
   );
 
-test("editing a message branches; the branch runs, stops, and leaves the original intact", {
-  timeout: 60000,
-}, async (t) => {
+test("editing a message branches; the branch runs, stops, and leaves the original intact", async (t) => {
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 400 });
   t.after(() => f.close());
   const c = await conversation(f, "First");
@@ -107,9 +105,7 @@ test("editing a message branches; the branch runs, stops, and leaves the origina
   assert.equal(c.chat.meta.value.title, title.title);
 });
 
-test("branching from an answer: tree, labels, reuse, drops, model, and usage", {
-  timeout: 60000,
-}, async (t) => {
+test("branching from an answer: tree, labels, reuse, drops, model, and usage", async (t) => {
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
   t.after(() => f.close());
   const c = await conversation(f, "One");
@@ -218,9 +214,7 @@ test("branching from an answer: tree, labels, reuse, drops, model, and usage", {
   assert.equal(c.chat.branches.value.current, fork.branch);
 });
 
-test("before the first message, a created branch runs tools in the project", {
-  timeout: 30000,
-}, async (t) => {
+test("before the first message, a created branch runs tools in the project", async (t) => {
   const f = await workerFixture({
     responses:
       '[fauxAssistantMessage("Hello back"),fauxAssistantMessage("Cwd title"),fauxAssistantMessage(fauxToolCall("bash",{command:"pwd > tool-cwd.txt"}),{stopReason:"toolUse"}),fauxAssistantMessage("Done")]',
@@ -267,9 +261,7 @@ test("before the first message, a created branch runs tools in the project", {
   await chat.stop({}, ctx);
 });
 
-test("search finds each branch's messages, also after the index is rebuilt", {
-  timeout: 60000,
-}, async (t) => {
+test("search finds each branch's messages, also after the index is rebuilt", async (t) => {
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
   t.after(() => f.close());
   const ref = await f.client.get(Search, {}, ctx);
@@ -320,9 +312,7 @@ test("search finds each branch's messages, also after the index is rebuilt", {
   await expect();
 });
 
-test("sends stay with the current branch: a retry after a switch, a send racing a switch", {
-  timeout: 60000,
-}, async (t) => {
+test("sends stay with the current branch: a retry after a switch, a send racing a switch", async (t) => {
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
   t.after(() => f.close());
   const c = await conversation(f, "One");

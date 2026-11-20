@@ -6,9 +6,7 @@ import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
-test("explicit titles rollout keeps the worker and active run, next title uses new code", {
-  timeout: 20000,
-}, async (t) => {
+test("explicit titles rollout keeps the worker and active run, next title uses new code", async (t) => {
   const f = await workerFixture({ gated: [1] });
   t.after(() => f.close());
   const { conversationId: id, chat, transcript } = await f.create("Title this");

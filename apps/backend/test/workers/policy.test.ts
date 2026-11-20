@@ -3,9 +3,7 @@ import test from "node:test";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
-test("six crashes stop automatic restarts; Retry restarts held workers", {
-  timeout: 30000,
-}, async (t) => {
+test("six crashes stop automatic restarts; Retry restarts held workers", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id } = await f.create();

@@ -39,9 +39,7 @@ async function owner(f: Awaited<ReturnType<typeof workerFixture>>) {
   return { request, frame };
 }
 
-test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
-  timeout: 30000,
-}, async (t) => {
+test("/artifact-frame serves an HTML version to the owner only, sandboxed", async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 100000,
     responses: `[${write({ title: "Page", content: "<!doctype html><html><head><title>P</title></head><body>hello</body></html>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
@@ -95,9 +93,7 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", {
   );
 });
 
-test("a version that can't be read for another reason than being absent isn't a 404", {
-  timeout: 30000,
-}, async (t) => {
+test("a version that can't be read for another reason than being absent isn't a 404", async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 100000,
     responses: `[${write({ title: "Page", content: "<p>hello</p>" })},fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,

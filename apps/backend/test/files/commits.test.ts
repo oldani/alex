@@ -7,16 +7,22 @@ import { conversation } from "#support/files.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 
-test("a watched folder follows edits and commits, and commits show their files and diffs", {
-  timeout: 20000,
-}, async (t) => {
+test("a watched folder follows edits and commits, and commits show their files and diffs", async (t) => {
   const repo = await gitRepo();
   t.after(() => repo.close());
   const files = await conversation(t, repo.path, undefined, true);
   await appendFile(join(repo.path, "a.txt"), "owner\n");
   await writeFile(join(repo.path, "staged.txt"), "s\n");
   await repo.git("add", "staged.txt");
-  await until(files.changes, (c) => c.length === 2, ctx);
+  await until(
+    files.changes,
+    (changes) =>
+      changes.length === 2 &&
+      changes.some(
+        (change) => change.path === "staged.txt" && change.status === "added",
+      ),
+    ctx,
+  );
   assert.deepEqual(files.changes.value, [
     { path: "a.txt", status: "modified" },
     { path: "staged.txt", status: "added" },

@@ -37,9 +37,7 @@ async function setup(
   return { f, repo, projects, worktrees };
 }
 
-test("a conversation in a worktree works on its own git branch, and outlives deletion", {
-  timeout: 60000,
-}, async (t) => {
+test("a conversation in a worktree works on its own git branch, and outlives deletion", async (t) => {
   const { f, repo, projects, worktrees } = await setup(t, {
     tokensPerSecond: 1000,
     responses: `[fauxAssistantMessage(fauxToolCall("bash",{command:"printf 'x\\\\n' >> a.txt"}),{stopReason:"toolUse"}),fauxAssistantMessage("Done"),fauxAssistantMessage("Title")]`,
@@ -95,9 +93,7 @@ test("a conversation in a worktree works on its own git branch, and outlives del
   );
 });
 
-test("worktrees: subfolders, the project folder by default, rollback, and a busy conversation", {
-  timeout: 60000,
-}, async (t) => {
+test("worktrees: subfolders, the project folder by default, rollback, and a busy conversation", async (t) => {
   const { f, repo, projects, worktrees } = await setup(t, {
     gated: true,
   });

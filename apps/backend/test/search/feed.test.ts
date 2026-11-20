@@ -49,9 +49,7 @@ async function fixture(t: test.TestContext) {
   return { f, search, found, answered, stopAll };
 }
 
-test("a word in one answer finds that conversation only; search answers with every worker stopped; delete removes hits", {
-  timeout: 60000,
-}, async (t) => {
+test("a word in one answer finds that conversation only; search answers with every worker stopped; delete removes hits", async (t) => {
   const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
   await answered(one.transcript);
@@ -94,9 +92,7 @@ test("a word in one answer finds that conversation only; search answers with eve
   assert.deepEqual(after.conversations, []);
 });
 
-test("a killed worker catches up automatically without duplicate search hits", {
-  timeout: 60000,
-}, async (t) => {
+test("a killed worker catches up automatically without duplicate search hits", async (t) => {
   const { f, search, found, answered, stopAll } = await fixture(t);
   const one = await f.create("Tell me about walruses");
   await answered(one.transcript);

@@ -4,9 +4,7 @@ import type { LiveState } from "@earendil-works/pi-durable";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-test("the live window trims while entries pages retain the entire worker history", {
-  timeout: 30000,
-}, async (t) => {
+test("the live window trims while entries pages retain the entire worker history", async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 5000,
     responses: 'Array.from({length:120},()=>fauxAssistantMessage("OK"))',

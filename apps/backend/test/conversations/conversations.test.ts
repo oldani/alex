@@ -70,9 +70,7 @@ test("the catalog's start removes worker and scratch folders without a row", asy
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
 });
-test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", {
-  timeout: 30000,
-}, async (t) => {
+test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const id = uuidv7();
@@ -119,9 +117,7 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
   assert.equal(users.length, 1);
   await early.stop({}, ctx);
 });
-test("an answer marks a conversation unread until markRead reaches it", {
-  timeout: 30000,
-}, async (t) => {
+test("an answer marks a conversation unread until markRead reaches it", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id, chat } = await f.create();
@@ -143,9 +139,7 @@ test("an answer marks a conversation unread until markRead reaches it", {
   );
   await chat.stop({}, ctx);
 });
-test("bulk deletion removes settled chats and scratch data, but leaves reopened chats and project files", {
-  timeout: 30000,
-}, async (t) => {
+test("bulk deletion removes settled chats and scratch data, but leaves reopened chats and project files", async (t) => {
   const f = await workerFixture({ tokensPerSecond: 0 });
   t.after(() => f.close());
   const path = join(f.home, "project");

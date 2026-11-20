@@ -3,9 +3,7 @@ import test from "node:test";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-test("codemode executes nested coding tools through Chat", {
-  timeout: 20000,
-}, async (t) => {
+test("codemode executes nested coding tools through Chat", async (t) => {
   const code =
     'const a=await tools.bash({command:"echo one"});const b=await tools.bash({command:"echo two"});return a.output.trim()+b.output.trim();';
   const f = await workerFixture({

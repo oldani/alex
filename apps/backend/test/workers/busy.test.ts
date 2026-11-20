@@ -4,9 +4,7 @@ import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
-test("a busy worker stays alive with no viewers past its idle timeout", {
-  timeout: 15000,
-}, async (t) => {
+test("a busy worker stays alive with no viewers past its idle timeout", async (t) => {
   const f = await workerFixture({ idleMs: 50, gated: true });
   t.after(() => f.close());
   const { conversationId: id } = await f.create();

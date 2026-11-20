@@ -6,9 +6,7 @@ import { workerFixture } from "#support/workers.ts";
 import { clientOf, ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { Chat } from "#plugins/chat/contract.ts";
-test("Chat over a relayed memory link: send, configure, paging, late join, delete", {
-  timeout: 30000,
-}, async (t) => {
+test("Chat over a relayed memory link: send, configure, paging, late join, delete", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id, chat, transcript } = await f.create();
@@ -47,9 +45,7 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   );
   assert.equal(await stat(join(f.home, "scratch", id)).catch(() => null), null);
 });
-test("the draft is shared between devices and sending clears it", {
-  timeout: 30000,
-}, async (t) => {
+test("the draft is shared between devices and sending clears it", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id, chat } = await f.create();
@@ -87,9 +83,7 @@ test("the draft is shared between devices and sending clears it", {
   assert.equal(chat.draft.value.text, "Newer thought");
   await chat.stop({}, ctx);
 });
-test("a new conversation has one branch; another branch can't be held", {
-  timeout: 30000,
-}, async (t) => {
+test("a new conversation has one branch; another branch can't be held", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id, chat } = await f.create();

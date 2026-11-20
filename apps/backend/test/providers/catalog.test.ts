@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { envApiKeyAuth } from "@earendil-works/pi-ai";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
@@ -61,6 +63,13 @@ test("the server fetches a connected provider's catalog, and workers read the ca
   await fetched;
   assert.deepEqual(requests, ["/api/models/providers/fake"]);
 
+  // The in-memory catalog is published before the cache write can finish.
+  const signal = AbortSignal.timeout(4_000);
+  for (;;) {
+    const contents = await readFile(paths.catalogPath, "utf8").catch(() => "");
+    if (contents.includes('"fake-next"')) break;
+    await delay(10, undefined, { signal });
+  }
   const worker = createProviderService({
     ...paths,
     providers: [

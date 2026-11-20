@@ -38,9 +38,7 @@ async function supervise(mode: "restart" | "fail") {
   }
 }
 
-test("a restart passes the conversations to resume to the next server", {
-  timeout: 30000,
-}, async () => {
+test("a restart passes the conversations to resume to the next server", async () => {
   const { code, starts, output } = await supervise("restart");
   assert.equal(code, 0, output);
   assert.deepEqual(starts, [
@@ -50,9 +48,7 @@ test("a restart passes the conversations to resume to the next server", {
   assert.match(output, /Alex: restarted/);
 });
 
-test("a server that exits before it is ready stops the supervisor", {
-  timeout: 30000,
-}, async () => {
+test("a server that exits before it is ready stops the supervisor", async () => {
   const { code, starts, output } = await supervise("fail");
   assert.equal(code, 1);
   assert.equal(starts.length, 1);

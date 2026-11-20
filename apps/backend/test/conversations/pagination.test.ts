@@ -21,9 +21,7 @@ import { writeUntilMarked } from "#support/updates.ts";
 const id = (n: number) =>
   `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
-test("the sidebar pages a scoped catalog live, independently of the selected conversation", {
-  timeout: 30_000,
-}, async (t) => {
+test("the sidebar pages a scoped catalog live, independently of the selected conversation", async (t) => {
   const temp = await temporaryHome();
   let close = async () => {};
   t.after(async () => {

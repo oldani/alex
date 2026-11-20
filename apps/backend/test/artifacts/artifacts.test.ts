@@ -53,9 +53,7 @@ const nestedDetails = (result: { details?: unknown } | undefined) =>
     (result?.details ?? { calls: [] }) as { calls: { details?: unknown }[] }
   ).calls.map((call) => call.details);
 
-test("the model can write, edit, read, list, and delete artifacts directly", {
-  timeout: 30000,
-}, async (t) => {
+test("the model can write, edit, read, list, and delete artifacts directly", async (t) => {
   const id = "chart";
   const f = await workerFixture({
     tokensPerSecond: 100000,
@@ -95,9 +93,7 @@ test("the model can write, edit, read, list, and delete artifacts directly", {
   assert.equal(artifacts.artifacts.value[0]?.deleted, true);
 });
 
-test("scripts write and edit versions; a failed edit writes none", {
-  timeout: 30000,
-}, async (t) => {
+test("scripts write and edit versions; a failed edit writes none", async (t) => {
   const code = `const a = await tools.artifact_write({ title: "Sales chart", content: "<p>one</p>" });
 await tools.artifact_write({ id: a.id, content: "<p>two</p>" });
 const e = await tools.artifact_edit({ id: a.id, edits: [{ old: "two", new: "three" }] });
@@ -155,9 +151,7 @@ return "edited v" + e.version + " " + failed;`;
   );
 });
 
-test("a path is copied once; Markdown paths and oversized pages are refused", {
-  timeout: 30000,
-}, async (t) => {
+test("a path is copied once; Markdown paths and oversized pages are refused", async (t) => {
   const code = `const notes = await tools.artifact_write({ path: "notes.html" });
 const refused = [];
 for (const args of [{ path: "notes.md" }, { id: notes.id, content: "x".repeat(2 * 1024 * 1024 + 1) }]) {

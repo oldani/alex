@@ -26,9 +26,7 @@ const Probe = remote("alex.test-probe", {
     },
   },
 });
-test("real workers: separate processes, store persistence, idle stop and failed start", {
-  timeout: 60000,
-}, async (t) => {
+test("real workers: separate processes, store persistence, idle stop and failed start", async (t) => {
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
   await mkdir(join(root, "probe"), { recursive: true });

@@ -8,9 +8,7 @@ import { ctx } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
-test("first-send failure rolls back catalog and scratch; a crashed busy worker resumes", {
-  timeout: 40000,
-}, async (t) => {
+test("first-send failure rolls back catalog and scratch; a crashed busy worker resumes", async (t) => {
   const f = await workerFixture({ gated: true });
   t.after(() => f.close());
   await assert.rejects(

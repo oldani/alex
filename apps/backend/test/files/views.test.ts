@@ -7,9 +7,7 @@ import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { ConversationFiles } from "#plugins/files/contract.ts";
 
-test("files and bounded reads work without git, with path and symlink boundaries", {
-  timeout: 20000,
-}, async (t) => {
+test("files and bounded reads work without git, with path and symlink boundaries", async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 1000,
     responses: '[fauxAssistantMessage("Hello"),fauxAssistantMessage("Title")]',
@@ -54,9 +52,7 @@ test("files and bounded reads work without git, with path and symlink boundaries
   });
 });
 
-test("a watched folder without git follows edits made outside the agent", {
-  timeout: 20000,
-}, async (t) => {
+test("a watched folder without git follows edits made outside the agent", async (t) => {
   const f = await workerFixture({
     tokensPerSecond: 1000,
     responses: '[fauxAssistantMessage("Hello"),fauxAssistantMessage("Title")]',

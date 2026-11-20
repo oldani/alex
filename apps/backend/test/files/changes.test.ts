@@ -7,9 +7,7 @@ import { conversation } from "#support/files.ts";
 import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 
-test("uncommitted changes follow the agent's tool rounds without touching .git", {
-  timeout: 20000,
-}, async (t) => {
+test("uncommitted changes follow the agent's tool rounds without touching .git", async (t) => {
   const repo = await gitRepo();
   t.after(() => repo.close());
   const before = await directoryHash(join(repo.path, ".git"));
@@ -42,9 +40,7 @@ test("uncommitted changes follow the agent's tool rounds without touching .git",
   assert.equal(await directoryHash(join(repo.path, ".git")), before);
 });
 
-test("a conversation in a subfolder sees only that folder, with paths relative to it", {
-  timeout: 20000,
-}, async (t) => {
+test("a conversation in a subfolder sees only that folder, with paths relative to it", async (t) => {
   const repo = await gitRepo();
   t.after(() => repo.close());
   await mkdir(join(repo.path, "sub"));

@@ -303,9 +303,7 @@ test("rollback removes only a checkout exactly as git made it", async (t) => {
   );
 });
 
-test("startup keeps a finished checkout, prunes a half-made one, and leaves missing folders", {
-  timeout: 60000,
-}, async (t) => {
+test("startup keeps a finished checkout, prunes a half-made one, and leaves missing folders", async (t) => {
   const f = await fixture(t);
   const missing = await f.create({ branch: "alex/missing" });
   // A post-checkout hook that waits holds each create after git made its checkout, like a crash there.

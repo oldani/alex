@@ -5,9 +5,7 @@ import { Voice } from "#plugins/voice/contract.ts";
 import { clientOf, ctx } from "#support/chord.ts";
 import { workerFixture } from "#support/workers.ts";
 
-test("hands-free instructions follow the last owner's hold in the conversation", {
-  timeout: 30_000,
-}, async (t) => {
+test("hands-free instructions follow the last owner's hold in the conversation", async (t) => {
   // pi-ai supplies the prompt as system messages with named section updates.
   const response = `(context) => {
     let prompt;

@@ -65,6 +65,28 @@ for f in $(find test -name '*.test.ts' | sort); do
 done | sort -rn | head -15
 ```
 
+### After the clock changes
+
+Isolated file timings with the new runner (same machine, rounded):
+
+| File                                  | Time |
+| ------------------------------------- | ---: |
+| `workers/recovery.test.ts`            | 3.6s |
+| `worktrees/worktrees.test.ts`         | 4.4s |
+| `updates/updates.test.ts`             | 2.5s |
+| `worktrees/conversations.test.ts`     | 2.7s |
+| `updates/resume.test.ts`              | 2.3s |
+| `updates/tool.test.ts`                | 6.0s |
+| `conversations/conversations.test.ts` | 3.0s |
+| `voice/voice.test.ts`                 | 1.5s |
+| `workers/busy.test.ts`                | 1.2s |
+
+Both updates files reported intermittent failures during the timing run.
+The tool file includes a duplicate apply scenario that Phase 2 removes.
+The worktree file is close to chat (4.2s) and the other files. No extra
+splits: the planned merges shorten those files without adding another test
+process.
+
 ## Phase 1: speed, with no loss of coverage
 
 Do this first. It gives most of the gain and deletes nothing.

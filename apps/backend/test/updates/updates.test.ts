@@ -71,9 +71,7 @@ const changeBase = (f: Fixture, path: string) =>
     () => f.server.plugins.state.value.base,
   );
 
-test("nothing changed: current; a failed typecheck applies nothing", {
-  timeout: 30000,
-}, async (t) => {
+test("nothing changed: current; a failed typecheck applies nothing", async (t) => {
   let typecheck: CommandResult = ok;
   const { f, updates } = await fixture(t, {
     commands: { ...passing, typecheck: async () => typecheck },
@@ -89,9 +87,7 @@ test("nothing changed: current; a failed typecheck applies nothing", {
   assert.ok(f.server.plugins.state.value.dirty.includes("@alex/titles"));
 });
 
-test("plugin edits go live on the server and in running workers", {
-  timeout: 30000,
-}, async (t) => {
+test("plugin edits go live on the server and in running workers", async (t) => {
   const { f, updates } = await fixture(t, { gated: [1] });
   const { conversationId: id, chat, transcript } = await f.create("Title this");
   await until(transcript.view, (view) => !!view.docs["pi.live"]?.run, ctx);
@@ -102,9 +98,9 @@ test("plugin edits go live on the server and in running workers", {
   );
   await change(
     f,
-    "titles/titles.ts",
-    "doc.title = title;",
-    'doc.title = "Reloaded title";',
+    "chat/worker.ts",
+    '"Queued message not found"',
+    '"No such queued message"',
   );
   await change(
     f,
@@ -118,13 +114,16 @@ test("plugin edits go live on the server and in running workers", {
   assert.deepEqual(
     [...result.plugins].sort((a, b) => a.plugin.localeCompare(b.plugin)),
     [
+      { plugin: "@alex/chat", outcome: "applied" },
       { plugin: "@alex/projects", outcome: "applied" },
-      { plugin: "@alex/titles", outcome: "applied" },
     ],
   );
   assert.equal(result.restartRequested, false);
   await f.release();
-  await until(chat.meta, (v) => v.title === "Reloaded title", ctx);
+  await assert.rejects(
+    chat.withdraw({ submissionId: "999999" }, ctx),
+    /No such queued message/,
+  );
   const projects = await f.client.get(Projects, {}, ctx);
   await assert.rejects(
     projects.add({ path: join(f.home, "missing") }, ctx),
@@ -133,9 +132,7 @@ test("plugin edits go live on the server and in running workers", {
   assert.deepEqual(f.server.plugins.state.value.dirty, []);
 });
 
-test("a plugin that fails to build refuses the apply before any check runs", {
-  timeout: 30000,
-}, async (t) => {
+test("a plugin that fails to build refuses the apply before any check runs", async (t) => {
   let typechecks = 0;
   const { f, updates } = await fixture(t, {
     commands: {
@@ -159,9 +156,7 @@ test("a plugin that fails to build refuses the apply before any check runs", {
   assert.ok(f.server.plugins.state.value.dirty.includes("@alex/titles"));
 });
 
-test("a removed plugin stays pending after a refused apply", {
-  timeout: 30000,
-}, async (t) => {
+test("a removed plugin stays pending after a refused apply", async (t) => {
   let typecheck: CommandResult = { ok: false, output: "error" };
   const { f, updates } = await fixture(t, {
     commands: { ...passing, typecheck: async () => typecheck },
@@ -185,9 +180,7 @@ test("a removed plugin stays pending after a refused apply", {
   assert.equal((await updates.apply(ctx)).kind, "current");
 });
 
-test("web builds are staged; a failed one changes nothing served", {
-  timeout: 30000,
-}, async (t) => {
+test("web builds are staged; a failed one changes nothing served", async (t) => {
   let build: "fail" | "pass" = "fail";
   const { f, updates, checkout } = await fixture(t, {
     commands: {
@@ -248,9 +241,7 @@ test("web builds are staged; a failed one changes nothing served", {
   assert.equal((await updates.apply(ctx)).kind, "current");
 });
 
-test("base changes restart through the supervisor, with the running conversations", {
-  timeout: 30000,
-}, async (t) => {
+test("base changes restart through the supervisor, with the running conversations", async (t) => {
   const restarts: (readonly string[])[] = [];
   const base = await baseFile(t);
   const { f, updates } = await fixture(t, {
@@ -275,9 +266,7 @@ test("base changes restart through the supervisor, with the running conversation
   assert.deepEqual(restarts, [[id]]);
 });
 
-test("base changes without a supervisor are refused before any check runs", {
-  timeout: 30000,
-}, async (t) => {
+test("base changes without a supervisor are refused before any check runs", async (t) => {
   let typechecks = 0;
   const base = await baseFile(t);
   const { f, updates } = await fixture(t, {

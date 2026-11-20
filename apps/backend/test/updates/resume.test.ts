@@ -6,9 +6,7 @@ import { ctx } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
 
-test("a restarted server wakes the conversations that ran, and their runs finish", {
-  timeout: 60000,
-}, async (t) => {
+test("a restarted server wakes the conversations that ran, and their runs finish", async (t) => {
   const f = await workerFixture({
     idleMs: 300,
     gated: [1],

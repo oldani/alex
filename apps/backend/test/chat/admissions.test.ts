@@ -9,9 +9,7 @@ import { ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { Projects } from "#plugins/projects/contract.ts";
 import { Chat } from "#plugins/chat/contract.ts";
-test("send, follow-up, withdraw, steer, abort and continue use Durable admissions", {
-  timeout: 20000,
-}, async (t) => {
+test("send, follow-up, withdraw, steer, abort and continue use Durable admissions", async (t) => {
   const f = await workerFixture({ gated: true });
   t.after(() => f.close());
   const { chat, transcript } = await f.create();
@@ -78,9 +76,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
   );
   await chat.stop({}, ctx);
 });
-test("project tools use the real cwd; deleting a conversation never removes the project", {
-  timeout: 20000,
-}, async (t) => {
+test("project tools use the real cwd; deleting a conversation never removes the project", async (t) => {
   const f = await workerFixture({
     responses:
       '[fauxAssistantMessage(fauxToolCall("bash",{command:"pwd > tool-cwd.txt"}),{stopReason:"toolUse"}),fauxAssistantMessage("Done"),fauxAssistantMessage("Cwd title")]',
@@ -114,9 +110,7 @@ test("project tools use the real cwd; deleting a conversation never removes the 
   assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
   assert.ok((await stat(cwd)).isDirectory());
 });
-test("scratch prompt templates expand at admission; slash text is otherwise sent as typed", {
-  timeout: 20000,
-}, async (t) => {
+test("scratch prompt templates expand at admission; slash text is otherwise sent as typed", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
   await mkdir(join(f.home, "prompts"));
