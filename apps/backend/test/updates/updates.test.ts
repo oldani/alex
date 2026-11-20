@@ -92,8 +92,14 @@ test("nothing changed: current; a failed typecheck applies nothing", {
 test("plugin edits go live on the server and in running workers", {
   timeout: 30000,
 }, async (t) => {
-  const { f, updates } = await fixture(t);
-  const { chat } = await f.create("Title this");
+  const { f, updates } = await fixture(t, { gated: [1] });
+  const { conversationId: id, chat, transcript } = await f.create("Title this");
+  await until(transcript.view, (view) => !!view.docs["pi.live"]?.run, ctx);
+  await until(
+    f.server.workers.workers.state,
+    (state) => state[`conversation|${id}`]?.status === "running",
+    ctx,
+  );
   await change(
     f,
     "titles/titles.ts",
@@ -117,6 +123,7 @@ test("plugin edits go live on the server and in running workers", {
     ],
   );
   assert.equal(result.restartRequested, false);
+  await f.release();
   await until(chat.meta, (v) => v.title === "Reloaded title", ctx);
   const projects = await f.client.get(Projects, {}, ctx);
   await assert.rejects(
@@ -247,7 +254,7 @@ test("base changes restart through the supervisor, with the running conversation
   const restarts: (readonly string[])[] = [];
   const base = await baseFile(t);
   const { f, updates } = await fixture(t, {
-    tokensPerSecond: 1,
+    gated: true,
     base: [base],
     supervisor: { restart: (resume) => restarts.push(resume) },
   });

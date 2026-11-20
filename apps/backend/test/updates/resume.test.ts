@@ -11,7 +11,7 @@ test("a restarted server wakes the conversations that ran, and their runs finish
 }, async (t) => {
   const f = await workerFixture({
     idleMs: 300,
-    tokensPerSecond: 2,
+    gated: [1],
     responses:
       '[fauxAssistantMessage("Resumed after the restart"),fauxAssistantMessage("Title"),fauxAssistantMessage("Title")]',
   });
@@ -25,6 +25,7 @@ test("a restarted server wakes the conversations that ran, and their runs finish
   const key = `conversation|${id}`;
   const states = f.server.workers.workers.state;
   await until(states, (s) => s[key]?.status === "running", ctx);
+  await f.release();
   await until(states, (s) => s[key] === undefined, ctx);
   const transcript = await f.transcript(id);
   const page = await transcript.entries({ order: "ascending", limit: 50 }, ctx);

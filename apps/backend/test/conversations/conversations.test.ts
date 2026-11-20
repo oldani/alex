@@ -87,7 +87,7 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
     content: "Only once",
     requestId: "first",
   };
-  await new Promise((resolve) => setTimeout(resolve, 200));
+
   // Overlapping identical creates (a retry while the first is still running) share one outcome.
   const [first, second] = await Promise.all([
     f.list.create(input, ctx),

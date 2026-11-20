@@ -12,7 +12,7 @@ import { Chat } from "#plugins/chat/contract.ts";
 test("send, follow-up, withdraw, steer, abort and continue use Durable admissions", {
   timeout: 20000,
 }, async (t) => {
-  const f = await workerFixture();
+  const f = await workerFixture({ gated: true });
   t.after(() => f.close());
   const { chat, transcript } = await f.create();
   await until(
@@ -45,6 +45,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
     { content: "Steer this run", requestId: "steer", whenBusy: "steer" },
     ctx,
   );
+  await f.release();
   // Placed messages carry their request ID, so the page reconciles its outbox by identity.
   await until(
     transcript.view,
@@ -69,6 +70,7 @@ test("send, follow-up, withdraw, steer, abort and continue use Durable admission
   );
   const continued = await chat.continue({ requestId: "continue" }, ctx);
   assert.match(continued.submissionId, /^[1-9][0-9]*$/);
+  await Promise.all([2, 3, 4].map((n) => f.release(n)));
   await until(
     transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),

@@ -19,6 +19,8 @@ export async function workerFixture(
     port?: number;
     idleMs?: number;
     tokensPerSecond?: number;
+    /** Hold all answers, or only these one-based response numbers, until release. */
+    gated?: true | readonly number[];
     /** Changes the copied plugins before the server starts. */
     prepare?: (root: string) => Promise<void>;
     supervisor?: Supervisor;
@@ -30,13 +32,28 @@ export async function workerFixture(
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
   await cp(PLUGINS_DIRECTORY, root, { recursive: true });
+  const gate = join(temp.home, "faux-answer-");
   // The real providers plugin runs, with faux as its only provider.
   await writeFile(
     join(root, "providers/registry.ts"),
     `
-import {fauxProvider,fauxAssistantMessage,fauxToolCall} from "@earendil-works/pi-ai/providers/faux";
-const faux=fauxProvider({tokensPerSecond:${options.tokensPerSecond ?? 40}});
-faux.setResponses(${options.responses ?? '[fauxAssistantMessage("A deliberately slow streamed answer with enough words to exercise concurrent sends and worker restarts."),fauxAssistantMessage("A useful title"),fauxAssistantMessage("Follow up answer"),fauxAssistantMessage("Continued answer")]'});
+import {fauxProvider,fauxAssistantMessage,fauxToolCall,type FauxResponseFactory,type FauxResponseStep} from "@earendil-works/pi-ai/providers/faux";
+import {existsSync} from "node:fs";
+import {setTimeout as delay} from "node:timers/promises";
+const faux=fauxProvider({tokensPerSecond:${options.tokensPerSecond ?? 0}});
+const responses: FauxResponseStep[] = ${options.responses ?? '["Answer","A useful title","Follow up answer","Continued answer"].map(text=>fauxAssistantMessage(text))'};
+const gated = ${JSON.stringify(options.gated ?? [])};
+faux.setResponses(responses.map((step, i) => {
+  if (gated !== true && !gated.includes(i + 1)) return step;
+  const factory: FauxResponseFactory = async (context, options, state, model) => {
+    const path = ${JSON.stringify(gate)} + (i + 1);
+    const prompt = context.messages.at(-1)?.content;
+    const title = typeof prompt === "string" && prompt.startsWith("Give a 3–6 word title");
+    while (!title && !existsSync(path)) await delay(10, undefined, {signal: options?.signal});
+    return typeof step === "function" ? step(context, options, state, model) : step;
+  };
+  return factory;
+}));
 export const PROVIDERS=[faux.provider];
 `,
   );
@@ -96,6 +113,7 @@ export const PROVIDERS=[faux.provider];
     },
     root,
     transcript,
+    release: (n = 1) => writeFile(gate + n, ""),
     /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
     async restart(resume: readonly string[]) {
       await client.close(ctx);

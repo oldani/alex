@@ -99,7 +99,7 @@ test("worktrees: subfolders, the project folder by default, rollback, and a busy
   timeout: 60000,
 }, async (t) => {
   const { f, repo, projects, worktrees } = await setup(t, {
-    tokensPerSecond: 1,
+    gated: true,
   });
   await mkdir(join(repo.path, "sub"));
   await writeFile(join(repo.path, "sub", "c.txt"), "c\n");

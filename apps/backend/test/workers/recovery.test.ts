@@ -11,7 +11,7 @@ import { ConversationStatus } from "#plugins/status/contract.ts";
 test("first-send failure rolls back catalog and scratch; a crashed busy worker resumes", {
   timeout: 40000,
 }, async (t) => {
-  const f = await workerFixture();
+  const f = await workerFixture({ gated: true });
   t.after(() => f.close());
   await assert.rejects(
     f.list.create(
@@ -63,6 +63,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
     },
     ctx,
   );
+  await f.release();
   await until(
     transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),

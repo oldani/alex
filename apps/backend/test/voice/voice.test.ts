@@ -190,6 +190,14 @@ test("the helper exits after the last voice socket has idled", async (t) => {
   process.kill(pid, 0);
   client.socket.close();
   await client.closed;
-  await setTimeout(1_000);
-  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  const signal = AbortSignal.timeout(4_000);
+  while (true) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      assert.match(String(error), /ESRCH/);
+      break;
+    }
+    await setTimeout(10, undefined, { signal });
+  }
 });

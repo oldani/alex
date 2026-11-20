@@ -118,7 +118,10 @@ server. Only submitted transcriptions become conversation history.
 ## Tests run real processes
 
 Most backend tests in `apps/backend/test/` run the server and conversation
-workers with pi-ai's faux provider. Web tests sit beside the code they cover.
+workers with pi-ai's faux provider. Fixture answers are short and immediate
+by default. Tests that need a run to stay busy gate selected answers on a
+release file shared with the worker process. Web tests sit beside the code
+they cover.
 
 [Storage](storage.md) lists persisted data and migration rules.
 [Configuration](configuration.md) lists runtime settings and files in

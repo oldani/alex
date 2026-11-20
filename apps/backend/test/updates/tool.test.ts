@@ -125,7 +125,7 @@ test("a base change restarts Alex, and the conversation continues on the new ser
   });
   const { f, projectId } = await checkoutFixture(t, {
     idleMs: 300,
-    tokensPerSecond: 4,
+    gated: [2],
     responses: `[${applyCall},${answer("Done after the restart")},${answer("Title")}]`,
     base: [base],
     supervisor: { restart: (resume) => restart(resume) },
@@ -135,14 +135,34 @@ test("a base change restarts Alex, and the conversation continues on the new ser
     (attempt) => `export const version = ${attempt + 2};\n`,
     () => f.server.plugins.state.value.base,
   );
-  const { conversationId: id } = await f.create("Apply it", { projectId });
+  const { conversationId: id, transcript } = await f.create("Apply it", {
+    projectId,
+  });
   const resume = await restarted;
   assert.deepEqual(resume, [id]);
+  // Let the tool's RPC reply reach Durable before closing the old host.
+  await until(
+    transcript.view,
+    (view) =>
+      view.entries.some((entry) =>
+        entry.model?.some(
+          (message) =>
+            message.role === "toolResult" &&
+            message.content.some(
+              (part) =>
+                part.type === "text" &&
+                part.text.startsWith("Restart requested."),
+            ),
+        ),
+      ),
+    ctx,
+  );
   await f.restart(resume);
   // Nothing holds the conversation: its woken worker stops once the run is done.
   const key = `conversation|${id}`;
   const states = f.server.workers.workers.state;
   await until(states, (s) => s[key]?.status === "running", ctx);
+  await f.release(2);
   await until(states, (s) => s[key] === undefined, ctx);
   const texts = toolTexts(await entries(f, id, "Done after the restart"));
   assert.match(

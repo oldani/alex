@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { until } from "@alex/app/v1";
 import test from "node:test";
 import { mkdir, writeFile, symlink, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -272,15 +273,13 @@ test("owners share settings; devices rename, add links, and revocation closes th
   const link = await devices.addLink({ origin: "http://localhost:3000" }, ctx);
   assert.ok(server.access.claim(new URL(link.url).hash.slice(1)));
   await devices.signOut({ id: "device-a" }, ctx);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.ok(ra.state.value.kind !== "live");
+  await until(ra.state, (state) => state.kind !== "live", ctx);
   assert.ok(rb.state.value.kind === "live");
   await rb.set({ key: "showThinking", value: false }, ctx);
   assert.equal(rb.values.value.showThinking, false);
   // Revoking this caller can end its method before the answer arrives.
   await devices.signOutAll(ctx).catch(() => {});
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.ok(rb.state.value.kind !== "live");
+  await until(rb.state, (state) => state.kind !== "live", ctx);
 });
 
 test("the host store and owner sessions survive a restart", async (t) => {
