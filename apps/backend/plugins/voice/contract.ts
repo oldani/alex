@@ -83,18 +83,26 @@ export type ServerFrame = Static<typeof serverFrame>;
 const idCheck = compile(speechId);
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
-/** Synthesized audio (from the helper through to the page): u16be id length, UTF-8 speak id, PCM16LE. */
-export function readSpeechAudio(payload: Uint8Array) {
+/** Validate the binary envelope without decoding the speech ID. */
+export function speechAudioOffset(payload: Uint8Array) {
   if (payload.byteLength < 5) return undefined;
   const length = new DataView(payload.buffer, payload.byteOffset, 2).getUint16(
     0,
   );
-  const pcm = payload.subarray(2 + length);
-  if (!length || length > 256 || !pcm.length || pcm.length % 2)
-    return undefined;
+  const pcm = payload.byteLength - 2 - length;
+  if (!length || length > 256 || pcm <= 0 || pcm % 2) return undefined;
+  return 2 + length;
+}
+
+/** Synthesized audio: u16be id length, UTF-8 speak id, PCM16LE. */
+export function readSpeechAudio(payload: Uint8Array) {
+  const offset = speechAudioOffset(payload);
+  if (offset === undefined) return undefined;
   try {
-    const id = utf8.decode(payload.subarray(2, 2 + length));
-    return idCheck.check(id) ? { id, pcm } : undefined;
+    const id = utf8.decode(payload.subarray(2, offset));
+    return idCheck.check(id)
+      ? { id, pcm: payload.subarray(offset) }
+      : undefined;
   } catch {
     return undefined;
   }

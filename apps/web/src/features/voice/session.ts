@@ -51,7 +51,7 @@ const browser: VoiceIO = {
 export class HandsFreeSession {
   #snapshot: { state: State; level: number };
   #listeners = new Set<() => void>();
-  #capture = new AbortController();
+  #lifetime = new AbortController();
   #actions: Actions | undefined;
   #audio: Audio | undefined;
   #socket: ReturnType<VoiceIO["socket"]> | undefined;
@@ -80,7 +80,7 @@ export class HandsFreeSession {
   }
 
   async start() {
-    const signal = this.#capture.signal;
+    const signal = this.#lifetime.signal;
     if (signal.aborted || this.#audio) return;
     try {
       const audio = this.io.audio(
@@ -136,9 +136,9 @@ export class HandsFreeSession {
   }
 
   dispose() {
-    if (this.#capture.signal.aborted) return;
+    if (this.#lifetime.signal.aborted) return;
     clearTimeout(this.#timer);
-    this.#capture.abort();
+    this.#lifetime.abort();
     this.#socket?.stop();
     this.#socket = undefined;
     if (this.#lock) void this.#lock.release().catch(() => {});
@@ -147,7 +147,7 @@ export class HandsFreeSession {
   }
 
   dispatch(event: Event) {
-    if (this.#capture.signal.aborted) return;
+    if (this.#lifetime.signal.aborted) return;
     const previous = this.#snapshot.state;
     const { state, effects } = step(
       previous,

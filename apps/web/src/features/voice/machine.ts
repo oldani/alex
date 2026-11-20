@@ -33,8 +33,7 @@ export type Event =
   | {
       type: "run";
       running: boolean;
-      answerKey?: string;
-      answerText?: string;
+      answer?: { key: string; text: string };
       failed: boolean;
     }
   | { type: "played" };
@@ -45,6 +44,11 @@ type Effect =
   | { type: "speak"; id: string; text: string }
   | { type: "silence" }
   | { type: "tone"; tone: "sent" | "done" };
+
+type Transition = {
+  patch?: Partial<Omit<State, "phase">>;
+  effects?: Effect[];
+};
 
 export function initialState(running: boolean, answerAtStart?: string): State {
   return {
@@ -67,11 +71,7 @@ export function step(
   const idle = (running = state.running): Phase => ({
     kind: running ? "working" : "listening",
   });
-  const change = (
-    phase: Phase,
-    patch: Partial<Omit<State, "phase">> = {},
-    ...effects: Effect[]
-  ) => ({
+  const change = (phase: Phase, { patch, effects = [] }: Transition = {}) => ({
     state: { ...state, ...patch, phase },
     effects,
   });
@@ -80,15 +80,16 @@ export function step(
   const done = { type: "tone", tone: "done" } satisfies Effect;
   const speak = (
     text: string,
-    patch: Partial<Omit<State, "phase">> = {},
-    ...effects: Effect[]
+    { patch = {}, effects = [] }: Transition = {},
   ) => {
     const id = nextId();
-    return change({ kind: "speaking", id }, patch, ...effects, {
-      type: "speak",
-      id,
-      text,
-    });
+    return change(
+      { kind: "speaking", id },
+      {
+        patch,
+        effects: [...effects, { type: "speak", id, text }],
+      },
+    );
   };
   const pending = (text: string) =>
     change(text ? { kind: "pending", text, deadline: now + 1500 } : idle());
@@ -97,26 +98,38 @@ export function step(
     case "connecting":
       return change(
         { kind: "preparing", stage: "connecting" },
-        { unsent: phase.kind === "pending" ? phase.text : state.unsent },
-        silence,
+        {
+          patch: {
+            unsent: phase.kind === "pending" ? phase.text : state.unsent,
+          },
+          effects: [silence],
+        },
       );
     case "cancel":
-      return change(phase.kind === "pending" ? idle() : phase, { unsent: "" });
+      return change(phase.kind === "pending" ? idle() : phase, {
+        patch: { unsent: "" },
+      });
     case "stop_speaking":
       return phase.kind === "speaking"
-        ? change(idle(), {}, silence)
+        ? change(idle(), { effects: [silence] })
         : unchanged;
     case "played":
       return phase.kind === "speaking" ? change(idle()) : unchanged;
     case "tick":
       if (phase.kind !== "pending" || now < phase.deadline) return unchanged;
       if (event.blocked)
-        return speak("I can't send right now.", { unsent: phase.text });
+        return speak("I can't send right now.", {
+          patch: { unsent: phase.text },
+        });
       return change(
         { kind: "working" },
-        { unsent: "" },
-        { type: "send", text: phase.text },
-        { type: "tone", tone: "sent" },
+        {
+          patch: { unsent: "" },
+          effects: [
+            { type: "send", text: phase.text },
+            { type: "tone", tone: "sent" },
+          ],
+        },
       );
     case "no_transcript":
       return phase.kind === "hearing" && !phase.voicing
@@ -124,30 +137,32 @@ export function step(
         : unchanged;
     case "run": {
       if (state.running === event.running) return unchanged;
-      const { running, answerKey, answerText, failed } = event;
+      const { running, answer, failed } = event;
       const idlePhase = phase.kind === "listening" || phase.kind === "working";
       const nextPhase = idlePhase ? idle(running) : phase;
       const patch = {
         running,
         stoppedByVoice: false,
-        answerAtStart: running ? answerKey : undefined,
+        answerAtStart: running ? answer?.key : undefined,
       };
-      if (running || phase.kind === "failed") return change(nextPhase, patch);
+      if (running || phase.kind === "failed")
+        return change(nextPhase, { patch });
       if (idlePhase) {
         const outcome =
-          answerKey !== undefined &&
-          answerKey !== state.answerAtStart &&
-          answerText !== undefined
-            ? speechText(answerText)
+          answer && answer.key !== state.answerAtStart
+            ? speechText(answer.text)
             : failed
               ? "The run failed."
               : state.stoppedByVoice
                 ? undefined
                 : DEFAULT_ANSWER;
         if (outcome)
-          return speak(outcome, { ...patch, lastSpoken: outcome }, done);
+          return speak(outcome, {
+            patch: { ...patch, lastSpoken: outcome },
+            effects: [done],
+          });
       }
-      return change(nextPhase, patch, done);
+      return change(nextPhase, { patch, effects: [done] });
     }
     case "server": {
       const frame = event.frame;
@@ -167,8 +182,7 @@ export function step(
         case "failed":
           return change(
             { kind: "failed", message: frame.message },
-            {},
-            silence,
+            { effects: [silence] },
           );
         case "speech_start":
           if (phase.kind === "failed" || phase.kind === "preparing")
@@ -182,8 +196,7 @@ export function step(
               voicing: true,
               awaiting: 0,
             },
-            {},
-            ...(phase.kind === "speaking" ? [silence] : []),
+            { effects: phase.kind === "speaking" ? [silence] : [] },
           );
         case "speech_end":
           return phase.kind === "hearing"
@@ -199,13 +212,12 @@ export function step(
             .toLowerCase();
           switch (command) {
             case "stop":
-              return change(
-                idle(),
-                { stoppedByVoice: state.running, unsent: "" },
-                { type: "stop_run" },
-              );
+              return change(idle(), {
+                patch: { stoppedByVoice: state.running, unsent: "" },
+                effects: [{ type: "stop_run" }],
+              });
             case "cancel":
-              return change(idle(), { unsent: "" });
+              return change(idle(), { patch: { unsent: "" } });
             case "repeat":
               return state.lastSpoken
                 ? speak(state.lastSpoken)

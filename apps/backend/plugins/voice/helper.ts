@@ -7,7 +7,7 @@ import { BuildError, ensureHelper } from "./build.ts";
 import {
   type ClientFrame,
   helperOutput,
-  readSpeechAudio,
+  speechAudioOffset,
   type ServerFrame,
 } from "./contract.ts";
 import { control, encode, FrameDecoder } from "./frames.ts";
@@ -24,12 +24,14 @@ type Helper = {
   stopping: boolean;
 };
 const output = compile(helperOutput);
+const building = { type: "preparing", stage: "build" } satisfies ServerFrame;
 
 export class HelperManager {
   #lease: Lease | undefined;
   #lastTag = 0;
   #helper: Helper | undefined;
   #opening: Promise<void> | undefined;
+  #building = false;
   #idle: ReturnType<typeof setTimeout> | undefined;
   #lifetime = new AbortController();
 
@@ -40,6 +42,7 @@ export class HelperManager {
       command: string | null;
       idleMs: number;
     },
+    private readonly buildHelper = ensureHelper,
   ) {}
 
   attach(sink: Sink) {
@@ -97,6 +100,7 @@ export class HelperManager {
       // The close callback starts the newest lease after an idle shutdown.
       this.#write(this.#lease, { type: "start" });
     } else {
+      if (this.#building) this.#lease.sink.send(building);
       this.#opening ??= this.#open();
     }
   }
@@ -104,10 +108,13 @@ export class HelperManager {
   async #invocation(): Promise<[string, string[]]> {
     const { home, nativeDir, command } = this.options;
     if (command) return ["/bin/sh", ["-c", `exec ${command}`]];
-    const binary = await ensureHelper(
+    const binary = await this.buildHelper(
       home,
       nativeDir,
-      () => this.#lease?.sink.send({ type: "preparing", stage: "build" }),
+      () => {
+        this.#building = true;
+        this.#lease?.sink.send(building);
+      },
       this.#lifetime.signal,
     );
     const models = join(home, "voice/models");
@@ -128,6 +135,7 @@ export class HelperManager {
         message: error instanceof Error ? error.message : String(error),
       });
     } finally {
+      this.#building = false;
       this.#opening = undefined;
     }
   }
@@ -186,7 +194,7 @@ export class HelperManager {
           const lease = this.#lease;
           if (lease?.tag !== session) continue;
           if (kind === 1) {
-            if (!readSpeechAudio(payload))
+            if (speechAudioOffset(payload) === undefined)
               throw new Error("Invalid voice helper audio");
             lease.sink.audio(payload);
           } else {

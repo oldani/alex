@@ -392,8 +392,8 @@ Host wiring, the only change outside the plugin:
 
 - `src/config.ts` reads `ALEX_VOICE_HELPER` into `Config.voiceHelper`.
 - `createServer` serves the command and the idle setting through the plugin's
-  `VoiceSettings` contract. `ServerInfo` provides only the home directory
-  to the plugin.
+  `VoiceSettings` contract in `@alex/app/v1/server`. `ServerInfo` provides
+  only the home directory to the plugin.
 
 `build.ts` exports `ensureHelper(home, nativeDir, onBuild): Promise<string>`,
 which returns the binary's path:
@@ -430,6 +430,8 @@ which returns the binary's path:
   "<home>/voice/models"]`, using `spawn` from `node:child_process` with
   `stdio: ["pipe", "pipe", "pipe"]`. It creates `<home>/voice/models` with
   `privateDirectory`. It keeps the last 4 KiB of stderr and forwards `start`.
+- **An active build** is shared and its building status is replayed to
+  reconnecting or replacement sessions.
 - **A helper that's already running** is reused, and `start` is forwarded.
 - **A helper that exits** while a session is attached sends `failed {
   reason: "helper", message: <stderr tail> }` to it. The next `start` spawns
@@ -617,8 +619,7 @@ type Event =
   | {
       type: "run";
       running: boolean;
-      answerKey?: string;
-      answerText?: string;
+      answer?: { key: string; text: string };
       failed: boolean;
     }
   | { type: "played" }; // the player finished the current speech

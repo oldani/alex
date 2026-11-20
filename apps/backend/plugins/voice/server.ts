@@ -1,10 +1,14 @@
 import { Buffer } from "node:buffer";
 import { compile, defineFacet, local } from "@alex/app/v1";
-import { Http, requireHttpOwner, ServerInfo } from "@alex/app/v1/server";
+import {
+  Http,
+  requireHttpOwner,
+  ServerInfo,
+  VoiceSettings,
+} from "@alex/app/v1/server";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { clientFrame, MAX_AUDIO_FRAME, VOICE_PATH } from "./contract.ts";
 import { HelperManager } from "./helper.ts";
-import { VoiceSettings } from "./settings.ts";
 
 const VoiceHelper = local("alex.voice-helper", {
   version: 1,

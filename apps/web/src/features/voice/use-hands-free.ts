@@ -26,8 +26,7 @@ function readRun(active: ActiveConversation) {
     running: active.running,
     failed: Boolean(failure(transcript?.docs["pi.live"])),
     ...(answer?.kind === "assistantText" && {
-      answerKey: answer.key,
-      answerText: answer.text,
+      answer: { key: answer.key, text: answer.text },
     }),
   } as const;
 }
@@ -93,12 +92,12 @@ export function useHandsFree({
   function start() {
     if (!active.id || document.hidden) return;
     session?.dispose();
-    const { running, answerKey } = readRun(active);
-    const next = new HandsFreeSession(running, answerKey, () => {
+    const { running, answer } = readRun(active);
+    const next = new HandsFreeSession(running, answer?.key, () => {
       setSession((current) => (current === next ? null : current));
     });
     setSession(next);
-    next.start();
+    void next.start();
   }
 
   return {

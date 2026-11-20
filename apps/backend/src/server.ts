@@ -24,13 +24,14 @@ import {
   serveKeyed,
 } from "./app/v1/index.ts";
 import { Catalog } from "#plugins/conversations/contract.ts";
-import { VOICE_IDLE_MS, VoiceSettings } from "#plugins/voice/settings.ts";
 import { conversationWorkers } from "./hosts/conversation-workers.ts";
 import {
   ServerInfo,
   OwnerAccesses,
   ConversationWorkers,
   Updates,
+  VOICE_IDLE_MS,
+  VoiceSettings,
 } from "./app/v1/server.ts";
 import {
   CHECKOUT,

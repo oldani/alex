@@ -566,15 +566,17 @@ at a fixed voice and speed using the Neural Engine and CPU.
 - **Session.** The owner-only `/voice` WebSocket carries control events as JSON,
   mic audio as 16 kHz PCM16, and speech as 24 kHz PCM16. Over stdio, a
   one-byte kind, four-byte session tag, and four-byte length precede each
-  payload. The server validates helper frames and routes only the current
-  session's output. Each speech audio frame also carries its speech ID so
-  the browser can discard audio from replaced or interrupted replies.
+  payload. The server validates control messages and audio frame headers
+  and routes only the current session's output. The browser reads each
+  speech ID and discards audio from replaced or interrupted replies.
   A slow connection drops audio rather than disconnecting. Starting on
   another page ends the old session. Locking the phone, hiding the page,
   or leaving the conversation turns the mode off.
 - **Helper.** On macOS 15 or later, the plugin builds the helper on first use
-  and after source changes. The first session downloads and loads the
-  models. The helper stays warm for five minutes after the last session,
+  and after source changes. A connection that joins during an active build
+  sees the building status without starting another build. The host serves
+  the helper command and idle timeout through `VoiceSettings`. The first
+  session downloads and loads the models. The helper stays warm for five minutes after the last session,
   then exits. A separate process returns the model memory on exit, contains
   Core ML crashes, and can be replaced on plugin reload without restarting
   Alex.

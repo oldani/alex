@@ -99,14 +99,13 @@ it("sends a pending utterance once, steers, handles a run ending, and plays its 
     type: "run",
     running: true,
     failed: false,
-    answerKey: "before",
+    answer: { key: "before", text: "Earlier reply." },
   });
   f.session.dispatch({
     type: "run",
     running: false,
     failed: false,
-    answerKey: "new",
-    answerText: "All done.",
+    answer: { key: "new", text: "All done." },
   });
   expect(f.player.play).toHaveBeenCalledWith("speech");
   expect(f.socket.send).toHaveBeenCalledWith({

@@ -102,8 +102,7 @@ it("speaks the outcome, interrupts on speech, and can repeat it with a fresh ID"
       type: "run",
       running: false,
       failed: false,
-      answerKey: "new",
-      answerText: "**Tests pass.**",
+      answer: { key: "new", text: "**Tests pass.**" },
     }).effects,
   ).toEqual([
     { type: "tone", tone: "done" },
@@ -131,8 +130,7 @@ it("does not speak an outcome over a pending message", () => {
     type: "run",
     running: false,
     failed: false,
-    answerKey: "new",
-    answerText: "Finished.",
+    answer: { key: "new", text: "Finished." },
   });
   expect(result.state.phase.kind).toBe("pending");
   expect(result.effects).toEqual([{ type: "tone", tone: "done" }]);
@@ -152,7 +150,7 @@ it("keeps blocked text and only speaks the failure explanation", () => {
 
 it("compares the answer key at the run boundary and distinguishes failure from an empty run", () => {
   const { fire } = voice();
-  const last = { answerKey: "old", answerText: "Old reply." };
+  const last = { answer: { key: "old", text: "Old reply." } };
   fire({ type: "run", running: true, failed: false, ...last });
   expect(
     fire({ type: "run", running: false, failed: true, ...last }).effects.at(-1),
