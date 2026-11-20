@@ -524,19 +524,20 @@ Files: `plugins/voice/worker.ts` and `plugins/voice/prompt.ts`.
 - `worker.ts` follows the pattern in `plugins/files/worker.ts`, where
   `ConversationFiles` with `watch` holds `FilesData`:
   - A host-lifetime `VoiceData = local("alex.voice-data", { version: 1,
-    params: {}, members: { hold: method(obj({})), release: method(obj({})) }
+    params: {}, members: { hold: method(obj({})), unhold: method(obj({})) }
     })`. It keeps a holder count and `extensions =
     self.writable<Readonly<Record<string, Extension>>>({})`, and contributes
     `self.contribute(Extensions, extensions)`, as
     `plugins/developer/worker.ts` does.
     - `hold` increments the count, and on 0 → 1 sets `{ "alex.voice":
       handsFreeExtension() }`.
-    - `release` decrements, never below 0, and on 1 → 0 sets `{}`.
+    - `unhold` (Chord reserves `release`) decrements, never below 0, and on
+      1 → 0 sets `{}`.
   - `host.serve(Voice, (_params, principal, self) => …)` calls
     `requireOwner(principal)` and gets `VoiceData`. It calls
     `self.open(async (ctx) => { await data.hold({},
     withoutAbortSignal(ctx)); return null; }, async (_, _reason, ctx) => {
-    await data.release({}, ctx); })` and returns `{ variant: "owner",
+    await data.unhold({}, ctx); })` and returns `{ variant: "owner",
     members: {} }`.
   - Chord ends a remote object when its last holder releases it, which runs
     the close.
