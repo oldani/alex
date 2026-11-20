@@ -1,7 +1,7 @@
 # Repository rules
 
-Read `docs/architecture.md` before you change code. Planned work is in
-`docs/roadmap.md`. Work on `main` in coherent, tested commits.
+Read `docs/architecture.md` before you change code. Work on `main` in coherent,
+tested commits.
 
 ## Before every commit
 

@@ -52,4 +52,3 @@ Alex. If the web app changed, open pages reload onto the new build.
 - [Architecture](docs/architecture.md): how the pieces fit and why.
 - [Repository rules](AGENTS.md): conventions and checks for changes.
 - [Web workspace](apps/web/README.md): the frontend.
-- [Roadmap](docs/roadmap.md): planned work.

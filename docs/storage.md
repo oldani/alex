@@ -224,12 +224,6 @@ invalid one as its default. A format change adds a `version` field. The reader
 converts older files and writes the new format back. Don't change `auth.json`,
 because it uses pi's credentials format.
 
-### Browser
-
-`localStorage` values outlive deploys. When a value is unknown or invalid, fall
-back to the default, as `use-theme.ts` and `side-panel.tsx` do. Never rename a key. `sessionStorage` and Chord page
-state last as long as the page, and need nothing.
-
 ## Before you commit a storage change
 
 1. Raise the version and write `migrate` following the section for that kind.

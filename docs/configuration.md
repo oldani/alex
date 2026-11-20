@@ -82,12 +82,3 @@ root, then those above the main repository's root, as if it worked in the
 project folder. Alex checks for changes at most
 every two seconds.
 
-## Owner sessions
-
-An invitation works once and expires after ten minutes or at a restart. At most
-32 invitations can be pending.
-
-The session cookie is `alex_owner_<port>`. It is HttpOnly, SameSite=Lax, and
-Path=/, and it is Secure for remote requests. It lasts 30 days, and a page load
-renews a cookie older than a day. **Sign out all devices** rotates `owner-key`
-and clears devices and invitations.
