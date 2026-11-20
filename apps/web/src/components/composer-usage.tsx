@@ -103,24 +103,31 @@ function UsageReadout({
     );
 
   const { windows } = result.usage;
-  const daily = windows.find(({ kind }) => kind === "five_hour");
-  const weekly = windows.find(({ kind }) => kind === "weekly");
-  if (!daily && !weekly) return null;
+  if (windows.length === 0) return null;
+  const hourly = windows.find(({ kind }) => kind === "five_hour");
+  const remaining = hourly
+    ? `${percent.format(hourly.percentLeft / 100)} left`
+    : null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground tabular-nums">
-      {daily && <UsageLimit window={daily} now={result.now} />}
-      {weekly && (
-        <Popover>
-          <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
-            Usage details
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start">
-            <PopoverTitle>Usage limits</PopoverTitle>
-            <UsageLimit window={weekly} now={result.now} />
-          </PopoverContent>
-        </Popover>
-      )}
+    <div>
+      <Popover>
+        <PopoverTrigger
+          render={<Button type="button" variant="ghost" size="sm" />}
+          aria-label={
+            remaining ? `5-hour limit: ${remaining}. Usage details` : undefined
+          }
+          className="text-muted-foreground tabular-nums"
+        >
+          {remaining ?? "Usage details"}
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start">
+          <PopoverTitle>Usage limits</PopoverTitle>
+          {windows.map((window) => (
+            <UsageLimit key={window.kind} window={window} now={result.now} />
+          ))}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

@@ -27,7 +27,14 @@ it("clears usage on model change and ignores the previous model's late response"
   usage
     .mockResolvedValueOnce({
       status: "available",
-      windows: [{ kind: "five_hour", percentLeft: 18 }],
+      windows: [
+        {
+          kind: "five_hour",
+          percentLeft: 18,
+          resetsAt: Date.now() + 3_600_000,
+        },
+        { kind: "weekly", percentLeft: 60 },
+      ],
     })
     .mockReturnValueOnce(oldRefresh.promise)
     .mockReturnValueOnce(selected.promise);
@@ -40,7 +47,12 @@ it("clears usage on model change and ignores the previous model's late response"
         <ComposerUsage model={{ provider: "first", modelId: "one" }} />,
       ),
     );
-    expect(container.textContent).toContain("18% left");
+    expect(container.textContent).toBe("18% left");
+    expect(document.body.textContent).not.toContain("60% left");
+    await act(async () => container.querySelector("button")?.click());
+    expect(document.body.textContent).toContain("5h: 18% left");
+    expect(document.body.textContent).toContain("resets in");
+    expect(document.body.textContent).toContain("Weekly: 60% left");
     await act(async () =>
       document.dispatchEvent(new Event("visibilitychange")),
     );
@@ -49,7 +61,7 @@ it("clears usage on model change and ignores the previous model's late response"
         <ComposerUsage model={{ provider: "second", modelId: "two" }} />,
       ),
     );
-    expect(container.textContent).not.toContain("18% left");
+    expect(document.body.textContent).not.toContain("18% left");
     await act(async () =>
       selected.resolve({
         status: "available",

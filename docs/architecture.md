@@ -102,12 +102,12 @@ readers see a complete file without locking. A dead writer's lock expires
 after five seconds; other writers can wait up to 30 seconds for a live one.
 
 The composer shows provider-reported usage below the context stats for the
-selected model. The 5-hour limit is shown inline; the weekly limit is in the
-Usage details popover. Both show a progress bar for the percentage remaining,
-with a reset time when available. An owner-only provider method reads the
-connected account's 5-hour and weekly windows; each integration parses its
-own response. The
-Anthropic and OpenAI Codex OAuth integrations report account-wide windows,
+selected model. Only the percentage remaining for the 5-hour limit is shown
+inline. Selecting it opens a popover with progress bars and reset times (when
+available) for both the 5-hour and weekly limits. If only the weekly limit is
+available, a Usage details button opens the popover. An owner-only provider
+method reads the connected account's usage windows; each integration parses its
+own response. The Anthropic and OpenAI Codex OAuth integrations report account-wide windows,
 so models on the same account show the same limits. Unsupported connections
 omit the row. A visible composer refreshes once a minute, and the server
 shares short-lived reads across tabs without storing usage on disk.
