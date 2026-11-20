@@ -312,9 +312,11 @@ These files are fast, so the gain is less upkeep, not time:
 
 - `search/db.test.ts` (one assertion about the schema version) → merge into
   `search/catalog.test.ts`.
-- `providers/registry.test.ts` and `providers/models.test.ts` → merge into
-  `providers/providers.test.ts` if they can share its fixture. Otherwise
-  leave them.
+- Kept `providers/registry.test.ts` and `providers/models.test.ts` separate.
+  The registry test uses the real offered providers, the model test uses a
+  service with injected auth and direct model access, and the plugin test
+  replaces the registry and exercises owner RPC. They cannot share that
+  fixture without obscuring what each tests.
 
 ### 2.4 Backend: keep as they are
 

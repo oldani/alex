@@ -3,7 +3,13 @@ import test from "node:test";
 import { mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
-import { writeUntilMarked } from "#support/updates.ts";
+import {
+  answer,
+  applyCall,
+  entries,
+  toolTexts,
+  writeUntilMarked,
+} from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
 import { expectVariant, until } from "#src/app/v1/index.ts";
 import { Updates } from "#src/app/v1/server.ts";
@@ -88,8 +94,17 @@ test("nothing changed: current; a failed typecheck applies nothing", async (t) =
 });
 
 test("plugin edits go live on the server and in running workers", async (t) => {
-  const { f, updates } = await fixture(t, { gated: [1] });
-  const { conversationId: id, chat, transcript } = await f.create("Title this");
+  const { f, checkout } = await fixture(t, {
+    gated: [1],
+    responses: `[${applyCall},${answer("Done")},${answer("Title")}]`,
+  });
+  const projects = await f.client.get(Projects, {}, ctx);
+  const project = await projects.add({ path: checkout }, ctx);
+  const {
+    conversationId: id,
+    chat,
+    transcript,
+  } = await f.create("Apply this", { projectId: project.id });
   await until(transcript.view, (view) => !!view.docs["pi.live"]?.run, ctx);
   await until(
     f.server.workers.workers.state,
@@ -108,23 +123,17 @@ test("plugin edits go live on the server and in running workers", async (t) => {
     '"Choose an existing folder"',
     '"Pick an existing folder"',
   );
-  const result = await updates.apply(ctx);
-  assert.equal(result.kind, "applied");
-  if (result.kind !== "applied") return;
-  assert.deepEqual(
-    [...result.plugins].sort((a, b) => a.plugin.localeCompare(b.plugin)),
-    [
-      { plugin: "@alex/chat", outcome: "applied" },
-      { plugin: "@alex/projects", outcome: "applied" },
-    ],
-  );
-  assert.equal(result.restartRequested, false);
   await f.release();
+  const result = toolTexts(await entries(f, id, "Done"));
+  assert.deepEqual(result.flatMap((text) => text.split("\n")).sort(), [
+    "@alex/chat: applied",
+    "@alex/projects: applied",
+  ]);
+  assert.equal(f.server.workers.generation(id), 1);
   await assert.rejects(
     chat.withdraw({ submissionId: "999999" }, ctx),
     /No such queued message/,
   );
-  const projects = await f.client.get(Projects, {}, ctx);
   await assert.rejects(
     projects.add({ path: join(f.home, "missing") }, ctx),
     /Pick an existing folder/,
@@ -132,14 +141,17 @@ test("plugin edits go live on the server and in running workers", async (t) => {
   assert.deepEqual(f.server.plugins.state.value.dirty, []);
 });
 
-test("a plugin that fails to build refuses the apply before any check runs", async (t) => {
+test("apply refuses broken plugins, keeps pending removals, and requires a supervisor for base edits", async (t) => {
   let typechecks = 0;
+  let typecheck: CommandResult = ok;
+  const base = await baseFile(t);
   const { f, updates } = await fixture(t, {
+    base: [base],
     commands: {
       ...passing,
       typecheck: async () => {
         typechecks++;
-        return ok;
+        return typecheck;
       },
     },
   });
@@ -154,30 +166,33 @@ test("a plugin that fails to build refuses the apply before any check runs", asy
   assert.match(outcome?.errors?.join("\n") ?? "", /titles\.ts:\d+:\d+/);
   assert.equal(typechecks, 0);
   assert.ok(f.server.plugins.state.value.dirty.includes("@alex/titles"));
-});
 
-test("a removed plugin stays pending after a refused apply", async (t) => {
-  let typecheck: CommandResult = { ok: false, output: "error" };
-  const { f, updates } = await fixture(t, {
-    commands: { ...passing, typecheck: async () => typecheck },
-  });
   // A marked edit first, so the watcher is surely watching when the folder goes.
   await change(f, "status/worker.ts", "export default", "\nexport default");
   await rm(join(f.root, "titles"), { recursive: true });
   await until(f.server.plugins.state, (s) => s.set, ctx);
+  typecheck = { ok: false, output: "error" };
   assert.equal((await updates.apply(ctx)).kind, "refused");
   typecheck = ok;
-  const result = await updates.apply(ctx);
-  assert.equal(result.kind, "applied");
-  if (result.kind !== "applied") return;
+  const removal = await updates.apply(ctx);
+  assert.equal(removal.kind, "applied");
+  if (removal.kind !== "applied") return;
   assert.deepEqual(
-    [...result.plugins].sort((a, b) => a.plugin.localeCompare(b.plugin)),
+    [...removal.plugins].sort((a, b) => a.plugin.localeCompare(b.plugin)),
     [
       { plugin: "@alex/status", outcome: "applied" },
       { plugin: "@alex/titles", outcome: "removed" },
     ],
   );
   assert.equal((await updates.apply(ctx)).kind, "current");
+
+  const before = typechecks;
+  await changeBase(f, base);
+  assert.deepEqual(await updates.apply(ctx), {
+    kind: "refused",
+    check: "supervisor",
+  });
+  assert.equal(typechecks, before);
 });
 
 test("web builds are staged; a failed one changes nothing served", async (t) => {
@@ -239,50 +254,4 @@ test("web builds are staged; a failed one changes nothing served", async (t) => 
   assert.equal(await exists("assets/old.js"), true);
   assert.equal(await exists("assets/ancient.js"), false);
   assert.equal((await updates.apply(ctx)).kind, "current");
-});
-
-test("base changes restart through the supervisor, with the running conversations", async (t) => {
-  const restarts: (readonly string[])[] = [];
-  const base = await baseFile(t);
-  const { f, updates } = await fixture(t, {
-    gated: true,
-    base: [base],
-    supervisor: { restart: (resume) => restarts.push(resume) },
-  });
-  const { conversationId: id } = await f.create();
-  await until(
-    f.server.workers.workers.state,
-    (s) => s[`conversation|${id}`]?.status === "running",
-    ctx,
-  );
-  await changeBase(f, base);
-  assert.deepEqual(await updates.apply(ctx), {
-    kind: "applied",
-    web: false,
-    plugins: [],
-    restartRequested: true,
-  });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(restarts, [[id]]);
-});
-
-test("base changes without a supervisor are refused before any check runs", async (t) => {
-  let typechecks = 0;
-  const base = await baseFile(t);
-  const { f, updates } = await fixture(t, {
-    base: [base],
-    commands: {
-      ...passing,
-      typecheck: async () => {
-        typechecks++;
-        return ok;
-      },
-    },
-  });
-  await changeBase(f, base);
-  assert.deepEqual(await updates.apply(ctx), {
-    kind: "refused",
-    check: "supervisor",
-  });
-  assert.equal(typechecks, 0);
 });

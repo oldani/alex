@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { SCHEMA_VERSION, SearchDb } from "#plugins/search/db.ts";
+import { ftsQuery } from "#plugins/search/query.ts";
 import { expectVariant } from "@alex/app/v1";
 import type { CatalogRow } from "#plugins/conversations/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
@@ -180,4 +183,38 @@ test("palette search finds an older exact title before newer partial matches, wi
     [id(501), id(1)],
   );
   assert.deepEqual(exact.messages, []);
+});
+
+test("a schema version change drops the index", async (t) => {
+  const temp = await temporaryHome();
+  t.after(() => temp.close());
+  const path = join(temp.home, "search.sqlite");
+  const db = new SearchDb(path);
+  const message = (entryId: number) => ({
+    entryId,
+    role: "assistant" as const,
+    timestamp: entryId,
+    text: "walrus",
+  });
+  const oldEpoch = db.epoch;
+  try {
+    db.index("a", 1, oldEpoch, [message(1)], 1);
+  } finally {
+    db.close();
+  }
+  const raw = new DatabaseSync(path);
+  raw.exec(`PRAGMA user_version=${SCHEMA_VERSION + 1}`);
+  raw.close();
+  const reopened = new SearchDb(path);
+  try {
+    assert.notEqual(reopened.epoch, oldEpoch);
+    assert.equal(reopened.index("a", 1, oldEpoch, [message(2)], 9), false);
+    assert.deepEqual(reopened.cursors("a"), []);
+    assert.equal(
+      reopened.messages(ftsQuery("walrus") ?? "", ["a"]).hits.length,
+      0,
+    );
+  } finally {
+    reopened.close();
+  }
 });

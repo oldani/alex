@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { EntryRecord } from "@earendil-works/pi-durable";
 import { workerFixture } from "#support/workers.ts";
-import { writeUntilMarked } from "#support/updates.ts";
+import {
+  answer,
+  applyCall,
+  entries,
+  toolTexts,
+  writeUntilMarked,
+} from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
 import { until } from "#src/app/v1/index.ts";
 import type { UpdateCommands } from "#src/hosts/updates.ts";
@@ -14,39 +19,6 @@ const passing: UpdateCommands = {
   typecheck: async () => ({ ok: true, output: "" }),
   buildWeb: async () => ({ ok: true, output: "" }),
 };
-const applyCall =
-  'fauxAssistantMessage(fauxToolCall("apply_changes",{}),{stopReason:"toolUse"})';
-const answer = (text: string) =>
-  `fauxAssistantMessage(${JSON.stringify(text)})`;
-type Fixture = Awaited<ReturnType<typeof workerFixture>>;
-
-/** The original branch's entries once it answered `done`. */
-async function entries(f: Fixture, id: string, done: string) {
-  const transcript = await f.transcript(id);
-  await until(
-    transcript.view,
-    (v) =>
-      v.entries.some((e) =>
-        e.model?.some(
-          (m) =>
-            m.role === "assistant" &&
-            m.content.some((p) => p.type === "text" && p.text === done),
-        ),
-      ),
-    ctx,
-  );
-  return (await transcript.entries({ order: "ascending", limit: 200 }, ctx))
-    .items as EntryRecord[];
-}
-const toolTexts = (items: EntryRecord[]) =>
-  items.flatMap((e) =>
-    (e.model ?? []).flatMap((m) =>
-      m.role === "toolResult"
-        ? [m.content.map((p) => ("text" in p ? String(p.text) : "")).join("")]
-        : [],
-    ),
-  );
-
 /** A fixture whose Alex checkout is a temporary folder, with a project inside it. */
 async function checkoutFixture(
   t: { after(fn: () => unknown): void },
@@ -65,24 +37,6 @@ async function checkoutFixture(
   const project = await projects.add({ path: folder }, ctx);
   return { f, projectId: project.id };
 }
-
-test("the agent applies a plugin edit with apply_changes", async (t) => {
-  const { f, projectId } = await checkoutFixture(t, {
-    tokensPerSecond: 100000,
-    responses: `[${applyCall},${answer("Done")},${answer("Title")}]`,
-  });
-  const path = join(f.root, "titles/titles.ts");
-  const code = await readFile(path, "utf8");
-  await writeUntilMarked(
-    path,
-    () => code.replace("doc.title = title;", "doc.title = title.trim();"),
-    () => f.server.plugins.state.value.dirty.includes("@alex/titles"),
-  );
-  const { conversationId: id } = await f.create("Apply it", { projectId });
-  assert.deepEqual(toolTexts(await entries(f, id, "Done")), [
-    "@alex/titles: applied",
-  ]);
-});
 
 test("only conversations in the checkout get apply_changes and its section", async (t) => {
   const { f, projectId } = await checkoutFixture(t, {
@@ -158,7 +112,18 @@ test("a base change restarts Alex, and the conversation continues on the new ser
   await until(states, (s) => s[key]?.status === "running", ctx);
   await f.release(2);
   await until(states, (s) => s[key] === undefined, ctx);
-  const texts = toolTexts(await entries(f, id, "Done after the restart"));
+  const history = await entries(f, id, "Done after the restart");
+  const answers = history.flatMap((entry) =>
+    (entry.model ?? []).flatMap((message) =>
+      message.role === "assistant" && message.stopReason === "stop"
+        ? message.content.flatMap((part) =>
+            part.type === "text" ? [part.text] : [],
+          )
+        : [],
+    ),
+  );
+  assert.deepEqual(answers, ["Done after the restart"]);
+  const texts = toolTexts(history);
   assert.match(
     texts[0] ?? "",
     /^Restart requested\. This conversation continues on the new server once it is ready\.$/,

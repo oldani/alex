@@ -109,6 +109,18 @@ test("create checks out a new git branch in ALEX_HOME, once per ID", async (t) =
     (rows) => rows.some((row) => row.id === id && row.state === "ready"),
     ctx,
   );
+
+  await f.repo.git("remote", "add", "origin", f.repo.path);
+  await f.repo.git("fetch", "-q", "origin");
+  const { worktree } = await f.create({
+    base: "origin/main",
+    branch: "alex/remote",
+  });
+  assert.equal(worktree.base, "origin/main");
+  await assert.rejects(
+    f.repo.git("config", "branch.alex/remote.merge"),
+    /^Error/,
+  );
 });
 
 test("an existing or invalid git branch leaves no folder and no row", async (t) => {
@@ -123,21 +135,6 @@ test("an existing or invalid git branch leaves no folder and no row", async (t) 
     await assert.rejects(f.alex.data.status({ id }, ctx), /not found/);
   }
   await assert.rejects(f.create({ base: "nope" }), /not found/);
-});
-
-test("a git branch based on a remote ref has no upstream", async (t) => {
-  const f = await fixture(t);
-  await f.repo.git("remote", "add", "origin", f.repo.path);
-  await f.repo.git("fetch", "-q", "origin");
-  const { worktree } = await f.create({
-    base: "origin/main",
-    branch: "alex/remote",
-  });
-  assert.equal(worktree.base, "origin/main");
-  await assert.rejects(
-    f.repo.git("config", "branch.alex/remote.merge"),
-    /^Error/,
-  );
 });
 
 test("remove: confirmed numbers, the git branch, and a folder deleted by hand", async (t) => {
@@ -284,7 +281,7 @@ test("remove refuses a checkout that left its git branch, and keeps a git branch
   );
 });
 
-test("rollback removes only a checkout exactly as git made it", async (t) => {
+test("rollback and startup recover unfinished worktrees without deleting the owner's files", async (t) => {
   const f = await fixture(t);
   const fresh = await f.create({ branch: "alex/fresh" });
   await f.alex.data.rollback({ id: fresh.worktree.id }, ctx);
@@ -301,10 +298,7 @@ test("rollback removes only a checkout exactly as git made it", async (t) => {
     (await f.alex.worktrees.status({ id: used.worktree.id }, ctx)).changes,
     1,
   );
-});
 
-test("startup keeps a finished checkout, prunes a half-made one, and leaves missing folders", async (t) => {
-  const f = await fixture(t);
   const missing = await f.create({ branch: "alex/missing" });
   // A post-checkout hook that waits holds each create after git made its checkout, like a crash there.
   const release = join(f.home, "release");
