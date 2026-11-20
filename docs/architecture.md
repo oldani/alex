@@ -93,8 +93,11 @@ by default.
 
 `auth.json` is the only source of provider credentials. Workers use the
 credentials locally to call providers, but credentials do not cross Chord
-links to browsers. `FileCredentials.modify` locks the file across processes
-so two workers cannot refresh the same token at once.
+links to browsers. Only writes lock: `FileCredentials.modify` holds the
+cross-process lock through OAuth refresh so two workers cannot refresh the
+same token at once. Writers replace the file with an atomic rename, so
+readers see a complete file without locking. A dead writer's lock expires
+after five seconds; other writers can wait up to 30 seconds for a live one.
 
 ## Artifacts
 

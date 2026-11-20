@@ -1,7 +1,8 @@
 // OAuth fixture adapted from pi/apps/p2/test/p2/login.test.ts (MIT).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { writeUntilMarked } from "#support/updates.ts";
 import { join } from "node:path";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { createProvider } from "@earendil-works/pi-ai/models";
@@ -97,19 +98,18 @@ test("providers plugin: faux API key, file reload, safe OAuth flow, stale answer
   assert.equal(providers.statuses.value[0]?.stored, "api_key");
   assert.ok(providers.models.value.length);
   assert.ok(!JSON.stringify(providers.statuses.value).includes("secret"));
-  const good = await readFile(join(f.home, "auth.json"), "utf8");
-  await writeFile(join(f.home, "auth.json"), "bad JSON");
-  await until(
-    providers.error,
-    (error) => error.length > 0,
-    withAbortSignal(AbortSignal.timeout(4000), ctx),
+  const path = join(f.home, "auth.json");
+  const good = await readFile(path, "utf8");
+  await writeUntilMarked(
+    path,
+    () => "bad JSON",
+    () => providers.error.value.length > 0,
   );
   assert.equal(providers.statuses.value[0]?.stored, "api_key");
-  await writeFile(join(f.home, "auth.json"), good);
-  await until(
-    providers.error,
-    (error) => error === "",
-    withAbortSignal(AbortSignal.timeout(4000), ctx),
+  await writeUntilMarked(
+    path,
+    () => good,
+    () => providers.error.value === "",
   );
   await providers.logout({ provider: "anthropic" }, ctx);
   assert.equal(providers.statuses.value[0]?.stored, undefined);

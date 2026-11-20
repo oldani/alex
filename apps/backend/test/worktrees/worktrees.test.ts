@@ -354,8 +354,16 @@ test("startup keeps a finished checkout, prunes a half-made one, and leaves miss
     false,
   );
   // That the git branch exists doesn't prove Alex made it: it stays.
-  assert.equal(await f.repo.git("branch", "--list", "alex/half"), "alex/half");
-  assert.ok(!(await f.repo.git("worktree", "list")).includes(halfMade));
+  assert.ok(await f.repo.git("show-ref", "--verify", "refs/heads/alex/half"));
+  // The catalog can report the missing folder before git's prune finishes.
+  for (
+    let i = 0;
+    (await f.repo.git("worktree", "list")).includes(halfMade);
+    i++
+  ) {
+    if (i > 100) assert.fail("Half-made worktree was not pruned");
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 });
 
 test("an admission in progress holds off a removal, and a removed worktree admits nothing", async (t) => {

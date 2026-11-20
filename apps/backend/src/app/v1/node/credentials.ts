@@ -50,10 +50,8 @@ export class FileCredentials implements CredentialStore {
   }
 
   async reload(options?: AuthOperationOptions): Promise<void> {
-    this.lastGood = await this.file.withLockAsync(
-      async (content) => ({ result: parseCredentials(content) }),
-      options,
-    );
+    options?.signal?.throwIfAborted();
+    this.lastGood = parseCredentials(this.file.read());
   }
 
   private async latest(options?: AuthOperationOptions): Promise<Credentials> {

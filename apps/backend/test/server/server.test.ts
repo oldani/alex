@@ -213,7 +213,8 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     (await stat(join(temp.home, "server/store.sqlite"))).mode & 0o777,
     0o600,
   );
-  assert.equal((await stat(join(temp.home, "auth.json"))).mode & 0o777, 0o600);
+  // Loading providers does not create credentials before the first write.
+  await assert.rejects(stat(join(temp.home, "auth.json")), { code: "ENOENT" });
   await request("/signout", { method: "POST", headers: { Cookie: cookie } });
   assert.equal(
     (await request("/", { headers: { Cookie: cookie } })).status,

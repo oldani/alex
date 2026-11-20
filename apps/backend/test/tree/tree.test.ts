@@ -10,6 +10,7 @@ import type {
   UsageState,
 } from "@earendil-works/pi-durable";
 import { until } from "#src/app/v1/index.ts";
+import { withAbortSignal } from "@earendil-works/chord/context";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { Chat } from "#plugins/chat/contract.ts";
@@ -340,15 +341,32 @@ test("sends stay with the current branch: a retry after a switch, a send racing 
   );
   const branch = await f.transcript(c.conversationId, fork.branch);
   assert.ok(!said(branch.view.value, "user", "Two"));
-  // Whichever commits first, the message lands on the branch that is current afterwards.
+  // The message lands on the branch that was current when its send committed.
   const [sent, switched] = await Promise.allSettled([
     c.chat.send({ content: "Three", requestId: uuidv7() }, ctx),
     c.chat.select({ branch: "1" }, ctx),
   ]);
   assert.equal(sent.status, "fulfilled");
-  if (switched.status === "rejected")
+  if (switched.status === "rejected") {
     assert.match(String(switched.reason), /Stop the conversation first/);
-  const current = c.chat.branches.value.current;
-  const shown = current === "1" ? c.transcript : branch;
-  await answered(shown, "Three");
+    await answered(branch, "Three");
+  } else {
+    // The send can finish before a successful switch or start after it.
+    const wait = new AbortController();
+    const settled = (transcript: Held) =>
+      until(
+        transcript.view,
+        (v) => !live(v) && !!said(v, "assistant", "Answer to Three"),
+        withAbortSignal(wait.signal, ctx),
+      );
+    try {
+      await Promise.race([settled(c.transcript), settled(branch)]);
+    } finally {
+      wait.abort();
+    }
+  }
+  assert.notEqual(
+    !!said(c.transcript.view.value, "user", "Three"),
+    !!said(branch.view.value, "user", "Three"),
+  );
 });

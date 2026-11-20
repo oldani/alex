@@ -1,6 +1,10 @@
 # Plan: fewer, faster tests
 
-Status: proposed. Nothing is implemented.
+Status: in progress.
+
+The recovery probe reproduced the 34.4s baseline. The second kill left
+`auth.json.lock` in the test home throughout the wait. Credential reads
+now bypass the lock; writes retain cross-process OAuth serialization.
 
 ## Goal
 

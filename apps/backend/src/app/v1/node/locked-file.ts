@@ -1,20 +1,27 @@
 // Adapted from pi/apps/p2/src/runtime/locked-file.ts (MIT).
-// Keep writes in-place under the refresh lock.
+import { randomUUID } from "node:crypto";
 import {
-  existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
   writeFileSync,
-  chmodSync,
-  statSync,
 } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AuthOperationOptions } from "@earendil-works/pi-ai";
 import lockfile from "proper-lockfile";
 
 type LockResult<T> = { result: T; next?: string };
-const AUTH_FILE_WRITE_OPTIONS = { encoding: "utf-8", mode: 0o600 } as const;
+const STALE_MS = 5_000;
+const WRITE_WAIT_MS = 30_000;
+
+function errorCode(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error
+    ? error.code
+    : undefined;
+}
 
 export class LockedFile {
   private readonly authPath: string;
@@ -23,32 +30,24 @@ export class LockedFile {
   constructor(path: string) {
     this.authPath = resolve(path);
   }
-  private ensureParentDir(): void {
-    mkdirSync(dirname(this.authPath), { recursive: true, mode: 0o700 });
+  read(): string | undefined {
+    if (this.closed) throw new Error("Credential file is closed");
+    return this.readCurrent();
   }
-  private ensureFileExists(): void {
+
+  private readCurrent(): string | undefined {
     try {
-      writeFileSync(this.authPath, "{}", {
-        ...AUTH_FILE_WRITE_OPTIONS,
-        flag: "wx",
-      });
+      return readFileSync(this.authPath, "utf-8");
     } catch (error) {
-      if (
-        !error ||
-        typeof error !== "object" ||
-        !("code" in error) ||
-        error.code !== "EEXIST"
-      )
-        throw error;
+      if (errorCode(error) !== "ENOENT") throw error;
     }
   }
   private async acquireLockAsync(
     signal: AbortSignal | undefined,
     onCompromised: (error: Error) => void,
   ): Promise<() => Promise<void>> {
-    const staleMs = 30_000;
     const maxDelayMs = 2_000;
-    const deadline = Date.now() + staleMs;
+    const deadline = Date.now() + WRITE_WAIT_MS;
     let retry = 0;
     while (true) {
       signal?.throwIfAborted();
@@ -57,17 +56,13 @@ export class LockedFile {
         release = await lockfile.lock(this.authPath, {
           realpath: false,
           retries: 0,
-          stale: staleMs,
+          stale: STALE_MS,
           onCompromised,
         });
       } catch (error) {
         signal?.throwIfAborted();
-        const code =
-          typeof error === "object" && error !== null && "code" in error
-            ? String((error as { code?: unknown }).code)
-            : undefined;
         const remainingMs = deadline - Date.now();
-        if (code !== "ELOCKED" || remainingMs <= 0) throw error;
+        if (errorCode(error) !== "ELOCKED" || remainingMs <= 0) throw error;
         const baseDelayMs = Math.min(10 * 2 ** retry, maxDelayMs / 2);
         retry++;
         const delayMs = Math.min(
@@ -112,10 +107,8 @@ export class LockedFile {
     options?: AuthOperationOptions,
   ): Promise<T> {
     options?.signal?.throwIfAborted();
-    this.ensureParentDir();
-    this.ensureFileExists();
-    if ((statSync(this.authPath).mode & 0o777) !== 0o600)
-      chmodSync(this.authPath, 0o600);
+    const dir = dirname(this.authPath);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
 
     let release: (() => Promise<void>) | undefined;
     let lockCompromised = false;
@@ -136,14 +129,22 @@ export class LockedFile {
 
       throwIfCompromised();
       options?.signal?.throwIfAborted();
-      const current = existsSync(this.authPath)
-        ? readFileSync(this.authPath, "utf-8")
-        : undefined;
-      const { result, next } = await fn(current);
+      const prefix = `${basename(this.authPath)}.`;
+      for (const name of readdirSync(dir)) {
+        if (name.startsWith(prefix) && name.endsWith(".tmp"))
+          rmSync(join(dir, name), { force: true });
+      }
+      const { result, next } = await fn(this.readCurrent());
       throwIfCompromised();
       options?.signal?.throwIfAborted();
       if (next !== undefined) {
-        writeFileSync(this.authPath, next, AUTH_FILE_WRITE_OPTIONS);
+        const temp = join(dir, `${prefix}${process.pid}.${randomUUID()}.tmp`);
+        try {
+          writeFileSync(temp, next, { mode: 0o600, flag: "wx" });
+          renameSync(temp, this.authPath);
+        } finally {
+          rmSync(temp, { force: true });
+        }
       }
       throwIfCompromised();
       return result;

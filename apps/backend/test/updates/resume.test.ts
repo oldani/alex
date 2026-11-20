@@ -30,7 +30,7 @@ test("a restarted server wakes the conversations that ran, and their runs finish
   const page = await transcript.entries({ order: "ascending", limit: 50 }, ctx);
   const answers = page.items.flatMap((entry: EntryRecord) =>
     (entry.model ?? []).flatMap((message) =>
-      message.role === "assistant"
+      message.role === "assistant" && message.stopReason !== "aborted"
         ? message.content.flatMap((part) =>
             part.type === "text" ? [part.text] : [],
           )
