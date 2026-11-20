@@ -44,6 +44,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.chat-draft` state `alex.draft` (v3), worker                              | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
 | `alex.conversation` (v1), type `ConversationMeta`                              | Durable doc              | `src/harness/conversation-doc.ts`                                           |
 | `alex.branches` (v1), absent until the first send or branch                    | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`        |
+| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                      | Durable tasks            | `@earendil-works/pi-durable` 1.6.0                                          |
 | `alex.title` (v1)                                                              | Durable task             | `plugins/titles/titles.ts`                                                  |
 | `alex.user` entry, data `{ requestId }`                                        | Durable entry            | `plugins/chat/worker.ts`, read by `search`                                  |
 | `server/search.sqlite` (`SCHEMA_VERSION` 3)                                    | Derived SQLite           | `plugins/search/db.ts`                                                      |
@@ -90,7 +91,9 @@ Never reuse these names:
 7. **Downgrades are unsupported.** Chord refuses a stored version newer than
    the code's and fails the object, and Durable blocks a newer task. Don't run
    an older commit against a home a newer one wrote. Use a separate
-   `ALEX_HOME` to try old commits.
+   `ALEX_HOME` to try old commits. Pi Durable 1.6.0 migrates its own tool and
+   generation task checkpoints. To roll back to Pi 1.5.2, restore both the old
+   checkout and a home backup taken before the upgrade.
 
 Chord fingerprints the schemas of tables, JSON columns, and states. If a schema
 changes and its version doesn't, Chord marks the owning object `broken` when it

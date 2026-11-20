@@ -32,10 +32,14 @@ async function artifactTool() {
     .flatMap((entry) => Object.values(entry.value))
     .find((value) => value.name === "alex.artifacts");
   const env = new NodeExecutionEnv({ cwd });
-  const run = (task: number, name: string, args: Record<string, unknown>) => {
+  const run = async (
+    task: number,
+    name: string,
+    args: Record<string, unknown>,
+  ) => {
     const tool = extension?.tools?.find((each) => each.name === name);
     assert.ok(tool);
-    return tool.execute(
+    const result = await tool.execute(
       args,
       {
         taskId: task,
@@ -46,6 +50,8 @@ async function artifactTool() {
       } as unknown as ToolExecutionApi,
       ctx,
     );
+    assert.ok(result.output, `${name} should return a result without parking`);
+    return result;
   };
   return {
     cwd,

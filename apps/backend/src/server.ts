@@ -140,6 +140,7 @@ export async function createServer(
           ),
         {
           checkout,
+          store,
           ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
         },
       ),

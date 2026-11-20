@@ -24,7 +24,8 @@ Each worker has a Chord store at `workers/conversation/<id>/store.sqlite`.
 Durable uses that store for conversation history and runs. The worker waits
 for `HarnessConfig` and loads its plugins before it resumes Durable, so
 replay can find the tools and providers it needs. An idle worker can exit
-without losing conversation state.
+without losing conversation state. Chord closes the worker link and settles
+queued server-store commits before publishing a worker exit.
 
 The [`chat` plugin](../apps/backend/plugins/chat) exposes conversation-wide
 state through `Chat` and branch history through `Transcript`. The browser

@@ -3,7 +3,7 @@ import {
   defineTask,
   GenerationTask,
   hook,
-  runEndTask,
+  hookTask,
   type ModelRef,
   type TaskRuntime,
 } from "@earendil-works/pi-durable";
@@ -126,7 +126,7 @@ export function createAlexTitles(report: (ctx: Context) => Promise<void>) {
           if (message?.role !== "user") return;
           return {
             tasks: [
-              runEndTask(GenerateTitle, { request: textOf(message.content) }),
+              hookTask(GenerateTitle, { request: textOf(message.content) }),
             ],
           };
         },

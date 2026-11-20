@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Host } from "@earendil-works/chord";
+import type { Host, Store } from "@earendil-works/chord";
 import type { Plugins } from "@earendil-works/chord/plugins";
 import {
   createWorkers,
@@ -66,6 +66,7 @@ export function conversationWorkers(
   options: {
     /** The repository root this server runs from, told to every worker. */
     checkout: string;
+    store: Store | undefined;
     idleMs?: number;
   },
 ) {
@@ -124,6 +125,7 @@ export function conversationWorkers(
     Conversation,
     {
       kind: "worker",
+      store: options.store,
       entry: fileURLToPath(new URL("../worker.ts", import.meta.url)),
       // The base is JavaScript; don't inherit tsx's test runner or watch arguments.
       execArgv: process.execArgv.filter(
