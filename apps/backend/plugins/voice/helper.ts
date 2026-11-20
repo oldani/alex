@@ -6,285 +6,202 @@ import { privateDirectory } from "@alex/app/v1/node";
 import { BuildError, ensureHelper } from "./build.ts";
 import {
   type ClientFrame,
-  type ServerFrame,
   helperOutput,
+  readSpeechAudio,
+  type ServerFrame,
 } from "./contract.ts";
-import { encode, FrameDecoder } from "./frames.ts";
+import { control, encode, FrameDecoder } from "./frames.ts";
 
 type Sink = {
   send(frame: ServerFrame): void;
-  audio(pcm: Buffer): void;
+  audio(payload: Buffer): void;
   close(): void;
 };
-
-type Session = {
-  sink: Sink;
-  phase: "new" | "starting" | "ready" | "failed";
-  speakId: string | undefined;
-};
-
+type Lease = { tag: number; sink: Sink };
 type Helper = {
   child: ChildProcessWithoutNullStreams;
   closed: Promise<void>;
-  stop: () => Promise<void>;
+  stopping: boolean;
 };
-
 const output = compile(helperOutput);
 
 export class HelperManager {
-  #session: Session | undefined;
+  #lease: Lease | undefined;
+  #lastTag = 0;
   #helper: Helper | undefined;
-  #stopping: Promise<void> | undefined;
-  #build: Promise<string> | undefined;
+  #opening: Promise<void> | undefined;
   #idle: ReturnType<typeof setTimeout> | undefined;
-  #closed = false;
+  #lifetime = new AbortController();
 
   constructor(
     private readonly options: {
       home: string;
       nativeDir: string;
-      voiceHelper: string | null;
-      voiceIdleMs: number;
+      command: string | null;
+      idleMs: number;
     },
   ) {}
 
   attach(sink: Sink) {
-    if (this.#session) {
-      const old = this.#session;
+    const old = this.#lease;
+    this.#lastTag = (this.#lastTag % 0xffff_ffff) + 1;
+    const lease = { tag: this.#lastTag, sink };
+    clearTimeout(this.#idle);
+    this.#lease = lease;
+    if (old) {
       old.sink.send({ type: "taken_over" });
-      this.#end(old);
+      this.#write(old, { type: "end" });
       old.sink.close();
     }
-    clearTimeout(this.#idle);
-    const session: Session = { sink, phase: "new", speakId: undefined };
-    this.#session = session;
+    this.#start();
     return {
-      input: (frame: ClientFrame) => {
-        if (!this.#current(session)) return;
-        if (frame.type === "start") {
-          if (session.phase === "new" || session.phase === "failed")
-            void this.#start(session);
-        } else if (session.phase === "ready") {
-          if (frame.type === "speak") session.speakId = frame.id;
-          if (frame.type === "silence") session.speakId = undefined;
-          this.#write(frame);
-        }
+      input: (frame: Exclude<ClientFrame, { type: "start" }>) => {
+        if (this.#lease === lease) this.#write(lease, frame);
       },
       audio: (pcm: Buffer) => {
         const stdin = this.#helper?.child.stdin;
         if (
-          this.#current(session) &&
-          session.phase === "ready" &&
+          this.#lease === lease &&
           stdin?.writable &&
           !stdin.writableNeedDrain
         )
-          stdin.write(encode(1, pcm));
+          stdin.write(encode(lease.tag, 1, pcm));
       },
-      end: () => this.#end(session),
+      end: () => {
+        if (this.#lease !== lease) return;
+        this.#lease = undefined;
+        this.#write(lease, { type: "end" });
+        this.#idle = setTimeout(() => void this.#stop(), this.options.idleMs);
+        this.#idle.unref();
+      },
     };
   }
 
   async close() {
-    this.#closed = true;
-    const session = this.#session;
-    if (session) {
-      this.#end(session);
-      session.sink.close();
-    }
+    this.#lifetime.abort();
     clearTimeout(this.#idle);
-    await this.#stop();
+    const lease = this.#lease;
+    this.#lease = undefined;
+    lease?.sink.close();
+    await Promise.all([this.#opening, this.#stop()]);
   }
 
-  #current(session: Session) {
-    return !this.#closed && this.#session === session;
-  }
-
-  #end(session: Session) {
-    if (this.#session !== session) return;
-    this.#session = undefined;
-    this.#write({ type: "end" });
-    this.#idle = setTimeout(() => void this.#stop(), this.options.voiceIdleMs);
-    this.#idle.unref();
-  }
-
-  #stop() {
-    if (!this.#helper) return this.#stopping;
-    const helper = this.#helper;
-    this.#helper = undefined;
-    const stopping = helper.stop().finally(() => {
-      if (this.#stopping === stopping) this.#stopping = undefined;
-    });
-    this.#stopping = stopping;
-    return stopping;
-  }
-
-  #write(frame: ClientFrame | { type: "end" }) {
+  #write(lease: Lease, frame: ClientFrame | { type: "end" }) {
     const stdin = this.#helper?.child.stdin;
-    if (stdin?.writable)
-      stdin.write(encode(0, Buffer.from(JSON.stringify(frame))));
+    if (stdin?.writable) stdin.write(control(lease.tag, frame));
   }
 
-  #failure(
-    session: Session,
-    reason: "unsupported" | "build" | "helper",
-    message: string,
-  ) {
-    session.phase = "failed";
-    session.speakId = undefined;
-    session.sink.send({ type: "failed", reason, message });
-  }
-
-  async #start(session: Session) {
-    const { home, nativeDir, voiceHelper } = this.options;
-    session.phase = "starting";
-    try {
-      await this.#stopping;
-      if (!this.#current(session)) return;
-      if (!this.#helper) {
-        let binary = "/bin/sh";
-        let args = ["-c", voiceHelper ?? ""];
-        if (!voiceHelper) {
-          const building = () =>
-            this.#session?.sink.send({ type: "preparing", stage: "build" });
-          if (this.#build) building();
-          else {
-            this.#build = ensureHelper(home, nativeDir, building).finally(
-              () => {
-                this.#build = undefined;
-              },
-            );
-          }
-          binary = await this.#build;
-          const directory = join(home, "voice/models");
-          await privateDirectory(directory);
-          args = ["--models", directory];
-        }
-        if (!this.#current(session)) return;
-        this.#helper = this.#spawn(binary, args, Boolean(voiceHelper));
-      }
-      this.#write({ type: "start" });
-    } catch (error) {
-      if (this.#current(session))
-        this.#failure(
-          session,
-          error instanceof BuildError ? error.reason : "helper",
-          error instanceof Error ? error.message : String(error),
-        );
+  #start() {
+    if (!this.#lease || this.#lifetime.signal.aborted) return;
+    if (this.#helper) {
+      // The close callback starts the newest lease after an idle shutdown.
+      this.#write(this.#lease, { type: "start" });
+    } else {
+      this.#opening ??= this.#open();
     }
   }
 
-  #spawn(binary: string, args: string[], group: boolean): Helper {
-    const child = spawn(binary, args, {
-      stdio: ["pipe", "pipe", "pipe"],
-      detached: group,
-    });
+  async #invocation(): Promise<[string, string[]]> {
+    const { home, nativeDir, command } = this.options;
+    if (command) return ["/bin/sh", ["-c", `exec ${command}`]];
+    const binary = await ensureHelper(
+      home,
+      nativeDir,
+      () => this.#lease?.sink.send({ type: "preparing", stage: "build" }),
+      this.#lifetime.signal,
+    );
+    const models = join(home, "voice/models");
+    await privateDirectory(models);
+    return [binary, ["--models", models]];
+  }
+
+  async #open() {
+    try {
+      const [binary, args] = await this.#invocation();
+      if (!this.#lease || this.#lifetime.signal.aborted) return;
+      this.#helper = this.#spawn(binary, args);
+      this.#write(this.#lease, { type: "start" });
+    } catch (error) {
+      this.#lease?.sink.send({
+        type: "failed",
+        reason: error instanceof BuildError ? error.reason : "helper",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      this.#opening = undefined;
+    }
+  }
+
+  async #stop() {
+    const helper = this.#helper;
+    if (!helper) return;
+    const { child, closed } = helper;
+    if (helper.stopping) return closed;
+    helper.stopping = true;
+    child.stdin.end();
+    const term = setTimeout(() => child.kill("SIGTERM"), 5_000);
+    const kill = setTimeout(() => child.kill("SIGKILL"), 10_000);
+    try {
+      await closed;
+    } finally {
+      clearTimeout(term);
+      clearTimeout(kill);
+    }
+  }
+
+  #spawn(binary: string, args: string[]): Helper {
+    const child = spawn(binary, args, { stdio: ["pipe", "pipe", "pipe"] });
     const decoder = new FrameDecoder();
     let stderr = Buffer.alloc(0);
     let problem: string | undefined;
     const closed = new Promise<void>((resolve) => {
       child.once("close", (code, signal) => {
-        resolve();
-        if (this.#helper !== helper) return;
         this.#helper = undefined;
-        const session = this.#session;
-        if (session)
-          this.#failure(
-            session,
-            "helper",
-            problem ??
+        resolve();
+        if (helper.stopping) this.#start();
+        else
+          this.#lease?.sink.send({
+            type: "failed",
+            reason: "helper",
+            message:
+              problem ??
               (stderr.toString().trim() ||
                 `Voice helper exited (${signal ?? code}).`),
-          );
+          });
       });
     });
-    function signal(sig: NodeJS.Signals) {
-      try {
-        if (group && child.pid) process.kill(-child.pid, sig);
-        else child.kill(sig);
-      } catch (error) {
-        if (
-          !(error instanceof Error && "code" in error && error.code === "ESRCH")
-        )
-          throw error;
-      }
-    }
-    const helper: Helper = {
-      child,
-      closed,
-      async stop() {
-        child.stdin.end();
-        const term = setTimeout(() => signal("SIGTERM"), 5_000);
-        const kill = setTimeout(() => signal("SIGKILL"), 10_000);
-        try {
-          await closed;
-        } finally {
-          clearTimeout(term);
-          clearTimeout(kill);
-        }
-      },
-    };
     child.on("error", (error) => {
       problem ??= error.message;
     });
     child.stdin.on("error", () => {
-      /* The helper's close reports the failure. */
+      /* The process close reports the failure. */
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      stderr = Buffer.concat([stderr, chunk]).subarray(
-        -Math.min(4096, stderr.length + chunk.length),
-      );
+      stderr = Buffer.concat([stderr, chunk]).subarray(-4096);
     });
     child.stdout.on("data", (chunk: Buffer) => {
-      if (this.#helper !== helper || problem) return;
+      if (problem) return;
       try {
-        for (const frame of decoder.push(chunk)) {
-          if (frame.kind === 1) {
-            if (frame.payload.length % 2)
+        for (const { session, kind, payload } of decoder.push(chunk)) {
+          const lease = this.#lease;
+          if (lease?.tag !== session) continue;
+          if (kind === 1) {
+            if (!readSpeechAudio(payload))
               throw new Error("Invalid voice helper audio");
-            const session = this.#session;
-            if (session?.phase === "ready" && session.speakId !== undefined)
-              session.sink.audio(frame.payload);
+            lease.sink.audio(payload);
           } else {
-            const value: unknown = JSON.parse(frame.payload.toString("utf8"));
-            if (!output.check(value))
+            const frame: unknown = JSON.parse(payload.toString("utf8"));
+            if (!output.check(frame))
               throw new Error("Invalid voice helper output");
-            this.#output(value);
+            lease.sink.send(frame);
           }
         }
       } catch (error) {
         problem = error instanceof Error ? error.message : String(error);
-        signal("SIGKILL");
+        child.kill("SIGKILL");
       }
     });
+    const helper = { child, closed, stopping: false };
     return helper;
-  }
-
-  #output(frame: Exclude<ServerFrame, { type: "taken_over" }>) {
-    const session = this.#session;
-    if (!session) return;
-    switch (frame.type) {
-      case "preparing":
-        if (frame.stage === "build")
-          throw new Error("Invalid voice helper stage");
-        if (session.phase !== "starting") return;
-        break;
-      case "ready":
-        if (session.phase !== "starting") return;
-        session.phase = "ready";
-        break;
-      case "failed":
-        if (frame.reason !== "download" && frame.reason !== "helper")
-          throw new Error("Invalid voice helper failure");
-        session.phase = "failed";
-        session.speakId = undefined;
-        break;
-      case "spoken":
-        if (session.speakId !== frame.id) return;
-        session.speakId = undefined;
-        break;
-      default:
-        if (session.phase !== "ready") return;
-    }
-    session.sink.send(frame);
   }
 }

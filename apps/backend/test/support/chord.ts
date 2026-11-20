@@ -31,8 +31,6 @@ function infoFacet(home: string) {
       publicUrl: constant(null),
       allowedHosts: constant([]),
       fetchModelCatalogs: constant(false),
-      voiceHelper: constant(null),
-      voiceIdleMs: constant(300_000),
     })),
   );
 }

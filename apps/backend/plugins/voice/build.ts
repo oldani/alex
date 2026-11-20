@@ -7,7 +7,6 @@ import {
   readFile,
   rename,
   rm,
-  stat,
 } from "node:fs/promises";
 import { constants } from "node:fs";
 import { release } from "node:os";
@@ -65,11 +64,15 @@ export async function ensureHelper(
   home: string,
   nativeDir: string,
   onBuild: () => void,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (process.platform !== "darwin" || Number(release().split(".")[0]) < 24)
     throw new BuildError("unsupported", UNSUPPORTED);
   try {
-    await exec("swift", ["--version"], { timeout: 30_000 });
+    await exec("swift", ["--version"], {
+      timeout: 30_000,
+      ...(signal ? { signal } : {}),
+    });
   } catch {
     throw new BuildError("unsupported", UNSUPPORTED);
   }
@@ -102,7 +105,11 @@ export async function ensureHelper(
           "--scratch-path",
           scratch,
         ],
-        { timeout: 20 * 60_000, maxBuffer: 32 * 1024 * 1024 },
+        {
+          timeout: 20 * 60_000,
+          maxBuffer: 32 * 1024 * 1024,
+          ...(signal ? { signal } : {}),
+        },
         (error) =>
           error ? reject(new Error(tail.trim() || error.message)) : resolve(),
       );
@@ -128,17 +135,10 @@ export async function ensureHelper(
         entry.name !== hash &&
         /^[a-f0-9]{16}$/.test(entry.name),
     );
-    const dated = await Promise.all(
-      older.map(async ({ name }) => {
-        const path = join(cache, name);
-        return { path, mtime: (await stat(path)).mtimeMs };
-      }),
-    );
-    dated.sort((a, b) => b.mtime - a.mtime);
     await Promise.all(
-      dated
-        .slice(1)
-        .map(({ path }) => rm(path, { recursive: true, force: true })),
+      older.map(({ name }) =>
+        rm(join(cache, name), { recursive: true, force: true }),
+      ),
     );
     return binary;
   } catch (error) {

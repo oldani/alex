@@ -9,13 +9,12 @@ import Foundation
         }
         let session = Session(directory: URL(fileURLWithPath: args[2], isDirectory: true))
         do {
-            var bytes = FileHandle.standardInput.bytes.makeAsyncIterator()
-            while let frame = try await Frame.read(from: &bytes) {
-                switch frame {
-                case .text(let data):
-                    try await session.input(JSONDecoder().decode(Command.self, from: data))
-                case .audio(let data):
-                    try await session.audio(data)
+            let decoder = JSONDecoder()
+            while let frame = try await Frame.read() {
+                if frame.kind == 0 {
+                    try await session.input(decoder.decode(Command.self, from: frame.payload), tag: frame.session)
+                } else {
+                    try await session.audio(frame.payload, tag: frame.session)
                 }
             }
         } catch {

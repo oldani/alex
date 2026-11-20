@@ -24,6 +24,7 @@ import {
   serveKeyed,
 } from "./app/v1/index.ts";
 import { Catalog } from "#plugins/conversations/contract.ts";
+import { VOICE_IDLE_MS, VoiceSettings } from "#plugins/voice/settings.ts";
 import { conversationWorkers } from "./hosts/conversation-workers.ts";
 import {
   ServerInfo,
@@ -178,9 +179,11 @@ export async function createServer(
         port: constant(config.port),
         publicUrl: constant(config.publicUrl ?? null),
         allowedHosts: constant(config.allowedHosts),
-        voiceHelper: constant(config.voiceHelper ?? null),
-        voiceIdleMs: constant(options.voiceIdleMs ?? 300_000),
         fetchModelCatalogs: constant(options.fetchModelCatalogs ?? true),
+      }));
+      facets.serve(VoiceSettings, () => ({
+        command: constant(config.voiceHelper ?? null),
+        idleMs: constant(options.voiceIdleMs ?? VOICE_IDLE_MS),
       }));
       self.contribute(OwnerAccesses, {
         owner: {

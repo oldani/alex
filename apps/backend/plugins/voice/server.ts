@@ -1,15 +1,10 @@
 import { Buffer } from "node:buffer";
-import {
-  compile,
-  defineFacet,
-  forbidden,
-  local,
-  requireOwner,
-} from "@alex/app/v1";
-import { Http, ServerInfo } from "@alex/app/v1/server";
+import { compile, defineFacet, local } from "@alex/app/v1";
+import { Http, requireHttpOwner, ServerInfo } from "@alex/app/v1/server";
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { clientFrame, MAX_AUDIO_FRAME, VOICE_PATH } from "./contract.ts";
 import { HelperManager } from "./helper.ts";
+import { VoiceSettings } from "./settings.ts";
 
 const VoiceHelper = local("alex.voice-helper", {
   version: 1,
@@ -21,12 +16,13 @@ const input = compile(clientFrame);
 export default defineFacet((host) => {
   host.serve(VoiceHelper, (_params, self) => {
     const info = self.get(ServerInfo, {});
+    const settings = self.get(VoiceSettings, {});
     const helper = self.open(
       async () =>
         new HelperManager({
           home: info.home.value,
-          voiceHelper: info.voiceHelper.value,
-          voiceIdleMs: info.voiceIdleMs.value,
+          command: settings.command.value,
+          idleMs: settings.idleMs.value,
           nativeDir: pluginFile("native"),
         }),
       (manager) => manager.close(),
@@ -35,14 +31,7 @@ export default defineFacet((host) => {
       maxPayload: MAX_AUDIO_FRAME,
       sockets: {
         [VOICE_PATH]: (socket, _request, ctx) => {
-          const principal = ctx.principal;
-          if (
-            principal?.kind !== "owner" ||
-            !("device" in principal) ||
-            typeof principal.device !== "string"
-          )
-            throw forbidden("Owner required");
-          requireOwner({ kind: "owner", device: principal.device });
+          requireHttpOwner(ctx);
           let session: ReturnType<HelperManager["attach"]> | undefined;
           socket.on("close", () => session?.end());
           socket.on("message", (data, binary) => {
@@ -70,18 +59,17 @@ export default defineFacet((host) => {
               return reject();
             }
             if (!input.check(value)) return reject();
-            if (!session && value.type === "start") {
+            if (value.type === "start") {
+              if (session) return;
               session = helper.value.attach({
                 send: (frame) => socket.send(JSON.stringify(frame)),
                 audio: (pcm) => {
-                  if (socket.bufferedAmount > MAX_AUDIO_FRAME * 4)
-                    socket.close(1008);
-                  else socket.send(pcm);
+                  if (socket.bufferedAmount <= MAX_AUDIO_FRAME * 4)
+                    socket.send(pcm);
                 },
                 close: () => socket.close(1000),
               });
-            }
-            session?.input(value);
+            } else session?.input(value);
           });
         },
       },

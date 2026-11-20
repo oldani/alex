@@ -260,25 +260,21 @@ export type ServerFrame = Static<typeof serverFrame>;
 
 ### Frames over stdio (`plugins/voice/frames.ts`)
 
-The server and the helper exchange the same messages over the helper's stdin
-and stdout. Each frame is:
-
 | Bytes | Content                                                |
 | ----- | ------------------------------------------------------ |
 | 1     | Kind: `0` JSON text, `1` audio                         |
+| 4     | Nonzero session tag, unsigned big-endian               |
 | 4     | Payload length, unsigned big-endian, at most 1,048,576 |
-| n     | Payload: UTF-8 JSON, or PCM16 little-endian samples    |
+| n     | Payload: UTF-8 JSON or audio                           |
 
-- To the helper: every `clientFrame`, plus `{ "type": "end" }` when the
-  session ends, and audio frames at 16 kHz.
-- From the helper: every `serverFrame` except `taken_over` and the `build`
-  stage, and audio frames at 24 kHz.
-- `frames.ts` exports `encode(kind, payload): Buffer` and a
-  `FrameDecoder` class whose `push(chunk: Buffer)` returns the complete
-  frames in it and keeps a partial one for the next chunk. A length over the
-  limit throws.
-- `helperOutput` is `serverFrame` without `taken_over`. A frame that fails
-  it is a `helper` failure.
+The server tags commands (including `start` and `end`) and microphone PCM.
+The helper tags all replies. Only the current session's output is relayed.
+Synthesized audio starts with a two-byte big-endian UTF-8 speech ID length,
+then the ID and 24 kHz PCM16 little-endian samples. The browser accepts only
+audio for its current `speak`. Slow sockets drop queued audio.
+`helperOutput` excludes the server's `taken_over`, `build` stage, and
+`unsupported` and `build` errors. The Swift helper reads whole headers and
+payloads rather than individual bytes.
 
 ## Implementation steps
 
@@ -394,15 +390,10 @@ Files under `apps/backend/plugins/voice/`:
 
 Host wiring, the only change outside the plugin:
 
-- `ServerInfo` in `src/app/v1/server.ts` goes to `version: 3` and gains
-  `voiceHelper: nullable(str())` and `voiceIdleMs: int()`.
-- `src/config.ts` reads `ALEX_VOICE_HELPER` (non-empty, via `nonEmpty`) into
-  `Config.voiceHelper`.
-- `createServer` gains the option `voiceIdleMs` (default 300,000) and serves
-  both values.
-- `test/support/chord.ts`'s `infoFacet` serves `voiceHelper: null` and
-  `voiceIdleMs: 300_000`.
-- `test/support/workers.ts` passes `voiceHelper` and `voiceIdleMs` through.
+- `src/config.ts` reads `ALEX_VOICE_HELPER` into `Config.voiceHelper`.
+- `createServer` serves the command and the idle setting through the plugin's
+  `VoiceSettings` contract. `ServerInfo` provides only the home directory
+  to the plugin.
 
 `build.ts` exports `ensureHelper(home, nativeDir, onBuild): Promise<string>`,
 which returns the binary's path:
@@ -418,8 +409,7 @@ which returns the binary's path:
   20-minute timeout. Then it copies `<scratch>/release/alex-voice` to
   `<home>/cache/voice/<hash>/alex-voice` through a temporary name and a
   rename.
-- It removes other `<home>/cache/voice/<hash>` folders except the newest
-  previous one.
+- It removes all previous hash folders after a successful build.
 - A failure throws `build` with the last 4 KiB of output.
 - Builds run one at a time, through a promise kept by the caller's native
   object, not in module scope.
@@ -435,7 +425,7 @@ which returns the binary's path:
 - **One session at a time.** A new `attach` sends `taken_over` to the
   previous sink, closes it, and sends `end` to the helper.
 - **On `start`.** If `voiceHelper` is set, it spawns that command through
-  `/bin/sh -c`. Otherwise it awaits `ensureHelper` (sending `preparing {
+  `/bin/sh -c 'exec …'`. Otherwise it awaits `ensureHelper` (sending `preparing {
   stage: "build" }` from `onBuild`) and spawns the binary with `["--models",
   "<home>/voice/models"]`, using `spawn` from `node:child_process` with
   `stdio: ["pipe", "pipe", "pipe"]`. It creates `<home>/voice/models` with
@@ -458,14 +448,14 @@ which returns the binary's path:
 - A host-lifetime object `local("alex.voice-helper", { version: 1, params:
   {}, members: {} })`. Host-lifetime objects start with the host and may
   contribute to registries.
-- Its factory reads `ServerInfo` for `home`, `voiceHelper`, and
-  `voiceIdleMs`. It opens the manager in `self.open`, with `close()` as the
+- Its factory reads the home from `ServerInfo` and reads `VoiceSettings`.
+  It opens the manager in `self.open`, with `close()` as the
   native's close, and passes `pluginFile("native")` (from
   `@earendil-works/chord/plugins`) as `nativeDir`.
 - It contributes `Http` with `sockets: { [VOICE_PATH]: handler }`. Use the
   contribution's largest-frame option to set `MAX_AUDIO_FRAME`.
 - The handler `(socket, _request, ctx)`:
-  1. Calls `requireOwner(ctx.principal)`.
+  1. Calls `requireHttpOwner(ctx)`.
   2. Attaches with a sink over `socket`: text frames are `JSON.stringify`,
      audio frames are binary, and `close()` is `socket.close(1000)`.
   3. Parses each incoming text frame as JSON, then with `clientFrame`.
@@ -568,7 +558,7 @@ Files under `apps/web/src/features/voice/`.
 - The worklet downsamples from `context.sampleRate` to 16 kHz by averaging
   each output sample's input span, converts to PCM16, and posts 1,600-sample
   (100 ms) frames with their RMS.
-- The returned function stops the tracks and disconnects the nodes.
+- Aborting capture stops the tracks and disconnects the nodes.
 
 **`player.ts`**
 
@@ -597,8 +587,7 @@ Files under `apps/web/src/features/voice/`.
 **`machine.ts`**
 
 A pure reducer: `step(state, event, now, nextId) → { state, effects }`.
-`nextId` is a fresh ID that the hook makes with `crypto.randomUUID()`, used
-when the step starts a speech. No timers, I/O, randomness, or React. It needs
+`nextId` is a function the reducer calls only when it starts speech. No timers, I/O, randomness, or React. It needs
 these types:
 
 ```ts
@@ -625,7 +614,13 @@ type Event =
   | { type: "tick" } // the hook calls step with this when a deadline passes
   | { type: "cancel" } // the Cancel button
   | { type: "stop_speaking" } // the Stop button
-  | { type: "run"; running: boolean; outcome?: string } // outcome: what to say when a run ended
+  | {
+      type: "run";
+      running: boolean;
+      answerKey?: string;
+      answerText?: string;
+      failed: boolean;
+    }
   | { type: "played" }; // the player finished the current speech
 type Effect =
   | { type: "send"; text: string }
@@ -637,21 +632,21 @@ type Effect =
 
 The transitions:
 
-| From                  | Event                               | To, and effects                                                                                                                                                                                                              |
-| --------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `preparing`           | `preparing` frame                   | `preparing` with the new stage and progress                                                                                                                                                                                  |
-| `preparing`           | `ready`                             | `working` if `running`, else `listening`                                                                                                                                                                                     |
-| any                   | `failed` frame                      | `failed` with its message                                                                                                                                                                                                    |
-| `listening`/`working` | `speech_start`                      | `hearing { carry: "" }`                                                                                                                                                                                                      |
-| `pending`             | `speech_start`                      | `hearing { carry: text }`, the deadline dropped                                                                                                                                                                              |
-| `speaking`            | `speech_start`                      | `hearing { carry: "" }`, effect `silence`                                                                                                                                                                                    |
-| `hearing`             | `transcript` that is a command      | "cancel": `listening`/`working`. "stop": the same, plus `stop_run` and `stoppedByVoice = true`. "repeat": `speaking` with `lastSpoken`, or `listening`/`working` when null                                                   |
-| `hearing`             | `transcript` (text)                 | `pending { text: carry ? carry + " " + text : text, deadline: now + 1500 }`                                                                                                                                                  |
-| `hearing`             | `speech_end` with no transcript yet | unchanged; the transcript follows                                                                                                                                                                                            |
-| `pending`             | `tick` at or after `deadline`       | `working`, effects `send(text)` and `tone("sent")`                                                                                                                                                                           |
-| `pending`             | `cancel`                            | `listening`/`working`                                                                                                                                                                                                        |
-| `speaking`            | `stop_speaking` or `played`         | `listening`/`working`; `stop_speaking` adds `silence`                                                                                                                                                                        |
-| any but `failed`      | `run { running: false, outcome }`   | `tone("done")`. If `outcome` is set and the phase is `listening` or `working`: `speaking` with `speak(outcome)` and `lastSpoken = outcome`. In `hearing` or `pending`, the outcome is dropped, because the owner is talking. |
+| From                  | Event                               | To, and effects                                                                                                                                                                                                                           |
+| --------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preparing`           | `preparing` frame                   | `preparing` with the new stage and progress                                                                                                                                                                                               |
+| `preparing`           | `ready`                             | `working` if `running`, else `listening`                                                                                                                                                                                                  |
+| any                   | `failed` frame                      | `failed` with its message                                                                                                                                                                                                                 |
+| `listening`/`working` | `speech_start`                      | `hearing { carry: "" }`                                                                                                                                                                                                                   |
+| `pending`             | `speech_start`                      | `hearing { carry: text }`, the deadline dropped                                                                                                                                                                                           |
+| `speaking`            | `speech_start`                      | `hearing { carry: "" }`, effect `silence`                                                                                                                                                                                                 |
+| `hearing`             | `transcript` that is a command      | "cancel": `listening`/`working`. "stop": the same, plus `stop_run` and `stoppedByVoice = true`. "repeat": `speaking` with `lastSpoken`, or `listening`/`working` when null                                                                |
+| `hearing`             | `transcript` (text)                 | `pending { text: carry ? carry + " " + text : text, deadline: now + 1500 }`                                                                                                                                                               |
+| `hearing`             | `speech_end` with no transcript yet | unchanged; the transcript follows                                                                                                                                                                                                         |
+| `pending`             | `tick` at or after `deadline`       | `working`, effects `send(text)` and `tone("sent")`                                                                                                                                                                                        |
+| `pending`             | `cancel`                            | `listening`/`working`                                                                                                                                                                                                                     |
+| `speaking`            | `stop_speaking` or `played`         | `listening`/`working`; `stop_speaking` adds `silence`                                                                                                                                                                                     |
+| any but `failed`      | `run { running: false, … }`         | `tone("done")`. If the reducer chooses an answer and the phase is `listening` or `working`: `speaking` with `speak(outcome)` and `lastSpoken = outcome`. In `hearing` or `pending`, the outcome is dropped, because the owner is talking. |
 
 - "`listening`/`working`" means `working` if `running`, else `listening`.
 - An empty transcript never arrives (the helper drops it). If recognition
@@ -664,7 +659,8 @@ The transitions:
 **`use-hands-free.ts`**
 
 `useHandsFree({ active, send, disabledReason })` returns `{ on, phase,
-level, toggle, cancel, stopSpeaking }`, and owns the side effects.
+level, toggle, cancel, stopSpeaking }`. It subscribes to a plain
+`HandsFreeSession` that owns audio, timers, and effect dispatch.
 
 - `toggle()` on, inside the tap handler:
   - creates the `AudioContext` and calls `resume()` (iOS requires both in the
@@ -689,11 +685,10 @@ level, toggle, cancel, stopSpeaking }`, and owns the side effects.
   - `tone` calls `player.tone`.
   - The player's `onPlaying` sends `playing`, and its end dispatches
     `played`.
-- **Run ends.** It dispatches `run` whenever `active.running` changes. On
-  the change to false it computes `outcome` as in [Speaking the
-  answer](#speaking-the-answer), using the replica's view through
-  `useReplicaState`, as `composer.tsx` does. It remembers the last answer's
-  key when `running` becomes true, and resets `stoppedByVoice`.
+- **Run boundaries.** The hook reads the replica snapshot without subscribing
+  to streamed text and dispatches `run` when `active.running` changes.
+  The reducer remembers the answer's key at start and decides what to say
+  at end, as in [Speaking the answer](#speaking-the-answer).
 - **Ticks.** For a `pending` phase, a `setTimeout` to its deadline
   dispatches `tick`.
 - **Turning off by itself.** The mode turns off on `visibilitychange` to

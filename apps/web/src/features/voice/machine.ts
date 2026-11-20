@@ -1,4 +1,5 @@
 import type { ServerFrame } from "@plugins/voice/contract";
+import { DEFAULT_ANSWER, speechText } from "./speech-text";
 
 export type Phase =
   | {
@@ -16,6 +17,7 @@ export type Phase =
 export type State = {
   phase: Phase;
   running: boolean;
+  answerAtStart: string | undefined;
   lastSpoken: string | null;
   stoppedByVoice: boolean;
   unsent: string;
@@ -28,7 +30,13 @@ export type Event =
   | { type: "no_transcript" }
   | { type: "cancel" }
   | { type: "stop_speaking" }
-  | { type: "run"; running: boolean; outcome?: string }
+  | {
+      type: "run";
+      running: boolean;
+      answerKey?: string;
+      answerText?: string;
+      failed: boolean;
+    }
   | { type: "played" };
 
 type Effect =
@@ -38,10 +46,11 @@ type Effect =
   | { type: "silence" }
   | { type: "tone"; tone: "sent" | "done" };
 
-export function initialState(running: boolean): State {
+export function initialState(running: boolean, answerAtStart?: string): State {
   return {
     phase: { kind: "preparing", stage: "connecting" },
     running,
+    answerAtStart,
     lastSpoken: null,
     stoppedByVoice: false,
     unsent: "",
@@ -52,49 +61,60 @@ export function step(
   state: State,
   event: Event,
   now: number,
-  nextId: string,
+  nextId: () => string,
 ): { state: State; effects: Effect[] } {
   const { phase } = state;
-  const idle = (): Phase => ({ kind: state.running ? "working" : "listening" });
-  const change = (phase: Phase, ...effects: Effect[]) => ({
-    state: { ...state, phase },
+  const idle = (running = state.running): Phase => ({
+    kind: running ? "working" : "listening",
+  });
+  const change = (
+    phase: Phase,
+    patch: Partial<Omit<State, "phase">> = {},
+    ...effects: Effect[]
+  ) => ({
+    state: { ...state, ...patch, phase },
     effects,
   });
   const unchanged = { state, effects: [] };
   const silence = { type: "silence" } satisfies Effect;
   const done = { type: "tone", tone: "done" } satisfies Effect;
-  const speak = (text: string, ...effects: Effect[]) =>
-    change({ kind: "speaking", id: nextId }, ...effects, {
+  const speak = (
+    text: string,
+    patch: Partial<Omit<State, "phase">> = {},
+    ...effects: Effect[]
+  ) => {
+    const id = nextId();
+    return change({ kind: "speaking", id }, patch, ...effects, {
       type: "speak",
-      id: nextId,
+      id,
       text,
     });
+  };
   const pending = (text: string) =>
     change(text ? { kind: "pending", text, deadline: now + 1500 } : idle());
 
   switch (event.type) {
     case "connecting":
-      state = {
-        ...state,
-        unsent: phase.kind === "pending" ? phase.text : state.unsent,
-      };
-      return change({ kind: "preparing", stage: "connecting" }, silence);
+      return change(
+        { kind: "preparing", stage: "connecting" },
+        { unsent: phase.kind === "pending" ? phase.text : state.unsent },
+        silence,
+      );
     case "cancel":
-      state = { ...state, unsent: "" };
-      return change(phase.kind === "pending" ? idle() : phase);
+      return change(phase.kind === "pending" ? idle() : phase, { unsent: "" });
     case "stop_speaking":
-      return phase.kind === "speaking" ? change(idle(), silence) : unchanged;
+      return phase.kind === "speaking"
+        ? change(idle(), {}, silence)
+        : unchanged;
     case "played":
       return phase.kind === "speaking" ? change(idle()) : unchanged;
     case "tick":
       if (phase.kind !== "pending" || now < phase.deadline) return unchanged;
-      if (event.blocked) {
-        state = { ...state, unsent: phase.text };
-        return speak("I can't send right now.");
-      }
-      state = { ...state, unsent: "" };
+      if (event.blocked)
+        return speak("I can't send right now.", { unsent: phase.text });
       return change(
         { kind: "working" },
+        { unsent: "" },
         { type: "send", text: phase.text },
         { type: "tone", tone: "sent" },
       );
@@ -104,23 +124,38 @@ export function step(
         : unchanged;
     case "run": {
       if (state.running === event.running) return unchanged;
-      state = { ...state, running: event.running, stoppedByVoice: false };
+      const { running, answerKey, answerText, failed } = event;
       const idlePhase = phase.kind === "listening" || phase.kind === "working";
-      if (event.running || phase.kind === "failed")
-        return change(idlePhase ? idle() : phase);
-      if (idlePhase && event.outcome) {
-        state = { ...state, lastSpoken: event.outcome };
-        return speak(event.outcome, done);
+      const nextPhase = idlePhase ? idle(running) : phase;
+      const patch = {
+        running,
+        stoppedByVoice: false,
+        answerAtStart: running ? answerKey : undefined,
+      };
+      if (running || phase.kind === "failed") return change(nextPhase, patch);
+      if (idlePhase) {
+        const outcome =
+          answerKey !== undefined &&
+          answerKey !== state.answerAtStart &&
+          answerText !== undefined
+            ? speechText(answerText)
+            : failed
+              ? "The run failed."
+              : state.stoppedByVoice
+                ? undefined
+                : DEFAULT_ANSWER;
+        if (outcome)
+          return speak(outcome, { ...patch, lastSpoken: outcome }, done);
       }
-      // A voice stop with no new answer suppresses speech, but still marks the end of the run.
-      return change(idlePhase ? idle() : phase, done);
+      return change(nextPhase, patch, done);
     }
     case "server": {
       const frame = event.frame;
       switch (frame.type) {
         case "preparing": {
           if (phase.kind !== "preparing") return unchanged;
-          const { stage, progress } = frame;
+          const { stage } = frame;
+          const progress = "progress" in frame ? frame.progress : undefined;
           return change({
             kind: "preparing",
             stage,
@@ -130,7 +165,11 @@ export function step(
         case "ready":
           return phase.kind === "preparing" ? change(idle()) : unchanged;
         case "failed":
-          return change({ kind: "failed", message: frame.message }, silence);
+          return change(
+            { kind: "failed", message: frame.message },
+            {},
+            silence,
+          );
         case "speech_start":
           if (phase.kind === "failed" || phase.kind === "preparing")
             return unchanged;
@@ -143,6 +182,7 @@ export function step(
               voicing: true,
               awaiting: 0,
             },
+            {},
             ...(phase.kind === "speaking" ? [silence] : []),
           );
         case "speech_end":
@@ -159,11 +199,13 @@ export function step(
             .toLowerCase();
           switch (command) {
             case "stop":
-              state = { ...state, stoppedByVoice: state.running, unsent: "" };
-              return change(idle(), { type: "stop_run" });
+              return change(
+                idle(),
+                { stoppedByVoice: state.running, unsent: "" },
+                { type: "stop_run" },
+              );
             case "cancel":
-              state = { ...state, unsent: "" };
-              return change(idle());
+              return change(idle(), { unsent: "" });
             case "repeat":
               return state.lastSpoken
                 ? speak(state.lastSpoken)

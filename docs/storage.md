@@ -54,7 +54,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex-theme`, `alex.files.width`, `alex.artifacts.width`                       | Browser `localStorage`   | `apps/web/src/features/settings/`, `apps/web/src/components/side-panel.tsx` |
 
 | `voice/models/` | Derived model cache | `plugins/voice/native/` (downloads again when missing) |
-| `cache/voice/` | Derived helper build | `plugins/voice/native/` (rebuilt when missing) |
+| `cache/voice/` | Derived helper build | `plugins/voice/native/` (replaced on source changes or rebuilt when missing) |
 
 Update this table in the commit that adds, removes, or versions stored data.
 

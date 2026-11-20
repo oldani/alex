@@ -2,6 +2,7 @@ import { compile } from "@alex/app/v1";
 import {
   type ClientFrame,
   MAX_AUDIO_FRAME,
+  readSpeechAudio,
   type ServerFrame,
   serverFrame,
   VOICE_PATH,
@@ -19,7 +20,7 @@ export class VoiceSocket {
   constructor(
     private readonly events: {
       frame: (frame: ServerFrame) => void;
-      audio: (pcm: ArrayBuffer) => void;
+      audio: (frame: NonNullable<ReturnType<typeof readSpeechAudio>>) => void;
       reconnecting: () => void;
     },
   ) {
@@ -58,7 +59,11 @@ export class VoiceSocket {
     };
     socket.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (this.#socket !== socket) return;
-      if (data instanceof ArrayBuffer) return this.events.audio(data);
+      if (data instanceof ArrayBuffer) {
+        const frame = readSpeechAudio(new Uint8Array(data));
+        if (frame) this.events.audio(frame);
+        return;
+      }
       if (typeof data !== "string") return;
       let frame: unknown;
       try {

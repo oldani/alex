@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
-import { MAX_AUDIO_FRAME } from "#plugins/voice/contract.ts";
+import { MAX_AUDIO_FRAME, readSpeechAudio } from "#plugins/voice/contract.ts";
 import { createServer } from "#src/server.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
 
@@ -27,7 +27,7 @@ async function fixture(
       port: 0,
       allowedHosts: [],
       webDist: temp.home,
-      voiceHelper: `FAKE_VOICE_PID="${pidFile}" FAKE_VOICE_CRASH=${options.crash ? 1 : 0} node --import tsx "${script}"`,
+      voiceHelper: `env FAKE_VOICE_PID="${pidFile}" FAKE_VOICE_CRASH=${options.crash ? 1 : 0} node --import tsx "${script}"`,
     },
     {
       listen: true,
@@ -131,8 +131,13 @@ test("voice relays recognition and synthesis frames", async (t) => {
     text: "utterance 1",
   });
   client.send({ type: "speak", id: "first", text: "Hello" });
-  assert.deepEqual(await client.next(), Buffer.alloc(3840));
-  assert.deepEqual(await client.next(), Buffer.alloc(3840));
+  for (let i = 0; i < 2; i++) {
+    const payload = await client.next();
+    assert.ok(Buffer.isBuffer(payload));
+    const speech = readSpeechAudio(payload);
+    assert.equal(speech?.id, "first");
+    assert.deepEqual(speech.pcm, Buffer.alloc(3840));
+  }
   assert.deepEqual(await client.next(), { type: "spoken", id: "first" });
 });
 
@@ -148,7 +153,7 @@ test("voice rejects malformed text and audio before start", async (t) => {
   assert.equal((await client.closed)[0], 1009); // ws rejects oversize frames before dispatch.
 });
 
-test("only a new start takes over, reusing the same helper", async (t) => {
+test("takeover reuses the helper but drops the previous lease’s text and audio", async (t) => {
   const { connect, pidFile } = await fixture(t);
   const a = await connect();
   await start(a);

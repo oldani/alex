@@ -5,7 +5,7 @@ import { type Event, initialState, step } from "./machine";
 function voice(running = false) {
   let state = initialState(running);
   function fire(event: Event, now = 0, id = "speech-1") {
-    const next = step(state, event, now, id);
+    const next = step(state, event, now, () => id);
     state = next.state;
     return next;
   }
@@ -87,16 +87,24 @@ it("voice stop drops pending words and suppresses the default answer", () => {
   const result = utterance("stop");
   expect(result.effects).toEqual([{ type: "stop_run" }]);
   expect(result.state.stoppedByVoice).toBe(true);
-  expect(fire({ type: "run", running: false }).effects).toEqual([
+  expect(fire({ type: "run", running: false, failed: false }).effects).toEqual([
     { type: "tone", tone: "done" },
   ]);
-  expect(fire({ type: "run", running: true }).state.stoppedByVoice).toBe(false);
+  expect(
+    fire({ type: "run", running: true, failed: false }).state.stoppedByVoice,
+  ).toBe(false);
 });
 
 it("speaks the outcome, interrupts on speech, and can repeat it with a fresh ID", () => {
   const { fire, server, utterance } = voice(true);
   expect(
-    fire({ type: "run", running: false, outcome: "Tests pass." }).effects,
+    fire({
+      type: "run",
+      running: false,
+      failed: false,
+      answerKey: "new",
+      answerText: "**Tests pass.**",
+    }).effects,
   ).toEqual([
     { type: "tone", tone: "done" },
     { type: "speak", id: "speech-1", text: "Tests pass." },
@@ -119,7 +127,13 @@ it("speaks the outcome, interrupts on speech, and can repeat it with a fresh ID"
 it("does not speak an outcome over a pending message", () => {
   const { fire, utterance } = voice(true);
   utterance("now rename it");
-  const result = fire({ type: "run", running: false, outcome: "Finished." });
+  const result = fire({
+    type: "run",
+    running: false,
+    failed: false,
+    answerKey: "new",
+    answerText: "Finished.",
+  });
   expect(result.state.phase.kind).toBe("pending");
   expect(result.effects).toEqual([{ type: "tone", tone: "done" }]);
 });
@@ -134,4 +148,29 @@ it("keeps blocked text and only speaks the failure explanation", () => {
   expect(result.state.unsent).toBe("try this");
   fire({ type: "played" });
   expect(fire({ type: "cancel" }).state.unsent).toBe("");
+});
+
+it("compares the answer key at the run boundary and distinguishes failure from an empty run", () => {
+  const { fire } = voice();
+  const last = { answerKey: "old", answerText: "Old reply." };
+  fire({ type: "run", running: true, failed: false, ...last });
+  expect(
+    fire({ type: "run", running: false, failed: true, ...last }).effects.at(-1),
+  ).toMatchObject({ type: "speak", text: "The run failed." });
+  fire({ type: "played" });
+  fire({ type: "run", running: true, failed: false, ...last });
+  expect(
+    fire({ type: "run", running: false, failed: false, ...last }).effects.at(
+      -1,
+    ),
+  ).toMatchObject({ type: "speak", text: "Done. Check the screen." });
+});
+
+it("only allocates a speech id when it speaks", () => {
+  const state = initialState(false);
+  expect(() =>
+    step(state, { type: "server", frame: { type: "ready" } }, 0, () => {
+      throw new Error("no speech");
+    }),
+  ).not.toThrow();
 });

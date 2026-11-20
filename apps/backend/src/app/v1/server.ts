@@ -2,11 +2,11 @@ import {
   local,
   str,
   num,
-  int,
   arr,
   nullable,
   keyedRegistry,
   bool,
+  forbidden,
 } from "./index.ts";
 import type { OwnerAccess as Access } from "#src/auth/owner-access.ts";
 import type { Revocation } from "#src/hosts/identities.ts";
@@ -20,16 +20,29 @@ export const Updates =
   keyedRegistry<import("#src/hosts/updates.ts").Updates>("alex.updates");
 export { Http, Authenticators } from "@earendil-works/chord/http";
 export { linkOrigin } from "#src/config.ts";
+
+/** Chord HTTP supplies the generic principal; narrow it at this boundary. */
+export function requireHttpOwner(ctx: { principal?: unknown }) {
+  const principal = ctx.principal;
+  if (
+    !principal ||
+    typeof principal !== "object" ||
+    !("kind" in principal) ||
+    principal.kind !== "owner" ||
+    !("device" in principal) ||
+    typeof principal.device !== "string"
+  )
+    throw forbidden("Owner required");
+  return { kind: "owner", device: principal.device } as const;
+}
 export const ServerInfo = local("alex.server-info", {
-  version: 3,
+  version: 4,
   params: {},
   members: {
     home: str(),
     port: num(),
     publicUrl: nullable(str()),
     allowedHosts: arr(str()),
-    voiceHelper: nullable(str()),
-    voiceIdleMs: int(),
     /** Whether the providers plugin fetches model catalogs from pi.dev; tests turn it off. */
     fetchModelCatalogs: bool(),
   },

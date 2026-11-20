@@ -15,8 +15,6 @@ export async function workerFixture(
     listen?: boolean;
     port?: number;
     idleMs?: number;
-    voiceIdleMs?: number;
-    voiceHelper?: string;
     tokensPerSecond?: number;
     /** Changes the copied plugins before the server starts. */
     prepare?: (root: string) => Promise<void>;
@@ -44,7 +42,6 @@ export const PROVIDERS=[faux.provider];
     const server = await createServer(
       readConfig({
         ALEX_HOME: temp.home,
-        ALEX_VOICE_HELPER: options.voiceHelper,
         PORT: String(options.port ?? 3000),
         // Outside the checkout: applying never builds the web app.
         ALEX_WEB_DIST: join(temp.home, "dist"),
@@ -55,9 +52,6 @@ export const PROVIDERS=[faux.provider];
         fetchModelCatalogs: false,
         plugins: openPlugins(root, options.base ? { base: options.base } : {}),
         resume,
-        ...(options.voiceIdleMs === undefined
-          ? {}
-          : { voiceIdleMs: options.voiceIdleMs }),
         ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
         ...(options.supervisor ? { supervisor: options.supervisor } : {}),
         ...(options.updates ? { updates: options.updates } : {}),

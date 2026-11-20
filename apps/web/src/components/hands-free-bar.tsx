@@ -51,6 +51,21 @@ export function HandsFreeBar({
   const firstTime =
     phase.kind === "preparing" &&
     (phase.stage === "build" || phase.stage === "download");
+  const actions: Array<[string, () => void]> = [];
+  switch (phase.kind) {
+    case "pending":
+      actions.push(["Cancel", cancel]);
+      break;
+    case "speaking":
+      actions.push(["Stop", stopSpeaking]);
+      break;
+    case "failed":
+      actions.push(["Try again", retry], ["Off", off]);
+      break;
+    default:
+      if (unsent) actions.push(["Cancel", cancel]);
+      actions.push(["Off", off]);
+  }
   return (
     <div className="relative mb-2 flex min-w-0 items-center gap-2 overflow-hidden rounded-xl border bg-muted/30 py-1 pe-1 ps-3">
       <div
@@ -92,54 +107,18 @@ export function HandsFreeBar({
         ) : null}
       </div>
       <div className="flex shrink-0 flex-wrap justify-end gap-1">
-        {phase.kind === "pending" ||
-        (unsent && phase.kind !== "speaking" && phase.kind !== "failed") ? (
+        {actions.map(([label, action]) => (
           <Button
+            key={label}
             type="button"
             variant="ghost"
             size="sm"
             className="pointer-coarse:min-h-11"
-            onClick={cancel}
+            onClick={action}
           >
-            Cancel
+            {label}
           </Button>
-        ) : null}
-        {phase.kind === "speaking" ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:min-h-11"
-            onClick={stopSpeaking}
-          >
-            Stop
-          </Button>
-        ) : (
-          phase.kind !== "pending" && (
-            <>
-              {phase.kind === "failed" && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="pointer-coarse:min-h-11"
-                  onClick={retry}
-                >
-                  Try again
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="pointer-coarse:min-h-11"
-                onClick={off}
-              >
-                Off
-              </Button>
-            </>
-          )
-        )}
+        ))}
       </div>
       {phase.kind === "pending" && (
         <div

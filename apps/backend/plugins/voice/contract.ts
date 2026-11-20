@@ -1,6 +1,7 @@
 import {
   bool,
   conversationHost,
+  compile,
   lit,
   num,
   obj,
@@ -25,6 +26,8 @@ export const VOICE_PATH = "/voice";
 /** Binary frames from the page: PCM16 little-endian, mono, 16 kHz, at most this many bytes. */
 export const MAX_AUDIO_FRAME = 64 * 1024;
 
+const speechId = str({ min: 1, max: 64 });
+
 /** Text frames the page sends. */
 export const clientFrame = union([
   /** Opens the session: the server builds and starts the helper, which loads the models, then answers `ready`. */
@@ -32,7 +35,7 @@ export const clientFrame = union([
   /** Speaks `text`, replacing any current speech. */
   obj({
     type: lit("speak"),
-    id: str({ min: 1, max: 64 }),
+    id: speechId,
     text: str({ min: 1, max: 2_000 }),
   }),
   /** Stops the current speech now. */
@@ -46,7 +49,7 @@ export type ClientFrame = Static<typeof clientFrame>;
 const helperFrames = [
   obj({
     type: lit("preparing"),
-    stage: oneOf(["build", "download", "compile"]),
+    stage: oneOf(["download", "compile"]),
     /** 0–1 while downloading; absent when unknown. */
     progress: opt(num({ min: 0, max: 1 })),
   }),
@@ -56,16 +59,43 @@ const helperFrames = [
   /** One utterance. Never empty. */
   obj({ type: lit("transcript"), text: str({ min: 1 }) }),
   /** The last audio frame of `speak` `id` was sent; absent after `silence` or a newer `speak`. */
-  obj({ type: lit("spoken"), id: str() }),
+  obj({ type: lit("spoken"), id: speechId }),
   obj({
     type: lit("failed"),
-    reason: oneOf(["unsupported", "build", "download", "helper"]),
+    reason: oneOf(["download", "helper"]),
     message: str(),
   }),
 ] as const;
 export const helperOutput = union(helperFrames);
+export type HelperFrame = Static<typeof helperOutput>;
 export const serverFrame = union([
   ...helperFrames,
+  obj({ type: lit("preparing"), stage: lit("build") }),
+  obj({
+    type: lit("failed"),
+    reason: oneOf(["unsupported", "build"]),
+    message: str(),
+  }),
   obj({ type: lit("taken_over") }),
 ]);
 export type ServerFrame = Static<typeof serverFrame>;
+
+const idCheck = compile(speechId);
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/** Synthesized audio (from the helper through to the page): u16be id length, UTF-8 speak id, PCM16LE. */
+export function readSpeechAudio(payload: Uint8Array) {
+  if (payload.byteLength < 5) return undefined;
+  const length = new DataView(payload.buffer, payload.byteOffset, 2).getUint16(
+    0,
+  );
+  const pcm = payload.subarray(2 + length);
+  if (!length || length > 256 || !pcm.length || pcm.length % 2)
+    return undefined;
+  try {
+    const id = utf8.decode(payload.subarray(2, 2 + length));
+    return idCheck.check(id) ? { id, pcm } : undefined;
+  } catch {
+    return undefined;
+  }
+}

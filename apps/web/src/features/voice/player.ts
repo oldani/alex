@@ -22,12 +22,11 @@ export class Player {
     this.#stream = { id, finished: false, end: 0, sources: new Set() };
   }
 
-  push(pcm: ArrayBuffer) {
+  push({ id, pcm }: { id: string; pcm: Uint8Array }) {
     const stream = this.#stream;
-    if (!stream || stream.finished || pcm.byteLength < 2 || pcm.byteLength % 2)
-      return;
+    if (!stream || stream.finished || stream.id !== id) return;
     const { context } = this;
-    const samples = new DataView(pcm);
+    const samples = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
     const buffer = context.createBuffer(1, pcm.byteLength / 2, 24_000);
     const output = buffer.getChannelData(0);
     for (let i = 0; i < output.length; i++)

@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { compile } from "@alex/app/v1";
 import { privateDirectory } from "@alex/app/v1/node";
 import { ensureHelper } from "#plugins/voice/build.ts";
-import { helperOutput } from "#plugins/voice/contract.ts";
-import { encode, FrameDecoder } from "#plugins/voice/frames.ts";
+import { helperOutput, readSpeechAudio } from "#plugins/voice/contract.ts";
+import { control, encode, FrameDecoder } from "#plugins/voice/frames.ts";
 import { readConfig } from "#src/config.ts";
 
 const output = compile(helperOutput);
@@ -75,8 +75,8 @@ async function run(file: string) {
     stdio: ["pipe", "pipe", "inherit"],
   });
   const closed = new Promise((resolve) => child.once("close", resolve));
-  const send = (frame: object) =>
-    child.stdin.write(encode(0, Buffer.from(JSON.stringify(frame))));
+  const tag = 1;
+  const send = (frame: object) => child.stdin.write(control(tag, frame));
   const started = performance.now();
   const elapsed = (from: number) => Math.round(performance.now() - from);
   let peak = 0;
@@ -102,7 +102,7 @@ async function run(file: string) {
     for (const input of [pcm, Buffer.alloc(48_000)]) {
       for (let i = 0; i < input.length; i += 3200) {
         if (child.stdin.destroyed) return;
-        child.stdin.write(encode(1, input.subarray(i, i + 3200)));
+        child.stdin.write(encode(tag, 1, input.subarray(i, i + 3200)));
         await setTimeout(100);
       }
     }
@@ -123,7 +123,10 @@ async function run(file: string) {
         if (frame.kind === 1) {
           if (!speech.length)
             console.log(`First synthesis frame: ${elapsed(synthesisStart)} ms`);
-          speech.push(frame.payload);
+          const audio = readSpeechAudio(frame.payload);
+          if (frame.session !== tag || audio?.id !== "try")
+            throw new Error("Unexpected speech frame");
+          speech.push(Buffer.from(audio.pcm));
           continue;
         }
         const event: unknown = JSON.parse(frame.payload.toString("utf8"));

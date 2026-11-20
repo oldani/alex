@@ -10,11 +10,23 @@ actor Session {
 
     private let directory: URL
     private let writer = Writer()
-    private var models: Models?
-    private var loading = false
-    private var active = false
-    private var preparation: Event?
-    private var modelLoad = 0
+    private enum LoadStep {
+        case vadDownload, vadCompile, asrDownload, asrCompile, ttsDownload, ttsCompile
+
+        var event: Event {
+            switch self {
+            case .vadDownload, .asrDownload, .ttsDownload: return .downloading(nil)
+            case .vadCompile, .asrCompile, .ttsCompile: return .compiling
+            }
+        }
+    }
+    private enum ModelState {
+        case cold
+        case loading(LoadStep, Event)
+        case ready(Models)
+    }
+    private var models = ModelState.cold
+    private var active: UInt32?
     private let clock = ContinuousClock()
     private var lastDownloadUpdate: ContinuousClock.Instant?
     private var speaking: Task<Void, Never>?
@@ -37,132 +49,134 @@ actor Session {
         self.directory = directory
     }
 
-    func input(_ command: Command) async {
-        switch command {
-        case .start:
-            active = true
-            if models != nil {
-                await writer.send(Event(type: "ready"))
-            } else if loading {
-                if let preparation { await writer.send(preparation) }
-            } else {
-                loading = true
+    func input(_ command: Command, tag: UInt32) async {
+        if case .start = command {
+            if active != tag { reset() }
+            active = tag
+            switch models {
+            case .ready:
+                await writer.send(.ready, session: tag)
+            case .loading(_, let event):
+                await writer.send(event, session: tag)
+            case .cold:
+                models = .loading(.vadDownload, .downloading(nil))
                 Task { await load() }
             }
+            return
+        }
+
+        guard active == tag else { return }
+        switch command {
+        case .start:
+            break
         case .end:
-            active = false
-            speaking?.cancel()
-            speaking = nil
-            for task in transcribing.values { task.cancel() }
-            transcribing.removeAll()
-            playing = false
-            vadState = .initial()
-            samples = []
-            preRoll = []
-            detection = .waiting
+            reset()
         case .playing(let on):
             playing = on
         case .silence:
             speaking?.cancel()
             speaking = nil
         case .speak(let id, let text):
-            guard active, let tts = models?.tts else { return }
+            guard case .ready(let models) = models else { return }
             speaking?.cancel()
             speaking = Task {
                 do {
                     try Task.checkCancellation()
-                    for try await frame in try await tts.synthesizeStreaming(text: text) {
+                    for try await frame in try await models.tts.synthesizeStreaming(text: text) {
                         try Task.checkCancellation()
-                        await writer.audio(frame.samples)
+                        await writer.audio(frame.samples, id: id, session: tag)
                     }
                     try Task.checkCancellation()
-                    await writer.send(Event(type: "spoken", id: id))
+                    await writer.send(.spoken(id), session: tag)
                 } catch {
-                    if !Task.isCancelled { await fail(error) }
+                    if !Task.isCancelled { await fail(error, tag: tag) }
                 }
             }
         }
     }
 
+    private func reset() {
+        active = nil
+        speaking?.cancel()
+        speaking = nil
+        for task in transcribing.values { task.cancel() }
+        transcribing.removeAll()
+        playing = false
+        vadState = .initial()
+        samples = []
+        preRoll = []
+        detection = .waiting
+    }
+
     private func load() async {
         do {
-            let vadProgress = await prepareModel()
+            let vadProgress = await begin(.vadDownload)
             let vad = try await VadManager(
                 config: config, modelDirectory: directory.appendingPathComponent("vad"),
                 progressHandler: vadProgress)
 
-            let asrProgress = await prepareModel()
+            let asrProgress = await begin(.asrDownload)
             // Split downloadAndLoad at its compile boundary to report the stage accurately.
             let asrDirectory = try await AsrModels.download(
                 to: directory.appendingPathComponent("asr"), version: .ultra,
                 progressHandler: asrProgress)
-            await compiling()
+            await prepare(.asrCompile, .compiling)
             let asrModels = try await AsrModels.load(from: asrDirectory, version: .ultra)
             let asr = AsrManager(config: .default)
             try await asr.loadModels(asrModels)
 
-            let ttsProgress = await prepareModel()
+            let ttsProgress = await begin(.ttsDownload)
             // These are the two steps PocketTtsSmallManager.initialize performs.
             let pack = try await PocketTtsSmallDownloader.ensurePack(
                 .english18m, directory: directory.appendingPathComponent("tts"),
                 progressHandler: ttsProgress)
-            await compiling()
+            await prepare(.ttsCompile, .compiling)
             let tts = PocketTtsSmallManager(model: .english18m)
             try await tts.load(from: pack)
 
-            models = Models(vad: vad, asr: asr, tts: tts)
-            if active { await writer.send(Event(type: "ready")) }
+            models = .ready(Models(vad: vad, asr: asr, tts: tts))
+            if let active { await writer.send(.ready, session: active) }
         } catch {
-            modelLoad += 1
-            await fail(error)
+            models = .cold
+            if let active { await fail(error, tag: active) }
         }
-        preparation = nil
-        loading = false
     }
 
-    private func prepareModel() async -> ProgressHandler {
-        await compiling()
-        let token = modelLoad
-        return { progress in Task { await self.report(progress, token: token) } }
+    private func begin(_ step: LoadStep) async -> ProgressHandler {
+        await prepare(step, step.event)
+        return { progress in Task { await self.report(progress, during: step) } }
     }
 
-    private func compiling() async {
-        modelLoad += 1
-        await prepare(Event(type: "preparing", stage: "compile"))
+    private func prepare(_ step: LoadStep, _ event: Event) async {
+        models = .loading(step, event)
+        if let active { await writer.send(event, session: active) }
     }
 
-    private func prepare(_ event: Event) async {
-        preparation = event
-        if active { await writer.send(event) }
-    }
-
-    private func report(_ progress: DownloadProgress, token: Int) async {
-        guard token == modelLoad else { return }
+    private func report(_ progress: DownloadProgress, during step: LoadStep) async {
+        guard case .loading(let current, _) = models, current == step else { return }
         switch progress.phase {
         case .compiling:
-            if preparation?.stage != "compile" {
-                await prepare(Event(type: "preparing", stage: "compile"))
-            }
+            // VAD performs its own load. ASR and TTS change stages explicitly below their downloads.
+            if step == .vadDownload { await prepare(.vadCompile, .compiling) }
         case .listing, .downloading:
             let now = clock.now
             if let lastDownloadUpdate, now - lastDownloadUpdate < .milliseconds(250) { return }
             lastDownloadUpdate = now
-            await prepare(Event(type: "preparing", stage: "download", progress: progress.fractionCompleted))
+            await prepare(step, .downloading(progress.fractionCompleted))
         }
     }
 
-    private func fail(_ error: Error) async {
-        guard active else { return }
-        let reason: String
+    private func fail(_ error: Error, tag: UInt32) async {
+        let reason: Event.Failure
         switch error {
-        case is DownloadError, is URLError, AsrModelsError.downloadFailed: reason = "download"
-        default: reason = "helper"
+        case is DownloadError, is URLError, AsrModelsError.downloadFailed: reason = .download
+        default: reason = .helper
         }
-        await writer.send(Event(type: "failed", reason: reason, message: error.localizedDescription))
+        await writer.send(.failed(reason, error.localizedDescription), session: tag)
     }
 
-    func audio(_ data: Data) async throws {
-        guard active, let models else { return }
+    func audio(_ data: Data, tag: UInt32) async throws {
+        guard active == tag, case .ready(let models) = models else { return }
         guard data.count.isMultiple(of: 2) else { throw FrameError.invalidAudio }
         samples += data.withUnsafeBytes { bytes in
             stride(from: 0, to: bytes.count, by: 2).map { offset in
@@ -175,16 +189,16 @@ actor Session {
         for offset in stride(from: 0, to: end, by: hopSize) {
             let hop = Array(samples[offset..<(offset + hopSize)])
             do {
-                try await detect(hop, models: models)
+                try await detect(hop, models: models, tag: tag)
             } catch {
-                await fail(error)
+                await fail(error, tag: tag)
                 break
             }
         }
         samples.removeFirst(end)
     }
 
-    private func detect(_ hop: [Float], models: Models) async throws {
+    private func detect(_ hop: [Float], models: Models, tag: UInt32) async throws {
         let result = try await models.vad.processStreamingChunk(hop, state: vadState, config: segmentation)
         vadState = result.state
         defer { preRoll = hop }
@@ -196,13 +210,13 @@ actor Session {
                     detection = .candidate(segment)
                 } else {
                     detection = .speaking(segment)
-                    await writer.send(Event(type: "speech_start"))
+                    await writer.send(.speechStart, session: tag)
                 }
             }
         case .candidate(let segment):
             if result.probability >= config.defaultThreshold {
                 detection = .speaking(segment + hop)
-                await writer.send(Event(type: "speech_start"))
+                await writer.send(.speechStart, session: tag)
             } else {
                 detection = .waiting
                 vadState = .initial()
@@ -214,15 +228,15 @@ actor Session {
             let limit = 30 * VadManager.sampleRate
             if result.event?.isEnd == true || segment.count >= limit {
                 if segment.count >= limit { vadState = .initial() }
-                await writer.send(Event(type: "speech_end"))
-                transcribe(Array(segment.prefix(limit)), asr: models.asr)
+                await writer.send(.speechEnd, session: tag)
+                transcribe(Array(segment.prefix(limit)), asr: models.asr, tag: tag)
             } else {
                 detection = .speaking(segment)
             }
         }
     }
 
-    private func transcribe(_ segment: [Float], asr: AsrManager) {
+    private func transcribe(_ segment: [Float], asr: AsrManager, tag: UInt32) {
         // Recognize in utterance order, independently of VAD.
         let previous = transcribing[transcriptionID]
         transcriptionID += 1
@@ -236,9 +250,9 @@ actor Session {
                 let result = try await asr.transcribe(segment, decoderState: &decoder)
                 try Task.checkCancellation()
                 let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { await writer.send(Event(type: "transcript", text: text)) }
+                if !text.isEmpty { await writer.send(.transcript(text), session: tag) }
             } catch {
-                if !Task.isCancelled { await fail(error) }
+                if !Task.isCancelled { await fail(error, tag: tag) }
             }
         }
     }

@@ -564,11 +564,14 @@ English and Spanish on the Neural Engine, and Pocket TTS English 18m speaks
 at a fixed voice and speed using the Neural Engine and CPU.
 
 - **Session.** The owner-only `/voice` WebSocket carries control events as JSON,
-  mic audio as 16 kHz PCM16, and speech as 24 kHz PCM16. The server's `voice`
-  plugin validates text frames and relays them to the helper. Over stdio,
-  each frame has a one-byte kind and a four-byte big-endian length before
-  its payload. Starting on another page ends the old session. Locking the
-  phone, hiding the page, or leaving the conversation turns the mode off.
+  mic audio as 16 kHz PCM16, and speech as 24 kHz PCM16. Over stdio, a
+  one-byte kind, four-byte session tag, and four-byte length precede each
+  payload. The server validates helper frames and routes only the current
+  session's output. Each speech audio frame also carries its speech ID so
+  the browser can discard audio from replaced or interrupted replies.
+  A slow connection drops audio rather than disconnecting. Starting on
+  another page ends the old session. Locking the phone, hiding the page,
+  or leaving the conversation turns the mode off.
 - **Helper.** On macOS 15 or later, the plugin builds the helper on first use
   and after source changes. The first session downloads and loads the
   models. The helper stays warm for five minutes after the last session,
@@ -589,7 +592,10 @@ at a fixed voice and speed using the Neural Engine and CPU.
   the prompt cache on the next turn; between toggles the section stays
   unchanged. The phone reads the new final answer at the end of the run,
   omitting code blocks and other content meant for the screen. The
-  transcript is unchanged.
+  transcript is unchanged. The page reads a transcript snapshot at each
+  run transition without subscribing to streaming text. A plain session
+  owns capture, playback, transport, and timers; the reducer decides when
+  to send and which answer to speak.
 - **Nothing new is saved from a session.** Audio and pending voice text
   stay in memory. Once sent, the transcription is an ordinary conversation
   message. The only new files in `ALEX_HOME` are the replaceable model
