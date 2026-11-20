@@ -35,6 +35,12 @@ export const metaFields = {
   projectId: nullable(str()),
   scratch: bool(),
 };
+/** The catalog fields used to find and open a conversation. */
+export const conversationSummarySchema = obj({
+  id: str(),
+  title: metaFields.title,
+  projectId: metaFields.projectId,
+});
 export const metaSchema = obj(metaFields);
 export type ChatMeta = Static<typeof metaSchema>;
 /** The text parts of a message's content, joined by newlines. */

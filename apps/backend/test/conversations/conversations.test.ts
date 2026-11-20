@@ -6,7 +6,10 @@ import { Projects } from "#plugins/projects/contract.ts";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
-import { Conversations } from "#plugins/conversations/contract.ts";
+import {
+  ConversationListView,
+  Conversations,
+} from "#plugins/conversations/contract.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
 import { until } from "@alex/app/v1";
 import { uuidv7 } from "@earendil-works/pi-ai";
@@ -25,10 +28,13 @@ test("catalog and status reads do not start workers", async (t) => {
     await server.close();
     await temp.close();
   });
-  const list = await client.get(Conversations, {}, ctx);
-  assert.equal(list.variant, "owner");
-  if (list.variant !== "owner") throw new Error("Wrong variant");
-  assert.deepEqual(list.list.value, []);
+  const sidebar = await client.get(
+    ConversationListView,
+    { view: uuidv7(), scope: "[]" },
+    ctx,
+  );
+  if (sidebar.variant !== "owner") throw new Error("Wrong variant");
+  assert.deepEqual(sidebar.list.value, { rows: [], moreAfter: false });
   const statuses = await client.get(ConversationStatus, {}, ctx);
   assert.equal(statuses.variant, "owner");
   assert.deepEqual(server.workers.workers.state.value, {});
@@ -91,7 +97,10 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
   assert.equal(first.conversationId, id);
   // A retry after the answer was lost answers the same row and submission.
   assert.deepEqual(await f.list.create(input, ctx), first);
-  assert.equal(f.list.list.value.filter((row) => row.id === id).length, 1);
+  assert.equal(
+    f.sidebar.list.value.rows.filter((row) => row.id === id).length,
+    1,
+  );
   await assert.rejects(
     f.list.create({ ...input, requestId: "second" }, ctx),
     /already in use/,
@@ -117,19 +126,19 @@ test("an answer marks a conversation unread until markRead reaches it", {
   t.after(() => f.close());
   const { conversationId: id, chat } = await f.create();
   const row = await until(
-    f.list.list,
-    (rows) => (rows.find((r) => r.id === id)?.lastAnswer ?? 0) > 0,
+    f.sidebar.list,
+    ({ rows }) => (rows.find((r) => r.id === id)?.lastAnswer ?? 0) > 0,
     ctx,
   );
-  const answered = row.find((r) => r.id === id);
+  const answered = row.rows.find((r) => r.id === id);
   assert.ok(answered && answered.lastAnswer > answered.readThrough);
   await f.list.markRead({ id, through: answered.lastAnswer }, ctx);
-  const read = f.list.list.value.find((r) => r.id === id);
+  const read = f.sidebar.list.value.rows.find((r) => r.id === id);
   assert.equal(read?.readThrough, answered.lastAnswer);
   // Never moves back.
   await f.list.markRead({ id, through: 1 }, ctx);
   assert.equal(
-    f.list.list.value.find((r) => r.id === id)?.readThrough,
+    f.sidebar.list.value.rows.find((r) => r.id === id)?.readThrough,
     answered.lastAnswer,
   );
   await chat.stop({}, ctx);

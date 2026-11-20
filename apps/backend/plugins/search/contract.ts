@@ -12,6 +12,7 @@ import {
   opt,
   oneOf,
   serverHost,
+  conversationSummarySchema,
   type Static,
 } from "@alex/app/v1";
 
@@ -36,15 +37,9 @@ const messageHit = {
 export const messageHitSchema = obj(messageHit);
 export type MessageHit = Static<typeof messageHitSchema>;
 
-/** What a result shows of its conversation: enough to render it without the sidebar's list (which holds 500). */
-const conversationSummary = {
-  id: str(),
-  title: str(),
-  projectId: nullable(str()),
-};
 export const searchResultsSchema = obj({
-  /** Conversations whose title or project name contains the query, in sidebar order (at most 40). */
-  conversations: arr(obj(conversationSummary)),
+  /** Up to 40 conversation matches (recent conversations for an empty palette query). */
+  conversations: arr(conversationSummarySchema),
   /** Best message matches first (bm25), at most 40, each with its conversation's title and project. */
   messages: arr(
     obj({ ...messageHit, title: str(), projectId: nullable(str()) }),
@@ -116,7 +111,7 @@ export const SearchFeed = remote("alex.search-feed", {
 
 /** Search over conversation titles, project names and message text (owners). */
 export const Search = remote("alex.search", {
-  version: 1,
+  version: 2,
   params: {},
   hostAddress: serverHost,
   variants: {
@@ -125,6 +120,8 @@ export const Search = remote("alex.search", {
         search: method(
           obj({
             query: str({ max: 500 }),
+            /** Skip message search and show recent conversations for an empty query. */
+            mode: opt(oneOf(["conversations"])),
             limit: opt(int({ min: 1, max: 40 })),
             /** Only these projects (`null`: conversations without one); absent: every conversation. */
             projects: opt(arr(nullable(str()), { maxItems: 500 })),

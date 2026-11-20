@@ -2,6 +2,7 @@ import {
   local,
   remote,
   method,
+  queries,
   obj,
   str,
   int,
@@ -14,6 +15,7 @@ import {
   thinkingSchema,
   modelSchema,
   contentSchema,
+  conversationSummarySchema,
   metaFields,
   metaSchema,
   newWorktreeSchema,
@@ -70,28 +72,52 @@ const methods = {
   retryWorker: method(obj({ id: idSchema })),
   /** Any row, also one older than the live list's; a missing row is `conversation_not_found`. */
   get: method(obj({ id: idSchema }), catalogSchema),
-  page: method(
-    obj({ after: opt(str()) }),
-    obj({ items: arr(catalogSchema), next: opt(str()) }),
-  ),
 };
+export const projectsSchema = arr(nullable(str()), { maxItems: 500 });
+const byProject = obj({ projects: projectsSchema });
 export const Catalog = local("alex.catalog", {
-  version: 1,
+  version: 2,
   params: {},
   members: {
-    list: arr(catalogSchema),
     ...methods,
+    rows: queries(catalogSchema, {
+      recent: byProject,
+      one: obj({ id: idSchema }),
+    }),
+    summaries: queries(conversationSummarySchema, {
+      recent: obj({ projects: opt(projectsSchema) }),
+    }),
     /** A worker's start data; a missing row is `conversation_deleted`. */
     meta: method(obj({ id: idSchema }), metaSchema),
     report: method(obj({ id: str(), generation: int(), change: reportSchema })),
   },
 });
 export const Conversations = remote("alex.conversations", {
-  version: 1,
+  version: 2,
   params: {},
   hostAddress: serverHost,
   variants: {
-    owner: { state: { list: arr(catalogSchema) }, methods },
+    owner: { methods },
     worker: { methods: { report: method(reportSchema) } },
   },
+});
+/** The loaded portion of one browser tab's sidebar, in newest activity order. */
+export const ConversationListView = remote("alex.conversation-list", {
+  version: 1,
+  // Chord address params are scalars; the project scope is an encoded array.
+  params: { view: idSchema, scope: str({ max: 32_000 }) },
+  hostAddress: serverHost,
+  variants: {
+    owner: {
+      state: { list: obj({ rows: arr(catalogSchema), moreAfter: bool() }) },
+      methods: { loadOlder: method() },
+    },
+  },
+});
+/** The selected row, independent of which sidebar pages or project filters are loaded. */
+export const ConversationRow = remote("alex.conversation-row", {
+  version: 1,
+  params: { id: idSchema },
+  hostAddress: serverHost,
+  variants: { owner: { state: { row: nullable(catalogSchema) } } },
 });

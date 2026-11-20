@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
-import { PluginError } from "@alex/app/v1";
+import { compile } from "@alex/app/v1";
+import { useVariant, useWatch } from "@earendil-works/chord/react";
+import { ConversationRow, idSchema } from "@plugins/conversations/contract";
+import { useOptionalHold } from "@/lib/chord";
 import type { ConfigureChange } from "@plugins/chat/contract";
 import { errorMessage } from "@/lib/api";
 import type { ProjectsData } from "@/features/projects/use-projects";
@@ -16,6 +19,8 @@ import {
 } from "@/features/composer/composer-text";
 import { useConversationStart } from "@/features/composer/use-conversation-starts";
 
+const validId = compile(idSchema);
+
 /**
  * The conversation named by the route: its live replica and commands. It reads only stable slices of the replica,
  * so its consumers don't re-render on every streamed token.
@@ -26,7 +31,10 @@ export function useActiveConversation(
 ) {
   const [, params] = useRoute("/c/:conversationId/*?");
   const id = params?.conversationId;
-  const replica = useReplica(id);
+  const valid = validId.check(id);
+  const replica = useReplica(valid ? id : undefined);
+  const selected = useOptionalHold(ConversationRow, valid ? { id } : undefined);
+  const catalogRow = useWatch(useVariant(selected, "owner")?.row);
   const meta = useReplicaState(replica, (s) => s.meta);
   const state = useReplicaState(replica, (s) => s.state);
   const busy = useReplicaState(replica, (s) =>
@@ -52,33 +60,9 @@ export function useActiveConversation(
     () => (start ? [{ ...start.message, status: "sending" as const }] : []),
     [start],
   );
-  // The live list holds only the newest rows, so a row missing from it is confirmed with the catalog. A deleted
-  // conversation's hold is suspended, not failed (Chord 1.5.2), so its row leaving the list is the signal too.
-  const row = id
-    ? list.conversations.find((value) => value.id === id)
-    : undefined;
-  const listed = !!row;
-  const check = !!id && !start && (!!failed || (list.loaded && !listed));
-  const [missing, setMissing] = useState<string>();
-  useEffect(() => {
-    if (!id || !check) return;
-    let current = true;
-    commands.getConversation(id).then(
-      () => {},
-      (reason) => {
-        if (
-          current &&
-          reason instanceof PluginError &&
-          reason.code === "conversation_not_found"
-        )
-          setMissing(id);
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [id, check]);
-  const notFound = ended || (!!id && missing === id);
+  const edit = id ? list.edits.get(id) : undefined;
+  const notFound =
+    ended || (!!id && (!valid || (!start && catalogRow === null)));
   const running = !!busy;
   const conversation =
     id && start && !meta
@@ -92,11 +76,11 @@ export function useActiveConversation(
       : id && meta
         ? {
             id,
-            title: meta.title,
+            title: edit?.title ?? meta.title,
             projectId: meta.projectId,
             status: running
               ? ("working" as const)
-              : (row?.settled ?? meta.settled)
+              : (edit?.settled ?? catalogRow?.settled ?? meta.settled)
                 ? ("settled" as const)
                 : ("waiting" as const),
             projectMissing:
@@ -153,7 +137,7 @@ export function useActiveConversation(
     conversation,
     running,
     /** The newest entry this owner has read, from the catalog's row. */
-    readThrough: row?.readThrough,
+    readThrough: catalogRow?.readThrough,
     model: meta?.model ?? start?.model,
     thinking: meta?.thinking ?? start?.thinking,
     loading: !!id && !meta && !liveError,

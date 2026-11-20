@@ -27,7 +27,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
     ),
     /provider|model/i,
   );
-  assert.equal(f.list.list.value.length, 0);
+  assert.equal(f.sidebar.list.value.rows.length, 0);
   const { conversationId: id, chat, transcript } = await f.create();
   await chat.configure({ title: "Kept through restart" }, ctx);
   await f.server.host.root(
@@ -40,7 +40,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
     { principal: { kind: "worker", conversation: id, generation: 0 } },
   );
   assert.equal(
-    f.list.list.value.find((row) => row.id === id)?.title,
+    f.sidebar.list.value.rows.find((row) => row.id === id)?.title,
     "Kept through restart",
   );
   const states = f.server.workers.workers.state;

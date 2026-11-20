@@ -7,7 +7,10 @@ import type { Supervisor } from "#src/hosts/restart.ts";
 import type { UpdateCommands } from "#src/hosts/updates.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "./chord.ts";
-import { Conversations } from "#plugins/conversations/contract.ts";
+import {
+  ConversationListView,
+  Conversations,
+} from "#plugins/conversations/contract.ts";
 import { Chat, Transcript } from "#plugins/chat/contract.ts";
 export async function workerFixture(
   options: {
@@ -60,9 +63,15 @@ export const PROVIDERS=[faux.provider];
     const { client } = await clientOf(server.host);
     const list = await client.get(Conversations, {}, ctx);
     if (list.variant !== "owner") throw new Error("Expected owner");
-    return { server, client, list };
+    const sidebar = await client.get(
+      ConversationListView,
+      { view: uuidv7(), scope: "[]" },
+      ctx,
+    );
+    if (sidebar.variant !== "owner") throw new Error("Expected sidebar owner");
+    return { server, client, list, sidebar };
   };
-  let { server, client, list } = await open();
+  let { server, client, list, sidebar } = await open();
   /** One branch's transcript of conversation `id`. */
   const transcript = (id: string, branch = "1", readyTimeout?: number) =>
     client.get(
@@ -82,13 +91,16 @@ export const PROVIDERS=[faux.provider];
     get list() {
       return list;
     },
+    get sidebar() {
+      return sidebar;
+    },
     root,
     transcript,
     /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
     async restart(resume: readonly string[]) {
       await client.close(ctx);
       await server.close();
-      ({ server, client, list } = await open(resume));
+      ({ server, client, list, sidebar } = await open(resume));
     },
     async create(
       content = "Hello",

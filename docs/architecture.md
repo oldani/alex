@@ -3,7 +3,16 @@
 Alex runs a coding agent on the owner's computer and serves a React web app.
 The server owns shared state. Each active conversation runs in a separate
 worker process, so the sidebar and search can read data without starting an
-agent.
+agent. The sidebar loads 50 conversations at a time, newest activity first.
+Project filters apply before pagination. Loaded rows stay live as activity
+reorders them, and the selected conversation has its own catalog watch even
+when it is outside the loaded pages. Pending title and status edits apply to
+both views by conversation ID. Sidebar search covers the whole catalog in
+the selected project scope. The command palette searches conversation
+titles and project names across all projects, independent of the sidebar,
+and shows recent conversations when its query is empty. Search reads only
+catalog summaries and applies project scope before reading rows. It keeps
+case-insensitive substring matching for titles and project names.
 
 ## The server routes requests and owns shared state
 

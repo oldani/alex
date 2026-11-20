@@ -1,12 +1,14 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { usePageState, useWatch } from "@earendil-works/chord/react";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
-  Conversations,
+  ConversationListView,
   type CatalogRow,
 } from "@plugins/conversations/contract";
 import { ConversationStatus } from "@plugins/status/contract";
 import { useContract } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
+import { uuidv7 } from "@/lib/ids";
 import { useOptimisticCall } from "@/lib/optimistic";
 import * as commands from "./commands";
 import type { ProjectsData } from "@/features/projects/use-projects";
@@ -16,12 +18,58 @@ export type ConversationSummary = CatalogRow & {
   /** An answer arrived after what this owner last read. */
   unread: boolean;
 };
+type ConversationEdit = Partial<Pick<CatalogRow, "title" | "settled">>;
+const NO_EDITS: ReadonlyMap<string, ConversationEdit> = new Map();
+
+function applyEdit(
+  edits: ReadonlyMap<string, ConversationEdit>,
+  { id, ...change }: ConversationEdit & Pick<CatalogRow, "id">,
+) {
+  return new Map(edits).set(id, { ...edits.get(id), ...change });
+}
+
 export function useConversationList(projects: ProjectsData) {
-  const catalog = useContract(Conversations, {}),
-    status = useContract(ConversationStatus, {});
-  const rows = useWatch(
-    catalog.ref?.variant === "owner" ? catalog.ref.list : undefined,
-  );
+  const [view] = useState(uuidv7);
+  // The search query goes to the search plugin; the sidebar and search share the project filter.
+  const [filter, storeFilter] = usePageState<string[]>(
+      "alex.sidebar.filter",
+      [],
+    ),
+    [query, setQuery] = usePageState("alex.sidebar.query", "");
+  const catalog = useContract(ConversationListView, {
+    view,
+    scope: JSON.stringify(
+      [...filter].sort().map((id) => (id === "none" ? null : id)),
+    ),
+  });
+  const owner = catalog.ref?.variant === "owner" ? catalog.ref : undefined;
+  const page = useWatch(owner?.list);
+  const rows = page?.rows;
+  const status = useContract(ConversationStatus, {});
+  type Owner = NonNullable<typeof owner>;
+  const pending = useRef(new Set<Owner>());
+  const [paging, setPaging] = useState<{
+    owner: Owner;
+    kind: "loading" | "done" | "failed";
+  }>();
+  const currentPage = paging?.owner === owner ? paging : undefined;
+  async function loadOlder() {
+    if (!owner || !page?.moreAfter || pending.current.has(owner)) return;
+    pending.current.add(owner);
+    setPaging({ owner, kind: "loading" });
+    try {
+      await owner.loadOlder(BACKGROUND_CONTEXT);
+      setPaging((value) =>
+        value?.owner === owner ? { owner, kind: "done" } : value,
+      );
+    } catch {
+      setPaging((value) =>
+        value?.owner === owner ? { owner, kind: "failed" } : value,
+      );
+    } finally {
+      pending.current.delete(owner);
+    }
+  }
   const statuses = useWatch(
     status.ref?.variant === "owner" ? status.ref.statuses : undefined,
   );
@@ -30,27 +78,24 @@ export function useConversationList(projects: ProjectsData) {
     (error: unknown) => setActionError(errorMessage(error)),
     [],
   );
-  // The rows' guesses live where the sidebar's rows come from; the header reads them from here too.
-  const [shownRows, guess] = useOptimisticCall(rows, applyRow, fail);
+  // One pending edit per conversation, shared with the header even when its row isn't loaded here.
+  const [edits, guess] = useOptimisticCall(NO_EDITS, applyEdit, fail);
   const conversations = useMemo<ConversationSummary[]>(
     () =>
-      shownRows?.map((row) => ({
-        ...row,
-        unread: row.lastAnswer > row.readThrough,
-        status: statuses?.[row.id]?.working
-          ? "working"
-          : row.settled
-            ? "settled"
-            : "waiting",
-      })) ?? [],
-    [shownRows, statuses],
+      rows?.map((row) => {
+        const shown = { ...row, ...edits.get(row.id) };
+        return {
+          ...shown,
+          unread: row.lastAnswer > row.readThrough,
+          status: statuses?.[row.id]?.working
+            ? "working"
+            : shown.settled
+              ? "settled"
+              : "waiting",
+        };
+      }) ?? [],
+    [rows, statuses, edits],
   );
-  // Kept for the page's life: a reconnect or route change remounts nothing that loses them.
-  const [filter, storeFilter] = usePageState<string[]>(
-      "alex.sidebar.filter",
-      [],
-    ),
-    [query, setQuery] = usePageState("alex.sidebar.query", "");
   const setFilter = useCallback(
     (next: string[] | ((previous: string[]) => string[])) =>
       storeFilter(typeof next === "function" ? next(filter) : next),
@@ -65,17 +110,15 @@ export function useConversationList(projects: ProjectsData) {
           (projectsLoading ? "" : "Project removed")),
     [all, projectsLoading],
   );
-  // The search query goes to the server (`useMessageSearch`); the project filter stays here.
-  const visible = useMemo(
-    () =>
-      conversations.filter(
-        (row) => !filter.length || filter.includes(row.projectId ?? "none"),
-      ),
-    [conversations, filter],
-  );
   return {
     conversations,
+    edits,
     loaded: rows !== undefined,
+    hasOlder: page?.moreAfter === true,
+    loadingOlder: currentPage?.kind === "loading",
+    loadOlderFailed: currentPage?.kind === "failed",
+    loadedOlder: currentPage?.kind === "done",
+    loadOlder,
     error: catalog.error || status.error || actionError,
     clearError: () => setActionError(""),
     /** Renames at once; the call awaits the worker's document and the catalog, a failure rolls back. */
@@ -96,14 +139,6 @@ export function useConversationList(projects: ProjectsData) {
     query,
     setQuery,
     projectName,
-    visible,
   };
-}
-/** A row edit by ID. */
-function applyRow(
-  rows: readonly CatalogRow[] | undefined,
-  edit: Pick<CatalogRow, "id"> & Partial<Pick<CatalogRow, "title" | "settled">>,
-) {
-  return rows?.map((row) => (row.id === edit.id ? { ...row, ...edit } : row));
 }
 export type ConversationList = ReturnType<typeof useConversationList>;

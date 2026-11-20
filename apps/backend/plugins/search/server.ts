@@ -6,34 +6,29 @@ import {
   ownerMethods,
   forbidden,
   type Ctx,
+  type Reference,
 } from "@alex/app/v1";
 import { join, privateDirectory } from "@alex/app/v1/node";
 import { ServerInfo } from "@alex/app/v1/server";
-import { Catalog, type CatalogRow } from "../conversations/contract.ts";
+import { Catalog } from "../conversations/contract.ts";
 import { ProjectData } from "../projects/contract.ts";
 import { Search, SearchFeed, SearchIndex } from "./contract.ts";
 import { MESSAGE_LIMIT, SearchDb } from "./db.ts";
 import { ftsQuery } from "./query.ts";
 
-/** Every catalog row, newest first: the live list, then older pages. */
-async function allRows(
-  catalog: { list: { value: readonly CatalogRow[] } } & {
-    page(
-      args: { after?: string },
-      ctx: Ctx,
-    ): Promise<{ items: readonly CatalogRow[]; next?: string }>;
-  },
-  ctx: Ctx,
-) {
-  const rows = [...catalog.list.value];
-  if (rows.length < 500) return rows;
-  rows.length = 0;
-  let after: string | undefined;
-  do {
-    const page = await catalog.page(after ? { after } : {}, ctx);
+type Summaries = Reference<typeof Catalog>["summaries"]["recent"];
+type Scope = Parameters<Summaries["page"]>[0];
+
+/** Search reads only the catalog fields it needs, in the requested scope and newest-first order. */
+async function allSummaries(query: Summaries, scope: Scope, ctx: Ctx) {
+  const first = await query.page(scope, 500, ctx);
+  const rows = [...first.items];
+  let after = first.next;
+  while (after) {
+    const page = await query.page(scope, 500, ctx, { after });
     rows.push(...page.items);
     after = page.next;
-  } while (after);
+  }
   return rows;
 }
 
@@ -99,43 +94,54 @@ export default defineFacet((host) => {
             search: async (
               {
                 query,
+                mode,
                 limit = MESSAGE_LIMIT,
                 projects: scope,
               }: {
                 query: string;
+                mode?: "conversations";
                 limit?: number;
                 projects?: (string | null)[];
               },
               ctx: Ctx,
             ) => {
               const needle = query.trim().toLowerCase();
-              if (!needle)
-                return { conversations: [], messages: [], more: false };
+              const args = scope === undefined ? {} : { projects: scope };
+              const summaries = catalog.summaries.recent;
+              if (!needle) {
+                const conversations =
+                  mode === "conversations"
+                    ? (await summaries.page(args, limit, ctx)).items
+                    : [];
+                return { conversations, messages: [], more: false };
+              }
               const names = new Map(
                 projects.projects.value.map((project) => [
                   project.id,
                   project.name,
                 ]),
               );
-              // Every row in scope, in sidebar order (newest activity first): the scope applies before any limit.
-              const wanted = scope && new Set(scope);
-              const rows = (await allRows(catalog, ctx)).filter(
-                (row) => !wanted || wanted.has(row.projectId),
+              const rows = await allSummaries(summaries, args, ctx);
+              const matches = rows.filter((row) =>
+                `${row.title}\n${(row.projectId && names.get(row.projectId)) || ""}`
+                  .toLowerCase()
+                  .includes(needle),
               );
+              if (mode === "conversations") {
+                // An older exact title should not be hidden by newer partial matches.
+                matches.sort(
+                  (a, b) =>
+                    Number(b.title.toLowerCase() === needle) -
+                    Number(a.title.toLowerCase() === needle),
+                );
+                return {
+                  conversations: matches.slice(0, limit),
+                  messages: [],
+                  more: false,
+                };
+              }
+              const conversations = matches.slice(0, MESSAGE_LIMIT);
               const byId = new Map(rows.map((row) => [row.id, row]));
-              const summary = (row: CatalogRow) => ({
-                id: row.id,
-                title: row.title,
-                projectId: row.projectId,
-              });
-              const conversations = rows
-                .filter((row) =>
-                  `${row.title}\n${(row.projectId && names.get(row.projectId)) || ""}`
-                    .toLowerCase()
-                    .includes(needle),
-                )
-                .slice(0, MESSAGE_LIMIT)
-                .map(summary);
               const match = ftsQuery(query);
               const found = match
                 ? await index.messages(

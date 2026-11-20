@@ -13,7 +13,7 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   t.after(() => f.close());
   const { conversationId: id, chat, transcript } = await f.create();
   assert.equal(chat.variant, "owner");
-  assert.ok(f.list.list.value.some((r) => r.id === id));
+  assert.ok(f.sidebar.list.value.rows.some((r) => r.id === id));
   await until(
     transcript.view,
     (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
@@ -23,7 +23,10 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   await until(chat.stats, (stats) => stats.tokens > 0, ctx);
   await chat.configure({ title: "Renamed" }, ctx);
   assert.equal(chat.meta.value.title, "Renamed");
-  assert.equal(f.list.list.value.find((r) => r.id === id)?.title, "Renamed");
+  assert.equal(
+    f.sidebar.list.value.rows.find((r) => r.id === id)?.title,
+    "Renamed",
+  );
   const page = await transcript.entries({ order: "ascending", limit: 1 }, ctx);
   assert.equal(page.items.length, 1);
   const second = await clientOf(f.server.host);
@@ -32,9 +35,12 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   assert.equal(late.meta.value.title, "Renamed");
   await chat.stop({}, ctx);
   await chat.configure({ settled: true }, ctx);
-  assert.equal(f.list.list.value.find((r) => r.id === id)?.settled, true);
+  assert.equal(
+    f.sidebar.list.value.rows.find((r) => r.id === id)?.settled,
+    true,
+  );
   assert.deepEqual(await f.list.deleteSettled({}, ctx), { deleted: 1 });
-  assert.ok(!f.list.list.value.some((r) => r.id === id));
+  assert.ok(!f.sidebar.list.value.rows.some((r) => r.id === id));
   assert.equal(
     await stat(join(f.home, "workers/conversation", id)).catch(() => null),
     null,

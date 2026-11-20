@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from "react";
-import { useMessageSearch } from "@/features/search/use-message-search";
+import { useSearch } from "@/features/search/use-search";
 import { useSearchTarget } from "@/features/search/use-search-target";
 import { SearchResults } from "@/components/search-results";
 import { DeleteSettledConversations } from "@/components/delete-settled-conversations";
@@ -75,18 +75,22 @@ export function ConversationSidebar({
   const [settled, setSettled] = useState(false);
   const [focused, setFocused] = useState<string | null>(null);
   const nav = useRef<HTMLElement>(null);
-  const search = useMessageSearch(list.query, list.filter);
+  const search = useSearch(list.query, list.filter);
   const [, setSearchTarget] = useSearchTarget();
   function openResult(id: string, hit?: { entryId: number; branch: number }) {
     setSearchTarget(hit ? { conversation: id, ...hit } : null);
     onSelect(id);
     onNavigate();
   }
-  const waiting = list.visible.filter((row) => row.status === "waiting");
+  const waiting = list.conversations.filter((row) => row.status === "waiting");
   const rows = [
     ...waiting,
-    ...(working ? list.visible.filter((row) => row.status === "working") : []),
-    ...(settled ? list.visible.filter((row) => row.status === "settled") : []),
+    ...(working
+      ? list.conversations.filter((row) => row.status === "working")
+      : []),
+    ...(settled
+      ? list.conversations.filter((row) => row.status === "settled")
+      : []),
   ];
   const tabId =
     rows.find((row) => row.id === focused)?.id ??
@@ -266,7 +270,9 @@ export function ConversationSidebar({
         {!!list.filter.length && (
           <Badge variant="secondary" className="max-w-full self-start">
             {list.filter.length === 1
-              ? list.projectName(list.filter[0] ?? null)
+              ? list.filter[0] === "none"
+                ? "No project"
+                : list.projectName(list.filter[0] ?? null)
               : `${list.filter.length} projects`}
             <Button
               variant="ghost"
@@ -359,9 +365,11 @@ export function ConversationSidebar({
               {list.loaded && !waiting.length && (
                 <div className="flex flex-col gap-2 p-2 text-sm text-muted-foreground">
                   <p>
-                    {list.filter.length
-                      ? "No matching conversations waiting on you."
-                      : "You’re all caught up."}
+                    {list.hasOlder
+                      ? "None waiting in the conversations loaded so far."
+                      : list.filter.length
+                        ? "No matching conversations waiting on you."
+                        : "You’re all caught up."}
                   </p>
                   {!!list.filter.length && (
                     <Button
@@ -418,7 +426,7 @@ export function ConversationSidebar({
                       {group.name}
                       <Badge variant="secondary" className="ml-auto">
                         {
-                          list.visible.filter(
+                          list.conversations.filter(
                             (row) => row.status === group.status,
                           ).length
                         }
@@ -429,7 +437,7 @@ export function ConversationSidebar({
                         <DeleteSettledConversations />
                       )}
                       <SidebarMenu>
-                        {list.visible
+                        {list.conversations
                           .filter((row) => row.status === group.status)
                           .map(renderConversation)}
                       </SidebarMenu>
@@ -437,6 +445,28 @@ export function ConversationSidebar({
                   </SidebarGroup>
                 </Collapsible>
               ))}
+              {(list.hasOlder || list.loadedOlder) && (
+                <div className="flex flex-col gap-2 px-2 py-3">
+                  <Button
+                    variant="outline"
+                    className="h-auto min-h-10 w-full whitespace-normal"
+                    aria-disabled={list.loadingOlder || !list.hasOlder}
+                    aria-busy={list.loadingOlder}
+                    onClick={() => void list.loadOlder()}
+                  >
+                    {list.loadingOlder
+                      ? "Loading older conversations…"
+                      : list.hasOlder
+                        ? "Load older conversations"
+                        : "All conversations loaded"}
+                  </Button>
+                  {list.loadOlderFailed && (
+                    <p className="text-sm text-destructive" role="alert">
+                      Couldn’t load older conversations. Try again.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </nav>
         )}

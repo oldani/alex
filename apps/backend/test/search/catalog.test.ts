@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defineFacet, constant, serveKeyed } from "@alex/app/v1";
-import { ConversationWorkers } from "@alex/app/v1/server";
-import { Catalog, type CatalogRow } from "#plugins/conversations/contract.ts";
-import { ProjectData } from "#plugins/projects/contract.ts";
-import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { expectVariant } from "@alex/app/v1";
+import type { CatalogRow } from "#plugins/conversations/contract.ts";
+import { Projects } from "#plugins/projects/contract.ts";
+import { clientOf, ctx, temporaryHome } from "#support/chord.ts";
+import { seedCatalog } from "#support/catalog.ts";
+import { readConfig } from "#src/config.ts";
+import { createServer } from "#src/server.ts";
 import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
-const unused = async () => {
-  throw new Error("unused stub method");
-};
 const id = (n: number) =>
   `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 function row(n: number, projectId: string | null): CatalogRow {
@@ -30,69 +31,65 @@ function row(n: number, projectId: string | null): CatalogRow {
   };
 }
 
-/** The search plugin over a stub catalog of `rows` (the live list holds the newest 500, as the real one). */
-async function fixture(t: test.TestContext, rows: CatalogRow[]) {
-  const f = await pluginFixture("search", {
-    stubs: [
-      {
-        name: "@alex/conversations",
-        facet: defineFacet((host) =>
-          host.serve(Catalog, () => ({
-            list: constant(rows.slice(0, 500)),
-            page: async ({ after }: { after?: string }) => {
-              const start = after ? Number(after) : 0;
-              const items = rows.slice(start, start + 500);
-              return start + 500 < rows.length
-                ? { items, next: String(start + 500) }
-                : { items };
-            },
-            create: unused,
-            rename: unused,
-            settle: unused,
-            deleteSettled: unused,
-            markRead: unused,
-            retryWorker: unused,
-            get: unused,
-            meta: unused,
-            report: unused,
-          })),
-        ),
-      },
-      {
-        name: "@alex/projects",
-        facet: defineFacet((host) =>
-          host.serve(ProjectData, () => ({
-            projects: constant([
-              {
-                id: "p1",
-                name: "Alpha",
-                path: "/a",
-                displayPath: "/a",
-                kind: "folder",
-                missing: false,
-                lastUsedAt: null,
-              },
-            ]),
-            add: unused,
-            rename: unused,
-            remove: unused,
-            touch: unused,
-            git: unused,
-            branches: unused,
-            directories: unused,
-            files: unused,
-          })),
-        ),
-      },
-      {
-        name: "@alex/workers",
-        facet: defineFacet((host) => serveKeyed(host, ConversationWorkers)),
-      },
-    ],
+async function fixture(
+  t: test.TestContext,
+  rows: CatalogRow[],
+  projectName?: string,
+) {
+  const temp = await temporaryHome();
+  let close = async () => {};
+  t.after(async () => {
+    try {
+      await close();
+    } finally {
+      await temp.close();
+    }
   });
-  t.after(() => f.cleanup());
-  const index = await f.host.get(SearchIndex, {}, ctx);
-  t.after(() => index.release());
+  const open = () =>
+    createServer(readConfig({ ALEX_HOME: temp.home }), {
+      listen: false,
+      fetchModelCatalogs: false,
+    });
+  let projectId = "";
+  if (projectName) {
+    const path = join(temp.home, projectName);
+    await mkdir(path);
+    const server = await open();
+    try {
+      const { client } = await clientOf(server.host);
+      try {
+        const projects = expectVariant(
+          await client.get(Projects, {}, ctx),
+          "owner",
+        );
+        projectId = (await projects.add({ path }, ctx)).id;
+      } finally {
+        await client.close(ctx);
+      }
+    } finally {
+      await server.close();
+    }
+  }
+  await seedCatalog(
+    temp.home,
+    rows.map((row) => ({
+      ...row,
+      cwd: temp.home,
+      projectId: row.projectId === null ? "" : projectId,
+      requestId: "",
+    })),
+  );
+  const server = await open();
+  close = () => server.close();
+  const { client } = await clientOf(server.host);
+  close = async () => {
+    try {
+      await client.close(ctx);
+    } finally {
+      await server.close();
+    }
+  };
+  const index = await server.host.get(SearchIndex, {}, ctx);
   const feed = async (n: number, text: string) => {
     const { epoch } = await index.cursors({ conversation: id(n) }, ctx);
     await index.index(
@@ -106,11 +103,8 @@ async function fixture(t: test.TestContext, rows: CatalogRow[]) {
       ctx,
     );
   };
-  const { client } = await clientOf(f.host);
-  t.after(() => client.close(ctx));
-  const search = await client.get(Search, {}, ctx);
-  if (search.variant !== "owner") throw new Error("owner");
-  return { f, feed, search };
+  const search = expectVariant(await client.get(Search, {}, ctx), "owner");
+  return { feed, search, projectId };
 }
 
 test("search covers the whole catalog, not only the newest 500 rows", async (t) => {
@@ -133,7 +127,7 @@ test("the project scope applies before the message limit", async (t) => {
     ...Array.from({ length: 45 }, (_, n) => row(n + 1, null)),
     row(46, "p1"),
   ];
-  const { feed, search } = await fixture(t, rows);
+  const { feed, search, projectId } = await fixture(t, rows, "Alpha");
   for (let n = 1; n <= 45; n++) await feed(n, "walrus walrus walrus");
   await feed(46, `walrus ${"filler ".repeat(40)}`);
   const all = await search.search({ query: "walrus" }, ctx);
@@ -141,7 +135,7 @@ test("the project scope applies before the message limit", async (t) => {
   assert.equal(all.more, true);
   assert.ok(!all.messages.some((hit) => hit.conversation === id(46)));
   const scoped = await search.search(
-    { query: "walrus", projects: ["p1"] },
+    { query: "walrus", projects: [projectId] },
     ctx,
   );
   assert.deepEqual(
@@ -152,9 +146,38 @@ test("the project scope applies before the message limit", async (t) => {
   // Project names match conversations in scope only.
   const byName = await search.search({ query: "alpha", projects: [null] }, ctx);
   assert.deepEqual(byName.conversations, []);
-  const named = await search.search({ query: "alpha", projects: ["p1"] }, ctx);
+  const named = await search.search(
+    { query: "alpha", projects: [projectId] },
+    ctx,
+  );
   assert.deepEqual(
     named.conversations.map((each) => each.id),
     [id(46)],
   );
+});
+
+test("palette search finds an older exact title before newer partial matches, without message hits", async (t) => {
+  const rows = Array.from({ length: 501 }, (_, n) => ({
+    ...row(n + 1, null),
+    title: n === 500 ? "Straße" : `Straße report ${n + 1}`,
+  }));
+  const { feed, search } = await fixture(t, rows);
+  await feed(501, "Straße");
+  const recent = await search.search(
+    { mode: "conversations", query: "", limit: 2 },
+    ctx,
+  );
+  assert.deepEqual(
+    recent.conversations.map((row) => row.id),
+    [id(1), id(2)],
+  );
+  const exact = await search.search(
+    { mode: "conversations", query: "straße", limit: 2 },
+    ctx,
+  );
+  assert.deepEqual(
+    exact.conversations.map((row) => row.id),
+    [id(501), id(1)],
+  );
+  assert.deepEqual(exact.messages, []);
 });

@@ -1,22 +1,17 @@
 import {
   defineFacet,
-  defineTable,
-  evolveTable,
-  str,
-  int,
-  bool,
-  json,
   query,
   eq,
+  inArray,
   requireOwner,
   ownerMethods,
+  ownerOnly,
   domainError,
   PluginError,
   forbidden,
   invalid,
   inVariant,
   compile,
-  modelSchema,
   textOf,
   type Ctx,
 } from "@alex/app/v1";
@@ -40,34 +35,16 @@ import { WorktreeData } from "../worktrees/contract.ts";
 import {
   Catalog,
   Conversations,
+  ConversationListView,
+  ConversationRow,
   catalogSchema,
+  projectsSchema,
   type CreateInput,
 } from "./contract.ts";
+import { Rows } from "./storage.ts";
 const catalogCheck = compile(catalogSchema);
-const RowsV1 = defineTable("conversations", {
-  version: 1,
-  columns: {
-    id: str(),
-    title: str(),
-    titleSource: str(),
-    projectId: str(),
-    cwd: str(),
-    scratch: bool(),
-    model: json(modelSchema, { version: 1 }),
-    thinking: str(),
-    settled: bool(),
-    createdAt: int(),
-    updatedAt: int(),
-    lastAnswer: int(),
-    readThrough: int(),
-  },
-  key: ["id"],
-  indexes: { by_updated: ["updatedAt"] },
-});
-/** Version 2 keeps the create's request ID: a retried create answers its row. */
-const Rows = evolveTable(RowsV1, (t) =>
-  t.add("requestId", str({ default: "" })),
-);
+const checkProjects = compile(projectsSchema);
+const SIDEBAR_PAGE_SIZE = 50;
 /** Refusals a send gives before it admits anything, so the conversation never ran. */
 const refusedBeforeAdmission = (error: unknown) =>
   error instanceof PluginError && error.code === "model_unavailable";
@@ -85,12 +62,19 @@ export default defineFacet((host) => {
       return w;
     };
     const rows = self.table(Rows);
+    // Walk by_updated newest first; Chord appends the row ID to break timestamp ties.
     const ordered = query(Rows).orderBy((r) => r.updatedAt, "desc");
-    const list = self.query(rows, ordered, 500);
+    const inProjects = (projects: readonly (string | null)[]) =>
+      ordered.where((r) =>
+        inArray(
+          r.projectId,
+          projects.map((id) => id ?? ""),
+        ),
+      );
     const settled = query(Rows)
       .where((r) => eq(r.settled, true))
       .orderBy((r) => r.id, "asc");
-    const decode = (row: (typeof list.value)[number]) => {
+    const decode = (row: NonNullable<Awaited<ReturnType<typeof rows.get>>>) => {
       const { requestId: _request, ...rest } = row;
       const value = { ...rest, projectId: row.projectId || null };
       if (!catalogCheck.check(value))
@@ -278,7 +262,29 @@ export default defineFacet((host) => {
             await rm(join(dir, id), { recursive: true, force: true });
     });
     return {
-      list: self.derive([list], ([values]) => values.map(decode)),
+      rows: self.queries(
+        rows,
+        { map: decode },
+        {
+          recent: ({ projects }) =>
+            projects.length ? inProjects(projects) : ordered,
+          one: ({ id }) => query(Rows).where((r) => eq(r.id, id)),
+        },
+      ),
+      summaries: self.queries(
+        rows,
+        {
+          reads: ["id", "title", "projectId"],
+          map: ({ id, title, projectId }) => ({
+            id,
+            title,
+            projectId: projectId || null,
+          }),
+        },
+        {
+          recent: ({ projects }) => (projects ? inProjects(projects) : ordered),
+        },
+      ),
       meta: async ({ id }, ctx) => {
         let value = await rows.get({ id }, ctx);
         // A page holds a client-chosen ID beside its create: an absent row is waited for, briefly.
@@ -374,13 +380,6 @@ export default defineFacet((host) => {
         await workers().retry(id, ctx);
         return null;
       },
-      page: async ({ after }, ctx) => {
-        const page = await rows.page(ordered, 500, ctx, after ? { after } : {});
-        return {
-          items: page.items.map(decode),
-          ...(page.next ? { next: page.next } : {}),
-        };
-      },
       report: async ({ id, generation, change }, ctx) => {
         if (ctx.principal?.kind !== "server")
           throw forbidden("Server data object only");
@@ -429,7 +428,6 @@ export default defineFacet((host) => {
     return {
       variant: "owner",
       members: {
-        list: data.list,
         ...ownerMethods(data, [
           "create",
           "rename",
@@ -438,8 +436,44 @@ export default defineFacet((host) => {
           "markRead",
           "retryWorker",
           "get",
-          "page",
         ]),
+      },
+    };
+  });
+  host.serve(
+    ConversationListView,
+    ({ scope }, principal, self) => {
+      requireOwner(principal);
+      let projects: unknown;
+      try {
+        projects = JSON.parse(scope);
+      } catch {
+        throw invalid("args", "Invalid project scope");
+      }
+      if (!checkProjects.check(projects))
+        throw invalid("args", "Invalid project scope");
+      const data = self.get(Catalog, {});
+      const list = self.list("recent", [[data.rows.recent, { projects }]], {
+        first: SIDEBAR_PAGE_SIZE,
+      });
+      return {
+        variant: "owner",
+        members: {
+          list: list.value,
+          loadOlder: ownerOnly((ctx) => list.more(ctx)),
+        },
+      };
+    },
+    { linger: 30_000 },
+  );
+  host.serve(ConversationRow, ({ id }, principal, self) => {
+    requireOwner(principal);
+    const data = self.get(Catalog, {});
+    const matching = self.liveQuery(data.rows.one, { id }, { first: 1 });
+    return {
+      variant: "owner",
+      members: {
+        row: self.derive([matching], ([{ rows }]) => rows[0] ?? null),
       },
     };
   });

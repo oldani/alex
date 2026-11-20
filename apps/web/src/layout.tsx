@@ -79,11 +79,11 @@ export function Layout() {
     };
   }
   function navigateConversation(delta: 1 | -1) {
-    const count = list.visible.length;
-    const index = list.visible.findIndex((row) => row.id === active.id);
+    const count = list.conversations.length;
+    const index = list.conversations.findIndex((row) => row.id === active.id);
     // With no conversation selected, ↓ starts at the top and ↑ at the bottom.
     const next = index < 0 ? (delta > 0 ? 0 : count - 1) : index + delta;
-    const row = list.visible[(next + count) % count];
+    const row = list.conversations[(next + count) % count];
     if (row) ws.select(row.id);
   }
   // A conversation this page is still creating has no worker data to hold yet.
@@ -91,7 +91,7 @@ export function Layout() {
     active.conversation && !active.starting
       ? active.conversation.id
       : undefined;
-  const waiting = list.visible.filter((row) => row.status === "waiting");
+  const waiting = list.conversations.filter((row) => row.status === "waiting");
   const titles = useMemo(
     () => new Map(list.conversations.map((row) => [row.id, row.title])),
     [list.conversations],
@@ -235,7 +235,6 @@ export function Layout() {
       />
       <CommandPalette
         {...bind("palette")}
-        conversations={list.conversations}
         projects={ws.projects.projects}
         hasConversation={Boolean(active.conversation)}
         onSelectConversation={ws.select}

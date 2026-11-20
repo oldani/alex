@@ -29,6 +29,7 @@ export const ConversationWorker = remote("alex.conversation-worker", {
 export {
   modelSchema,
   contentSchema,
+  conversationSummarySchema,
   metaFields,
   metaSchema,
   textOf,
@@ -45,7 +46,9 @@ export {
   defineTable,
   evolveTable,
   query,
+  queries,
   eq,
+  inArray,
   invalid,
   forbidden,
   broken,
