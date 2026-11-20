@@ -77,6 +77,7 @@ export async function createServer(
     now?: () => number;
     plugins?: ReturnType<typeof openPlugins>;
     idleMs?: number;
+    voiceIdleMs?: number;
     /** Fetch model catalogs from pi.dev (default). Tests turn it off to stay offline. */
     fetchModelCatalogs?: boolean;
     /** Conversations whose workers ran before a restart: their workers start again, and Durable resumes their runs. */
@@ -177,6 +178,8 @@ export async function createServer(
         port: constant(config.port),
         publicUrl: constant(config.publicUrl ?? null),
         allowedHosts: constant(config.allowedHosts),
+        voiceHelper: constant(config.voiceHelper ?? null),
+        voiceIdleMs: constant(options.voiceIdleMs ?? 300_000),
         fetchModelCatalogs: constant(options.fetchModelCatalogs ?? true),
       }));
       self.contribute(OwnerAccesses, {

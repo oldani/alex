@@ -2,6 +2,7 @@ import {
   local,
   str,
   num,
+  int,
   arr,
   nullable,
   keyedRegistry,
@@ -20,13 +21,15 @@ export const Updates =
 export { Http, Authenticators } from "@earendil-works/chord/http";
 export { linkOrigin } from "#src/config.ts";
 export const ServerInfo = local("alex.server-info", {
-  version: 2,
+  version: 3,
   params: {},
   members: {
     home: str(),
     port: num(),
     publicUrl: nullable(str()),
     allowedHosts: arr(str()),
+    voiceHelper: nullable(str()),
+    voiceIdleMs: int(),
     /** Whether the providers plugin fetches model catalogs from pi.dev; tests turn it off. */
     fetchModelCatalogs: bool(),
   },

@@ -1,11 +1,17 @@
 import { Buffer } from "node:buffer";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { compile } from "@alex/app/v1";
+import { privateDirectory } from "@alex/app/v1/node";
+import { ensureHelper } from "#plugins/voice/build.ts";
+import { helperOutput } from "#plugins/voice/contract.ts";
 import { encode, FrameDecoder } from "#plugins/voice/frames.ts";
 import { readConfig } from "#src/config.ts";
+
+const output = compile(helperOutput);
 
 const usage =
   "npm run voice:try -- <file.wav>\nConvert: afconvert -f WAVE -d LEI16@16000 -c 1 in.m4a out.wav";
@@ -60,29 +66,14 @@ async function run(file: string) {
   const native = fileURLToPath(
     new URL("../plugins/voice/native", import.meta.url),
   );
-  const scratch = join(home, "cache/voice/build");
-  execFileSync(
-    "swift",
-    [
-      "build",
-      "-c",
-      "release",
-      "--package-path",
-      native,
-      "--scratch-path",
-      scratch,
-    ],
-    { stdio: "inherit", timeout: 20 * 60_000 },
+  const binary = await ensureHelper(home, native, () =>
+    console.log("Building voice helper…"),
   );
   const models = join(home, "voice/models");
-  await mkdir(models, { recursive: true, mode: 0o700 });
-  const child = spawn(
-    join(scratch, "release/alex-voice"),
-    ["--models", models],
-    {
-      stdio: ["pipe", "pipe", "inherit"],
-    },
-  );
+  await privateDirectory(models);
+  const child = spawn(binary, ["--models", models], {
+    stdio: ["pipe", "pipe", "inherit"],
+  });
   const closed = new Promise((resolve) => child.once("close", resolve));
   const send = (frame: object) =>
     child.stdin.write(encode(0, Buffer.from(JSON.stringify(frame))));
@@ -136,8 +127,7 @@ async function run(file: string) {
           continue;
         }
         const event: unknown = JSON.parse(frame.payload.toString("utf8"));
-        if (typeof event !== "object" || !event || !("type" in event))
-          throw new Error("Invalid helper response");
+        if (!output.check(event)) throw new Error("Invalid helper response");
         switch (event.type) {
           case "preparing":
             console.log(event);
@@ -150,10 +140,7 @@ async function run(file: string) {
             speechEnd = performance.now();
             break;
           case "transcript":
-            console.log(
-              `Transcript (+${elapsed(speechEnd)} ms):`,
-              "text" in event && event.text,
-            );
+            console.log(`Transcript (+${elapsed(speechEnd)} ms):`, event.text);
             break;
           case "failed":
             throw new Error(JSON.stringify(event));

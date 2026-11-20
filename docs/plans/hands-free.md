@@ -506,6 +506,8 @@ Tests, in `apps/backend/test/voice/voice.test.ts`:
   - With `voiceIdleMs: 100`, the helper's process has exited 1 s after the
     last socket closes. Have the fake helper write its pid to a file named
     by `FAKE_VOICE_PID` and check it with `process.kill(pid, 0)`.
+- The WebSocket transport rejects oversized messages with 1009 before the
+  plugin sees them; other protocol violations close with 1008.
 - `test/voice/build.test.ts` covers `ensureHelper`'s hash, so a source change
   gives a new hash and `.build` is ignored, with a fake `nativeDir`. It
   doesn't run Swift.

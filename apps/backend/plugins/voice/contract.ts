@@ -1,0 +1,71 @@
+import {
+  bool,
+  conversationHost,
+  lit,
+  num,
+  obj,
+  oneOf,
+  opt,
+  remote,
+  str,
+  union,
+  type Static,
+} from "@alex/app/v1";
+
+/** Held by a page while hands-free is on: the worker adds the hands-free prompt section. */
+export const Voice = remote("alex.voice", {
+  version: 1,
+  params: { conversation: str() },
+  hostAddress: conversationHost,
+  variants: { owner: { state: {}, methods: {} } },
+});
+
+/** The plugin socket's path. */
+export const VOICE_PATH = "/voice";
+/** Binary frames from the page: PCM16 little-endian, mono, 16 kHz, at most this many bytes. */
+export const MAX_AUDIO_FRAME = 64 * 1024;
+
+/** Text frames the page sends. */
+export const clientFrame = union([
+  /** Opens the session: the server builds and starts the helper, which loads the models, then answers `ready`. */
+  obj({ type: lit("start") }),
+  /** Speaks `text`, replacing any current speech. */
+  obj({
+    type: lit("speak"),
+    id: str({ min: 1, max: 64 }),
+    text: str({ min: 1, max: 2_000 }),
+  }),
+  /** Stops the current speech now. */
+  obj({ type: lit("silence") }),
+  /** Whether the page is playing audio: raises the speech-start threshold (decision 14). */
+  obj({ type: lit("playing"), on: bool() }),
+]);
+export type ClientFrame = Static<typeof clientFrame>;
+
+/** Text frames the server sends. Binary frames are PCM16 little-endian, mono, 24 kHz, of the current `speak`. */
+const helperFrames = [
+  obj({
+    type: lit("preparing"),
+    stage: oneOf(["build", "download", "compile"]),
+    /** 0–1 while downloading; absent when unknown. */
+    progress: opt(num({ min: 0, max: 1 })),
+  }),
+  obj({ type: lit("ready") }),
+  obj({ type: lit("speech_start") }),
+  obj({ type: lit("speech_end") }),
+  /** One utterance. Never empty. */
+  obj({ type: lit("transcript"), text: str({ min: 1 }) }),
+  /** The last audio frame of `speak` `id` was sent; absent after `silence` or a newer `speak`. */
+  obj({ type: lit("spoken"), id: str() }),
+  obj({
+    type: lit("failed"),
+    reason: oneOf(["unsupported", "build", "download", "helper"]),
+    message: str(),
+  }),
+] as const;
+export const helperOutput = union(helperFrames);
+export const serverFrame = union([
+  ...helperFrames,
+  obj({ type: lit("taken_over") }),
+]);
+export type ServerFrame = Static<typeof serverFrame>;

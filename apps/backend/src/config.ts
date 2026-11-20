@@ -9,6 +9,7 @@ export type Config = {
   allowedHosts: string[];
   webDist: string;
   publicUrl?: string;
+  voiceHelper?: string;
 };
 
 export const localOrigin = ({ host, port }: Pick<Config, "host" | "port">) =>
@@ -122,6 +123,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   const webDist =
     nonEmpty(env, "ALEX_WEB_DIST") ??
     fileURLToPath(new URL("../../web/dist", import.meta.url));
+  const voiceHelper = nonEmpty(env, "ALEX_VOICE_HELPER");
   return {
     home: resolve(home),
     host,
@@ -129,5 +131,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     allowedHosts,
     webDist: resolve(webDist),
     ...(publicUrl ? { publicUrl: new URL(publicUrl).origin } : {}),
+    ...(voiceHelper ? { voiceHelper } : {}),
   };
 }
