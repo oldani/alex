@@ -127,6 +127,7 @@ function Tree({
         colorScheme: "inherit",
         // Blend into the panel instead of Pierre's own surface.
         ["--trees-bg-override" as string]: "var(--background)",
+        ["--trees-font-size-override" as string]: "var(--text-base)",
         ...(fit ? { height: rows * model.getItemHeight() } : {}),
       }}
     />

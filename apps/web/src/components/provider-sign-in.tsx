@@ -158,7 +158,7 @@ function DeviceCode({
           variant="outline"
           onClick={() => void copy("code", event.userCode)}
         >
-          <Copy data-icon="inline-start" />
+          <Copy className="size-4.5" data-icon="inline-start" />
           {copied === "code" ? "Copied" : "Copy code"}
         </Button>
         <Button
@@ -167,7 +167,7 @@ function DeviceCode({
           }
         >
           Open verification page
-          <ExternalLink data-icon="inline-end" />
+          <ExternalLink className="size-4.5" data-icon="inline-end" />
         </Button>
       </div>
       {left !== undefined && (
@@ -199,7 +199,7 @@ function Step({
         variant={done ? "default" : "secondary"}
         className="size-6 rounded-full p-0"
       >
-        {done ? <Check /> : n}
+        {done ? <Check className="size-4.5" /> : n}
       </Badge>
       <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         <p className="text-[15px] font-medium">{title}</p>
@@ -375,7 +375,7 @@ export function ProviderSignIn({
                   }}
                 >
                   {opened ? "Open again" : "Open sign-in page"}
-                  <ExternalLink data-icon="inline-end" />
+                  <ExternalLink className="size-4.5" data-icon="inline-end" />
                 </Button>
                 <Button
                   variant="ghost"

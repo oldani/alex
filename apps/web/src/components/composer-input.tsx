@@ -189,7 +189,7 @@ export function ComposerInput({
       {highlight && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-xs break-words whitespace-pre-wrap text-transparent"
+          className="pointer-events-none absolute inset-0 overflow-hidden px-2.5 py-2 text-lg break-words whitespace-pre-wrap text-transparent"
         >
           <div style={{ transform: `translateY(${-scrollTop}px)` }}>
             {segments.map((segment, index) =>
@@ -218,7 +218,7 @@ export function ComposerInput({
         aria-controls={open ? LIST_ID : undefined}
         disabled={disabled}
         placeholder="Ask Alex to build, fix, or explore… Type @ for files, / for commands"
-        className="relative max-h-48 min-h-24 w-full"
+        className="relative max-h-48 min-h-24 w-full text-lg!"
         value={value}
         onChange={(event) => {
           onChange(event.target.value);

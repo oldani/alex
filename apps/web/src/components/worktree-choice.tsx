@@ -104,12 +104,15 @@ function WorktreeFields({ worktree }: { worktree: WorktreeDraft }) {
               : {})}
           >
             <CommandInput
+              className="text-base"
               id="worktree-base"
               placeholder="Search git branches…"
               aria-label="Search git branches"
             />
             <CommandList className="max-h-48">
-              <CommandEmpty>No git branches found.</CommandEmpty>
+              <CommandEmpty className="text-base">
+                No git branches found.
+              </CommandEmpty>
               {[
                 { heading: "Local", names: branches.local },
                 { heading: "Remote", names: branches.remote },
@@ -119,6 +122,7 @@ function WorktreeFields({ worktree }: { worktree: WorktreeDraft }) {
                     <CommandGroup key={heading} heading={heading}>
                       {names.map((name) => (
                         <CommandItem
+                          className="text-base"
                           key={name}
                           value={`base ${name}`}
                           data-checked={name === worktree.base}

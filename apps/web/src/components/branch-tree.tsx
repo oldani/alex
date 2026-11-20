@@ -143,7 +143,7 @@ function TreeBody({
       ) : load.kind === "failed" ? (
         <div
           role="alert"
-          className="flex flex-col items-start gap-2 p-3 text-sm"
+          className="flex flex-col items-start gap-2 p-3 text-base"
         >
           <p>Couldn't load the branches</p>
           <Button
@@ -155,7 +155,7 @@ function TreeBody({
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <p className="p-3 text-sm text-muted-foreground">
+        <p className="p-3 text-base text-muted-foreground">
           No messages yet. Send one to start the tree.
         </p>
       ) : (
@@ -195,7 +195,7 @@ function TreeBody({
                   void choose(index);
                 }}
                 className={cn(
-                  "flex min-w-0 cursor-default items-baseline gap-2 py-1 pe-3 text-xs pointer-coarse:min-h-11 pointer-coarse:items-center hover:bg-muted/60",
+                  "flex min-w-0 cursor-default items-baseline gap-2 py-1 pe-3 text-sm pointer-coarse:min-h-11 pointer-coarse:items-center hover:bg-muted/60",
                   index === selected && "bg-muted hover:bg-muted",
                 )}
                 style={{ paddingInlineStart: inset + row.depth * 12 }}
@@ -229,7 +229,7 @@ function TreeBody({
         </div>
       )}
       {error && (
-        <p role="alert" className="border-t px-3 py-2 text-xs text-destructive">
+        <p role="alert" className="border-t px-3 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
@@ -281,7 +281,7 @@ export function BranchTreePicker({
           finalFocus={anchor}
           className="max-h-[85dvh] gap-0 pb-[env(safe-area-inset-bottom)]"
         >
-          <SheetTitle className="px-4 pt-4 pb-2 text-sm">Branches</SheetTitle>
+          <SheetTitle className="px-4 pt-4 pb-2 text-base">Branches</SheetTitle>
           {body}
         </SheetContent>
       </Sheet>

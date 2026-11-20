@@ -125,7 +125,7 @@ export function ConversationSidebar({
             </span>
             <span
               className={cn(
-                "max-w-full truncate text-sm",
+                "max-w-full truncate text-base",
                 unread && "font-semibold text-foreground",
               )}
             >
@@ -142,9 +142,9 @@ export function ConversationSidebar({
           onClick={() => list.settle(conversation.id, !conversation.settled)}
         >
           {conversation.settled ? (
-            <RotateCcw data-icon="inline-start" />
+            <RotateCcw className="size-4.5" data-icon="inline-start" />
           ) : (
-            <Check data-icon="inline-start" />
+            <Check className="size-4.5" data-icon="inline-start" />
           )}
           {conversation.settled ? "Reopen" : "Settle"}
         </Button>
@@ -171,7 +171,7 @@ export function ConversationSidebar({
             className="md:hidden"
             onClick={() => setOpenMobile(false)}
           >
-            <X />
+            <X className="size-4.5" />
           </Button>
         </div>
         <div className="flex items-center gap-1">
@@ -188,7 +188,7 @@ export function ConversationSidebar({
                 list.setQuery("");
               }
             }}
-            className="min-w-0 flex-1"
+            className="min-w-0 flex-1 md:text-base"
           />
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -200,7 +200,7 @@ export function ConversationSidebar({
                 />
               }
             >
-              <ListFilter />
+              <ListFilter className="size-4.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-52">
               <DropdownMenuGroup>
@@ -249,7 +249,7 @@ export function ConversationSidebar({
             aria-label="Add project"
             onClick={() => onOpen("folder")}
           >
-            <FolderPlus />
+            <FolderPlus className="size-4.5" />
           </Button>
           <Button
             variant="ghost"
@@ -260,7 +260,7 @@ export function ConversationSidebar({
               onNavigate();
             }}
           >
-            <SquarePen />
+            <SquarePen className="size-4.5" />
           </Button>
         </div>
         {!!list.filter.length && (
@@ -274,7 +274,7 @@ export function ConversationSidebar({
               aria-label="Clear project filter"
               onClick={() => list.setFilter([])}
             >
-              <X />
+              <X className="size-3" />
             </Button>
           </Badge>
         )}
@@ -337,7 +337,7 @@ export function ConversationSidebar({
             }}
           >
             <SidebarGroup>
-              <SidebarGroupLabel>
+              <SidebarGroupLabel className="text-sm">
                 Waiting for you{" "}
                 <Badge variant="secondary" className="ml-auto">
                   {waiting.length}
@@ -357,7 +357,7 @@ export function ConversationSidebar({
                 <SidebarMenu>{waiting.map(renderConversation)}</SidebarMenu>
               )}
               {list.loaded && !waiting.length && (
-                <div className="flex flex-col gap-2 p-2 text-xs text-muted-foreground">
+                <div className="flex flex-col gap-2 p-2 text-sm text-muted-foreground">
                   <p>
                     {list.filter.length
                       ? "No matching conversations waiting on you."
@@ -407,13 +407,13 @@ export function ConversationSidebar({
                       render={
                         <Button
                           variant="ghost"
-                          className="w-full justify-start"
+                          className="w-full justify-start text-base"
                         />
                       }
                     >
                       <ChevronRight
                         data-icon="inline-start"
-                        className={group.open ? "rotate-90" : ""}
+                        className={cn("size-4.5", group.open && "rotate-90")}
                       />
                       {group.name}
                       <Badge variant="secondary" className="ml-auto">
@@ -450,7 +450,7 @@ export function ConversationSidebar({
             aria-haspopup="dialog"
             onClick={() => onOpen("settings")}
           >
-            <Settings />
+            <Settings className="size-4.5" />
           </Button>
         </div>
       </SidebarFooter>

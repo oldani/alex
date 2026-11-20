@@ -187,10 +187,11 @@ export function FolderBrowser({
             disabled={!listing?.parent || loading}
             onClick={up}
           >
-            <ArrowLeft />
+            <ArrowLeft className="size-4.5" />
           </Button>
           <div className="min-w-0 flex-1">
             <CommandInput
+              className="text-base"
               aria-label="Folder path"
               value={path}
               onValueChange={changePath}
@@ -213,15 +214,18 @@ export function FolderBrowser({
             </div>
           ) : (
             <>
-              <CommandEmpty>No directories found.</CommandEmpty>
+              <CommandEmpty className="text-base">
+                No directories found.
+              </CommandEmpty>
               <CommandGroup heading="Directories">
                 {visible.map((folder) => (
                   <CommandItem
+                    className="text-base"
                     key={folder.path}
                     value={folder.path}
                     onSelect={() => changePath(directoryInput(folder.path))}
                   >
-                    <Folder />
+                    <Folder className="size-4.5" />
                     <span className="min-w-0 flex-1 truncate">
                       {folder.name}
                     </span>
@@ -233,7 +237,10 @@ export function FolderBrowser({
           )}
         </CommandList>
         {listing?.truncated && (
-          <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+          <p
+            role="status"
+            className="px-3 py-2 text-base text-muted-foreground"
+          >
             Showing the first {listing.entries.length.toLocaleString()} folders.
           </p>
         )}

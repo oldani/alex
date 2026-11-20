@@ -181,9 +181,7 @@ function SettingsBody({
         <Sidebar collapsible="none" className="hidden w-56 border-r md:flex">
           <SidebarContent>
             <SidebarGroup className="gap-1 p-3">
-              <p className="px-2.5 pt-3 pb-2 text-base font-semibold">
-                Settings
-              </p>
+              <p className="px-2.5 pt-3 pb-2 text-lg font-semibold">Settings</p>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {sections.map(({ id, label, Icon }) => (
@@ -191,9 +189,9 @@ function SettingsBody({
                       <SidebarMenuButton
                         isActive={id === shown}
                         onClick={() => openSection(id)}
-                        className="h-9 rounded-lg text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-border/70 data-active:[&>svg]:text-primary dark:data-active:bg-accent dark:data-active:ring-0 dark:data-active:[&>svg]:text-chart-2"
+                        className="h-9 rounded-lg text-base text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-border/70 data-active:[&>svg]:text-primary dark:data-active:bg-accent dark:data-active:ring-0 dark:data-active:[&>svg]:text-chart-2"
                       >
-                        <Icon />
+                        <Icon className="size-4.5" />
                         <span>{label}</span>
                       </SidebarMenuButton>
                       {id === "projects" && missing > 0 && (
@@ -219,14 +217,14 @@ function SettingsBody({
                 <Button
                   variant="ghost"
                   onClick={goBack}
-                  className="max-w-[40%] min-w-0 gap-0.5 px-1 text-[15px] font-normal text-primary hover:text-primary dark:text-chart-2"
+                  className="max-w-[40%] min-w-0 gap-0.5 px-1 text-base font-normal text-primary hover:text-primary dark:text-chart-2"
                 >
-                  <ChevronLeft data-icon="inline-start" />
+                  <ChevronLeft className="size-4.5" data-icon="inline-start" />
                   <span className="truncate">{backLabel}</span>
                 </Button>
               )}
               {shown && (
-                <h2 className="pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[45%] truncate text-center text-[15px] font-semibold">
+                <h2 className="pointer-events-none absolute inset-x-0 mx-auto w-fit max-w-[45%] truncate text-center text-base font-semibold">
                   {title}
                 </h2>
               )}
@@ -240,7 +238,7 @@ function SettingsBody({
                   />
                 }
               >
-                <X />
+                <X className="size-4.5" />
               </DialogClose>
             </div>
           </header>
@@ -345,16 +343,16 @@ function SectionList({
             variant="icon"
             className="size-8 rounded-lg bg-muted text-foreground"
           >
-            <Icon />
+            <Icon className="size-4.5" />
           </ItemMedia>
           <ItemContent className="min-w-0">
-            <ItemTitle>{label}</ItemTitle>
+            <ItemTitle className="text-base">{label}</ItemTitle>
             {summary[id] && <ItemDescription>{summary[id]}</ItemDescription>}
           </ItemContent>
           <ItemActions>
             <ChevronRight
               aria-hidden="true"
-              className="text-muted-foreground/60"
+              className="size-4.5 text-muted-foreground/60"
             />
           </ItemActions>
         </Item>

@@ -117,7 +117,7 @@ export function ProjectPicker({
                   {confirming ? "Confirm remove" : "Remove"}
                 </Button>
               </Field>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 Removing only takes the project out of Alex. Files on disk stay
                 as they are.
               </p>
@@ -126,14 +126,18 @@ export function ProjectPicker({
         ) : (
           <Command label="Search projects">
             <CommandInput
+              className="text-base"
               placeholder="Search projects…"
               aria-label="Search projects"
             />
             <CommandList>
-              <CommandEmpty>No projects found.</CommandEmpty>
+              <CommandEmpty className="text-base">
+                No projects found.
+              </CommandEmpty>
               <CommandGroup heading="Projects">
                 {projects.map((project) => (
                   <CommandItem
+                    className="text-base"
                     key={project.id}
                     value={`select ${project.name} ${project.path}`}
                     disabled={project.missing}
@@ -147,13 +151,14 @@ export function ProjectPicker({
                         {project.name}
                         {project.missing && " · Folder not found"}
                       </span>
-                      <span className="truncate text-xs text-muted-foreground">
+                      <span className="truncate text-sm text-muted-foreground">
                         {project.displayPath}
                       </span>
                     </span>
                   </CommandItem>
                 ))}
                 <CommandItem
+                  className="text-base"
                   value="No project"
                   onSelect={() => {
                     onSelect(null);
@@ -166,6 +171,7 @@ export function ProjectPicker({
               <CommandSeparator />
               <CommandGroup>
                 <CommandItem
+                  className="text-base"
                   onSelect={() => {
                     setOpen(false);
                     onAdd();
@@ -178,6 +184,7 @@ export function ProjectPicker({
                 <CommandGroup heading="Manage">
                   {current && (
                     <CommandItem
+                      className="text-base"
                       value={`Rename or remove ${current.name}`}
                       onSelect={() => edit(current)}
                     >
@@ -188,6 +195,7 @@ export function ProjectPicker({
                     .filter((project) => project.missing)
                     .map((project) => (
                       <CommandItem
+                        className="text-base"
                         key={project.id}
                         value={`Remove ${project.name} ${project.id}`}
                         onSelect={() => remove(project)}

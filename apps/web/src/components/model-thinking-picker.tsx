@@ -65,6 +65,7 @@ export function ModelThinkingPicker({
   onChange,
   returnFocus,
   triggerRef,
+  triggerClassName,
   label = "Model and thinking",
   placeholder = "Model",
   variant = "ghost",
@@ -78,6 +79,7 @@ export function ModelThinkingPicker({
   onChange: (model: ModelSelection, thinking?: ThinkingLevel) => void;
   returnFocus?: RefObject<HTMLElement | null>;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  triggerClassName?: string;
   label?: string;
   placeholder?: string;
   variant?: "ghost" | "outline";
@@ -129,7 +131,10 @@ export function ModelThinkingPicker({
       type="button"
       variant={variant}
       size="sm"
-      className="min-w-0 max-w-full justify-between gap-1.5"
+      className={cn(
+        "min-w-0 max-w-full justify-between gap-1.5",
+        triggerClassName,
+      )}
     />
   );
   const shown = value && thinks(value) && thinking;
@@ -151,7 +156,7 @@ export function ModelThinkingPicker({
       )}
       <ChevronsUpDown
         data-icon="inline-end"
-        className="text-muted-foreground"
+        className="size-4.5 text-muted-foreground"
       />
     </>
   );

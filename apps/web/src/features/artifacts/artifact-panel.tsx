@@ -44,7 +44,7 @@ function ArtifactList() {
               onClick={() => open({ view: "artifact", id: artifact.id })}
             >
               <Icon className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate text-sm">
+              <span className="min-w-0 flex-1 truncate text-base">
                 {artifact.title}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
@@ -86,11 +86,11 @@ function ArtifactViewer({ panel }: { panel: ArtifactView }) {
               aria-label="Back"
               onClick={() => leave(parentOf(panel))}
             >
-              <ArrowLeft />
+              <ArrowLeft className="size-4.5" />
             </Button>
           )}
           <h2
-            className="min-w-0 flex-1 truncate ps-1 text-left text-sm font-medium"
+            className="min-w-0 flex-1 truncate ps-1 text-left text-base font-medium"
             title={artifact?.title}
           >
             {artifact?.title ?? panel.id}
@@ -133,7 +133,11 @@ function ArtifactViewer({ panel }: { panel: ArtifactView }) {
                 full ? exitFull() : open({ ...panel, full: true })
               }
             >
-              {full ? <Minimize2 /> : <Maximize2 />}
+              {full ? (
+                <Minimize2 className="size-4.5" />
+              ) : (
+                <Maximize2 className="size-4.5" />
+              )}
             </Button>
           )}
           {shown && artifact.kind === "html" && conversation && (
@@ -145,7 +149,7 @@ function ArtifactViewer({ panel }: { panel: ArtifactView }) {
               title="Open in new tab"
               className={cn(buttonVariants({ variant: "ghost" }), iconButton)}
             >
-              <ExternalLink />
+              <ExternalLink className="size-4.5" />
             </a>
           )}
           <Button
@@ -154,7 +158,7 @@ function ArtifactViewer({ panel }: { panel: ArtifactView }) {
             aria-label="Close"
             onClick={() => leave(null)}
           >
-            <X />
+            <X className="size-4.5" />
           </Button>
         </>
       }
@@ -197,7 +201,7 @@ export default function ArtifactPanel({ panel }: { panel: ArtifactsView }) {
       widthKey={WIDTH_KEY}
       header={
         <>
-          <h2 className="min-w-0 flex-1 truncate ps-2 text-left text-sm font-medium">
+          <h2 className="min-w-0 flex-1 truncate ps-2 text-left text-base font-medium">
             Artifacts
           </h2>
           <Button
@@ -206,7 +210,7 @@ export default function ArtifactPanel({ panel }: { panel: ArtifactsView }) {
             aria-label="Close"
             onClick={() => leave(null)}
           >
-            <X />
+            <X className="size-4.5" />
           </Button>
         </>
       }

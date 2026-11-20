@@ -518,6 +518,16 @@ conversation has one, opens the list of artifacts, newest first.
 
 ## Messages are never lost or sent twice
 
+The conversation view applies Tailwind’s `text-lg` (18px) to user messages
+and assistant replies at every screen width. Shared chat primitives keep
+their default text sizes. Tool rows use 16px text, with 14px tool details
+and plain code output. The composer draft uses 18px text, including its
+file-reference highlight layer. Conversation titles, file tree entries,
+and side panel titles use 16px text. Settings rows, the conversation header,
+and command and project pickers use 16px labels; settings descriptions
+and footnotes use 14px. App-owned Lucide icons use Tailwind `size-*` classes at their call sites.
+Standard icons use `size-4.5` (18px); compact controls keep smaller icons.
+
 A new conversation needs an explicit model and thinking level, or saved
 defaults. Alex never picks a model on its own or substitutes one. Each model
 remembers its last thinking level in the `thinkingByModel` setting.

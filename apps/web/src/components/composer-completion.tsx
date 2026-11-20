@@ -90,7 +90,7 @@ export function ComposerCompletion({
             >
               <CommandList ref={list} className="max-h-64">
                 {items.length === 0 && (
-                  <CommandEmpty className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
+                  <CommandEmpty className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
                     {loading ? <Spinner /> : empty}
                   </CommandEmpty>
                 )}
@@ -102,11 +102,12 @@ export function ComposerCompletion({
                         <CommandItem
                           key={item.id}
                           value={item.id}
+                          className="text-base"
                           // Keep focus in the textarea.
                           onMouseDown={(event) => event.preventDefault()}
                           onSelect={() => onSelect(index)}
                         >
-                          <Icon className="text-muted-foreground" />
+                          <Icon className="size-4.5 text-muted-foreground" />
                           <span className="shrink-0 font-medium">
                             {item.label}
                           </span>
@@ -128,7 +129,7 @@ export function ComposerCompletion({
               </CommandList>
             </Command>
             {footer && (
-              <p className="shrink-0 border-t px-2 py-1.5 text-xs text-muted-foreground">
+              <p className="shrink-0 border-t px-2 py-1.5 text-sm text-muted-foreground">
                 {footer}
               </p>
             )}

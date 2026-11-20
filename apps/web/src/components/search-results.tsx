@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /** A snippet with its matches in `<mark>`, rendered as text (never HTML). */
 function Snippet({ text }: { text: string }) {
   return (
-    <span className="line-clamp-3 text-xs text-muted-foreground">
+    <span className="line-clamp-3 text-sm text-muted-foreground">
       {snippetParts(text).map((part) =>
         part.match ? (
           <mark
@@ -99,7 +99,9 @@ export function SearchResults({
                 >
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
                     <strong>{projectName(row.projectId)}</strong>
-                    <span className="max-w-full truncate">{row.title}</span>
+                    <span className="max-w-full truncate text-base">
+                      {row.title}
+                    </span>
                   </span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -125,7 +127,9 @@ export function SearchResults({
                 >
                   <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
                     <span className="flex max-w-full items-baseline gap-1">
-                      <strong className="truncate">{hit.title}</strong>
+                      <strong className="truncate text-base">
+                        {hit.title}
+                      </strong>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {hit.role === "user" ? "· You" : "· Alex"}
                       </span>

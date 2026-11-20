@@ -50,7 +50,7 @@ export function DeleteSettledConversations() {
           <Button variant="ghost" size="sm" className="w-full justify-start" />
         }
       >
-        <Trash2 data-icon="inline-start" />
+        <Trash2 className="size-4.5" data-icon="inline-start" />
         Delete all settled…
       </AlertDialogTrigger>
       <p role="status" className="px-2 text-xs text-muted-foreground">

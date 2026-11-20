@@ -168,7 +168,7 @@ export function Layout() {
                     />
                   }
                 >
-                  <Menu />
+                  <Menu className="size-4.5" />
                 </TooltipTrigger>
                 <TooltipContent>
                   Toggle sidebar <ShortcutKbd id="sidebar" />

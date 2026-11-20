@@ -55,7 +55,7 @@ function Choice<T extends string>({
             <ToggleGroupItem
               key={option}
               value={option}
-              className="px-3 text-[13px] font-normal text-muted-foreground aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary"
+              className="px-3 text-sm font-normal text-muted-foreground aria-pressed:bg-primary aria-pressed:font-medium aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary"
             >
               {text}
             </ToggleGroupItem>
@@ -117,7 +117,7 @@ export function GeneralSettings() {
     return (
       <p
         role="status"
-        className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+        className="flex items-center gap-2 px-1 text-base text-muted-foreground"
       >
         <Spinner />
         Loading defaults…
@@ -169,7 +169,7 @@ export function GeneralSettings() {
                   save({ defaultModel: null, defaultThinking: null })
                 }
               >
-                <X />
+                <X className="size-4.5" />
               </Button>
             )}
           </ItemActions>

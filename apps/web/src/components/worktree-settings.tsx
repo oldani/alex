@@ -109,7 +109,7 @@ export function WorktreeSettings({
       )}
       {worktrees.loading && !worktrees.error ? (
         <SettingsGroup title="Worktrees">
-          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 px-4 py-3 text-base text-muted-foreground">
             <Spinner /> Loading worktrees…
           </p>
         </SettingsGroup>
@@ -141,7 +141,7 @@ export function WorktreeSettings({
         ))
       ) : (
         <SettingsGroup title="Worktrees">
-          <p className="px-4 py-5 text-center text-sm text-muted-foreground">
+          <p className="px-4 py-5 text-center text-base text-muted-foreground">
             No worktrees. Start a conversation in a new worktree from the
             new-conversation page.
           </p>
@@ -177,7 +177,7 @@ function WorktreeRow({
           worktree.missing ? "text-destructive" : "text-muted-foreground"
         }
       >
-        <FolderGit2 />
+        <FolderGit2 className="size-4.5" />
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="min-w-0">
@@ -298,18 +298,18 @@ export function RemoveWorktreeDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         {changed && (
-          <p role="alert" className="text-sm">
+          <p role="alert" className="text-base">
             The worktree changed since you looked. Check the new numbers.
           </p>
         )}
         {!status ? (
           !error && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <p className="flex items-center gap-2 text-base text-muted-foreground">
               <Spinner /> Checking changes…
             </p>
           )
         ) : moved ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-base text-destructive">
             The worktree is{" "}
             {status.head === null
               ? "on a detached HEAD"
@@ -320,12 +320,12 @@ export function RemoveWorktreeDialog({
         ) : (
           <>
             {status.changes > 0 && (
-              <p className="text-sm text-destructive">
+              <p className="text-base text-destructive">
                 {plural(status.changes, "uncommitted change")} will be lost.
               </p>
             )}
             {status.ignored > 0 && (
-              <p className="text-sm text-destructive">
+              <p className="text-base text-destructive">
                 {plural(
                   status.ignored,
                   "ignored file or folder",
@@ -345,7 +345,7 @@ export function RemoveWorktreeDialog({
               </FieldLabel>
             </Field>
             {deleting && status.uniqueCommits > 0 && (
-              <p className="text-sm text-destructive">
+              <p className="text-base text-destructive">
                 {plural(status.uniqueCommits, "commit")} that no other branch
                 has will be lost.
               </p>
@@ -353,7 +353,7 @@ export function RemoveWorktreeDialog({
           </>
         )}
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-base text-destructive">
             {error}
           </p>
         )}

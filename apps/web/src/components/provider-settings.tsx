@@ -118,9 +118,12 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
         <ItemTitle>{provider.name}</ItemTitle>
         <ItemDescription>{detail}</ItemDescription>
       </ItemContent>
-      <ItemActions className="text-sm text-muted-foreground">
+      <ItemActions className="text-base text-muted-foreground">
         {value}
-        <ChevronRight aria-hidden="true" className="text-muted-foreground/60" />
+        <ChevronRight
+          aria-hidden="true"
+          className="size-4.5 text-muted-foreground/60"
+        />
       </ItemActions>
     </Item>
   );
@@ -145,7 +148,7 @@ export function ProviderSettings() {
       {!providers && !providersError && (
         <p
           role="status"
-          className="flex items-center gap-2 px-1 text-sm text-muted-foreground"
+          className="flex items-center gap-2 px-1 text-base text-muted-foreground"
         >
           <Spinner />
           Loading providers…
@@ -353,7 +356,7 @@ export function ProviderPage({ id }: { id: string }) {
           provider={provider}
           className="size-14 rounded-2xl *:data-[slot=avatar-fallback]:bg-background *:data-[slot=avatar-fallback]:text-lg dark:*:data-[slot=avatar-fallback]:bg-card"
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           {stored === "oauth"
             ? "Signed in with your subscription"
             : stored === "api_key"

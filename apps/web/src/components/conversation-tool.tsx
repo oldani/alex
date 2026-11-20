@@ -126,7 +126,7 @@ function NestedCalls({
   return (
     <ol aria-label="Script tool calls" className="flex flex-col gap-1">
       {hidden > 0 && (
-        <li className="text-xs text-muted-foreground">
+        <li className="text-sm text-muted-foreground">
           {hidden} earlier calls
         </li>
       )}
@@ -135,12 +135,13 @@ function NestedCalls({
         return (
           <li key={call.key} className="min-w-0">
             <TraceLine
+              className="text-base"
               {...(call.status === "ok"
                 ? {}
                 : { status: nestedStatus[call.status] })}
             >
-              <TraceIcon>
-                <Icon />
+              <TraceIcon className="size-4.5">
+                <Icon className="size-4.5" />
               </TraceIcon>
               <TraceTitle title={`${call.name} ${call.args}`}>
                 <span className="sr-only">{call.status}: </span>
@@ -158,14 +159,14 @@ function NestedCalls({
               </TraceDescription>
             </TraceLine>
             {expanded && call.error && (
-              <CodeBlock size="sm" variant="destructive" className="mt-1">
+              <CodeBlock variant="destructive" className="mt-1">
                 <CodeBlockContent wrap className="max-h-64">
                   {call.error}
                 </CodeBlockContent>
               </CodeBlock>
             )}
             {expanded && call.status === "running" && call.output && (
-              <CodeBlock size="sm" className="mt-1">
+              <CodeBlock className="mt-1">
                 <CodeBlockContent wrap className="max-h-64">
                   {call.output}
                 </CodeBlockContent>
@@ -183,7 +184,7 @@ function Script({ code, expanded }: { code: string; expanded: boolean }) {
     : code.split("\n").slice(0, CODE_PREVIEW_LINES).join("\n");
   const lines = useHighlightedCode(preview);
   return (
-    <CodeBlock size="sm">
+    <CodeBlock>
       <CodeBlockContent
         wrap
         className={cn(
@@ -246,7 +247,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
           />
         ))}
         {output && (
-          <CodeBlock size="sm" variant={error ? "destructive" : "default"}>
+          <CodeBlock variant={error ? "destructive" : "default"}>
             <CodeBlockContent
               wrap
               className={cn(
@@ -261,7 +262,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
           </CodeBlock>
         )}
         {info.fullOutputPath && (
-          <p className="break-all text-xs">
+          <p className="break-all text-sm">
             Full output: {info.fullOutputPath}
           </p>
         )}
@@ -275,7 +276,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
             />
           ))}
         {notes.length > 0 && (
-          <ul className="flex flex-col gap-1 text-xs">
+          <ul className="flex flex-col gap-1 text-sm">
             {notes.map((note) => (
               <li
                 key={`${note.code}:${note.message}`}
@@ -287,7 +288,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
           </ul>
         )}
         {!item.result && !running && (
-          <p className="text-xs">
+          <p className="text-sm">
             {item.slot?.status === "done"
               ? "Tool ended without a result"
               : "Waiting for tool result…"}
@@ -303,6 +304,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
           aria-label={`${open ? "Collapse" : "Expand"} ${title} details`}
         >
           <TraceLine
+            className="text-base"
             {...(error || failed
               ? { status: "error" }
               : running
@@ -343,7 +345,7 @@ function writtenArtifact(item: ToolItem) {
 function ArtifactTool({ artifact }: { artifact: ArtifactRef }) {
   return (
     <Trace>
-      <TraceLine>
+      <TraceLine className="text-base">
         <TraceTitle>
           artifact · {artifact.title} v{artifact.version}
         </TraceTitle>
@@ -404,6 +406,7 @@ function StandardTool({ item, expanded }: ToolProps) {
       >
         <TraceCollapsibleTrigger>
           <TraceLine
+            className="text-base"
             {...(error
               ? { status: "error" }
               : running
@@ -415,7 +418,7 @@ function StandardTool({ item, expanded }: ToolProps) {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           {item.call.name === "read" && (
-            <p className="mb-2 text-xs">
+            <p className="mb-2 text-sm">
               {path}
               {typeof args.offset === "number" && ` · from line ${args.offset}`}
               {typeof args.limit === "number" &&
@@ -434,7 +437,7 @@ function StandardTool({ item, expanded }: ToolProps) {
           ) : (
             item.call.name !== "bash" &&
             item.call.name !== "read" && (
-              <CodeBlock size="sm">
+              <CodeBlock>
                 <CodeBlockContent wrap className="max-h-96">
                   {JSON.stringify(args, null, 2)}
                 </CodeBlockContent>
@@ -443,7 +446,7 @@ function StandardTool({ item, expanded }: ToolProps) {
           )}
           {item.nested && <NestedCalls calls={item.nested} expanded />}
           {output && (
-            <CodeBlock size="sm" variant={error ? "destructive" : "default"}>
+            <CodeBlock variant={error ? "destructive" : "default"}>
               <CodeBlockContent wrap className="max-h-96">
                 {output}
               </CodeBlockContent>
@@ -457,7 +460,7 @@ function StandardTool({ item, expanded }: ToolProps) {
                 </Badge>
               )}
               {info.structuredOutput.truncated && (
-                <span className="text-xs">
+                <span className="text-sm">
                   Output truncated
                   {info.structuredOutput.fullOutputPath &&
                     ` · Full output: ${info.structuredOutput.fullOutputPath}`}
@@ -475,7 +478,7 @@ function StandardTool({ item, expanded }: ToolProps) {
               />
             ))}
           {notes.length > 0 && (
-            <ul className="mt-2 flex flex-col gap-1 text-xs">
+            <ul className="mt-2 flex flex-col gap-1 text-sm">
               {notes.map((note) => (
                 <li
                   key={`${note.code}:${note.message}`}
@@ -489,7 +492,7 @@ function StandardTool({ item, expanded }: ToolProps) {
             </ul>
           )}
           {!output && !item.result && (
-            <p className="text-xs">
+            <p className="text-sm">
               {running
                 ? "Running…"
                 : item.slot?.status === "done"

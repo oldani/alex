@@ -41,14 +41,14 @@ export function ProjectSettings({
         title="Projects"
         action={
           <Button variant="link" size="sm" onClick={onAddProject}>
-            <Plus data-icon="inline-start" />
+            <Plus className="size-4.5" data-icon="inline-start" />
             Add
           </Button>
         }
         description="Folders Alex can work in. Removing one leaves its files on disk and its conversations in the sidebar."
       >
         {projects.projectsLoading && !projects.projectsError ? (
-          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 px-4 py-3 text-base text-muted-foreground">
             <Spinner /> Loading projects…
           </p>
         ) : list.length ? (
@@ -60,7 +60,11 @@ export function ProjectSettings({
                   project.missing && "text-destructive",
                 )}
               >
-                {project.kind === "git" ? <FolderGit2 /> : <Folder />}
+                {project.kind === "git" ? (
+                  <FolderGit2 className="size-4.5" />
+                ) : (
+                  <Folder className="size-4.5" />
+                )}
               </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle>
@@ -84,13 +88,13 @@ export function ProjectSettings({
                   className="-mr-2 rounded-full text-muted-foreground hover:text-destructive"
                   onClick={() => projects.removeProject(project.id)}
                 >
-                  <Trash2 />
+                  <Trash2 className="size-4.5" />
                 </Button>
               </ItemActions>
             </Item>
           ))
         ) : (
-          <p className="px-4 py-5 text-center text-sm text-muted-foreground">
+          <p className="px-4 py-5 text-center text-base text-muted-foreground">
             No projects yet. Add a folder to start conversations in it.
           </p>
         )}

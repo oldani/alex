@@ -27,9 +27,9 @@ export function CopyPathButton({
       }
     >
       {copied === "copied" ? (
-        <Check data-icon="inline-start" />
+        <Check className="size-4.5" data-icon="inline-start" />
       ) : (
-        <Copy data-icon="inline-start" />
+        <Copy className="size-4.5" data-icon="inline-start" />
       )}
       {copied === "copied"
         ? "Copied"

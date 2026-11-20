@@ -44,16 +44,18 @@ export function CommandPalette({
     >
       <Command>
         <CommandInput
+          className="text-base"
           aria-label="Search commands, conversations, and projects"
           placeholder="Search commands, conversations, projects…"
         />
         <CommandList>
-          <CommandEmpty>No matches found.</CommandEmpty>
+          <CommandEmpty className="text-base">No matches found.</CommandEmpty>
           <CommandGroup heading="Actions">
             {shortcuts
               .filter((shortcut) => shortcut.palette)
               .map((shortcut) => (
                 <CommandItem
+                  className="text-base"
                   key={shortcut.id}
                   disabled={!shortcut.enabled}
                   value={`action ${shortcut.label}`}
@@ -72,6 +74,7 @@ export function CommandPalette({
           <CommandGroup heading="Conversations">
             {conversations.map((conversation) => (
               <CommandItem
+                className="text-base"
                 key={conversation.id}
                 value={`conversation ${conversation.title}`}
                 onSelect={() => {
@@ -86,6 +89,7 @@ export function CommandPalette({
           <CommandGroup heading="Projects">
             {projects.map((project) => (
               <CommandItem
+                className="text-base"
                 key={project.id}
                 value={`Switch to ${project.name}`}
                 disabled={project.missing || hasConversation}

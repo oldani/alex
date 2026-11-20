@@ -23,7 +23,7 @@ export function ArtifactsButton() {
       aria-pressed={shown}
       onClick={() => (shown ? leave(null) : open({ view: "artifacts" }))}
     >
-      <Shapes />
+      <Shapes className="size-4.5" />
       <span
         aria-hidden
         className="pointer-events-none absolute -end-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-medium text-primary-foreground tabular-nums ring-2 ring-background max-md:end-0 max-md:top-0"

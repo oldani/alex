@@ -134,7 +134,7 @@ export function Composer({
               <Badge variant="secondary">
                 {item.mode === "steer" ? "Steer" : "Follow-up"}
               </Badge>
-              <span className="min-w-0 flex-1 truncate text-sm">
+              <span className="min-w-0 flex-1 truncate text-base">
                 {textOf(item.content)}
               </span>
               <Button
@@ -144,14 +144,14 @@ export function Composer({
                 aria-label="Withdraw queued message"
                 onClick={() => void active.withdraw(String(item.id))}
               >
-                <X />
+                <X className="size-4.5" />
               </Button>
             </li>
           ))}
         </ul>
       )}
       {choice.modelsError && (
-        <p role="alert" className="mb-3 text-sm">
+        <p role="alert" className="mb-3 text-base">
           {choice.modelsError}{" "}
           <Button variant="outline" onClick={choice.reloadModels}>
             Try again
@@ -160,7 +160,7 @@ export function Composer({
       )}
       {disabledReason && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-base text-muted-foreground">
             {disabledReason}
           </p>
           {!choice.modelsLoading && choice.models.length === 0 && (
@@ -227,6 +227,7 @@ export function Composer({
                     onChange={choice.choose}
                     returnFocus={inputRef}
                     triggerRef={choice.modelPickerTrigger}
+                    triggerClassName="text-base"
                   />
                   <Button
                     type="submit"
@@ -236,7 +237,7 @@ export function Composer({
                     disabled={!draft.trim() || pending || !!disabledReason}
                     aria-busy={pending}
                   >
-                    {pending ? <Spinner /> : <ArrowUp />}
+                    {pending ? <Spinner /> : <ArrowUp className="size-4.5" />}
                   </Button>
                 </div>
               </InputGroupAddon>
@@ -244,7 +245,7 @@ export function Composer({
           </Field>
         </FieldGroup>
       </form>
-      <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
         {active.id && (
           <>
             <span>{totals.tokens.toLocaleString()} tokens</span>
@@ -272,7 +273,7 @@ export function Composer({
                 />
               }
             >
-              <GitBranch data-icon="inline-start" />
+              <GitBranch className="size-4.5" data-icon="inline-start" />
               {git.status.branch ?? `Detached · ${git.status.head}`}
               {git.status.dirty && " ●"}
             </TooltipTrigger>

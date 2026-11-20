@@ -121,7 +121,7 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
             title="Open beside the chat"
             onClick={() => open(view)}
           >
-            <PanelRight />
+            <PanelRight className="size-4.5" />
           </Button>
           <Button
             variant="ghost"
@@ -131,7 +131,7 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
             title="Full screen"
             onClick={() => open({ ...view, full: true })}
           >
-            <Maximize2 />
+            <Maximize2 className="size-4.5" />
           </Button>
           {artifact.kind === "html" && (
             <a
@@ -145,7 +145,7 @@ export function ArtifactCard({ artifact }: { artifact: ArtifactRef }) {
                 "max-md:size-11",
               )}
             >
-              <ExternalLink />
+              <ExternalLink className="size-4.5" />
             </a>
           )}
         </div>

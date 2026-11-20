@@ -86,7 +86,7 @@ export function ChangeTree({
 }
 function Heading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="px-4 pt-4 pb-1 text-xs font-medium text-muted-foreground">
+    <h3 className="px-4 pt-4 pb-1 text-sm font-medium text-muted-foreground">
       {children}
     </h3>
   );
@@ -135,7 +135,7 @@ function CommitPage({
               }}
               className="flex min-h-11 w-full flex-col justify-center px-4 py-1.5 text-start hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
             >
-              <span className="w-full truncate text-sm">{c.subject}</span>
+              <span className="w-full truncate text-base">{c.subject}</span>
               <span className="w-full truncate text-xs text-muted-foreground">
                 <span className="font-mono">{c.short}</span> · {c.author} ·{" "}
                 <time dateTime={new Date(c.time).toISOString()}>

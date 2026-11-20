@@ -29,7 +29,7 @@ export function PanelButtons() {
         aria-pressed={shown === "files"}
         onClick={() => toggle("files")}
       >
-        <FolderTree />
+        <FolderTree className="size-4.5" />
       </Button>
       <Button
         variant="ghost"
@@ -39,7 +39,7 @@ export function PanelButtons() {
         aria-pressed={shown === "changes"}
         onClick={() => toggle("changes")}
       >
-        <GitCompareArrows />
+        <GitCompareArrows className="size-4.5" />
         {count > 0 && (
           <span
             aria-hidden

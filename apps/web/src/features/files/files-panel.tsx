@@ -57,10 +57,14 @@ export default function FilesPanel({
             aria-label={up ? "Back" : "Close"}
             onClick={() => leave(up)}
           >
-            {mobile || up ? <ArrowLeft /> : <X />}
+            {mobile || up ? (
+              <ArrowLeft className="size-4.5" />
+            ) : (
+              <X className="size-4.5" />
+            )}
           </Button>
           <h2
-            className="min-w-0 flex-1 truncate text-left text-sm font-medium"
+            className="min-w-0 flex-1 truncate text-left text-base font-medium"
             title={title(panel)}
             dir={panel.path ? "rtl" : undefined}
           >
@@ -74,7 +78,7 @@ export default function FilesPanel({
               aria-label="Close"
               onClick={() => leave(null)}
             >
-              <X />
+              <X className="size-4.5" />
             </Button>
           )}
         </>

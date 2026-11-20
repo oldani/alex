@@ -111,7 +111,11 @@ function CopyMessageAction({ text }: { text: string }) {
         );
       }}
     >
-      {copied ? <CheckIcon /> : <CopyIcon />}
+      {copied ? (
+        <CheckIcon className="size-3" />
+      ) : (
+        <CopyIcon className="size-3" />
+      )}
     </MessageAction>
   );
 }
@@ -126,13 +130,13 @@ function AssistantMessage({
 }) {
   return (
     <Message>
-      <MessageContent className="gap-1">
+      <MessageContent className="gap-1 text-lg">
         <Markdown text={text} />
         <MessageFooter>
           <CopyMessageAction text={text} />
           {onBranch && (
             <MessageAction label="Branch from here" onClick={onBranch}>
-              <GitBranchPlus />
+              <GitBranchPlus className="size-3" />
             </MessageAction>
           )}
         </MessageFooter>
@@ -255,7 +259,7 @@ function Row({
               )}
             </MessageHeader>
             <Bubble variant="secondary" align="end">
-              <BubbleContent className="whitespace-pre-wrap">
+              <BubbleContent className="text-lg whitespace-pre-wrap">
                 {parts.map((part, position) =>
                   part.type === "text" ? (
                     // biome-ignore lint/suspicious/noArrayIndexKey: immutable user content parts retain their positions.
@@ -283,7 +287,7 @@ function Row({
                   label="Edit message"
                   onClick={() => onBranch(entryId)}
                 >
-                  <Pencil />
+                  <Pencil className="size-3" />
                 </MessageAction>
               )}
             </MessageFooter>

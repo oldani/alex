@@ -74,14 +74,14 @@ export function DevicesSettings() {
             disabled={!ref}
             onClick={() => nav.open({ kind: "add-device" }, "Add a device")}
           >
-            <Plus data-icon="inline-start" />
+            <Plus className="size-4.5" data-icon="inline-start" />
             Add
           </Button>
         }
         description="Tap a device to rename it."
       >
         {!devices && !loadError ? (
-          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+          <p className="flex items-center gap-2 px-4 py-3 text-base text-muted-foreground">
             <Spinner /> Loading devices…
           </p>
         ) : (
@@ -116,7 +116,7 @@ export function DevicesSettings() {
                         );
                     }}
                   >
-                    <LogOut />
+                    <LogOut className="size-4.5" />
                   </Button>
                 </ItemActions>
               )}
@@ -219,7 +219,7 @@ export function DevicePage({ id }: { id: string }) {
             enterKeyHint="done"
             onChange={(event) => setName(event.target.value)}
             onBlur={save}
-            className="h-11 w-full bg-transparent text-[15px] outline-none"
+            className="h-11 w-full bg-transparent text-base outline-none"
           />
         </form>
       </SettingsGroup>
@@ -228,7 +228,7 @@ export function DevicePage({ id }: { id: string }) {
           <ItemContent>
             <ItemTitle>Added</ItemTitle>
           </ItemContent>
-          <ItemActions className="text-sm text-muted-foreground">
+          <ItemActions className="text-base text-muted-foreground">
             {new Date(device.created).toLocaleDateString()}
           </ItemActions>
         </Item>
@@ -236,7 +236,7 @@ export function DevicePage({ id }: { id: string }) {
           <ItemContent>
             <ItemTitle>Last used</ItemTitle>
           </ItemContent>
-          <ItemActions className="text-sm text-muted-foreground">
+          <ItemActions className="text-base text-muted-foreground">
             {id === current ? "Now" : timeAgo(device.lastUsed)}
           </ItemActions>
         </Item>
@@ -326,12 +326,12 @@ export function AddDevicePage() {
   const live = link && remaining > 0;
   return (
     <>
-      <p className="px-1 text-sm leading-relaxed text-muted-foreground">
+      <p className="px-1 text-base leading-relaxed text-muted-foreground">
         Scan the code or open the link on your other device. It works once, for
         10 minutes. Anyone with it can sign in.
       </p>
       {localOnly && (
-        <p className="px-1 text-sm text-muted-foreground">
+        <p className="px-1 text-base text-muted-foreground">
           This link only works from this machine. Set ALEX_PUBLIC_URL to your
           HTTPS address to add a phone.
         </p>
@@ -351,12 +351,12 @@ export function AddDevicePage() {
               alt="Scan to sign in to Alex on another device"
             />
           ) : link && !live ? (
-            <p className="text-sm text-neutral-500">Link expired.</p>
+            <p className="text-base text-neutral-500">Link expired.</p>
           ) : (
             <Spinner className="text-neutral-400" />
           )}
         </div>
-        <p className="text-sm text-neutral-500 tabular-nums">
+        <p className="text-base text-neutral-500 tabular-nums">
           {live ? `Expires in ${countdownText(remaining)}` : "\u00a0"}
         </p>
       </div>

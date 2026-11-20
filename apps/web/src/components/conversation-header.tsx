@@ -52,7 +52,7 @@ export function ConversationHeader({
   if (active.starting)
     return (
       <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
-        <span className="truncate text-sm">{active.conversation.title}</span>
+        <span className="truncate text-base">{active.conversation.title}</span>
         <Badge variant="secondary">Starting…</Badge>
       </div>
     );
@@ -63,7 +63,7 @@ export function ConversationHeader({
           <Input
             ref={input}
             aria-label="Conversation title"
-            className="field-sizing-content w-auto max-w-full min-w-16"
+            className="field-sizing-content w-auto max-w-full min-w-16 md:text-base"
             value={title}
             maxLength={200}
             onChange={(event) => setTitle(event.target.value)}
@@ -81,7 +81,7 @@ export function ConversationHeader({
           />
         ) : (
           <Button
-            className="min-w-0 shrink cursor-pointer justify-start truncate text-foreground"
+            className="min-w-0 shrink cursor-pointer justify-start truncate text-base text-foreground"
             variant="link"
             size="sm"
             title="Rename conversation"
@@ -126,7 +126,7 @@ function BranchesButton({ active }: { active: ActiveConversation }) {
           />
         }
       >
-        <ListTree />
+        <ListTree className="size-4.5" />
         {count >= 2 && (
           <span
             aria-hidden
@@ -172,7 +172,7 @@ function WorktreeChip({
           />
         }
       >
-        <GitBranch data-icon="inline-start" />
+        <GitBranch className="size-4.5" data-icon="inline-start" />
         <span className="truncate">{gone || worktree.branch}</span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
