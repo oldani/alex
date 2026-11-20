@@ -1,49 +1,73 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
-import { writeUntilMarked } from "#support/updates.ts";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
-import { until } from "#src/app/v1/index.ts";
-test("explicit titles rollout keeps the worker and active run, next title uses new code", async (t) => {
+import { expectVariant, until } from "#src/app/v1/index.ts";
+import { ConversationFiles } from "#plugins/files/contract.ts";
+
+test("an explicit worker rollout keeps the active run and serves the new code", async (t) => {
   const f = await workerFixture({ gated: [1] });
   t.after(() => f.close());
-  const { conversationId: id, chat, transcript } = await f.create("Title this");
-  await until(transcript.view, (view) => !!view.docs["pi.live"]?.run, ctx);
-  await until(
-    f.server.workers.workers.state,
-    (state) => state[`conversation|${id}`]?.status === "running",
-    ctx,
+  const { conversationId: id, transcript } = await f.create();
+  const key = `conversation|${id}`;
+  const state = f.server.workers.workers.state;
+  const before = (await until(state, (s) => s[key]?.status === "running", ctx))[
+    key
+  ];
+  assert.ok(before?.status === "running");
+  await f.waitForGate(t.signal);
+  const files = expectVariant(
+    await f.client.get(
+      ConversationFiles,
+      { conversation: id, watch: false },
+      ctx,
+    ),
+    "owner",
   );
-  const path = join(f.root, "titles/titles.ts");
+  const read = () => files.read({ path: "../outside" }, ctx);
+  await assert.rejects(read(), /Invalid file path/);
+
+  const path = join(f.root, "files/paths.ts");
   const code = await readFile(path, "utf8");
-  await writeUntilMarked(
+  await writeFile(
     path,
-    () => code.replace("doc.title = title;", 'doc.title = "Reloaded title";'),
-    () => f.server.plugins.state.value.dirty.includes("@alex/titles"),
+    code.replace(
+      '"Invalid file path"',
+      '"Choose a path inside the conversation"',
+    ),
   );
-  const built = await f.server.plugins.build(["@alex/titles"], ctx);
+  const built = await f.server.plugins.build(["@alex/files"], ctx);
   const result = await f.server.plugins.rollout(
-    [
-      f.server.plugins.step("server", f.server.host),
-      f.server.workers.workers.step("workers"),
-    ],
+    [f.server.workers.workers.step("workers")],
     built,
     ctx,
   );
   assert.equal(result.stopped, undefined);
-  const workers = result.steps.find((step) => step.name === "workers");
   assert.ok(
-    workers?.hosts.some((host) => "report" in host),
+    result.steps[0]?.hosts.some((host) => "report" in host),
     JSON.stringify(result),
   );
+  await assert.rejects(read(), /Choose a path inside the conversation/);
+  assert.ok(transcript.view.value.docs["pi.live"]?.run);
   await f.release();
-  await until(chat.meta, (v) => v.title === "Reloaded title", ctx);
-  assert.equal(f.server.workers.generation(id), 1);
   await until(
     transcript.view,
-    (v) => v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
+    (view) =>
+      !view.docs["pi.live"]?.run &&
+      view.entries.some((entry) =>
+        entry.model?.some(
+          (message) =>
+            message.role === "assistant" &&
+            message.content.some(
+              (part) => part.type === "text" && part.text === "Answer",
+            ),
+        ),
+      ),
     ctx,
   );
+  const after = state.value[key];
+  assert.ok(after?.status === "running");
+  assert.equal(after.pid, before.pid);
 });

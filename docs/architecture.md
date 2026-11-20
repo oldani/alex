@@ -120,10 +120,16 @@ server. Only submitted transcriptions become conversation history.
 Most backend tests in `apps/backend/test/` run the server and conversation
 workers with pi-ai's faux provider. Fixture answers are short and immediate
 by default. Tests that need a run to stay busy gate selected answers on a
-release file shared with the worker process. Backend tests default to a
-15-second timeout; the all-facets build has its own limit. Run
+release file shared with the worker process. The explicit rollout test also
+waits for the provider to reach the gate, then checks that the new code
+runs in the same worker without interrupting the answer. Backend tests
+default to a 15-second timeout; the all-facets build has its own limit. Run
 `npm run test:times -w @alex/backend` to time each file in isolation.
-Web tests sit beside the code they cover.
+Web tests sit beside the code they cover, focusing on logic and behaviors
+such as keyboard selection, destructive confirmation, and keeping state.
+There is no separate browser end-to-end suite: the backend already
+exercises the real server and workers, and web tests exercise the client
+behaviors at their own boundaries.
 
 [Storage](storage.md) lists persisted data and migration rules.
 [Configuration](configuration.md) lists runtime settings and files in

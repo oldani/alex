@@ -60,9 +60,21 @@ tasks, entry data, files in `ALEX_HOME`, or `localStorage`.
 - Backend: `node:test` with tsx and temporary homes, in `apps/backend/test/<area>/`
   with fixtures in `test/support/`. Never put tests in a plugin folder. Web:
   Vitest beside the module, with happy-dom for components.
-- Prefer integration tests. Test each path once, test Alex rather than its
-  libraries, and skip cases that won't happen in practice.
-- Use pi-ai's faux provider. Never call real model APIs in tests.
+- Prefer integration tests. Add at most one test for each user-visible
+  behavior; extend the existing scenario before adding a new one. Test Alex,
+  not pi-ai, Chord, or git.
+- Don't test markup or styling. A component test covers one behavior that
+  would hurt if it broke, such as destructive confirmation, keyboard
+  selection, or keeping state across a change.
+- Add a regression test when a bug could recur silently and cost something:
+  lost data, a stuck restart, or a security hole.
+- Use pi-ai's faux provider. Never call real model APIs in tests. Don't sleep
+  to guess when work is ready: use the faux gate, `until` on a Chord value,
+  or a configurable interval for behavior that depends on time.
+- Never speed up the suite by weakening it: don't delete assertions, skip
+  tests, raise timeouts, or move coverage out of `npm test` to make it faster.
+  When removing a redundant test, name the surviving coverage for each
+  behavior in the commit message.
 
 ## pi packages
 

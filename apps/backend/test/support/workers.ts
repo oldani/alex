@@ -1,5 +1,7 @@
 import { uuidv7 } from "@earendil-works/pi-ai";
+import { existsSync } from "node:fs";
 import { cp, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 import { createServer } from "#src/server.ts";
@@ -38,7 +40,7 @@ export async function workerFixture(
     join(root, "providers/registry.ts"),
     `
 import {fauxProvider,fauxAssistantMessage,fauxToolCall,type FauxResponseFactory,type FauxResponseStep} from "@earendil-works/pi-ai/providers/faux";
-import {existsSync} from "node:fs";
+import {existsSync,writeFileSync} from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
 const faux=fauxProvider({tokensPerSecond:${options.tokensPerSecond ?? 0}});
 const responses: FauxResponseStep[] = ${options.responses ?? '["Answer","A useful title","Follow up answer","Continued answer"].map(text=>fauxAssistantMessage(text))'};
@@ -49,7 +51,10 @@ faux.setResponses(responses.map((step, i) => {
     const path = ${JSON.stringify(gate)} + (i + 1);
     const prompt = context.messages.at(-1)?.content;
     const title = typeof prompt === "string" && prompt.startsWith("Give a 3–6 word title");
-    while (!title && !existsSync(path)) await delay(10, undefined, {signal: options?.signal});
+    if (!title && !existsSync(path)) {
+      writeFileSync(path + ".waiting", "");
+      while (!existsSync(path)) await delay(10, undefined, {signal: options?.signal});
+    }
     return typeof step === "function" ? step(context, options, state, model) : step;
   };
   return factory;
@@ -114,6 +119,10 @@ export const PROVIDERS=[faux.provider];
     root,
     transcript,
     release: (n = 1) => writeFile(gate + n, ""),
+    async waitForGate(signal: AbortSignal, n = 1) {
+      while (!existsSync(`${gate}${n}.waiting`))
+        await delay(10, undefined, { signal });
+    },
     /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
     async restart(resume: readonly string[]) {
       await client.close(ctx);
