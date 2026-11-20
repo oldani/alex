@@ -39,9 +39,6 @@ The Durable examples named below are in
 
 ## Later, in no order
 
-- Hands-free mode: talk to the current conversation from a phone and hear its
-  answers, with local models in a Swift helper. The approved plan is
-  [plans/hands-free.md](plans/hands-free.md).
 - Artifacts, next steps: page errors sent back to the agent with the owner's
   next message, saved page state through a `postMessage` bridge, selections
   that go with the next message, and agent checks such as screenshots. p2's
@@ -59,7 +56,8 @@ checks:
 - A physical phone, for the keyboard, safe areas, touch, and installed mode.
 - Real accounts for each provider, including OpenRouter's pasted redirect and
   the xAI and Meta device codes.
-- A real HTTPS proxy, such as Tailscale Serve.
+- A real HTTPS proxy, such as Tailscale Serve, including the
+  [hands-free iPhone check](plans/hands-free.md#manual-check).
 
 When you run one, note the commit, the browser, the device, and the result in
 the commit message.

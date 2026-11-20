@@ -1,7 +1,6 @@
 # Plan: hands-free mode
 
-Status: approved by the owner. The roadmap lists it under "Later". It lands
-as its own series of commits.
+Status: implemented. The physical iPhone check remains open.
 
 ## Goal
 
@@ -770,6 +769,25 @@ level, toggle, cancel, stopSpeaking }`, and owns the side effects.
   - The microphone needs HTTPS, such as Tailscale Serve.
   - To free the space, delete `~/.alex/voice` and `~/.alex/cache/voice`.
     Core ML also keeps compiled models under `~/Library/Caches/alex-voice`.
+
+## Verification
+
+Measured with `voice:try` on Apple silicon, macOS 26.6.2, using 16 kHz WAVs
+generated for the test. Ready time excludes the Swift build. Transcription
+latency starts at the helper's `speech_end` event.
+
+| Run                        |   Ready | Transcription | First TTS frame / total | RSS at ready / peak |
+| -------------------------- | ------: | ------------: | ----------------------: | ------------------: |
+| Fresh model cache, English | 174.1 s |        272 ms |             58 / 868 ms |   149.7 / 668.8 MiB |
+| Warm model cache, Spanish  |  0.81 s |        114 ms |             40 / 267 ms |    66.8 / 146.8 MiB |
+
+Both recordings were transcribed correctly, and both runs produced a 24 kHz
+WAV. Ultra stayed below 1 GB, so no recognition model fallback was needed.
+On Chrome 158 with a mobile viewport and a simulated microphone, the built
+page streamed audio through the worklet and the real helper, sent the
+recognized message, spoke the prompt-aware faux reply, and turned mode off
+on page exit. This does not verify a phone speaker, the Safari audio session,
+or the real HTTPS proxy.
 
 ## Manual check
 

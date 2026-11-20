@@ -23,14 +23,15 @@ delete the file that the error names.
 
 ## Environment variables
 
-| Variable             | Default         | Meaning                                                               |
-| -------------------- | --------------- | --------------------------------------------------------------------- |
-| `ALEX_HOME`          | `~/.alex`       | Private data directory                                                |
-| `HOST`               | `127.0.0.1`     | Listen address. Alex refuses non-loopback addresses                   |
-| `PORT`               | `3000`          | Backend port                                                          |
-| `ALEX_PUBLIC_URL`    | Unset           | HTTPS origin for device links. Alex allows its host                   |
-| `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, with an optional port, no scheme |
-| `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                               |
+| Variable             | Default         | Meaning                                                                                                 |
+| -------------------- | --------------- | ------------------------------------------------------------------------------------------------------- |
+| `ALEX_HOME`          | `~/.alex`       | Private data directory                                                                                  |
+| `HOST`               | `127.0.0.1`     | Listen address. Alex refuses non-loopback addresses                                                     |
+| `PORT`               | `3000`          | Backend port                                                                                            |
+| `ALEX_PUBLIC_URL`    | Unset           | HTTPS origin for device links. Alex allows its host                                                     |
+| `ALEX_ALLOWED_HOSTS` | Unset           | More allowed hosts, comma-separated, with an optional port, no scheme                                   |
+| `ALEX_WEB_DIST`      | `apps/web/dist` | Built web app directory                                                                                 |
+| `ALEX_VOICE_HELPER`  | Unset           | Trusted shell command to run instead of building the hands-free helper (for testing or local overrides) |
 
 Relative `ALEX_HOME` and `ALEX_WEB_DIST` values resolve from the backend's
 working directory. Alex ignores provider variables such as `ANTHROPIC_API_KEY`,
@@ -54,6 +55,8 @@ Directories have mode 0700. Databases and secrets have mode 0600.
 | `scratch/<id>/`                          | Working directory for a conversation without a project  |
 | `worktrees/<id>/<repo name>/`            | A conversation's git worktree, kept until you remove it |
 | `cache/`                                 | Worker base and Node compile cache, rebuilt at startup  |
+| `cache/voice/`                           | Hands-free helper build, rebuilt when missing           |
+| `voice/models/`                          | FluidAudio model cache, downloaded when missing         |
 | `logs/conversation-<id>.log`             | Worker output, rotated at 1 MiB with one previous file  |
 
 Worker folders that earlier versions wrote can also hold `snapshots.git/` and

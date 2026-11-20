@@ -554,6 +554,47 @@ Drafts live in the worker as the `alex.draft` state, so a draft follows the
 owner between devices. An accepted send clears the draft only if the draft
 text still matches.
 
+## Hands-free mode talks through a local helper
+
+The composer turns hands-free on for the current conversation. The phone
+records with Web Audio and plays the final answer in English. It does not
+use browser speech APIs. FluidAudio v0.18.3 runs on the Mac: Silero handles
+speech detection on the CPU in 4,096-sample hops, Parakeet Ultra recognizes
+English and Spanish on the Neural Engine, and Pocket TTS English 18m speaks
+at a fixed voice and speed using the Neural Engine and CPU.
+
+- **Session.** The owner-only `/voice` WebSocket carries control events as JSON,
+  mic audio as 16 kHz PCM16, and speech as 24 kHz PCM16. The server's `voice`
+  plugin validates text frames and relays them to the helper. Over stdio,
+  each frame has a one-byte kind and a four-byte big-endian length before
+  its payload. Starting on another page ends the old session. Locking the
+  phone, hiding the page, or leaving the conversation turns the mode off.
+- **Helper.** On macOS 15 or later, the plugin builds the helper on first use
+  and after source changes. The first session downloads and loads the
+  models. The helper stays warm for five minutes after the last session,
+  then exits. A separate process returns the model memory on exit, contains
+  Core ML crashes, and can be replaced on plugin reload without restarting
+  Alex.
+- **Speaking sends.** About 0.8 seconds of silence ends an utterance. The
+  phone shows the transcription for 1.5 seconds before sending through the
+  outbox, steering a running agent just like Enter. Talking again during
+  the countdown appends to the same message. The exact words **stop**,
+  **cancel**, and **repeat** stop the run, drop a pending message, and
+  replay the last spoken answer. The phone requests echo cancellation and
+  requires two consecutive speech hops to interrupt playback. It generates
+  short tones when it sends and when a run ends.
+- **The prompt follows the page.** While a page holds `alex.voice`, the
+  worker adds the stable `hands_free` prompt section. It asks for one to
+  three short sentences in English. Adding or removing the section misses
+  the prompt cache on the next turn; between toggles the section stays
+  unchanged. The phone reads the new final answer at the end of the run,
+  omitting code blocks and other content meant for the screen. The
+  transcript is unchanged.
+- **Nothing new is saved from a session.** Audio and pending voice text
+  stay in memory. Once sent, the transcription is an ordinary conversation
+  message. The only new files in `ALEX_HOME` are the replaceable model
+  cache and helper build.
+
 ## Search reads a rebuildable index
 
 Search uses its own database, `server/search.sqlite`, which Alex can rebuild

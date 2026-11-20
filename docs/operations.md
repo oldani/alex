@@ -107,6 +107,29 @@ To use another HTTPS reverse proxy, forward it to Alex's configured loopback
 port and keep the external Host header. Set `ALEX_PUBLIC_URL` to the proxy's
 origin, and add any other host names to `ALEX_ALLOWED_HOSTS`.
 
+## Hands-free mode
+
+On the Mac, hands-free needs Apple silicon, macOS 15 or later, and the Xcode
+command line tools (`xcode-select --install`). On your phone, open Alex over
+HTTPS (for example, through Tailscale Serve) so the browser can use the
+microphone.
+
+Tap **Hands-free** next to **Send** in a conversation. Allow microphone
+access and keep the page visible. The first use builds the helper,
+downloads about 1 GB of models, and compiles them for the Neural Engine.
+This can take several minutes. The composer shows what is preparing.
+
+Speak in English or Spanish. After you pause, check the text above the
+composer or tap **Cancel**. You can keep talking to add to the same message.
+After the run, Alex reads its short final answer in English. You can talk
+over the answer or tap **Stop**. Say **repeat** to hear the last answer again,
+or **stop** to stop a running agent.
+
+To reclaim disk space, stop Alex, then delete `~/.alex/voice` and
+`~/.alex/cache/voice` (or the same paths under your configured `ALEX_HOME`).
+Core ML may also keep compiled models under `~/Library/Caches/alex-voice`.
+The next use rebuilds and downloads what is missing.
+
 ## Connect a provider
 
 Open **Settings → Providers** and choose a provider. Paste an API key, or
