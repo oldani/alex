@@ -3,8 +3,20 @@ import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
 } from "@earendil-works/chord/context";
-import { Providers, type ModelUsage } from "@plugins/providers/contract";
+import {
+  Providers,
+  type ModelUsage,
+  type UsageWindow,
+} from "@plugins/providers/contract";
 import type { ModelSelection } from "@plugins/settings/contract";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Progress } from "@/components/ui/progress";
 import { useContract } from "@/lib/chord";
 
 const percent = new Intl.NumberFormat(undefined, {
@@ -90,29 +102,61 @@ function UsageReadout({
       <p className="text-sm text-muted-foreground">Usage limits unavailable</p>
     );
 
+  const { windows } = result.usage;
+  const daily = windows.find(({ kind }) => kind === "five_hour");
+  const weekly = windows.find(({ kind }) => kind === "weekly");
+  if (!daily && !weekly) return null;
+
   return (
-    <ul
-      aria-label="Usage limits"
-      className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums"
-    >
-      {result.usage.windows.map(({ kind, percentLeft, resetsAt }) => (
-        <li key={kind}>
-          {kind === "five_hour" ? "5h" : "Weekly"}:{" "}
-          {percent.format(percentLeft / 100)} left
-          {resetsAt !== undefined && (
-            <>
-              {" "}
-              ·{" "}
-              <time
-                dateTime={new Date(resetsAt).toISOString()}
-                title={date.format(resetsAt)}
-              >
-                {resetLabel(resetsAt, result.now)}
-              </time>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground tabular-nums">
+      {daily && <UsageLimit window={daily} now={result.now} />}
+      {weekly && (
+        <Popover>
+          <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
+            Usage details
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start">
+            <PopoverTitle>Usage limits</PopoverTitle>
+            <UsageLimit window={weekly} now={result.now} />
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+function UsageLimit({
+  window: { kind, percentLeft, resetsAt },
+  now,
+}: {
+  window: UsageWindow;
+  now: number;
+}) {
+  const label = kind === "five_hour" ? "5h" : "Weekly";
+  const remaining = `${percent.format(percentLeft / 100)} left`;
+  return (
+    <div className="flex items-center gap-2 tabular-nums">
+      <Progress
+        aria-label={`${label} usage limit`}
+        aria-valuetext={remaining}
+        value={percentLeft}
+        className="w-16 shrink-0"
+      />
+      <span>
+        {label}: {remaining}
+        {resetsAt !== undefined && (
+          <>
+            {" "}
+            ·{" "}
+            <time
+              dateTime={new Date(resetsAt).toISOString()}
+              title={date.format(resetsAt)}
+            >
+              {resetLabel(resetsAt, now)}
+            </time>
+          </>
+        )}
+      </span>
+    </div>
   );
 }

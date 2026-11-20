@@ -32,6 +32,7 @@ it("clears usage on model change and ignores the previous model's late response"
     .mockReturnValueOnce(oldRefresh.promise)
     .mockReturnValueOnce(selected.promise);
   const container = document.createElement("div");
+  document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () =>
@@ -61,9 +62,16 @@ it("clears usage on model change and ignores the previous model's late response"
         windows: [{ kind: "five_hour", percentLeft: 0 }],
       }),
     );
-    expect(container.textContent).toContain("74% left");
+    expect(document.body.textContent).not.toContain("74% left");
+    await act(async () => container.querySelector("button")?.click());
+    expect(document.body.textContent).toContain("74% left");
+    const bar = document.querySelector('[role="progressbar"]');
+    expect(bar?.getAttribute("aria-label")).toBe("Weekly usage limit");
+    expect(bar?.getAttribute("aria-valuenow")).toBe("74");
+    expect(bar?.getAttribute("aria-valuetext")).toBe("74% left");
     expect(container.textContent).not.toContain("5h");
   } finally {
     await act(async () => root.unmount());
+    container.remove();
   }
 });
