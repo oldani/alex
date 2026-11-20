@@ -23,6 +23,7 @@ import {
   type ProvidersSnapshot,
 } from "./contract.ts";
 import { createProviderService } from "./service.ts";
+import { createUsageReader } from "./usage.ts";
 import { createLogins, type Logins } from "./logins.ts";
 const Metas = defineTable("provider_meta", {
   version: 1,
@@ -53,6 +54,10 @@ export default defineFacet((host) => {
         return service;
       },
       (s) => s.close(),
+    );
+    const usage = self.open(
+      async () => createUsageReader(service.value),
+      (reader) => reader.close(),
     );
     const logins = self.open(
       async () =>
@@ -156,6 +161,7 @@ export default defineFacet((host) => {
         );
         return { failed: failed.map((id) => names.get(id) ?? id) };
       },
+      usage: (model) => usage.value.read(model),
       startLogin: async ({ provider }) => ({
         id: await logins.value.start(provider),
       }),
@@ -176,6 +182,7 @@ export default defineFacet((host) => {
           "startLogin",
           "setEnabledModels",
           "refreshModels",
+          "usage",
         ]),
       },
     };

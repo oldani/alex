@@ -1,0 +1,69 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import type { ModelUsage } from "@plugins/providers/contract";
+import { ComposerUsage } from "./composer-usage";
+
+const { usage } = vi.hoisted(() => ({ usage: vi.fn() }));
+vi.mock("@/lib/chord", () => {
+  const ref = { usage };
+  return { useContract: () => ({ ref }) };
+});
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+function deferredUsage() {
+  let resolve = (_usage: ModelUsage) => {};
+  const promise = new Promise<ModelUsage>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+it("clears usage on model change and ignores the previous model's late response", async () => {
+  const oldRefresh = deferredUsage();
+  const selected = deferredUsage();
+  usage
+    .mockResolvedValueOnce({
+      status: "available",
+      windows: [{ kind: "five_hour", percentLeft: 18 }],
+    })
+    .mockReturnValueOnce(oldRefresh.promise)
+    .mockReturnValueOnce(selected.promise);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        <ComposerUsage model={{ provider: "first", modelId: "one" }} />,
+      ),
+    );
+    expect(container.textContent).toContain("18% left");
+    await act(async () =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+    await act(async () =>
+      root.render(
+        <ComposerUsage model={{ provider: "second", modelId: "two" }} />,
+      ),
+    );
+    expect(container.textContent).not.toContain("18% left");
+    await act(async () =>
+      selected.resolve({
+        status: "available",
+        windows: [{ kind: "weekly", percentLeft: 74 }],
+      }),
+    );
+    await act(async () =>
+      oldRefresh.resolve({
+        status: "available",
+        windows: [{ kind: "five_hour", percentLeft: 0 }],
+      }),
+    );
+    expect(container.textContent).toContain("74% left");
+    expect(container.textContent).not.toContain("5h");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

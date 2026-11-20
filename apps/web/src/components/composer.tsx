@@ -9,6 +9,7 @@ import { HandsFreeBar } from "@/components/hands-free-bar";
 import { useHandsFree } from "@/features/voice/use-hands-free";
 import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
+import { ComposerUsage } from "@/components/composer-usage";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import type { ResourceSource } from "@plugins/resources/contract";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
@@ -265,43 +266,46 @@ export function Composer({
           </Field>
         </FieldGroup>
       </form>
-      <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        {active.id && (
-          <>
-            <span>{totals.tokens.toLocaleString()} tokens</span>
-            <span>${totals.cost.toFixed(3)}</span>
-            <label className="flex items-center gap-2">
-              <progress
-                aria-label="Context used"
-                max={100}
-                value={Math.min(100, context.percent)}
-                className="h-1 w-16"
-              />
-              {context.percent.toFixed(0)}% context
-            </label>
-          </>
-        )}
-        {git.status && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Current git branch (read only)"
+      <div className="mt-2 mb-3 flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          {active.id && (
+            <>
+              <span>{totals.tokens.toLocaleString()} tokens</span>
+              <span>${totals.cost.toFixed(3)}</span>
+              <label className="flex items-center gap-2">
+                <progress
+                  aria-label="Context used"
+                  max={100}
+                  value={Math.min(100, context.percent)}
+                  className="h-1 w-16"
                 />
-              }
-            >
-              <GitBranch className="size-4.5" data-icon="inline-start" />
-              {git.status.branch ?? `Detached · ${git.status.head}`}
-              {git.status.dirty && " ●"}
-            </TooltipTrigger>
-            <TooltipContent>
-              Switch branches in your terminal for now
-            </TooltipContent>
-          </Tooltip>
-        )}
+                {context.percent.toFixed(0)}% context
+              </label>
+            </>
+          )}
+          {git.status && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label="Current git branch (read only)"
+                  />
+                }
+              >
+                <GitBranch className="size-4.5" data-icon="inline-start" />
+                {git.status.branch ?? `Detached · ${git.status.head}`}
+                {git.status.dirty && " ●"}
+              </TooltipTrigger>
+              <TooltipContent>
+                Switch branches in your terminal for now
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+        <ComposerUsage model={choice.model} />
       </div>
       {git.error && (
         <p role="status" className="mb-2 text-xs text-muted-foreground">

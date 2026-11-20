@@ -13,6 +13,7 @@ import {
   local,
   method,
   serverHost,
+  modelSchema,
   thinkingSchema,
   type Static,
 } from "@alex/app/v1";
@@ -102,6 +103,19 @@ export type ModelInfo = Static<typeof model>;
 export type LoginState = Static<typeof login>;
 export type LoginEvent = Static<typeof event>;
 export type LoginPrompt = Static<typeof prompt>;
+const usageWindow = obj({
+  kind: oneOf(["five_hour", "weekly"]),
+  percentLeft: num({ min: 0, max: 100 }),
+  /** Unix time in milliseconds. */
+  resetsAt: opt(num()),
+});
+const usage = union([
+  obj({ status: lit("unsupported") }),
+  obj({ status: lit("unavailable") }),
+  obj({ status: lit("available"), windows: arr(usageWindow) }),
+]);
+export type UsageWindow = Static<typeof usageWindow>;
+export type ModelUsage = Static<typeof usage>;
 const state = { statuses: arr(provider), models: arr(model), error: str() };
 const methods = {
   setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
@@ -113,9 +127,10 @@ const methods = {
   ),
   /** Fetches every connected provider's catalog now; answers the names of providers that failed. */
   refreshModels: method(undefined, obj({ failed: arr(str()) })),
+  usage: method(modelSchema, usage),
 };
 export const Providers = remote("alex.providers", {
-  version: 3,
+  version: 4,
   params: {},
   hostAddress: serverHost,
   variants: { owner: { state, methods } },
@@ -135,7 +150,7 @@ export const Login = remote("alex.login", {
   },
 });
 export const ProviderData = local("alex.provider-data", {
-  version: 3,
+  version: 4,
   params: {},
   members: { ...state, ...methods },
 });
