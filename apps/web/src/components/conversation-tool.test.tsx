@@ -94,6 +94,35 @@ it("renders edit details.patch through the lazy Pierre component", async () => {
   await act(async () => root.unmount());
   container.remove();
 });
+it("shows parked tools and nested calls as waiting instead of running", () => {
+  const { result: _, nested: _nested, ...tool } = item();
+  const standard = renderToStaticMarkup(
+    <ConversationTool
+      item={{
+        ...tool,
+        call: { ...tool.call, name: "read" },
+        slot: { callId: tool.call.id, name: "read", status: "sleeping" },
+      }}
+      expanded
+    />,
+  );
+  expect(standard).toContain("Waiting…");
+  expect(standard).not.toContain("Running…");
+
+  const codemode = renderToStaticMarkup(
+    <ConversationTool
+      item={{
+        ...tool,
+        slot: { callId: tool.call.id, name: "codemode", status: "waiting" },
+        nested: [{ key: "child", name: "read", args: "{}", status: "waiting" }],
+      }}
+      expanded
+    />,
+  );
+  expect(codemode.match(/Waiting…/g)).toHaveLength(2);
+  expect(codemode).not.toContain("Running…");
+});
+
 describe("codemode presentation", () => {
   it("keeps recent calls and every failure count visible in a successful compact result", () => {
     const html = renderToStaticMarkup(

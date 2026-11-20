@@ -4,11 +4,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import type {
-  EntryRecord,
-  ToolSlot,
-  TranscriptItem,
-} from "@earendil-works/pi-durable";
+import type { EntryRecord, TranscriptItem } from "@earendil-works/pi-durable";
 import type { ModelInfo } from "@plugins/providers/contract";
 import {
   codemodeDetailsValidator,
@@ -18,6 +14,7 @@ import {
 
 type Docs = View["docs"];
 type Live = Docs["pi.live"];
+type ToolSlot = NonNullable<NonNullable<Live>["tools"]>[number];
 // Selectors take one durable document: patches keep unchanged documents, so a component that reads
 // only the inbox or usage doesn't re-render while an answer streams into pi.live.
 export const isBusy = (live: Live) => live?.run !== undefined;
@@ -67,7 +64,7 @@ export type NestedCall = {
   name: string;
   /** Compact JSON of the arguments. */
   args: string;
-  status: "running" | "ok" | "error" | "cancelled";
+  status: "running" | "waiting" | "ok" | "error" | "cancelled";
   durationMs?: number;
   error?: string;
   /** Running output, while live. */
@@ -114,7 +111,13 @@ function nestedCalls(
       name: slot.name,
       args: preview(slot.arguments),
       status:
-        slot.status !== "done" ? "running" : summary?.isError ? "error" : "ok",
+        slot.status === "sleeping" || slot.status === "waiting"
+          ? "waiting"
+          : slot.status !== "done"
+            ? "running"
+            : summary?.isError
+              ? "error"
+              : "ok",
       ...(summary?.durationMs === undefined
         ? {}
         : { durationMs: summary.durationMs }),

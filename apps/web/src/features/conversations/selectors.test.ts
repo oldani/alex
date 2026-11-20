@@ -353,6 +353,16 @@ describe("conversation selectors", () => {
               output: "partial",
             }),
             nested({
+              callId: "cm/c3",
+              parentCallId: "cm",
+              status: "sleeping",
+            }),
+            nested({
+              callId: "cm/c4",
+              parentCallId: "cm",
+              status: "waiting",
+            }),
+            nested({
               callId: "other/c1",
               parentCallId: "other",
               status: "running",
@@ -375,6 +385,8 @@ describe("conversation selectors", () => {
           error: "Missing",
         },
         { key: "cm/c2", status: "running", output: "partial" },
+        { key: "cm/c3", status: "waiting" },
+        { key: "cm/c4", status: "waiting" },
       ],
     });
     const done = view({

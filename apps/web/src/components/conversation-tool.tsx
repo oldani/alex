@@ -1,7 +1,13 @@
 import { lazy, Suspense, useState } from "react";
 import { patchCounts } from "@/features/files/patch";
 const ToolDiff = lazy(() => import("@/features/files/tool-diff"));
-import { CheckIcon, CircleSlashIcon, EllipsisIcon, XIcon } from "lucide-react";
+import {
+  CheckIcon,
+  CircleSlashIcon,
+  ClockIcon,
+  EllipsisIcon,
+  XIcon,
+} from "lucide-react";
 import {
   bool,
   compile,
@@ -93,8 +99,15 @@ export function ImageThumbnail({
     />
   );
 }
+function toolProgress({ slot, result }: ToolItem) {
+  if (result || !slot || slot.status === "done") return undefined;
+  return slot.status === "sleeping" || slot.status === "waiting"
+    ? "waiting"
+    : "running";
+}
 const nestedStatus = {
   running: "running",
+  waiting: "pending",
   error: "error",
   cancelled: "pending",
 } as const;
@@ -103,6 +116,7 @@ function duration(ms: number) {
 }
 const nestedIcons = {
   running: EllipsisIcon,
+  waiting: ClockIcon,
   ok: CheckIcon,
   error: XIcon,
   cancelled: CircleSlashIcon,
@@ -144,7 +158,9 @@ function NestedCalls({
                 <Icon className="size-4.5" />
               </TraceIcon>
               <TraceTitle title={`${call.name} ${call.args}`}>
-                <span className="sr-only">{call.status}: </span>
+                {call.status !== "waiting" && (
+                  <span className="sr-only">{call.status}: </span>
+                )}
                 {call.name}{" "}
                 {expanded || call.args.length <= 80
                   ? call.args
@@ -153,9 +169,11 @@ function NestedCalls({
               <TraceDescription>
                 {call.status === "cancelled"
                   ? "cancelled"
-                  : call.durationMs !== undefined
-                    ? duration(call.durationMs)
-                    : null}
+                  : call.status === "waiting"
+                    ? "Waiting…"
+                    : call.durationMs !== undefined
+                      ? duration(call.durationMs)
+                      : null}
               </TraceDescription>
             </TraceLine>
             {expanded && call.error && (
@@ -208,7 +226,7 @@ function isArtifactWrite(name: string) {
 function CodemodeTool({ item, expanded }: ToolProps) {
   const error = item.result?.isError ?? false;
   const [open, setOpen] = useState(expanded || error);
-  const running = !!item.slot && item.slot.status !== "done" && !item.result;
+  const progress = toolProgress(item);
   const calls = item.nested ?? [];
   const failed = calls.filter((call) => call.status === "error").length;
   // The script's writes and edits, each shown as the version it wrote.
@@ -287,7 +305,7 @@ function CodemodeTool({ item, expanded }: ToolProps) {
             ))}
           </ul>
         )}
-        {!item.result && !running && (
+        {!item.result && !progress && (
           <p className="text-sm">
             {item.slot?.status === "done"
               ? "Tool ended without a result"
@@ -307,8 +325,8 @@ function CodemodeTool({ item, expanded }: ToolProps) {
             className="text-base"
             {...(error || failed
               ? { status: "error" }
-              : running
-                ? { status: "running" }
+              : progress
+                ? { status: progress === "waiting" ? "pending" : "running" }
                 : {})}
           >
             <TraceTitle>{title}</TraceTitle>
@@ -317,8 +335,10 @@ function CodemodeTool({ item, expanded }: ToolProps) {
                 <Badge variant="destructive">{failed} failed</Badge>
               </TraceDescription>
             )}
-            {running ? (
-              <TraceDescription>Running…</TraceDescription>
+            {progress ? (
+              <TraceDescription>
+                {progress === "waiting" ? "Waiting…" : "Running…"}
+              </TraceDescription>
             ) : (
               item.result?.durationMs !== undefined && (
                 <TraceDescription>
@@ -372,7 +392,8 @@ export function ConversationTool(props: ToolProps) {
 }
 
 function StandardTool({ item, expanded }: ToolProps) {
-  const running = !!item.slot && item.slot.status !== "done" && !item.result;
+  const progress = toolProgress(item);
+  const active = progress !== undefined;
   const error = item.result?.isError ?? false;
   const info = parsedDetails(item.result?.details ?? item.slot?.details);
   const notes = diagnostics.check(item.data)
@@ -401,19 +422,22 @@ function StandardTool({ item, expanded }: ToolProps) {
     <Trace>
       {/* Re-keyed so a new default (expand all, finished, failed) overrides the local choice. */}
       <TraceCollapsible
-        key={`${expanded}:${running}:${error}`}
-        defaultOpen={expanded || running || error}
+        key={`${expanded}:${active}:${error}`}
+        defaultOpen={expanded || active || error}
       >
         <TraceCollapsibleTrigger>
           <TraceLine
             className="text-base"
             {...(error
               ? { status: "error" }
-              : running
-                ? { status: "running" }
+              : progress
+                ? { status: progress === "waiting" ? "pending" : "running" }
                 : {})}
           >
             <TraceTitle>{title}</TraceTitle>
+            {progress === "waiting" && (
+              <TraceDescription>Waiting…</TraceDescription>
+            )}
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -426,11 +450,11 @@ function StandardTool({ item, expanded }: ToolProps) {
               {output && ` · ${output.split("\n").length} lines returned`}
             </p>
           )}
-          {item.call.name === "edit" && info.patch && !running ? (
+          {item.call.name === "edit" && info.patch && !active ? (
             <Suspense fallback={<p>Loading diff…</p>}>
               <ToolDiff kind="patch" patch={info.patch} />
             </Suspense>
-          ) : item.call.name === "write" && !running ? (
+          ) : item.call.name === "write" && !active ? (
             <Suspense fallback={<p>Loading file…</p>}>
               <ToolDiff kind="file" path={path} content={content} />
             </Suspense>
@@ -491,9 +515,9 @@ function StandardTool({ item, expanded }: ToolProps) {
               ))}
             </ul>
           )}
-          {!output && !item.result && (
+          {!output && !item.result && progress !== "waiting" && (
             <p className="text-sm">
-              {running
+              {active
                 ? "Running…"
                 : item.slot?.status === "done"
                   ? "Tool ended without a result"

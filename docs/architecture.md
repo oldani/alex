@@ -30,7 +30,8 @@ The [`chat` plugin](../apps/backend/plugins/chat) exposes conversation-wide
 state through `Chat` and branch history through `Transcript`. The browser
 outbox retries `Chat.send` with the same request ID, so a dropped reply does
 not admit the message twice. The worker stores the draft so it follows the
-owner between devices.
+owner between devices. The transcript shows a parked tool call as waiting,
+not running or finished.
 
 `alex.branches` records the branches and which one receives the next message.
 Conversation 1 holds the shared metadata in `alex.conversation`, even when

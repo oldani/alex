@@ -108,7 +108,7 @@ const diagnostic = obj({
 const slotFields = {
   callId: str(),
   name: str(),
-  status: oneOf(["pending", "running", "done"]),
+  status: oneOf(["pending", "running", "sleeping", "waiting", "done"]),
   output: opt(str()),
   details: opt(json),
   diagnostics: opt(arr(diagnostic)),
