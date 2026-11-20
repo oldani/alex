@@ -563,8 +563,8 @@ Files under `apps/web/src/features/voice/`.
 - It sets `navigator.audioSession.type = "play-and-record"` when
   `navigator.audioSession` exists (Safari 16.4+), so iOS keeps playback on
   the speaker while recording.
-- It loads the worklet with `context.audioWorklet.addModule(new
-  URL("./capture-worklet.ts", import.meta.url))`, which Vite emits as an
+- It loads the worklet with `context.audioWorklet.addModule`. A Vite
+  `?worker&url` import compiles the TypeScript into a same-origin JavaScript
   asset that `script-src 'self'` allows.
 - The worklet downsamples from `context.sampleRate` to 16 kHz by averaging
   each output sample's input span, converts to PCM16, and posts 1,600-sample
@@ -655,7 +655,9 @@ The transitions:
 | any but `failed`      | `run { running: false, outcome }`   | `tone("done")`. If `outcome` is set and the phase is `listening` or `working`: `speaking` with `speak(outcome)` and `lastSpoken = outcome`. In `hearing` or `pending`, the outcome is dropped, because the owner is talking. |
 
 - "`listening`/`working`" means `working` if `running`, else `listening`.
-- An `empty` transcript never arrives (the helper drops them).
+- An empty transcript never arrives (the helper drops it). If recognition
+  returns nothing after speech ends, the page returns to listening after
+  four seconds, or resumes the countdown for text already recognized.
 - A transcript that arrives in any phase but `hearing` is treated as if
   `hearing { carry: "" }` came first.
 - Every `speak` effect, and the `speaking` phase it starts, uses `nextId`.

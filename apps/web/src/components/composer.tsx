@@ -4,7 +4,9 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, GitBranch, X } from "lucide-react";
+import { ArrowUp, AudioLines, GitBranch, X } from "lucide-react";
+import { HandsFreeBar } from "@/components/hands-free-bar";
+import { useHandsFree } from "@/features/voice/use-hands-free";
 import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
 import type { ResourcesState } from "@/features/composer/use-resources";
@@ -53,6 +55,7 @@ export function Composer({
   source: ResourceSource;
   resources: ResourcesState;
 }) {
+  const handsFree = useHandsFree({ active, send: submit, disabledReason });
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
   useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
@@ -181,6 +184,9 @@ export function Composer({
           anchor={inputRef}
         />
       )}
+      {handsFree.phase && (
+        <HandsFreeBar {...handsFree} phase={handsFree.phase} />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -229,6 +235,20 @@ export function Composer({
                     triggerRef={choice.modelPickerTrigger}
                     triggerClassName="text-base"
                   />
+                  {active.id && (
+                    <Button
+                      type="button"
+                      variant={handsFree.on ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      className="rounded-full pointer-coarse:size-11"
+                      aria-label="Hands-free"
+                      title="Hands-free"
+                      aria-pressed={handsFree.on}
+                      onClick={handsFree.toggle}
+                    >
+                      <AudioLines className="size-4.5" />
+                    </Button>
+                  )}
                   <Button
                     type="submit"
                     size="icon-sm"
