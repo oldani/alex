@@ -11,10 +11,20 @@ import type { SendMode } from "@/features/conversations/commands";
 import { failure, toItems } from "@/features/conversations/selectors";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
 import { useOptionalHold } from "@/lib/chord";
+import type { Mode } from "./machine";
 import { HandsFreeSession } from "./session";
 
 const empty = () => undefined;
 const unsubscribe = () => () => {};
+const modeKey = "alex.voice.mode";
+
+function savedMode(): Mode {
+  try {
+    return localStorage.getItem(modeKey) === "push" ? "push" : "wake";
+  } catch {
+    return "wake"; // Storage can be unavailable in private mode.
+  }
+}
 
 function readRun(active: ActiveConversation) {
   const transcript = active.replica?.getSnapshot().transcript;
@@ -41,6 +51,7 @@ export function useHandsFree({
   disabledReason: string;
 }) {
   const [session, setSession] = useState<HandsFreeSession | null>(null);
+  const [mode, setMode] = useState(savedMode);
   const snapshot = useSyncExternalStore(
     session?.subscribe ?? unsubscribe,
     session?.getSnapshot ?? empty,
@@ -93,16 +104,30 @@ export function useHandsFree({
     if (!active.id || document.hidden) return;
     session?.dispose();
     const { running, answer } = readRun(active);
-    const next = new HandsFreeSession(running, answer?.key, () => {
+    const next = new HandsFreeSession(mode, running, answer?.key, () => {
       setSession((current) => (current === next ? null : current));
     });
     setSession(next);
     void next.start();
   }
 
+  function choose(next: Mode) {
+    try {
+      localStorage.setItem(modeKey, next);
+    } catch {
+      /* Keep the choice for this session. */
+    }
+    setMode(next);
+    session?.dispatch({ type: "mode", mode: next });
+  }
+
   return {
     on: Boolean(session),
     phase,
+    mode,
+    talking: snapshot?.state.talking ?? false,
+    setMode: choose,
+    talk: (on: boolean) => session?.dispatch({ type: "talk", on }),
     level: snapshot?.level ?? 0,
     unsent: snapshot?.state.unsent ?? "",
     toggle: session ? off : start,

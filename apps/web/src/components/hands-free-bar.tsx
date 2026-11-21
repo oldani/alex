@@ -1,8 +1,17 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { Phase } from "@/features/voice/machine";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { Mode, Phase } from "@/features/voice/machine";
 
-function status(phase: Phase) {
+const modes: Array<[Mode, string]> = [
+  ["wake", "Wake word"],
+  ["push", "Push to talk"],
+];
+
+function status(phase: Phase, mode: Mode, talking: boolean) {
+  const idle = mode === "wake" ? "Say “Alex…”" : "Ready";
+  if (talking && phase.kind !== "preparing" && phase.kind !== "failed")
+    return "Listening…";
   switch (phase.kind) {
     case "preparing": {
       const labels = {
@@ -17,9 +26,9 @@ function status(phase: Phase) {
         : label;
     }
     case "listening":
-      return "Listening";
+      return idle;
     case "hearing":
-      return "Listening…";
+      return phase.addressed ? "Listening…" : idle;
     case "pending":
       return "Sending…";
     case "working":
@@ -33,6 +42,10 @@ function status(phase: Phase) {
 
 export function HandsFreeBar({
   phase,
+  mode,
+  talking,
+  setMode,
+  talk,
   level,
   unsent,
   off,
@@ -41,6 +54,10 @@ export function HandsFreeBar({
   retry,
 }: {
   phase: Phase;
+  mode: Mode;
+  talking: boolean;
+  setMode: (mode: Mode) => void;
+  talk: (on: boolean) => void;
   level: number;
   unsent: string;
   off: () => void;
@@ -75,9 +92,11 @@ export function HandsFreeBar({
       >
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant="secondary" className="h-auto whitespace-normal">
-            {status(phase)}
+            {status(phase, mode, talking)}
           </Badge>
-          {(phase.kind === "listening" || phase.kind === "hearing") && (
+          {(mode === "push"
+            ? talking
+            : phase.kind === "listening" || phase.kind === "hearing") && (
             <progress
               aria-hidden="true"
               className="h-1.5 w-16 accent-foreground"
@@ -106,7 +125,64 @@ export function HandsFreeBar({
           </p>
         ) : null}
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-1">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+        {mode === "push" &&
+          phase.kind !== "preparing" &&
+          phase.kind !== "failed" && (
+            <Button
+              type="button"
+              variant={talking ? "default" : "secondary"}
+              size="sm"
+              className="touch-none pointer-coarse:min-h-11"
+              aria-pressed={talking}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                talk(true);
+              }}
+              onPointerUp={() => talk(false)}
+              onPointerCancel={() => talk(false)}
+              onLostPointerCapture={() => talk(false)}
+              onKeyDown={(event) => {
+                if (
+                  (event.key === " " || event.key === "Enter") &&
+                  !event.repeat
+                ) {
+                  event.preventDefault();
+                  talk(true);
+                }
+              }}
+              onKeyUp={(event) => {
+                if (event.key === " " || event.key === "Enter") talk(false);
+              }}
+              onBlur={() => talk(false)}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              {talking ? "Release to send" : "Hold to talk"}
+            </Button>
+          )}
+        {phase.kind !== "failed" && (
+          <ToggleGroup
+            aria-label="How to talk"
+            size="sm"
+            spacing={0}
+            variant="outline"
+            value={[mode]}
+            onValueChange={([next]) => {
+              if (next === "wake" || next === "push") setMode(next);
+            }}
+          >
+            {modes.map(([value, label]) => (
+              <ToggleGroupItem
+                key={value}
+                value={value}
+                className="pointer-coarse:min-h-11"
+              >
+                {label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
         {actions.map(([label, action]) => (
           <Button
             key={label}

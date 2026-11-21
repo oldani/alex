@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import type { Phase } from "@/features/voice/machine";
+import type { Mode, Phase } from "@/features/voice/machine";
 import { HandsFreeBar } from "./hands-free-bar";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -13,14 +13,19 @@ afterEach(async () => {
   container.remove();
 });
 
-async function render(phase: Phase) {
+async function render(phase: Phase, mode: Mode = "wake") {
   document.body.append(container);
   root = createRoot(container);
   const cancel = vi.fn();
+  const talk = vi.fn();
   await act(async () =>
     root.render(
       <HandsFreeBar
         phase={phase}
+        mode={mode}
+        talking={false}
+        setMode={() => {}}
+        talk={talk}
         level={0.1}
         unsent=""
         cancel={cancel}
@@ -30,39 +35,51 @@ async function render(phase: Phase) {
       />,
     ),
   );
-  return cancel;
+  return { cancel, talk };
 }
+
+const modes = ["Wake word", "Push to talk"];
 
 const phases: Array<[Phase, string, string[]]> = [
   [
     { kind: "preparing", stage: "build" },
     "Building the voice helper…",
-    ["Off"],
+    [...modes, "Off"],
   ],
   [
     { kind: "preparing", stage: "download", progress: 0.42 },
     "Downloading voice models… 42%",
-    ["Off"],
+    [...modes, "Off"],
   ],
-  [{ kind: "preparing", stage: "compile" }, "Preparing voice models…", ["Off"]],
+  [
+    { kind: "preparing", stage: "compile" },
+    "Preparing voice models…",
+    [...modes, "Off"],
+  ],
   [
     { kind: "preparing", stage: "connecting" },
     "Connecting hands-free…",
-    ["Off"],
+    [...modes, "Off"],
   ],
-  [{ kind: "listening" }, "Listening", ["Off"]],
+  [{ kind: "listening" }, "Say “Alex…”", [...modes, "Off"]],
   [
-    { kind: "hearing", carry: "", voicing: true, awaiting: 0 },
+    {
+      kind: "hearing",
+      carry: "",
+      voicing: true,
+      awaiting: 0,
+      addressed: true,
+    },
     "Listening…",
-    ["Off"],
+    [...modes, "Off"],
   ],
   [
     { kind: "pending", text: "rename the hook", deadline: 1500 },
     "Sending…",
-    ["Cancel"],
+    [...modes, "Cancel"],
   ],
-  [{ kind: "working" }, "Agent working…", ["Off"]],
-  [{ kind: "speaking", id: "one" }, "Speaking…", ["Stop"]],
+  [{ kind: "working" }, "Agent working…", [...modes, "Off"]],
+  [{ kind: "speaking", id: "one" }, "Speaking…", [...modes, "Stop"]],
   [
     { kind: "failed", message: "Couldn't open the microphone." },
     "Couldn't open the microphone.",
@@ -88,7 +105,7 @@ it.each(phases)("shows the controls for %j", async (phase, label, buttons) => {
 });
 
 it("shows the transcript and lets the owner cancel", async () => {
-  const cancel = await render({
+  const { cancel } = await render({
     kind: "pending",
     text: "rename the hook",
     deadline: 1500,
@@ -96,6 +113,25 @@ it("shows the transcript and lets the owner cancel", async () => {
   expect(container.querySelector('[role="status"]')?.textContent).toContain(
     "rename the hook",
   );
-  await act(async () => container.querySelector("button")?.click());
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Cancel",
+  );
+  await act(async () => button?.click());
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("talks only while the owner holds the button", async () => {
+  const { talk } = await render({ kind: "working" }, "push");
+  const hold = container.querySelector("button");
+  expect(hold?.textContent).toBe("Hold to talk");
+  const press = (type: string) =>
+    act(async () => {
+      hold?.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1 }),
+      );
+    });
+  await press("pointerdown");
+  expect(talk).toHaveBeenLastCalledWith(true);
+  await press("pointerup");
+  expect(talk).toHaveBeenLastCalledWith(false);
 });

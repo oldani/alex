@@ -44,7 +44,7 @@ function fixture(ready = Promise.resolve()) {
     wakeLock: () => wake.promise,
     nextId,
   };
-  const session = new HandsFreeSession(false, undefined, takenOver, io);
+  const session = new HandsFreeSession("push", false, undefined, takenOver, io);
   session.setActions({ send, stop, blocked: false });
   function frame(value: ServerFrame) {
     peer?.frame(value);
@@ -82,8 +82,12 @@ it("sends a pending utterance once, steers, handles a run ending, and plays its 
   expect(f.socket.audio).not.toHaveBeenCalled();
   f.frame({ type: "ready" });
   f.mic()?.frame(pcm);
+  expect(f.socket.audio).toHaveBeenLastCalledWith(new ArrayBuffer(2));
+  expect(f.socket.audio.mock.lastCall?.[0]).not.toBe(pcm);
+  f.session.dispatch({ type: "talk", on: true });
+  f.mic()?.frame(pcm);
   f.mic()?.level(0.1);
-  expect(f.socket.audio).toHaveBeenCalledWith(pcm);
+  expect(f.socket.audio).toHaveBeenLastCalledWith(pcm);
   expect(f.session.getSnapshot().level).toBe(0.1);
   f.utterance("first");
   await vi.advanceTimersByTimeAsync(500);

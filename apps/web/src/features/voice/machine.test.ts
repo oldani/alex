@@ -1,9 +1,9 @@
 import type { ServerFrame } from "@plugins/voice/contract";
 import { expect, it } from "vitest";
-import { type Event, initialState, step } from "./machine";
+import { type Event, initialState, type Mode, step } from "./machine";
 
-function voice(running = false) {
-  let state = initialState(running);
+function voice(running = false, mode: Mode = "push") {
+  let state = initialState(mode, running);
   function fire(event: Event, now = 0, id = "speech-1") {
     const next = step(state, event, now, () => id);
     state = next.state;
@@ -165,10 +165,49 @@ it("compares the answer key at the run boundary and distinguishes failure from a
 });
 
 it("only allocates a speech id when it speaks", () => {
-  const state = initialState(false);
+  const state = initialState("wake", false);
   expect(() =>
     step(state, { type: "server", frame: { type: "ready" } }, 0, () => {
       throw new Error("no speech");
     }),
   ).not.toThrow();
+});
+
+it("in wake mode, acts only on turns addressed to Alex and keeps speaking over other voices", () => {
+  const { fire, server, utterance } = voice(true, "wake");
+  expect(utterance("can you pass the salt").state.phase.kind).toBe("working");
+  expect(utterance("Hey Alex, rename the hook.").state.phase).toMatchObject({
+    kind: "pending",
+    text: "rename the hook.",
+  });
+  fire({ type: "tick" }, 1500);
+  utterance("Alex.");
+  expect(utterance("add a test").state.phase).toMatchObject({
+    kind: "pending",
+    text: "add a test",
+  });
+  fire({ type: "cancel" });
+  fire({
+    type: "run",
+    running: false,
+    failed: false,
+    answer: { key: "new", text: "Renamed it." },
+  });
+  expect(server({ type: "speech_start" }).effects).toEqual([]);
+  expect(utterance("Alexandra, stop").state.phase.kind).toBe("speaking");
+  expect(utterance("alex stop").effects).toEqual([
+    { type: "silence" },
+    { type: "stop_run" },
+  ]);
+});
+
+it("in push mode, pressing Talk interrupts the answer", () => {
+  const { fire } = voice(true);
+  fire({ type: "run", running: false, failed: false });
+  const result = fire({ type: "talk", on: true });
+  expect(result.effects).toEqual([{ type: "silence" }]);
+  expect(result.state).toMatchObject({
+    talking: true,
+    phase: { kind: "listening" },
+  });
 });

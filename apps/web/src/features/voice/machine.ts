@@ -1,6 +1,18 @@
 import type { ServerFrame } from "@plugins/voice/contract";
 import { DEFAULT_ANSWER, speechText } from "./speech-text";
 
+/** `wake`: only turns that start with the wake word count. `push`: only audio while the owner holds Talk. */
+export type Mode = "wake" | "push";
+
+const WAKE_WORD =
+  /^[\s\p{P}]*(?:(?:hey|ok|okay)[\s\p{P}]+)?(?:alex|alix|aleks)(?![\p{L}\p{N}])[\s\p{P}]*/iu;
+
+/** The rest of an utterance addressed to Alex, or `undefined` when it isn't. */
+export function afterWakeWord(text: string) {
+  const match = WAKE_WORD.exec(text);
+  return match ? text.slice(match[0].length).trim() : undefined;
+}
+
 export type Phase =
   | {
       kind: "preparing";
@@ -8,7 +20,14 @@ export type Phase =
       progress?: number;
     }
   | { kind: "listening" }
-  | { kind: "hearing"; carry: string; voicing: boolean; awaiting: number }
+  | {
+      kind: "hearing";
+      carry: string;
+      voicing: boolean;
+      awaiting: number;
+      /** Whether this turn is for Alex: always in push mode, after the wake word in wake mode. */
+      addressed: boolean;
+    }
   | { kind: "pending"; text: string; deadline: number }
   | { kind: "working" }
   | { kind: "speaking"; id: string }
@@ -16,6 +35,9 @@ export type Phase =
 
 export type State = {
   phase: Phase;
+  mode: Mode;
+  /** Push mode: the owner is holding Talk. */
+  talking: boolean;
   running: boolean;
   answerAtStart: string | undefined;
   lastSpoken: string | null;
@@ -36,7 +58,9 @@ export type Event =
       answer?: { key: string; text: string };
       failed: boolean;
     }
-  | { type: "played" };
+  | { type: "played" }
+  | { type: "mode"; mode: Mode }
+  | { type: "talk"; on: boolean };
 
 type Effect =
   | { type: "send"; text: string }
@@ -50,9 +74,15 @@ type Transition = {
   effects?: Effect[];
 };
 
-export function initialState(running: boolean, answerAtStart?: string): State {
+export function initialState(
+  mode: Mode,
+  running: boolean,
+  answerAtStart?: string,
+): State {
   return {
     phase: { kind: "preparing", stage: "connecting" },
+    mode,
+    talking: false,
     running,
     answerAtStart,
     lastSpoken: null,
@@ -91,8 +121,10 @@ export function step(
       },
     );
   };
-  const pending = (text: string) =>
-    change(text ? { kind: "pending", text, deadline: now + 1500 } : idle());
+  const pending = (text: string, effects: Effect[] = []) =>
+    change(text ? { kind: "pending", text, deadline: now + 1500 } : idle(), {
+      effects,
+    });
 
   switch (event.type) {
     case "connecting":
@@ -115,6 +147,15 @@ export function step(
         : unchanged;
     case "played":
       return phase.kind === "speaking" ? change(idle()) : unchanged;
+    case "mode":
+      return state.mode === event.mode
+        ? unchanged
+        : change(phase, { patch: { mode: event.mode, talking: false } });
+    case "talk":
+      if (state.mode !== "push" || state.talking === event.on) return unchanged;
+      return event.on && phase.kind === "speaking"
+        ? change(idle(), { patch: { talking: true }, effects: [silence] })
+        : change(phase, { patch: { talking: event.on } });
     case "tick":
       if (phase.kind !== "pending" || now < phase.deadline) return unchanged;
       if (event.blocked)
@@ -189,12 +230,16 @@ export function step(
             return unchanged;
           if (phase.kind === "hearing")
             return change({ ...phase, voicing: true });
+          // Speech that may not be for Alex shouldn't cut off the answer; the wake word does.
+          if (phase.kind === "speaking" && state.mode === "wake")
+            return unchanged;
           return change(
             {
               kind: "hearing",
               carry: phase.kind === "pending" ? phase.text : "",
               voicing: true,
               awaiting: 0,
+              addressed: state.mode === "push" || phase.kind === "pending",
             },
             { effects: phase.kind === "speaking" ? [silence] : [] },
           );
@@ -205,8 +250,35 @@ export function step(
         case "transcript": {
           if (phase.kind === "failed" || phase.kind === "preparing")
             return unchanged;
-          const text = frame.text.trim();
-          if (!text) return unchanged;
+          const heard = frame.text.trim();
+          if (!heard) return unchanged;
+          const hearing = phase.kind === "hearing" ? phase : undefined;
+          // VAD may have heard the next phrase while recognition was still working on this one.
+          const more = hearing
+            ? hearing.awaiting > 1 ||
+              (hearing.awaiting === 1 && hearing.voicing)
+            : false;
+          const awaiting = Math.max(0, (hearing?.awaiting ?? 0) - 1);
+          const addressed =
+            hearing?.addressed ??
+            (state.mode === "push" || phase.kind === "pending");
+          const text = addressed ? heard : afterWakeWord(heard);
+          if (text === undefined)
+            return hearing
+              ? change(more ? { ...hearing, awaiting } : idle())
+              : unchanged;
+          const hush: Effect[] = phase.kind === "speaking" ? [silence] : [];
+          if (!text)
+            return change(
+              {
+                kind: "hearing",
+                carry: "",
+                voicing: hearing?.voicing ?? false,
+                awaiting,
+                addressed: true,
+              },
+              { effects: hush },
+            );
           const command = text
             .replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "")
             .toLowerCase();
@@ -214,23 +286,26 @@ export function step(
             case "stop":
               return change(idle(), {
                 patch: { stoppedByVoice: state.running, unsent: "" },
-                effects: [{ type: "stop_run" }],
+                effects: [...hush, { type: "stop_run" }],
               });
             case "cancel":
-              return change(idle(), { patch: { unsent: "" } });
+              return change(idle(), {
+                patch: { unsent: "" },
+                effects: hush,
+              });
             case "repeat":
               return state.lastSpoken
                 ? speak(state.lastSpoken)
-                : change(idle());
+                : change(idle(), { effects: hush });
           }
-          if (phase.kind !== "hearing") return pending(text);
-          const appended = phase.carry ? `${phase.carry} ${text}` : text;
-          // VAD may have heard the next phrase while recognition was still working on this one.
-          if (phase.awaiting > 1 || (phase.awaiting === 1 && phase.voicing))
+          if (!hearing) return pending(text, hush);
+          const appended = hearing.carry ? `${hearing.carry} ${text}` : text;
+          if (more)
             return change({
-              ...phase,
+              ...hearing,
               carry: appended,
-              awaiting: phase.awaiting - 1,
+              awaiting,
+              addressed: true,
             });
           return pending(appended);
         }

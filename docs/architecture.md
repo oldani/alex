@@ -126,6 +126,14 @@ browser and a macOS helper. A separate process lets Alex reclaim the model
 memory when the helper exits and keeps a Core ML crash from taking down the
 server. Only submitted transcriptions become conversation history.
 
+Hands-free has two listening modes, chosen in its bar and saved in the
+browser. With the wake word (the default), only turns that start with
+"Alex" or "Hey Alex" count; the page drops the name before sending, and
+other speech neither sends nor interrupts Alex's spoken answer. With push to
+talk, the page sends the microphone only while the owner holds Talk and
+sends silence otherwise, so the helper's voice detection still ends each
+utterance.
+
 ## Tests run real processes
 
 Most backend tests in `apps/backend/test/` run the server and conversation

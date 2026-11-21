@@ -1,5 +1,11 @@
 import { startCapture } from "./capture";
-import { type Event, initialState, type State, step } from "./machine";
+import {
+  type Event,
+  initialState,
+  type Mode,
+  type State,
+  step,
+} from "./machine";
 import { Player } from "./player";
 import { VoiceSocket } from "./socket";
 import type { SendMode } from "@/features/conversations/commands";
@@ -59,12 +65,16 @@ export class HandsFreeSession {
   #timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
+    mode: Mode,
     running: boolean,
     answerKey: string | undefined,
     private readonly takenOver: () => void,
     private readonly io = browser,
   ) {
-    this.#snapshot = { state: initialState(running, answerKey), level: 0 };
+    this.#snapshot = {
+      state: initialState(mode, running, answerKey),
+      level: 0,
+    };
   }
 
   getSnapshot = () => this.#snapshot;
@@ -86,8 +96,14 @@ export class HandsFreeSession {
       const audio = this.io.audio(
         {
           frame: (pcm) => {
-            if (this.#snapshot.state.phase.kind !== "preparing")
-              this.#socket?.audio(pcm);
+            const { phase, mode, talking } = this.#snapshot.state;
+            if (phase.kind === "preparing") return;
+            // Between presses, push-to-talk sends silence so the helper's VAD still ends the utterance.
+            this.#socket?.audio(
+              mode === "push" && !talking
+                ? new ArrayBuffer(pcm.byteLength)
+                : pcm,
+            );
           },
           level: (level) => {
             if (!signal.aborted && level !== this.#snapshot.level)
