@@ -126,13 +126,16 @@ browser and a macOS helper. A separate process lets Alex reclaim the model
 memory when the helper exits and keeps a Core ML crash from taking down the
 server. Only submitted transcriptions become conversation history.
 
-Hands-free has two listening modes, chosen in its bar and saved in the
-browser. With the wake word (the default), only turns that start with
-"Alex" or "Hey Alex" count; the page drops the name before sending, and
-other speech neither sends nor interrupts Alex's spoken answer. With push to
-talk, the page sends the microphone only while the owner holds Talk and
-sends silence otherwise, so the helper's voice detection still ends each
-utterance.
+While hands-free is on, a dock replaces the message box: large captions of
+what the owner said and what Alex is saying, one Talk button, the listening
+mode, and Type instead, which turns hands-free off. There are two listening
+modes, saved in the browser. With the wake word (the default), only turns
+that start with "Alex" or "Hey Alex" count; the page drops the name before
+sending, and other speech neither sends nor interrupts Alex's spoken answer.
+A tap on Talk skips the name for one turn, and a tap while Alex speaks stops
+it. With push to talk, the page sends the microphone only while the owner
+holds Talk and sends silence otherwise, so the helper's voice detection still
+ends each utterance.
 
 ## Tests run real processes
 

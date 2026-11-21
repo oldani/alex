@@ -5,7 +5,7 @@ import {
   useServerDraft,
 } from "@/features/composer/use-server-draft";
 import { ArrowUp, AudioLines, GitBranch, X } from "lucide-react";
-import { HandsFreeBar } from "@/components/hands-free-bar";
+import { HandsFreeDock } from "@/components/hands-free-dock";
 import { useHandsFree } from "@/features/voice/use-hands-free";
 import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
@@ -186,9 +186,18 @@ export function Composer({
         />
       )}
       {handsFree.phase && (
-        <HandsFreeBar {...handsFree} phase={handsFree.phase} />
+        <HandsFreeDock
+          {...handsFree}
+          phase={handsFree.phase}
+          typeInstead={() => {
+            handsFree.off();
+            requestAnimationFrame(() => inputRef.current?.focus());
+          }}
+        />
       )}
+      {/* Hidden, not unmounted, while the dock replaces it: the draft and the input's anchors stay. */}
       <form
+        hidden={Boolean(handsFree.phase)}
         onSubmit={(event) => {
           event.preventDefault();
           void send();

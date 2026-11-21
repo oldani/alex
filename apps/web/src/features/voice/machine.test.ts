@@ -201,6 +201,17 @@ it("in wake mode, acts only on turns addressed to Alex and keeps speaking over o
   ]);
 });
 
+it("in wake mode, a tap on Talk skips the wake word for one turn", () => {
+  const { fire, utterance } = voice(false, "wake");
+  fire({ type: "talk", on: true });
+  expect(utterance("rename the hook").state).toMatchObject({
+    talking: false,
+    phase: { kind: "pending", text: "rename the hook" },
+  });
+  fire({ type: "cancel" });
+  expect(utterance("rename the hook").state.phase.kind).toBe("listening");
+});
+
 it("in push mode, pressing Talk interrupts the answer", () => {
   const { fire } = voice(true);
   fire({ type: "run", running: false, failed: false });
