@@ -84,11 +84,11 @@ export function HandsFreeBar({
       actions.push(["Off", off]);
   }
   return (
-    <div className="relative mb-2 flex min-w-0 items-center gap-2 overflow-hidden rounded-xl border bg-muted/30 py-1 pe-1 ps-3">
+    <div className="relative mb-2 flex min-w-0 flex-wrap items-center gap-x-2 overflow-hidden rounded-xl border bg-muted/30 py-1 pe-1 ps-3">
       <div
         role="status"
         aria-live="polite"
-        className="flex min-w-0 flex-1 flex-col items-start gap-1 py-1"
+        className="flex min-w-48 flex-1 flex-col items-start gap-1 py-1"
       >
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
           <Badge variant="secondary" className="h-auto whitespace-normal">
@@ -125,7 +125,7 @@ export function HandsFreeBar({
           </p>
         ) : null}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+      <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1">
         {mode === "push" &&
           phase.kind !== "preparing" &&
           phase.kind !== "failed" && (
