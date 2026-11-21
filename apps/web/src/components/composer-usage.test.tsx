@@ -48,6 +48,7 @@ it("clears usage on model change and ignores the previous model's late response"
       ),
     );
     expect(container.textContent).toBe("18% left");
+    expect(container.querySelector("progress")?.position).toBe(0.18);
     expect(document.body.textContent).not.toContain("60% left");
     await act(async () => container.querySelector("button")?.click());
     expect(document.body.textContent).toContain("5h: 18% left");

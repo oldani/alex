@@ -119,6 +119,14 @@ function UsageReadout({
           }
           className="text-muted-foreground tabular-nums"
         >
+          {hourly && (
+            <progress
+              aria-hidden="true"
+              max={100}
+              value={hourly.percentLeft}
+              className="h-1 w-16"
+            />
+          )}
           {remaining ?? "Usage details"}
         </PopoverTrigger>
         <PopoverContent side="top" align="start">
