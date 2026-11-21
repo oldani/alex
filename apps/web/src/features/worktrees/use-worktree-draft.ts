@@ -27,6 +27,7 @@ export function useWorktreeDraft(options: {
   const base = draft.base ?? git.branches?.current ?? "";
   const branch = draft.branch ?? defaultBranch;
   return {
+    nextId,
     available: options.available,
     enabled,
     base,
@@ -72,6 +73,7 @@ export function useWorktreeDraft(options: {
       setError(reason);
     },
     reset() {
+      setNextId(uuidv7());
       setDraft({});
       setError("");
     },

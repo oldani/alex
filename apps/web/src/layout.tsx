@@ -29,6 +29,9 @@ import { NewConversationPage } from "@/pages/new-conversation-page";
 import { ConversationPage } from "@/pages/conversation-page";
 import { ConversationFilesProvider } from "@/features/files/use-conversation-files";
 import { ArtifactsProvider } from "@/features/artifacts/use-artifacts";
+import { HandsFreeProvider } from "@/features/voice/hands-free-provider";
+import { PanelButtons } from "@/features/files/panel-buttons";
+import { isFilesView, usePanel } from "@/lib/panel";
 import { NotFound } from "@/pages/not-found";
 import type { Overlay, OverlayBinding } from "@/lib/overlay";
 
@@ -91,6 +94,9 @@ export function Layout() {
     active.conversation && !active.starting
       ? active.conversation.id
       : undefined;
+  const { panel } = usePanel();
+  const draftProject =
+    !active.id && !ws.project?.missing ? ws.project : undefined;
   const waiting = list.conversations.filter((row) => row.status === "waiting");
   const titles = useMemo(
     () => new Map(list.conversations.map((row) => [row.id, row.title])),
@@ -154,7 +160,16 @@ export function Layout() {
         onOpen={open}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
-        <ConversationFilesProvider id={held}>
+        <ConversationFilesProvider
+          folder={
+            held
+              ? { kind: "conversation", id: held }
+              : draftProject
+                ? { kind: "project", id: draftProject.id }
+                : undefined
+          }
+          watching={Boolean(panel && isFilesView(panel))}
+        >
           <ArtifactsProvider id={held}>
             <header className="safe-top flex min-h-14 shrink-0 items-center justify-between gap-2 border-b px-3">
               <Tooltip>
@@ -183,35 +198,44 @@ export function Layout() {
                   open("settings");
                 }}
               />
+              {draftProject && <PanelButtons />}
             </header>
             {(ws.error || saveError) && (
               <p role="alert" className="px-3 py-2 text-sm text-destructive">
                 {ws.error || saveError}
               </p>
             )}
-            <Switch>
-              <Route path="/">
-                <NewConversationPage
-                  ws={ws}
-                  composerRef={composer}
-                  picker={bind("project")}
-                  onAddProject={() => open("folder")}
-                  onConnect={connectProvider}
-                />
-              </Route>
-              <Route path="/c/:conversationId/*?">
-                <ConversationPage
-                  showThinking={showThinking}
-                  expandedTools={expandedTools}
-                  ws={ws}
-                  composerRef={composer}
-                  onConnect={connectProvider}
-                />
-              </Route>
-              <Route>
-                <NotFound message="There's nothing at this address." />
-              </Route>
-            </Switch>
+            <HandsFreeProvider
+              draftId={ws.worktree.nextId}
+              unavailable={active.notFound || active.workerFailed}
+              active={active}
+              send={ws.send}
+              disabledReason={ws.disabledReason}
+            >
+              <Switch>
+                <Route path="/">
+                  <NewConversationPage
+                    ws={ws}
+                    composerRef={composer}
+                    picker={bind("project")}
+                    onAddProject={() => open("folder")}
+                    onConnect={connectProvider}
+                  />
+                </Route>
+                <Route path="/c/:conversationId/*?">
+                  <ConversationPage
+                    showThinking={showThinking}
+                    expandedTools={expandedTools}
+                    ws={ws}
+                    composerRef={composer}
+                    onConnect={connectProvider}
+                  />
+                </Route>
+                <Route>
+                  <NotFound message="There's nothing at this address." />
+                </Route>
+              </Switch>
+            </HandsFreeProvider>
           </ArtifactsProvider>
         </ConversationFilesProvider>
       </SidebarInset>

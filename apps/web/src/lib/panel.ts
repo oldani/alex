@@ -1,4 +1,4 @@
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 
 /**
@@ -98,6 +98,8 @@ export function parentOf(panel: Panel): Panel | null {
 
 export function usePanel() {
   const [location, navigate] = useLocation();
+  const search = useSearch();
+  const address = search ? `${location}?${search}` : location;
   const entry = readEntry(useHistoryState());
   const { panel } = entry;
   /** `next` in place of this entry's view; `from` says where Back from it goes. */
@@ -107,7 +109,7 @@ export function usePanel() {
       history.state && typeof history.state === "object"
         ? (history.state as Record<string, unknown>)
         : {};
-    navigate(location, {
+    navigate(address, {
       replace: true,
       state: next
         ? {
@@ -122,7 +124,7 @@ export function usePanel() {
     /** A step: Back returns here. */
     open(next: Panel) {
       if (same(next, panel)) return;
-      navigate(location, { state: { [KEY]: { panel: next, from: panel } } });
+      navigate(address, { state: { [KEY]: { panel: next, from: panel } } });
     },
     /** Goes to `next` without a step: back to where this entry came from, else in place. */
     leave(next: Panel | null) {

@@ -18,7 +18,7 @@ export default function AllFiles() {
       <div className="min-h-0 flex-1">
         <PathTree
           paths={value.paths}
-          memory={`${data.id}:files`}
+          memory={`${data.key}:files`}
           search
           onOpen={(path) => {
             data.prefetch(data.queries.read(path));

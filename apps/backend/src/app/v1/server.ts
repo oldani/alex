@@ -21,6 +21,7 @@ export const Updates =
   keyedRegistry<import("#src/hosts/updates.ts").Updates>("alex.updates");
 export { Http, Authenticators } from "@earendil-works/chord/http";
 export { linkOrigin } from "#src/config.ts";
+export { ProjectData } from "#plugins/projects/contract.ts";
 
 /** Chord HTTP supplies the generic principal; narrow it at this boundary. */
 export function requireHttpOwner(ctx: { principal?: unknown }) {

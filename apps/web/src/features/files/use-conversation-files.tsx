@@ -9,22 +9,43 @@ import {
 import { useRefState, useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Held } from "@earendil-works/chord";
-import { ConversationFiles, type Change } from "@plugins/files/contract";
+import {
+  ConversationFiles,
+  ProjectFiles,
+  type Change,
+} from "@plugins/files/contract";
 import { useOptionalHold } from "@/lib/chord";
 import { FilesCache, type Query } from "./files-cache";
 
-type Ref = Held<typeof ConversationFiles>;
+type Ref = Held<typeof ConversationFiles> | Held<typeof ProjectFiles>;
+type Folder = { kind: "conversation" | "project"; id: string };
 const emptyChanges: Change[] = [];
 /** One budget for every conversation's answers. */
 const cache = new FilesCache();
 /** Commits and anything read at one never change: their revision is fixed. */
 const IMMUTABLE = 0;
 
-function useFilesData(id: string | undefined) {
-  const ref = useOptionalHold(
+function useFilesData(folder: Folder | undefined, watching: boolean) {
+  const conversation = useOptionalHold(
     ConversationFiles,
-    id === undefined ? undefined : { conversation: id, watch: false },
+    folder?.kind === "conversation"
+      ? { conversation: folder.id, watch: false }
+      : undefined,
   );
+  const project = useOptionalHold(
+    ProjectFiles,
+    folder?.kind === "project"
+      ? { project: folder.id, watch: watching }
+      : undefined,
+  );
+  useOptionalHold(
+    ConversationFiles,
+    folder?.kind === "conversation" && watching
+      ? { conversation: folder.id, watch: true }
+      : undefined,
+  );
+  const keyPrefix = folder && `${folder.kind}:${folder.id}`;
+  const ref = conversation ?? project;
   const state = useRefState(ref);
   const revision = useWatch(ref?.revision);
   const repo = useWatch(ref?.repo),
@@ -37,7 +58,7 @@ function useFilesData(id: string | undefined) {
       at: number,
       request: (r: Ref) => Promise<T>,
     ): Query<T> => ({
-      key: `${id}\0${key}`,
+      key: `${keyPrefix}\0${key}`,
       revision: at,
       request: async () => {
         if (!ref) throw new Error("Files are still loading");
@@ -46,7 +67,7 @@ function useFilesData(id: string | undefined) {
     });
     const folder = revision ?? -1;
     return {
-      id,
+      key: keyPrefix,
       ready,
       error:
         state?.kind === "failed"
@@ -80,31 +101,32 @@ function useFilesData(id: string | undefined) {
         if (ready) cache.load(query);
       },
     };
-  }, [id, ref, state, repo, revision, changes, truncated]);
+  }, [keyPrefix, ref, state, repo, revision, changes, truncated]);
 }
 export type ConversationFilesState = ReturnType<typeof useFilesData>;
 
 const Files = createContext<ConversationFilesState | null>(null);
 /** One hold of the conversation's files for the header and the panel, so opening the panel waits for nothing. */
 export function ConversationFilesProvider({
-  id,
+  folder,
+  watching,
   children,
 }: {
-  id: string | undefined;
+  folder: Folder | undefined;
+  watching: boolean;
   children: ReactNode;
 }) {
-  return <Files.Provider value={useFilesData(id)}>{children}</Files.Provider>;
+  return (
+    <Files.Provider value={useFilesData(folder, watching)}>
+      {children}
+    </Files.Provider>
+  );
 }
 export function useConversationFiles() {
   const value = useContext(Files);
   if (!value) throw new Error("ConversationFilesProvider is missing");
   return value;
 }
-/** Keeps the folder watched while mounted, so edits made outside tool rounds show up. */
-export function useWatchFolder(id: string) {
-  useOptionalHold(ConversationFiles, { conversation: id, watch: true });
-}
-
 /**
  * The answer to `query` from `source`: the cached one at once, loaded again when its revision is new. A failed
  * refresh keeps the last value and reports the error beside it.

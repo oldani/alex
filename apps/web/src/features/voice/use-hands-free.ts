@@ -10,6 +10,7 @@ import { Voice } from "@plugins/voice/contract";
 import type { SendMode } from "@/features/conversations/commands";
 import { failure, toItems } from "@/features/conversations/selectors";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
+import { useReplicaState } from "@/features/conversations/use-conversation";
 import { useOptionalHold } from "@/lib/chord";
 import type { Mode } from "./machine";
 import { HandsFreeSession } from "./session";
@@ -26,7 +27,12 @@ function savedMode(): Mode {
   }
 }
 
-function readRun(active: ActiveConversation) {
+type VoiceConversation = Pick<
+  ActiveConversation,
+  "id" | "running" | "starting" | "error" | "replica" | "stop"
+>;
+
+function readRun(active: VoiceConversation) {
   const transcript = active.replica?.getSnapshot().transcript;
   const answer = toItems(transcript)
     .reverse()
@@ -46,7 +52,7 @@ export function useHandsFree({
   send,
   disabledReason,
 }: {
-  active: ActiveConversation;
+  active: VoiceConversation;
   send: (text: string, mode: SendMode) => Promise<boolean>;
   disabledReason: string;
 }) {
@@ -69,13 +75,40 @@ export function useHandsFree({
     session?.setActions({
       send,
       stop,
-      blocked: Boolean(disabledReason || !promptReady),
+      blocked: Boolean(
+        disabledReason || (active.id && (!promptReady || active.starting)),
+      ),
     });
-  }, [session, send, stop, disabledReason, promptReady]);
+  }, [
+    session,
+    send,
+    stop,
+    disabledReason,
+    promptReady,
+    active.id,
+    active.starting,
+  ]);
+  const hasTranscript = useReplicaState(
+    session ? active.replica : undefined,
+    (s) => Boolean(s.transcript),
+  );
+  // The first turn is in flight while its conversation is being created and its transcript is opening.
+  const running =
+    active.running ||
+    active.starting ||
+    Boolean(
+      active.id && phase?.kind === "working" && !hasTranscript && !active.error,
+    );
   const runChanged = useEffectEvent((running: boolean) => {
-    session?.dispatch({ ...readRun(active), running });
+    session?.dispatch(
+      running && !active.running
+        ? { type: "run", running, failed: false }
+        : { ...readRun(active), running },
+    );
   });
-  useEffect(() => runChanged(active.running), [active.running]);
+  useEffect(() => {
+    if (session) runChanged(running);
+  }, [session, running]);
 
   useEffect(() => {
     if (!session) return;
@@ -101,7 +134,7 @@ export function useHandsFree({
     setSession(null);
   }
   function start() {
-    if (!active.id || document.hidden) return;
+    if (document.hidden) return;
     session?.dispose();
     const { running, answer } = readRun(active);
     const next = new HandsFreeSession(mode, running, answer?.key, () => {

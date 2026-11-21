@@ -6,7 +6,7 @@ import {
 } from "@/features/composer/use-server-draft";
 import { ArrowUp, AudioLines, GitBranch, X } from "lucide-react";
 import { HandsFreeDock } from "@/components/hands-free-dock";
-import { useHandsFree } from "@/features/voice/use-hands-free";
+import { useComposerVoice } from "@/features/voice/hands-free-provider";
 import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
 import { ComposerUsage } from "@/components/composer-usage";
@@ -56,7 +56,7 @@ export function Composer({
   source: ResourceSource;
   resources: ResourcesState;
 }) {
-  const handsFree = useHandsFree({ active, send: submit, disabledReason });
+  const handsFree = useComposerVoice();
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
   useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
@@ -245,20 +245,18 @@ export function Composer({
                     triggerRef={choice.modelPickerTrigger}
                     triggerClassName="text-base"
                   />
-                  {active.id && (
-                    <Button
-                      type="button"
-                      variant={handsFree.on ? "secondary" : "ghost"}
-                      size="icon-sm"
-                      className="rounded-full pointer-coarse:size-11"
-                      aria-label="Hands-free"
-                      title="Hands-free"
-                      aria-pressed={handsFree.on}
-                      onClick={handsFree.toggle}
-                    >
-                      <AudioLines className="size-4.5" />
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant={handsFree.on ? "secondary" : "ghost"}
+                    size="icon-sm"
+                    className="rounded-full pointer-coarse:size-11"
+                    aria-label="Hands-free"
+                    title="Hands-free"
+                    aria-pressed={handsFree.on}
+                    onClick={handsFree.toggle}
+                  >
+                    <AudioLines className="size-4.5" />
+                  </Button>
                   <Button
                     type="submit"
                     size="icon-sm"

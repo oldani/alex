@@ -71,7 +71,7 @@ export function ConversationPage({
       {panel && (
         <Suspense fallback={null}>
           {isFilesView(panel) ? (
-            <FilesPanel id={active.conversation.id} panel={panel} />
+            <FilesPanel panel={panel} />
           ) : (
             <ArtifactPanel panel={panel} />
           )}

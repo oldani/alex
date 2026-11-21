@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useConversationFiles, useWatchFolder } from "./use-conversation-files";
+import { useConversationFiles } from "./use-conversation-files";
 import { type FilesView, parentOf, usePanel } from "@/lib/panel";
 import { PierreProvider } from "./pierre";
 import { ChangesView, Failed, LoadingFiles } from "./changes";
@@ -32,15 +32,7 @@ function title(panel: FilesView) {
   if (panel.view === "commit") return `Commit ${panel.hash.slice(0, 7)}`;
   return panel.view === "files" ? "Files" : "Changes";
 }
-export default function FilesPanel({
-  id,
-  panel,
-}: {
-  id: string;
-  panel: FilesView;
-}) {
-  // Watching while the panel is open shows edits made outside the agent's tool rounds.
-  useWatchFolder(id);
+export default function FilesPanel({ panel }: { panel: FilesView }) {
   const data = useConversationFiles();
   const { leave } = usePanel();
   const mobile = useIsMobile();

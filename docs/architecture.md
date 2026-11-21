@@ -52,7 +52,10 @@ conversation's `cwd`.
 The [`worktrees` plugin](../apps/backend/plugins/worktrees) gives a
 conversation its own Git checkout. Deleting the conversation leaves the
 worktree for the owner to remove. The `files` plugin reads Git state without
-writing to `.git` or attributing changes to the agent. Projects and worktrees
+writing to `.git` or attributing changes to the agent. Before the first
+message, the Files and Changes panels preview the selected project's
+existing checkout without starting a worker or creating a worktree. Once
+the conversation starts, the panels use its own folder. Projects and worktrees
 check for missing folders every 10 seconds by default; server fixtures can
 set a shorter interval.
 
@@ -124,7 +127,9 @@ app's DOM and session, but it does not block outbound HTTPS requests.
 The [`voice` plugin](../apps/backend/plugins/voice) streams audio between the
 browser and a macOS helper. A separate process lets Alex reclaim the model
 memory when the helper exits and keeps a Core ML crash from taking down the
-server. Only submitted transcriptions become conversation history.
+server. Only submitted transcriptions become conversation history. Hands-free
+can start in the new-conversation composer; the first submitted utterance
+starts the conversation and the same microphone session continues there.
 
 While hands-free is on, a dock replaces the message box: large captions of
 what the owner said and what Alex is saying, one Talk button, the listening

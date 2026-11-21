@@ -13,6 +13,7 @@ import {
   str,
   union,
   conversationHost,
+  serverHost,
   type Static,
 } from "@alex/app/v1";
 
@@ -90,5 +91,12 @@ export const ConversationFiles = remote("alex.conversation-files", {
   version: 2,
   params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
+  variants: { owner: { state, methods } },
+});
+/** Read-only project checkout preview, without a conversation worker. */
+export const ProjectFiles = remote("alex.project-files", {
+  version: 1,
+  params: { project: str({ min: 1 }), watch: bool() },
+  hostAddress: serverHost,
   variants: { owner: { state, methods } },
 });

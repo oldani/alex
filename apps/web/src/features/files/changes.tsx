@@ -157,7 +157,7 @@ function CommitPage({
 /** The branch's commits in fixed pages; each page refreshes on its own. */
 function Commits() {
   const data = useConversationFiles();
-  const memory = data.id ?? "";
+  const memory = data.key ?? "";
   const [pages, setPages] = useState(() => commitPages.get(memory) ?? 1);
   const more = () => {
     commitPages.set(memory, pages + 1);
@@ -186,7 +186,7 @@ export function ChangesView() {
       </p>
       <Heading>Uncommitted ({changes.length})</Heading>
       {changes.length ? (
-        <ChangeTree changes={changes} memory={`${data.id}:changes`} />
+        <ChangeTree changes={changes} memory={`${data.key}:changes`} />
       ) : (
         <Note>No uncommitted changes.</Note>
       )}

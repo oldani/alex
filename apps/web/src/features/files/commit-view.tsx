@@ -26,7 +26,7 @@ export default function CommitView({ hash }: { hash: string }) {
           <ChangeTree
             changes={value.files}
             commit={hash}
-            memory={`${data.id}:commit:${hash}`}
+            memory={`${data.key}:commit:${hash}`}
           />
         </div>
       ) : (

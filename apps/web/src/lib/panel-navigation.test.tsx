@@ -61,7 +61,7 @@ it("goes up in place when the entry wasn't opened from its parent", async () => 
   history.replaceState(
     { "alex.panel": { panel: { view: "commit", hash: "abc1234", path: "a" } } },
     "",
-    "/c/abc",
+    "/?project=repo&worktree=1",
   );
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -70,6 +70,9 @@ it("goes up in place when the entry wasn't opened from its parent", async () => 
   await act(async () => api.leave({ view: "commit", hash: "abc1234" }));
   expect(history.length).toBe(length);
   expect(api.panel).toEqual({ view: "commit", hash: "abc1234" });
+  expect(location.search).toBe("?project=repo&worktree=1");
+  await act(async () => api.open({ view: "files" }));
+  expect(location.search).toBe("?project=repo&worktree=1");
   act(() => root.unmount());
 });
 
