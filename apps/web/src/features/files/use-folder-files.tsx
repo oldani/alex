@@ -18,34 +18,36 @@ import { useOptionalHold } from "@/lib/chord";
 import { FilesCache, type Query } from "./files-cache";
 
 type Ref = Held<typeof ConversationFiles> | Held<typeof ProjectFiles>;
-type Folder = { kind: "conversation" | "project"; id: string };
+/** Whose files: a conversation's own folder, or a project checkout a draft previews. */
+export type Folder = { kind: "conversation" | "project"; id: string };
 const emptyChanges: Change[] = [];
-/** One budget for every conversation's answers. */
+/** One budget for every folder's answers. */
 const cache = new FilesCache();
 /** Commits and anything read at one never change: their revision is fixed. */
 const IMMUTABLE = 0;
 
-function useFilesData(folder: Folder | undefined, watching: boolean) {
+function useFolderHold(folder: Folder | undefined, watch: boolean) {
   const conversation = useOptionalHold(
     ConversationFiles,
     folder?.kind === "conversation"
-      ? { conversation: folder.id, watch: false }
+      ? { conversation: folder.id, watch }
       : undefined,
   );
   const project = useOptionalHold(
     ProjectFiles,
-    folder?.kind === "project"
-      ? { project: folder.id, watch: watching }
-      : undefined,
+    folder?.kind === "project" ? { project: folder.id, watch } : undefined,
   );
-  useOptionalHold(
-    ConversationFiles,
-    folder?.kind === "conversation" && watching
-      ? { conversation: folder.id, watch: true }
-      : undefined,
-  );
-  const keyPrefix = folder && `${folder.kind}:${folder.id}`;
-  const ref = conversation ?? project;
+  return conversation ?? project;
+}
+
+function useFilesData(folder: Folder | undefined, watching: boolean) {
+  const ref = useFolderHold(folder, false);
+  // A second hold watches while a files panel is open, so edits made outside tool rounds show up.
+  useFolderHold(watching ? folder : undefined, true);
+  // A conversation keeps its bare ID, so the open folders `PathTree` saved under it stay open.
+  const keyPrefix =
+    folder &&
+    (folder.kind === "conversation" ? folder.id : `project:${folder.id}`);
   const state = useRefState(ref);
   const revision = useWatch(ref?.revision);
   const repo = useWatch(ref?.repo),
@@ -103,11 +105,11 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
     };
   }, [keyPrefix, ref, state, repo, revision, changes, truncated]);
 }
-export type ConversationFilesState = ReturnType<typeof useFilesData>;
+export type FolderFilesState = ReturnType<typeof useFilesData>;
 
-const Files = createContext<ConversationFilesState | null>(null);
-/** One hold of the conversation's files for the header and the panel, so opening the panel waits for nothing. */
-export function ConversationFilesProvider({
+const Files = createContext<FolderFilesState | null>(null);
+/** One hold of the folder's files for the header and the panel, so opening the panel waits for nothing. */
+export function FolderFilesProvider({
   folder,
   watching,
   children,
@@ -122,9 +124,9 @@ export function ConversationFilesProvider({
     </Files.Provider>
   );
 }
-export function useConversationFiles() {
+export function useFolderFiles() {
   const value = useContext(Files);
-  if (!value) throw new Error("ConversationFilesProvider is missing");
+  if (!value) throw new Error("FolderFilesProvider is missing");
   return value;
 }
 /**
@@ -152,5 +154,5 @@ export function useCachedQuery<T>(
   };
 }
 export function useQuery<T>(query: Query<T>) {
-  return useCachedQuery(cache, query, useConversationFiles().ready);
+  return useCachedQuery(cache, query, useFolderFiles().ready);
 }

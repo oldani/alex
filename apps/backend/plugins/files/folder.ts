@@ -1,51 +1,105 @@
-import { listFiles, type ExecutionEnv } from "@alex/app/v1/node";
-import type { FileDiff } from "./contract.ts";
+import {
+  followNative,
+  ownerMethods,
+  type Ctx,
+  type Reference,
+  type Self,
+} from "@alex/app/v1";
+import { listFiles, withoutAbortSignal } from "@alex/app/v1/node";
+import type { FileDiff, FilesData } from "./contract.ts";
 import * as git from "./git.ts";
 import { diskSide, validPath } from "./paths.ts";
+import type { WatchedFolder } from "./watch-folder.ts";
 
-export function folderMethods(
-  checkout: () => string,
-  env: (cwd: string) => ExecutionEnv,
-) {
+/** The members of a folder object (`FilesData`, `ProjectFolder`) for the folder `open` watches. */
+export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
+  const native = self.open(open, (folder, _reason, ctx) => folder.close(ctx));
+  const state = followNative(
+    self,
+    (changed) => native.value.subscribe(changed),
+    () => native.value.state,
+  );
+  const cwd = () => native.value.cwd;
   return {
-    async files() {
-      const cwd = checkout();
-      const listing = await listFiles(env(cwd), cwd);
-      return {
-        paths: listing.entries
-          .filter((e) => e.kind === "file")
-          .map((e) => e.path),
-        truncated: listing.truncated,
-      };
-    },
-    /** A file that is gone is `missing`: a definitive answer, not a failure. */
-    read: ({ path }: { path: string }) => diskSide(checkout(), path),
-    async diff({
-      path,
-      commit,
-    }: {
-      path: string;
-      commit?: string;
-    }): Promise<FileDiff> {
-      const cwd = checkout();
-      validPath(path);
-      if (!commit) {
-        // Before the first commit, or outside git, HEAD has no files.
+    folder: native,
+    members: {
+      repo: self.derive([state], ([s]) => s.repo),
+      revision: self.derive([state], ([s]) => s.revision),
+      changes: self.derive([state], ([s]) => s.changes),
+      truncated: self.derive([state], ([s]) => s.truncated),
+      async files() {
+        const listing = await listFiles(native.value.env(cwd()), cwd());
+        return {
+          paths: listing.entries
+            .filter((e) => e.kind === "file")
+            .map((e) => e.path),
+          truncated: listing.truncated,
+        };
+      },
+      /** A file that is gone is `missing`: a definitive answer, not a failure. */
+      read: async ({ path }: { path: string }) => diskSide(cwd(), path),
+      async diff({
+        path,
+        commit,
+      }: {
+        path: string;
+        commit?: string;
+      }): Promise<FileDiff> {
+        validPath(path);
+        if (!commit) {
+          // Before the first commit, or outside git, HEAD has no files.
+          const [old, current] = await Promise.all([
+            git.blobSide(cwd(), "HEAD", path),
+            diskSide(cwd(), path),
+          ]);
+          return { path, old, new: current };
+        }
+        const { hash, parent } = await git.resolveCommit(cwd(), commit);
         const [old, current] = await Promise.all([
-          git.blobSide(cwd, "HEAD", path),
-          diskSide(cwd, path),
+          git.blobSide(cwd(), parent, path),
+          git.blobSide(cwd(), hash, path),
         ]);
         return { path, old, new: current };
-      }
-      const { hash, parent } = await git.resolveCommit(cwd, commit);
-      const [old, current] = await Promise.all([
-        git.blobSide(cwd, parent, path),
-        git.blobSide(cwd, hash, path),
-      ]);
-      return { path, old, new: current };
+      },
+      log: async ({ skip, limit }: { skip: number; limit: number }) =>
+        git.log(cwd(), skip, limit),
+      commit: async ({ hash }: { hash: string }) => git.commit(cwd(), hash),
+      watch: async (_: object, ctx: Ctx) => {
+        await native.value.watch(withoutAbortSignal(ctx));
+        return null;
+      },
+      unwatch: async (_: object, ctx: Ctx) => {
+        await native.value.unwatch(ctx);
+        return null;
+      },
     },
-    log: ({ skip, limit }: { skip: number; limit: number }) =>
-      git.log(checkout(), skip, limit),
-    commit: ({ hash }: { hash: string }) => git.commit(checkout(), hash),
+  };
+}
+
+/** An owner's view of a folder object, keeping it watched while held with `watch`. */
+export function folderView(
+  self: Self,
+  data: Reference<typeof FilesData>,
+  watch: boolean,
+) {
+  if (watch)
+    self.open(
+      async (ctx) => {
+        await data.watch({}, withoutAbortSignal(ctx));
+        return null;
+      },
+      async (_, _reason, ctx) => {
+        await data.unwatch({}, ctx);
+      },
+    );
+  return {
+    variant: "owner" as const,
+    members: {
+      repo: data.repo,
+      revision: data.revision,
+      changes: data.changes,
+      truncated: data.truncated,
+      ...ownerMethods(data, ["files", "read", "diff", "log", "commit"]),
+    },
   };
 }

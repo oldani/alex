@@ -1,10 +1,10 @@
-import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
 import { Failed, LoadingFiles, Stale } from "./changes";
 import { PathTree } from "./path-tree";
 /** Every file in the folder, as a searchable tree. */
 export default function AllFiles() {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { open } = usePanel();
   const { value, error, retry } = useQuery(data.queries.files());
   if (!value)

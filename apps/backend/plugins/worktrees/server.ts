@@ -27,8 +27,7 @@ import {
   withoutAbortSignal,
   type Context,
 } from "@alex/app/v1/node";
-import { ServerInfo } from "@alex/app/v1/server";
-import { ProjectData } from "../projects/contract.ts";
+import { ServerInfo, ProjectData } from "@alex/app/v1/server";
 import { StatusStore } from "../status/contract.ts";
 import {
   WorktreeData,

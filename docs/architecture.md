@@ -54,8 +54,9 @@ conversation its own Git checkout. Deleting the conversation leaves the
 worktree for the owner to remove. The `files` plugin reads Git state without
 writing to `.git` or attributing changes to the agent. Before the first
 message, the Files and Changes panels preview the selected project's
-existing checkout without starting a worker or creating a worktree. Once
-the conversation starts, the panels use its own folder. Projects and worktrees
+existing checkout without starting a worker or creating a worktree. The
+server keeps one watcher per project for every preview of it. Once the
+conversation starts, the panels use its own folder. Projects and worktrees
 check for missing folders every 10 seconds by default; server fixtures can
 set a shorter interval.
 

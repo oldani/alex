@@ -47,21 +47,20 @@ it("starts voice without a worker, keeps it for the conversation the draft start
   const root = createRoot(host);
   const draft = {
     id: undefined,
-    running: false,
+    working: false,
     starting: false,
-    error: "",
     replica: undefined,
     stop: async () => false,
   };
   const send = async () => true;
   const render = (
-    draftId: string,
+    nextId: string,
     active: ComponentProps<typeof HandsFreeProvider>["active"],
   ) =>
     act(async () =>
       root.render(
         <HandsFreeProvider
-          draftId={draftId}
+          nextId={nextId}
           unavailable={false}
           active={active}
           send={send}
@@ -78,7 +77,12 @@ it("starts voice without a worker, keeps it for the conversation the draft start
     expect(host.textContent).toBe("On");
     expect(hold).not.toHaveBeenCalled();
 
-    await render("next-draft", { ...draft, id: "draft", starting: true });
+    await render("next-draft", {
+      ...draft,
+      id: "draft",
+      working: true,
+      starting: true,
+    });
     expect(host.textContent).toBe("On");
     expect(hold).toHaveBeenCalledWith({ conversation: "draft" });
     expect(startMic).toHaveBeenCalledTimes(1);

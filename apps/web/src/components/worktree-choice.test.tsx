@@ -20,9 +20,11 @@ vi.mock("@/features/projects/commands", () => ({
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let latest: WorktreeDraft | undefined;
-function Harness({ git }: { git: boolean }) {
+const firstId = "019a0000-0000-7000-8000-00000000aaaa";
+function Harness({ git, nextId = firstId }: { git: boolean; nextId?: string }) {
   const [enabled, setEnabled] = useState(false);
   const worktree = useWorktreeDraft({
+    nextId,
     projectId: "p",
     available: git,
     enabled,
@@ -58,6 +60,7 @@ it("starts in the project folder, and a new worktree defaults to the current git
   await act(async () => {});
   expect(latest?.enabled).toBe(true);
   expect(latest?.base).toBe("main");
+  expect(latest?.branch).toBe(defaultBranchName(firstId));
   expect(latest?.branch).toMatch(/^alex\/[0-9a-f]{8}$/);
   const input = document.querySelector<HTMLInputElement>("#worktree-branch");
   expect(input?.value).toBe(latest?.branch);
@@ -68,7 +71,8 @@ it("starts in the project folder, and a new worktree defaults to the current git
   await act(async () => {
     taken = shown?.take();
   });
-  expect(taken?.worktree).toEqual({ base: "main", branch: shown?.branch });
-  expect(latest?.branch).not.toBe(shown?.branch);
-  expect(defaultBranchName(taken?.id ?? "")).toBe(taken?.worktree?.branch);
+  expect(taken).toEqual({ base: "main", branch: shown?.branch });
+  const nextId = "019a0000-0000-7000-8000-00000000bbbb";
+  await act(async () => root?.render(<Harness git nextId={nextId} />));
+  expect(latest?.branch).toBe(defaultBranchName(nextId));
 });

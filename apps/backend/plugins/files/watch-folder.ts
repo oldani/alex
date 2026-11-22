@@ -101,6 +101,8 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
   }
 
   return {
+    cwd,
+    env,
     get state() {
       return state;
     },
@@ -117,10 +119,10 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
       watchers = Math.max(0, watchers - 1);
       if (!watchers) await stopWatching(context);
     },
-
     async close(context: Context) {
       stopped = true;
       await stopWatching(context);
     },
   };
 }
+export type WatchedFolder = ReturnType<typeof watchFolder>;

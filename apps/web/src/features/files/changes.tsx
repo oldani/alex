@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Change } from "@plugins/files/contract";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
 import { PathTree } from "./path-tree";
 const PAGE = 50;
@@ -65,7 +65,7 @@ export function ChangeTree({
   commit?: string;
   memory: string;
 }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { open } = usePanel();
   return (
     <PathTree
@@ -115,7 +115,7 @@ function CommitPage({
   last: boolean;
   more: () => void;
 }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { open } = usePanel();
   const { value, error, retry } = useQuery(data.queries.log(skip, PAGE));
   if (!value)
@@ -156,7 +156,7 @@ function CommitPage({
 }
 /** The branch's commits in fixed pages; each page refreshes on its own. */
 function Commits() {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const memory = data.key ?? "";
   const [pages, setPages] = useState(() => commitPages.get(memory) ?? 1);
   const more = () => {
@@ -175,7 +175,7 @@ function Commits() {
 }
 /** Uncommitted changes against HEAD, then the branch's commits. */
 export function ChangesView() {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   if (!data.repo) return <Note>Not a git repository.</Note>;
   const { repo, changes } = data;
   return (

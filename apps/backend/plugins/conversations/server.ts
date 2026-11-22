@@ -27,9 +27,12 @@ import {
   withoutAbortSignal,
   stat,
 } from "@alex/app/v1/node";
-import { ServerInfo, ConversationWorkers } from "@alex/app/v1/server";
+import {
+  ServerInfo,
+  ConversationWorkers,
+  ProjectData,
+} from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
-import { ProjectData } from "../projects/contract.ts";
 import { SearchIndex } from "../search/contract.ts";
 import { WorktreeData } from "../worktrees/contract.ts";
 import {

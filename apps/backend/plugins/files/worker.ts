@@ -1,14 +1,8 @@
-import {
-  defineFacet,
-  requireOwner,
-  ownerMethods,
-  followNative,
-} from "@alex/app/v1";
-import { withoutAbortSignal } from "@alex/app/v1/node";
+import { defineFacet, requireOwner } from "@alex/app/v1";
 import { Extensions, workerOf, HarnessNative } from "@alex/app/v1/worker";
 import { hook, GenerationTask } from "@earendil-works/pi-durable";
 import { FilesData, ConversationFiles } from "./contract.ts";
-import { folderMethods } from "./folder.ts";
+import { folderView, serveFolder } from "./folder.ts";
 import { watchFolder } from "./watch-folder.ts";
 
 export default defineFacet((host) => {
@@ -21,16 +15,10 @@ export default defineFacet((host) => {
       if (!value) throw new Error("Harness is not open");
       return value;
     };
-    const native = self.open(
-      async () => {
-        const cwd = worker().init.meta.cwd;
-        const env = (path: string) => harness().environments.createEnv(path);
-        return {
-          folder: watchFolder(cwd, env),
-          methods: folderMethods(() => cwd, env),
-        };
-      },
-      (n, _reason, ctx) => n.folder.close(ctx),
+    const { folder, members } = serveFolder(self, async () =>
+      watchFolder(worker().init.meta.cwd, (cwd) =>
+        harness().environments.createEnv(cwd),
+      ),
     );
     self.contribute(Extensions, {
       "alex.files": {
@@ -39,60 +27,18 @@ export default defineFacet((host) => {
           hook(GenerationTask, {
             // The changes badge follows the agent's edits without watching the folder.
             afterTools: async () => {
-              await native.value.folder.refresh();
+              await folder.value.refresh();
             },
           }),
         ],
       },
     });
-    self.onLive(() => native.value.folder.refresh());
-    const state = followNative(
-      self,
-      (changed) => native.value.folder.subscribe(changed),
-      () => native.value.folder.state,
-    );
-    return {
-      repo: self.derive([state], ([s]) => s.repo),
-      revision: self.derive([state], ([s]) => s.revision),
-      changes: self.derive([state], ([s]) => s.changes),
-      truncated: self.derive([state], ([s]) => s.truncated),
-      files: async () => native.value.methods.files(),
-      read: async (args) => native.value.methods.read(args),
-      diff: async (args) => native.value.methods.diff(args),
-      log: async (args) => native.value.methods.log(args),
-      commit: async (args) => native.value.methods.commit(args),
-      watch: async (_, ctx) => {
-        await native.value.folder.watch(withoutAbortSignal(ctx));
-        return null;
-      },
-      unwatch: async (_, ctx) => {
-        await native.value.folder.unwatch(ctx);
-        return null;
-      },
-    };
+    // Refreshed once live, not while opening: the hooks above publish only once this object is live.
+    self.onLive(() => folder.value.refresh());
+    return members;
   });
   host.serve(ConversationFiles, ({ watch }, principal, self) => {
     requireOwner(principal);
-    const data = self.get(FilesData, {});
-    if (watch)
-      self.open(
-        async (ctx) => {
-          await data.watch({}, withoutAbortSignal(ctx));
-          return null;
-        },
-        async (_, _reason, ctx) => {
-          await data.unwatch({}, ctx);
-        },
-      );
-    return {
-      variant: "owner",
-      members: {
-        repo: data.repo,
-        revision: data.revision,
-        changes: data.changes,
-        truncated: data.truncated,
-        ...ownerMethods(data, ["files", "read", "diff", "log", "commit"]),
-      },
-    };
+    return folderView(self, self.get(FilesData, {}), watch);
   });
 });

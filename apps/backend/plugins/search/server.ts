@@ -9,9 +9,8 @@ import {
   type Reference,
 } from "@alex/app/v1";
 import { join, privateDirectory } from "@alex/app/v1/node";
-import { ServerInfo } from "@alex/app/v1/server";
+import { ServerInfo, ProjectData } from "@alex/app/v1/server";
 import { Catalog } from "../conversations/contract.ts";
-import { ProjectData } from "../projects/contract.ts";
 import { Search, SearchFeed, SearchIndex } from "./contract.ts";
 import { MESSAGE_LIMIT, SearchDb } from "./db.ts";
 import { ftsQuery } from "./query.ts";

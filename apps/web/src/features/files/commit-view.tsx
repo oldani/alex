@@ -1,8 +1,8 @@
-import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { useFolderFiles, useQuery } from "./use-folder-files";
 import { ChangeTree, Failed, LoadingFiles, Note } from "./changes";
 /** One commit's message and the files it changed in this folder. */
 export default function CommitView({ hash }: { hash: string }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { value, error, retry } = useQuery(data.queries.commit(hash));
   if (!value)
     return error ? <Failed error={error} retry={retry} /> : <LoadingFiles />;

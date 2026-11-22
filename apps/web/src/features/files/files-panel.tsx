@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useConversationFiles } from "./use-conversation-files";
+import { useFolderFiles } from "./use-folder-files";
 import { type FilesView, parentOf, usePanel } from "@/lib/panel";
 import { PierreProvider } from "./pierre";
 import { ChangesView, Failed, LoadingFiles } from "./changes";
@@ -33,7 +33,7 @@ function title(panel: FilesView) {
   return panel.view === "files" ? "Files" : "Changes";
 }
 export default function FilesPanel({ panel }: { panel: FilesView }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { leave } = usePanel();
   const mobile = useIsMobile();
   const up = parentOf(panel);

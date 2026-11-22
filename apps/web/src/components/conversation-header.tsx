@@ -22,11 +22,14 @@ import {
 export function ConversationHeader({
   active,
   worktree,
+  preview,
   onManageWorktrees,
 }: {
   active: ActiveConversation;
   /** The conversation's worktree, if it has or had one. */
   worktree: Worktree | undefined;
+  /** A draft previewing its project's files. */
+  preview: boolean;
   onManageWorktrees: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -47,7 +50,13 @@ export function ConversationHeader({
       input.current?.select();
     }
   }, [renaming]);
-  if (!active.conversation) return <span className="flex-1" />;
+  if (!active.conversation)
+    return (
+      <>
+        <span className="flex-1" />
+        {preview && <PanelButtons />}
+      </>
+    );
   // Created by this page: its title and actions arrive with the server's row.
   if (active.starting)
     return (

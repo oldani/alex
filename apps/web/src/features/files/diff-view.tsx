@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { FileDiff } from "@pierre/diffs/react";
 import { parseDiffFromFile } from "@pierre/diffs";
-import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { useFolderFiles, useQuery } from "./use-folder-files";
 import { useDiffOptions } from "./pierre";
 import { Failed, LoadingFiles, Note, Stale } from "./changes";
 import { sideNote } from "./sides";
@@ -13,7 +13,7 @@ export default function DiffView({
   path: string;
   commit?: string;
 }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { value, error, retry } = useQuery(data.queries.diff(path, commit));
   const options = useDiffOptions();
   const fileDiff = useMemo(() => {

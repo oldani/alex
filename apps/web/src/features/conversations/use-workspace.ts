@@ -29,7 +29,8 @@ export function useWorkspace() {
   const [, navigate] = useLocation();
   const search = new URLSearchParams(useSearch());
   const requested = search.get("project");
-  const [draftId, setDraftId] = useState(0);
+  /** The ID the draft's conversation will have: the draft's identity until it starts, then the conversation's. */
+  const [nextId, setNextId] = useState(uuidv7);
   const [createError, setCreateError] = useState("");
   useConversationStarts(setCreateError, (fields, reason) =>
     worktree.restore(fields, reason),
@@ -45,6 +46,7 @@ export function useWorkspace() {
   const resources = useResources(source);
   // A new conversation in a git project may work in its own worktree; the URL keeps the choice, not its fields.
   const worktree = useWorktreeDraft({
+    nextId,
     projectId,
     available: !active.id && project?.kind === "git",
     enabled: search.get("worktree") === "1",
@@ -65,7 +67,7 @@ export function useWorkspace() {
   }
   function newChat() {
     choice.reset();
-    setDraftId((value) => value + 1);
+    setNextId(uuidv7());
     setCreateError("");
     worktree.reset();
     active.clearError();
@@ -81,7 +83,9 @@ export function useWorkspace() {
     }
     setCreateError("");
     // The page chooses the ID and opens the conversation at once; its create runs whenever the page is connected.
-    const { id, worktree: fields } = worktree.take();
+    const id = nextId;
+    setNextId(uuidv7());
+    const fields = worktree.take();
     conversationStarts.add({
       id,
       projectId,
@@ -115,6 +119,8 @@ export function useWorkspace() {
     choice,
     project,
     projectId,
+    /** The project a draft's Files and Changes panels preview. */
+    preview: !active.id && project && !project.missing ? project : undefined,
     worktrees,
     /** The new conversation's worktree choice. */
     worktree,
@@ -122,7 +128,8 @@ export function useWorkspace() {
     /** Where the composer's `@` files, commands, and the Resources panel come from. */
     source,
     resources,
-    composerKey: active.id ?? `draft-${draftId}`,
+    nextId,
+    composerKey: active.id ?? `draft-${nextId}`,
     disabledReason: disabledReason(),
     error: createError || active.error || list.error,
     select,

@@ -5,15 +5,18 @@ const HandsFree = createContext<ReturnType<typeof useHandsFree> | null>(null);
 
 type Props = Parameters<typeof useHandsFree>[0] & { children: ReactNode };
 
-/** The draft and the conversation it starts share one microphone session. */
+/**
+ * One microphone session per conversation. A draft's session is keyed by `nextId`, the ID its conversation will
+ * have, so the session the draft started continues in that conversation.
+ */
 export function HandsFreeProvider({
-  draftId,
+  nextId,
   unavailable,
   ...options
-}: Props & { draftId: string; unavailable: boolean }) {
+}: Props & { nextId: string; unavailable: boolean }) {
   return (
     <VoiceSession
-      key={unavailable ? "unavailable" : (options.active.id ?? draftId)}
+      key={unavailable ? "unavailable" : (options.active.id ?? nextId)}
       {...options}
     />
   );

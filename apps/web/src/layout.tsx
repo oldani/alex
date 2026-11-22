@@ -27,10 +27,9 @@ import { SettingsModal } from "@/components/settings-modal";
 import type { SettingsSection } from "@/features/settings/navigation";
 import { NewConversationPage } from "@/pages/new-conversation-page";
 import { ConversationPage } from "@/pages/conversation-page";
-import { ConversationFilesProvider } from "@/features/files/use-conversation-files";
+import { FolderFilesProvider } from "@/features/files/use-folder-files";
 import { ArtifactsProvider } from "@/features/artifacts/use-artifacts";
 import { HandsFreeProvider } from "@/features/voice/hands-free-provider";
-import { PanelButtons } from "@/features/files/panel-buttons";
 import { isFilesView, usePanel } from "@/lib/panel";
 import { NotFound } from "@/pages/not-found";
 import type { Overlay, OverlayBinding } from "@/lib/overlay";
@@ -95,8 +94,6 @@ export function Layout() {
       ? active.conversation.id
       : undefined;
   const { panel } = usePanel();
-  const draftProject =
-    !active.id && !ws.project?.missing ? ws.project : undefined;
   const waiting = list.conversations.filter((row) => row.status === "waiting");
   const titles = useMemo(
     () => new Map(list.conversations.map((row) => [row.id, row.title])),
@@ -160,12 +157,12 @@ export function Layout() {
         onOpen={open}
       />
       <SidebarInset className="h-dvh min-w-0 overflow-hidden">
-        <ConversationFilesProvider
+        <FolderFilesProvider
           folder={
             held
               ? { kind: "conversation", id: held }
-              : draftProject
-                ? { kind: "project", id: draftProject.id }
+              : ws.preview
+                ? { kind: "project", id: ws.preview.id }
                 : undefined
           }
           watching={Boolean(panel && isFilesView(panel))}
@@ -193,12 +190,12 @@ export function Layout() {
                 key={active.id ?? "new"}
                 active={active}
                 worktree={ws.activeWorktree}
+                preview={Boolean(ws.preview)}
                 onManageWorktrees={() => {
                   setSettingsSection("worktrees");
                   open("settings");
                 }}
               />
-              {draftProject && <PanelButtons />}
             </header>
             {(ws.error || saveError) && (
               <p role="alert" className="px-3 py-2 text-sm text-destructive">
@@ -206,7 +203,7 @@ export function Layout() {
               </p>
             )}
             <HandsFreeProvider
-              draftId={ws.worktree.nextId}
+              nextId={ws.nextId}
               unavailable={active.notFound || active.workerFailed}
               active={active}
               send={ws.send}
@@ -237,7 +234,7 @@ export function Layout() {
               </Switch>
             </HandsFreeProvider>
           </ArtifactsProvider>
-        </ConversationFilesProvider>
+        </FolderFilesProvider>
       </SidebarInset>
       <SettingsModal
         {...bind("settings")}

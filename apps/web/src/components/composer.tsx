@@ -18,7 +18,7 @@ import type { SendMode } from "@/features/conversations/commands";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { queue, textOf } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
-import { useConversationFiles } from "@/features/files/use-conversation-files";
+import { useFolderFiles } from "@/features/files/use-folder-files";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,7 @@ export function Composer({
   const sending = useRef(false);
   // A draft shows the project checkout's git branch; a conversation, its own folder's (a worktree has its own).
   const projectGit = useProjectGit(active.id ? null : projectId);
-  const files = useConversationFiles();
+  const files = useFolderFiles();
   const git = active.id
     ? {
         status: files.repo

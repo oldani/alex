@@ -20,7 +20,7 @@ test("a draft can browse its project's files, changes, and commits before creati
   const before = await directoryHash(join(repo.path, ".git"));
   const files = await f.client.get(
     ProjectFiles,
-    { project: project.id, watch: true },
+    { project: project.id, watch: false },
     ctx,
   );
   if (files.variant !== "owner") throw new Error("Owner required");
@@ -36,6 +36,8 @@ test("a draft can browse its project's files, changes, and commits before creati
     "initial",
   );
 
+  // Opening a panel adds a watching hold; the preview already held sees the same folder's edits.
+  await f.client.get(ProjectFiles, { project: project.id, watch: true }, ctx);
   await writeFile(join(repo.path, "a.txt"), "changed\n");
   assert.deepEqual(
     await until(files.changes, (changes) => changes.length > 0, ctx),

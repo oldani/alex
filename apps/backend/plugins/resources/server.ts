@@ -4,9 +4,8 @@ import {
   ownerMethods,
   domainError,
 } from "@alex/app/v1";
-import { ServerInfo } from "@alex/app/v1/server";
+import { ServerInfo, ProjectData } from "@alex/app/v1/server";
 import { createResourceLoader } from "./loader.ts";
-import { ProjectData } from "../projects/contract.ts";
 import { ResourceData, Resources } from "./contract.ts";
 
 export default defineFacet((host) => {

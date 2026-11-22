@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
 import { FilesCache, type Query } from "./files-cache";
-import { useCachedQuery } from "./use-conversation-files";
+import { useCachedQuery } from "./use-folder-files";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }

@@ -58,7 +58,9 @@ vi.mock("./use-conversation", () => ({
     select: (state: { meta: CatalogRow }) => unknown,
   ) => select({ meta: selected }),
 }));
-vi.mock("@/features/composer/use-outbox", () => ({ useOutbox: () => ({}) }));
+vi.mock("@/features/composer/use-outbox", () => ({
+  useOutbox: () => ({ pending: [] }),
+}));
 vi.mock("@/features/composer/use-conversation-starts", () => ({
   useConversationStart: () => undefined,
 }));

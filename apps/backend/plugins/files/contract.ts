@@ -75,16 +75,17 @@ const state = {
   changes: arr(change),
   truncated: bool(),
 };
+/** A folder's files and Git state, watched for edits made outside tool rounds between `watch` and `unwatch`. */
+const folder = {
+  ...state,
+  ...methods,
+  watch: method(obj({})),
+  unwatch: method(obj({})),
+};
 export const FilesData = local("alex.files-data", {
   version: 2,
   params: {},
-  members: {
-    ...state,
-    ...methods,
-    /** Watches the folder for edits made outside tool rounds until `unwatch`. */
-    watch: method(obj({})),
-    unwatch: method(obj({})),
-  },
+  members: folder,
 });
 /** `watch`: hold this while a files panel is open, so edits made outside tool rounds show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
@@ -93,7 +94,13 @@ export const ConversationFiles = remote("alex.conversation-files", {
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
 });
-/** Read-only project checkout preview, without a conversation worker. */
+/** One project checkout on the server, shared by every preview of it. */
+export const ProjectFolder = local("alex.project-folder", {
+  version: 1,
+  params: { project: str({ min: 1 }) },
+  members: folder,
+});
+/** Read-only project checkout preview, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
   version: 1,
   params: { project: str({ min: 1 }), watch: bool() },

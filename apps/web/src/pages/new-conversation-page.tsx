@@ -81,9 +81,9 @@ export function NewConversationPage({
           />
         </div>
       </div>
-      {ws.project && !ws.project.missing && panel && isFilesView(panel) && (
+      {ws.preview && panel && isFilesView(panel) && (
         <Suspense fallback={null}>
-          <FilesPanel key={ws.project.id} panel={panel} />
+          <FilesPanel key={ws.preview.id} panel={panel} />
         </Suspense>
       )}
     </div>

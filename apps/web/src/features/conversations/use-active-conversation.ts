@@ -136,6 +136,8 @@ export function useActiveConversation(
       }),
     conversation,
     running,
+    /** Running, or about to: a message this page sent has not reached the transcript yet. */
+    working: running || !!start || outbox.pending.length > 0,
     /** The newest entry this owner has read, from the catalog's row. */
     readThrough: catalogRow?.readThrough,
     model: meta?.model ?? start?.model,

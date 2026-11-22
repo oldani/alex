@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import { File } from "@pierre/diffs/react";
-import { useConversationFiles, useQuery } from "./use-conversation-files";
+import { useFolderFiles, useQuery } from "./use-folder-files";
 import { useDiffOptions } from "./pierre";
 import { Failed, LoadingFiles, Note, Stale } from "./changes";
 import { sideNote } from "./sides";
 /** A file in the folder, as it is on disk now. */
 export default function FileView({ path }: { path: string }) {
-  const data = useConversationFiles();
+  const data = useFolderFiles();
   const { value, error, retry } = useQuery(data.queries.read(path));
   const options = useDiffOptions();
   const text = value?.kind === "text" ? value.text : "";
