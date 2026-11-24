@@ -25,10 +25,16 @@ Don't reopen these without asking.
   and `ProjectFiles` all have them.
 - **A preview's review comments live in the browser** for the page's lifetime, one list per project, like the
   new-conversation text (`NEW_DRAFT` in `composer-text.ts`, also page memory). They aren't stored on disk and
-  don't follow the owner to other devices. Once a conversation exists, its comments are stored in its worker.
-- **A review can start a conversation in a new worktree.** The comments still describe the project checkout,
-  and a new worktree starts from its base branch without the checkout's uncommitted changes. The composer says
-  so (Phase 6b) but doesn't block sending.
+  don't follow the owner to other devices; the owner confirmed that losing them on reload is fine. Once a
+  conversation exists, its comments are stored in its worker.
+- **Comments on uncommitted lines warn before going to a new worktree.** A new worktree is a fresh copy made
+  from its base branch, so it doesn't have the project checkout's uncommitted changes, and the agent can't find
+  the lines those comments quote. When a preview's comment is on uncommitted lines and the destination is a new
+  worktree, the composer shows a note (Phase 6b). Sending isn't blocked: the quotes still give the agent context.
+  Comments on committed code, and conversations in the current checkout, show no note.
+- **The owner can act while the agent works in the same checkout.** Nothing is locked for the length of a run.
+  The agent edits files directly, which never conflicts with the panel's Git actions. The only conflict is two
+  Git writes at the same instant (rule 2 of the write rules): the second one gets "Try again".
 - **Deleting a file needs no confirmation.** It runs at once. Only files can be deleted, not folders.
 - **The tree's row menu opens from its row button only**: Pierre's `triggerMode: "button"`, not right-click and
   not `"both"`.
@@ -102,9 +108,12 @@ Apply these in `writes.ts` and `git/write.ts`:
 1. **Owner only.** The write methods are members of every folder object (`FilesData` in the worker,
    `ProjectFolder` on the server) and of the owner variants of `ConversationFiles` and `ProjectFiles`, which
    forward them with `ownerMethods`.
-2. **Two writers can share a checkout.** A preview (server process) and a conversation that works in the project
-   folder itself, without a worktree (worker process), write the same checkout through separate queues. Git's
-   `index.lock` decides; the loser gets `git_busy` (rule 8) and the owner tries again.
+2. **Don't lock anything for longer than one Git command.** Git lets one process at a time write its index, and
+   holds `index.lock` only for the few milliseconds a command runs. Writers that can meet in one checkout: the
+   panel in a preview (server process), the panel in a conversation without a worktree (worker process), the
+   agent running `git` in its tools, and the owner's terminal. Alex's queue (rule 7) orders writes within one
+   process only. When two writes start at the same instant, Git refuses the second, and Alex reports `git_busy`
+   (rule 8) so the owner can try again. Don't add retries, waits, or locks that span a run.
 3. **Validate every path** with `checkedPath(cwd, path)` from `paths.ts`. It rejects absolute paths, `..`, `.git`
    segments, backslashes, NUL, and symlinks that leave the folder. Lists take
    `arr(path, { minItems: 1, maxItems: 1000 })`.
@@ -123,8 +132,9 @@ Apply these in `writes.ts` and `git/write.ts`:
 8. **Map Git failures to domain errors** in `gitWrite`:
    - stderr contains `index.lock` → `domainError("git_busy", "Another Git process is running in this folder. Try again.")`
    - any other non-zero exit → `new Error(stderr.trim() || "git failed")`
-9. **Writes are allowed while the agent runs.** The agent may still edit the same files. The discard dialog says
-   so (Phase 4).
+9. **Writes are allowed while the agent runs.** The agent's file edits don't touch Git, so they never block the
+   panel. The agent can still change a file the owner just discarded or deleted. The discard dialog says so
+   (Phase 4).
 
 Add every new code to the `ErrorCode` union in `apps/backend/src/app/v1/index.ts` in the phase that first uses it.
 
@@ -716,9 +726,12 @@ The first message of a new conversation (`apps/web/src/features/conversations/us
   `restorePreviewComments(start.review.project, start.review.comments)` when `start.review` is set.
   `restore(start, error)` in `use-conversation-starts.ts` calls it before showing the error.
 
-In the new-conversation composer, when there are comments and the destination is a new worktree, show a muted
-line under the tray: `These comments are on the project checkout. A new worktree starts from <base> without its
-uncommitted changes.` It doesn't block sending.
+In the new-conversation composer, show a muted line under the tray when the destination is a new worktree and at
+least one comment is on uncommitted lines. A comment is on uncommitted lines when it is on an uncommitted diff
+(`view: "diff"` and `commit: null`), or on a file view (`view: "file"`) of a path that is in the preview's
+`changes`. The line reads: `Some comments are on uncommitted changes. The new worktree starts from <base> and
+won't have them.` Sending isn't blocked. Comments on commits, and comments sent to the current checkout, never
+show it. Put the check in `review.ts` as `onUncommitted(comments, changes)`, and cover it in `review.test.ts`.
 
 ### Review message format
 
