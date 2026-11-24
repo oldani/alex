@@ -85,16 +85,13 @@ export function createProviderService(options: {
   providers?: readonly Provider[];
   fetchCatalogs?: boolean;
 }) {
-  const failures = new Map<string, NonNullable<ProviderStatus["error"]>>();
+  const failures = new Map<string, Extract<Credential, { type: "oauth" }>>();
   const listeners = new Set<Listener>();
   // Serialized so an older snapshot never reaches listeners after a newer one.
   let latest: Promise<ProvidersSnapshot> | undefined;
 
-  const credentials = new FileCredentials(options.path, (id) => {
-    failures.set(id, {
-      code: "oauth",
-      message: "Session refresh failed. Sign in again.",
-    });
+  const credentials = new FileCredentials(options.path, (id, credential) => {
+    failures.set(id, credential);
     void refresh().catch(() => {});
   });
   let snapshot: ProvidersSnapshot = { providers: [], models: [] };
@@ -176,8 +173,27 @@ export function createProviderService(options: {
     };
     try {
       await models.checkAuth(p.id);
-      const failure = stored === "oauth" ? failures.get(p.id) : undefined;
-      return { ...base, ...(failure ? { error: failure } : {}) };
+      const failed = failures.get(p.id);
+      if (failed) {
+        const current = await credentials.read(p.id);
+        if (
+          current?.type === "oauth" &&
+          current.access === failed.access &&
+          current.refresh === failed.refresh &&
+          current.expires === failed.expires
+        ) {
+          return {
+            ...base,
+            error: {
+              code: "oauth",
+              message: "Session refresh failed. Sign in again.",
+            },
+          };
+        }
+        // A worker may have refreshed or replaced the credentials since the failure.
+        failures.delete(p.id);
+      }
+      return base;
     } catch (error) {
       return {
         ...base,

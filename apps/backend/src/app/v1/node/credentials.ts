@@ -40,7 +40,10 @@ export class FileCredentials implements CredentialStore {
   private lastGood: Credentials | undefined;
   constructor(
     path: string,
-    private readonly onRefreshFailed: (providerId: string) => void = () => {},
+    private readonly onRefreshFailed: (
+      providerId: string,
+      credential: Extract<Credential, { type: "oauth" }>,
+    ) => void = () => {},
   ) {
     this.file = new LockedFile(resolve(path));
   }
@@ -112,7 +115,7 @@ export class FileCredentials implements CredentialStore {
           candidate = await update(structuredClone(current));
         } catch (error) {
           if (current?.type === "oauth" && !options?.signal?.aborted)
-            this.onRefreshFailed(providerId);
+            this.onRefreshFailed(providerId, structuredClone(current));
           throw error;
         }
         const next =
