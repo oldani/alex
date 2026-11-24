@@ -22,7 +22,7 @@ export function useWorktreeDraft(options: {
   const [draft, setDraft] = useState<{ base?: string; branch?: string }>({});
   const [error, setError] = useState("");
   const enabled = options.available && options.enabled;
-  const git = useProjectBranches(enabled ? options.projectId : null);
+  const git = useProjectBranches(options.available ? options.projectId : null);
   const defaultBranch = defaultBranchName(options.nextId);
   const base = draft.base ?? git.branches?.current ?? "";
   const branch = draft.branch ?? defaultBranch;
@@ -44,10 +44,7 @@ export function useWorktreeDraft(options: {
       setError("");
       setDraft((current) => ({ ...current, base: value }));
     },
-    setBranch(value: string) {
-      setError("");
-      setDraft((current) => ({ ...current, branch: value }));
-    },
+
     /** Why sending can't start the worktree yet, or "". */
     blocked() {
       if (!enabled) return "";

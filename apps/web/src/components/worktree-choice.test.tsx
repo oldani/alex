@@ -45,26 +45,72 @@ async function render(git: boolean) {
   await act(async () => root?.render(<Harness git={git} />));
 }
 
-it("starts in the project folder, and a new worktree defaults to the current git branch and alex/<short>", async () => {
+it("commits a worktree only after choosing a base, preserves it on back/dismiss, and creates its generated branch on send", async () => {
   await render(true);
   const trigger = container.querySelector("button");
-  expect(trigger?.textContent).toBe("in the project folder");
+  expect(trigger?.textContent).toContain("Current checkout · main");
   expect(latest?.blocked()).toBe("");
-  expect(projectBranches).not.toHaveBeenCalled();
+  expect(projectBranches).toHaveBeenCalled();
 
+  const button = (label: string) => {
+    const found = [...document.querySelectorAll("button")].find(
+      (element) =>
+        element !== trigger &&
+        (element.textContent?.includes(label) ||
+          element.getAttribute("aria-label") === label),
+    );
+    if (!found) throw new Error(`Button not found: ${label}`);
+    return found;
+  };
+  const click = async (label: string) => act(async () => button(label).click());
   await act(async () => trigger?.click());
-  const worktree = [...document.querySelectorAll("label")].find(
-    (label) => label.textContent === "New worktree",
+  await act(async () =>
+    button("Current checkout").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    ),
   );
-  await act(async () => worktree?.click());
-  await act(async () => {});
+  expect(document.activeElement).toBe(button("New worktree"));
+  await click("New worktree");
+  expect(latest?.enabled).toBe(false);
+  expect(document.activeElement?.getAttribute("aria-label")).toBe(
+    "Search Git branches",
+  );
+  await click("Back to destinations");
+  expect(latest?.enabled).toBe(false);
+  await click("New worktree");
+  expect(document.body.textContent).toContain("origin/main");
+  const remote = document.querySelector<HTMLElement>(
+    '[cmdk-item][data-value="origin/main"]',
+  );
+  expect(remote).not.toBeNull();
+  await act(async () => remote?.click());
   expect(latest?.enabled).toBe(true);
-  expect(latest?.base).toBe("main");
+  expect(latest?.base).toBe("origin/main");
   expect(latest?.branch).toBe(defaultBranchName(firstId));
   expect(latest?.branch).toMatch(/^alex\/[0-9a-f]{8}$/);
-  const input = document.querySelector<HTMLInputElement>("#worktree-branch");
-  expect(input?.value).toBe(latest?.branch);
-  expect(document.body.textContent).toContain("origin/main");
+  expect(container.textContent).toContain(`Creates ${latest?.branch} on send`);
+  expect(trigger?.textContent).toContain("New worktree · origin/main");
+
+  await act(async () => trigger?.click());
+  await click("New worktree");
+  await act(async () =>
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  );
+  expect(latest?.base).toBe("origin/main");
+  expect(latest?.enabled).toBe(true);
+  await act(async () => trigger?.click());
+  await click("Current checkout");
+  expect(latest?.enabled).toBe(false);
+  expect(trigger?.textContent).toContain("Current checkout · main");
+  await act(async () => trigger?.click());
+  await click("New worktree");
+  const local = document.querySelector<HTMLElement>(
+    '[cmdk-item][data-value="main"]',
+  );
+  await act(async () => local?.click());
+  expect(latest?.base).toBe("main");
 
   const shown = latest;
   let taken: ReturnType<WorktreeDraft["take"]> | undefined;

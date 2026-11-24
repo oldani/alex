@@ -50,7 +50,13 @@ context for the next turn. It does not change files. Every branch shares the
 conversation's `cwd`.
 
 The [`worktrees` plugin](../apps/backend/plugins/worktrees) gives a
-conversation its own Git checkout. Deleting the conversation leaves the
+conversation its own Git checkout. Below the new-conversation composer, the
+checkout picker defaults to the current checkout and shows its Git branch.
+Choosing New worktree opens a searchable list of local and remote base branches;
+selecting one commits the choice and closes the picker. Back or dismiss leaves
+the previous destination unchanged. The picker shows the generated `alex/<short>`
+branch name, and creates the worktree only when the first message is sent.
+Deleting the conversation leaves the
 worktree for the owner to remove. The `files` plugin reads Git state without
 writing to `.git` or attributing changes to the agent. Before the first
 message, the Files and Changes panels preview the selected project's

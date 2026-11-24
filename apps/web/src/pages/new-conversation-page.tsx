@@ -50,7 +50,6 @@ export function NewConversationPage({
               )}
             </h1>
             <div className="flex flex-col items-center gap-1 text-sm text-muted-foreground">
-              <WorktreeChoice worktree={ws.worktree} />
               {ws.project ? (
                 <span>
                   Or{" "}
@@ -67,18 +66,21 @@ export function NewConversationPage({
               )}
             </div>
           </div>
-          <Composer
-            key={ws.composerKey}
-            active={ws.active}
-            choice={ws.choice}
-            projectId={ws.projectId}
-            disabledReason={ws.disabledReason}
-            send={ws.send}
-            inputRef={composerRef}
-            onConnect={onConnect}
-            source={ws.source}
-            resources={ws.resources}
-          />
+          <div className="flex min-w-0 flex-col gap-2">
+            <Composer
+              key={ws.composerKey}
+              active={ws.active}
+              choice={ws.choice}
+              projectId={ws.projectId}
+              disabledReason={ws.disabledReason}
+              send={ws.send}
+              inputRef={composerRef}
+              onConnect={onConnect}
+              source={ws.source}
+              resources={ws.resources}
+            />
+            <WorktreeChoice key={ws.projectId} worktree={ws.worktree} />
+          </div>
         </div>
       </div>
       {ws.preview && panel && isFilesView(panel) && (
