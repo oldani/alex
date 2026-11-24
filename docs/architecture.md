@@ -135,6 +135,24 @@ so models on the same account show the same limits. Unsupported connections
 omit the row. A visible composer refreshes once a minute, and the server
 shares short-lived reads across tabs without storing usage on disk.
 
+## Reviews
+
+The [`reviews` plugin](../apps/backend/plugins/reviews) lets a new conversation
+review another conversation's work. The review conversation has its own model
+and works in the reviewed conversation's folder, sharing its worktree when it
+has one. It reviews uncommitted changes, one commit, an inclusive range of
+commits, or what the branch adds to a base branch (uncommitted changes
+included). The server resolves the target in that folder and pins its commits,
+so later commits don't move it, and refuses a target with nothing to review.
+It writes the review prompt, the owner's rubric with the exact `git` commands,
+which becomes the conversation's first message. Nothing restricts the reviewer:
+the owner can ask it to fix findings in the same conversation.
+
+Only review conversations get the `report_review` tool. It sends the report
+(open and fixed findings) to the reviewed conversation as a message, which
+starts a turn there, or runs after its current turn. The server admits each
+tool call's report once, so a replay after a restart sends nothing twice.
+
 ## Artifacts
 
 The [`artifacts` plugin](../apps/backend/plugins/artifacts) stores each

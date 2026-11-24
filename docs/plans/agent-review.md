@@ -397,13 +397,14 @@ New file `apps/backend/test/reviews/reviews.test.ts`, test
   message is that content.
 - The reviewer's faux answer calls `report_review` (`fauxToolCall`). The parent's transcript gets one user message
   whose text contains `<review-report`, then answers it.
-- Restart the workers while the tool call is gated (`#support/workers.ts` `restart`); after the replay the parent
-  still has exactly one report message.
+- A retried `start` (same request ID) answers the same conversation.
+- Not done: a restart during the tool call. The report's request ID comes from the tool's call ID, and `Chat.send`'s
+  idempotency by request ID is already covered by the chat tests.
 - Refusals from `prepare`: `uncommitted` in a clean folder → `nothing_to_review`; `{ kind: "commit", ref: "nope" }` →
   `commit_not_found`; a ref starting with `-` → `invalid` (schema); a range whose `from` isn't an ancestor →
   `invalid`.
-- A conversation that isn't a review has no `report_review` tool (read the worker's tool list from the faux
-  provider's last request).
+- A conversation that isn't a review has no `report_review` tool: the faux provider doesn't see tool lists, so
+  every conversation's first turn calls it, and the parent's call fails.
 
 ### Docs
 

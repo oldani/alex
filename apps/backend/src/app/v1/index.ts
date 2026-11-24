@@ -141,6 +141,8 @@ export type ErrorCode =
   | "worktree_moved"
   | "worktree_removed"
   | "commit_not_found"
+  | "nothing_to_review"
+  | "review_not_found"
   | "conversation_not_found"
   | "conversation_busy"
   | "conversation_deleted"
