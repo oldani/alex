@@ -42,7 +42,7 @@ export function WorktreeChoice({ worktree }: { worktree: WorktreeDraft }) {
     ? worktree.base
     : worktree.branches?.current;
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
       <Popover
         open={open}
         onOpenChange={(value) => {
@@ -53,7 +53,7 @@ export function WorktreeChoice({ worktree }: { worktree: WorktreeDraft }) {
         <PopoverTrigger
           render={
             <Button
-              variant="ghost"
+              variant="link"
               size="sm"
               className="min-w-0 max-w-full justify-start gap-1.5 px-1.5 pointer-coarse:min-h-11"
             />

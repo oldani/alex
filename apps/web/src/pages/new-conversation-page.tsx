@@ -66,21 +66,21 @@ export function NewConversationPage({
               )}
             </div>
           </div>
-          <div className="flex min-w-0 flex-col gap-2">
-            <Composer
-              key={ws.composerKey}
-              active={ws.active}
-              choice={ws.choice}
-              projectId={ws.projectId}
-              disabledReason={ws.disabledReason}
-              send={ws.send}
-              inputRef={composerRef}
-              onConnect={onConnect}
-              source={ws.source}
-              resources={ws.resources}
-            />
-            <WorktreeChoice key={ws.projectId} worktree={ws.worktree} />
-          </div>
+          <Composer
+            key={ws.composerKey}
+            active={ws.active}
+            choice={ws.choice}
+            projectId={ws.projectId}
+            disabledReason={ws.disabledReason}
+            send={ws.send}
+            inputRef={composerRef}
+            onConnect={onConnect}
+            source={ws.source}
+            resources={ws.resources}
+            footerStart={
+              <WorktreeChoice key={ws.projectId} worktree={ws.worktree} />
+            }
+          />
         </div>
       </div>
       {ws.preview && panel && isFilesView(panel) && (

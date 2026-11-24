@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { NEW_DRAFT, useComposerText } from "@/features/composer/composer-text";
 import {
   sentDraft,
@@ -45,6 +51,7 @@ export function Composer({
   onConnect,
   source,
   resources,
+  footerStart,
 }: {
   active: ActiveConversation;
   choice: ModelChoice;
@@ -55,6 +62,8 @@ export function Composer({
   onConnect: () => void;
   source: ResourceSource;
   resources: ResourcesState;
+  /** Optional controls at the start of the row below the message box. */
+  footerStart?: ReactNode;
 }) {
   const handsFree = useComposerVoice();
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
@@ -275,6 +284,7 @@ export function Composer({
       </form>
       <div className="mt-2 mb-3 flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          {footerStart}
           {active.id && (
             <>
               <span>{totals.tokens.toLocaleString()} tokens</span>
@@ -296,15 +306,18 @@ export function Composer({
                 render={
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="link"
                     size="sm"
+                    className="ml-auto min-w-0 max-w-[45%] pointer-coarse:min-h-11"
                     aria-label="Current git branch (read only)"
                   />
                 }
               >
                 <GitBranch className="size-4.5" data-icon="inline-start" />
-                {git.status.branch ?? `Detached · ${git.status.head}`}
-                {git.status.dirty && " ●"}
+                <span className="truncate">
+                  {git.status.branch ?? `Detached · ${git.status.head}`}
+                  {git.status.dirty && " ●"}
+                </span>
               </TooltipTrigger>
               <TooltipContent>
                 Switch branches in your terminal for now

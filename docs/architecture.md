@@ -51,7 +51,10 @@ conversation's `cwd`.
 
 The [`worktrees` plugin](../apps/backend/plugins/worktrees) gives a
 conversation its own Git checkout. Below the new-conversation composer, the
-checkout picker defaults to the current checkout and shows its Git branch.
+checkout picker sits at the left of the footer row, with the read-only Git
+branch at the far right. Both controls underline on hover rather than filling
+their background. The picker defaults to the current checkout and shows its
+Git branch.
 Choosing New worktree opens a searchable list of local and remote base branches;
 selecting one commits the choice and closes the picker. Back or dismiss leaves
 the previous destination unchanged. The picker shows the generated `alex/<short>`
