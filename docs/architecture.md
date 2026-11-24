@@ -63,7 +63,11 @@ selecting one commits the choice and closes the picker. Back or dismiss leaves
 the previous destination unchanged. The picker shows the generated `alex/<short>`
 branch name, and creates the worktree only when the first message is sent.
 Deleting the conversation leaves the
-worktree for the owner to remove. The `files` plugin reads Git state without
+worktree for the owner to remove. Another conversation can start in a
+conversation's folder, and then shares its worktree (and git branch) when it
+has one: its input is refused once the worktree is removed, and while it runs,
+the worktree can't be removed. Its prompt says another agent may be working in
+the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state without
 writing to `.git` or attributing changes to the agent. Before the first
 message, the Files and Changes panels preview the selected project's
 existing checkout without starting a worker or creating a worktree. The

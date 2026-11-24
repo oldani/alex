@@ -38,6 +38,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.catalog` table `conversations` (v2), `model` (v1)                        | Chord table, JSON column | `plugins/conversations/storage.ts`                                          |
 | `alex.project-data` table `projects` (v1)                                      | Chord table              | `plugins/projects/server.ts`                                                |
 | `alex.worktree-data` table `worktrees` (v1)                                    | Chord table              | `plugins/worktrees/server.ts`                                               |
+| `alex.worktree-data` table `worktree_users` (v1)                               | Chord table              | `plugins/worktrees/server.ts`                                               |
 | `alex.provider-data` table `provider_meta` (v1)                                | Chord table              | `plugins/providers/server.ts`                                               |
 | `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)              | Chord table, JSON column | `plugins/providers/server.ts`                                               |
 | `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker | Chord tables             | `plugins/artifacts/tables.ts`                                               |

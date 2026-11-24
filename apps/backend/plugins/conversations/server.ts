@@ -159,8 +159,34 @@ export default defineFacet((host) => {
       }
       if (input.worktree && !input.projectId)
         throw invalid("args", "A worktree needs a project");
+      if (input.worktree && input.checkout)
+        throw invalid("args", "Choose a new worktree or a checkout, not both");
       let cwd = join(home, "scratch", id);
-      if (input.projectId) {
+      // Whether this call shared another conversation's worktree: only then may its failure take the share back.
+      let shared = false;
+      if (input.checkout) {
+        const parent = await rows.get({ id: input.checkout.conversation }, ctx);
+        if (!parent)
+          throw domainError("conversation_not_found", "Conversation not found");
+        // A scratch folder goes with its conversation: no other conversation may work in it.
+        if (parent.scratch)
+          throw invalid(
+            "args",
+            "A scratch conversation's folder can't be shared",
+          );
+        if (parent.projectId !== (input.projectId ?? ""))
+          throw invalid("args", "The checkout belongs to another project");
+        if (!(await stat(parent.cwd).catch(() => undefined))?.isDirectory())
+          throw domainError(
+            "project_missing",
+            "The conversation's folder is missing",
+          );
+        cwd = parent.cwd;
+        ({ shared } = await worktrees.share(
+          { worktree: parent.id, conversation: id },
+          withoutAbortSignal(ctx),
+        ));
+      } else if (input.projectId) {
         const project = projects.projects.value.find(
           (p) => p.id === input.projectId,
         );
@@ -181,9 +207,13 @@ export default defineFacet((host) => {
           { id, projectId: input.projectId, worktree: input.worktree },
           withoutAbortSignal(ctx),
         ));
-      /** Rolls back this call's worktree; the worktrees plugin also keeps any checkout that isn't fresh. */
+      /** Rolls back this call's worktree or share; the worktrees plugin also keeps any checkout that isn't fresh. */
       const rollback = (cleanup: Context) =>
-        created ? worktrees.rollback({ id }, cleanup) : Promise.resolve(null);
+        created
+          ? worktrees.rollback({ id }, cleanup)
+          : shared
+            ? worktrees.unshare({ conversation: id }, cleanup)
+            : Promise.resolve(null);
       const content = textOf(input.content);
       try {
         const fresh = await self.tx(async (tx) => {

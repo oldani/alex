@@ -55,6 +55,11 @@ export const createSchema = obj({
   requestId: str({ min: 1, max: 200 }),
   /** Starts the conversation in a new git worktree of the project; absent, it works in the project folder. */
   worktree: opt(newWorktreeSchema),
+  /**
+   * Works in conversation `conversation`'s folder, and in its worktree if it has one; excludes `worktree`. That
+   * conversation must be in project `projectId`.
+   */
+  checkout: opt(obj({ conversation: idSchema })),
 });
 export type CreateInput = Static<typeof createSchema>;
 const methods = {
@@ -76,7 +81,7 @@ const methods = {
 export const projectsSchema = arr(nullable(str()), { maxItems: 500 });
 const byProject = obj({ projects: projectsSchema });
 export const Catalog = local("alex.catalog", {
-  version: 2,
+  version: 3,
   params: {},
   members: {
     ...methods,
@@ -93,7 +98,7 @@ export const Catalog = local("alex.catalog", {
   },
 });
 export const Conversations = remote("alex.conversations", {
-  version: 2,
+  version: 3,
   params: {},
   hostAddress: serverHost,
   variants: {

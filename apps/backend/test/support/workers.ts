@@ -134,6 +134,8 @@ export const PROVIDERS=[faux.provider];
       options: {
         projectId?: string;
         worktree?: { base: string; branch: string };
+        /** Works in this conversation's folder (its worktree, if it has one). */
+        checkout?: string;
         modelId?: string;
       } = {},
     ) {
@@ -146,6 +148,9 @@ export const PROVIDERS=[faux.provider];
           content,
           requestId: crypto.randomUUID(),
           ...(options.worktree ? { worktree: options.worktree } : {}),
+          ...(options.checkout
+            ? { checkout: { conversation: options.checkout } }
+            : {}),
         },
         ctx,
       );

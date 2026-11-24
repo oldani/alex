@@ -10,7 +10,10 @@ import { Projects } from "#plugins/projects/contract.ts";
 import { ConversationFiles } from "#plugins/files/contract.ts";
 import { ConversationStatus } from "#plugins/status/contract.ts";
 import { Worktrees } from "#plugins/worktrees/contract.ts";
-import { worktreeSection } from "#plugins/worktrees/worker.ts";
+import {
+  sharedWorktreeSection,
+  worktreeSection,
+} from "#plugins/worktrees/worker.ts";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 
 const exists = (path: string) =>
@@ -35,6 +38,26 @@ async function setup(
     "owner",
   );
   return { f, repo, projects, worktrees };
+}
+
+/** The `worktree` section of the transcript's first system prompt, once it is there. */
+async function worktreePrompt(
+  transcript: Awaited<
+    ReturnType<Awaited<ReturnType<typeof workerFixture>>["transcript"]>
+  >,
+) {
+  await until(
+    transcript.view,
+    (v) => v.entries.some((e) => e.model?.some((m) => m.role === "system")),
+    ctx,
+  );
+  const items = (
+    await transcript.entries({ order: "ascending", limit: 200 }, ctx)
+  ).items as EntryRecord[];
+  const system = items
+    .flatMap((e) => e.model ?? [])
+    .find((m) => m.role === "system");
+  return system?.role === "system" ? system.sections?.worktree : undefined;
 }
 
 test("a conversation in a worktree works on its own git branch, and outlives deletion", async (t) => {
@@ -73,15 +96,8 @@ test("a conversation in a worktree works on its own git branch, and outlives del
       v.entries.some((e) => e.model?.some((m) => m.role === "assistant")),
     ctx,
   );
-  const items = (
-    await transcript.entries({ order: "ascending", limit: 200 }, ctx)
-  ).items as EntryRecord[];
-  const system = items
-    .flatMap((e) => e.model ?? [])
-    .find((m) => m.role === "system");
-  assert.ok(system?.role === "system");
   assert.equal(
-    system.sections?.worktree,
+    await worktreePrompt(transcript),
     `<worktree>\n${worktreeSection(cwd, "alex/work", project.path)}\n</worktree>`,
   );
   await chat.configure({ settled: true }, ctx);
@@ -93,7 +109,7 @@ test("a conversation in a worktree works on its own git branch, and outlives del
   );
 });
 
-test("worktrees: subfolders, the project folder by default, rollback, and a busy conversation", async (t) => {
+test("worktrees: subfolders, the project folder by default, rollback, a busy conversation, and sharing", async (t) => {
   const { f, repo, projects, worktrees } = await setup(t, {
     gated: true,
   });
@@ -131,37 +147,56 @@ test("worktrees: subfolders, the project folder by default, rollback, and a busy
   const id = working.conversationId;
   const { cwd } = await f.list.get({ id }, ctx);
   assert.equal(cwd, join(f.home, "worktrees", id, basename(repo.path), "sub"));
+  // A second conversation works in the same worktree, on the same git branch.
+  const sharer = await f.create("Review", {
+    projectId: sub.id,
+    checkout: id,
+  });
+  const other = sharer.conversationId;
+  assert.equal((await f.list.get({ id: other }, ctx)).cwd, cwd);
+  assert.equal(
+    await worktreePrompt(sharer.transcript),
+    `<worktree>\n${sharedWorktreeSection(cwd, "alex/sub", plain.path)}\n</worktree>`,
+  );
+  // A scratch folder can't be shared, nor a checkout from another project.
+  const scratch = await f.create("Scratch");
+  for (const [projectId, checkout] of [
+    [null, scratch.conversationId],
+    [plain.id, id],
+  ] as const)
+    await assert.rejects(
+      f.create("Refused", { ...(projectId ? { projectId } : {}), checkout }),
+      (error: Error & { code?: string }) => error.code === "invalid",
+    );
+
   const statuses = await f.client.get(ConversationStatus, {}, ctx);
   if (statuses.variant !== "owner") throw new Error("Owner required");
-  await until(statuses.statuses, (s) => s[id]?.working === true, ctx);
-  await assert.rejects(
+  const remove = () =>
     worktrees.remove(
       {
         id,
-        deleteBranch: false,
+        deleteBranch: true,
         confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
       },
       ctx,
-    ),
-    /Stop it first/,
-  );
+    );
+  await until(statuses.statuses, (s) => s[id]?.working === true, ctx);
+  await assert.rejects(remove(), /Stop it first/);
   await working.chat.stop({}, ctx);
   await until(statuses.statuses, (s) => s[id]?.working === false, ctx);
-  await worktrees.remove(
-    {
-      id,
-      deleteBranch: true,
-      confirmed: { changes: 0, ignored: 0, uniqueCommits: 0 },
-    },
-    ctx,
-  );
-  // A page that still holds the conversation can't send to it: the worker refuses the input.
-  const chat = expectVariant(working.chat, "owner");
-  await assert.rejects(
-    chat.send(
-      { content: "After removal", requestId: "late", whenBusy: "steer" },
-      ctx,
-    ),
-    (error: Error & { code?: string }) => error.code === "worktree_removed",
-  );
+  // The sharer still works there: the worktree stays.
+  await until(statuses.statuses, (s) => s[other]?.working === true, ctx);
+  await assert.rejects(remove(), /Stop it first/);
+  await sharer.chat.stop({}, ctx);
+  await until(statuses.statuses, (s) => s[other]?.working === false, ctx);
+  await remove();
+  // A page that still holds either conversation can't send to it: the worker refuses the input.
+  for (const each of [working, sharer])
+    await assert.rejects(
+      expectVariant(each.chat, "owner").send(
+        { content: "After removal", requestId: "late", whenBusy: "steer" },
+        ctx,
+      ),
+      (error: Error & { code?: string }) => error.code === "worktree_removed",
+    );
 });

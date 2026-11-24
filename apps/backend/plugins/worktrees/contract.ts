@@ -70,7 +70,7 @@ const remove = method(
 const lease = obj({ lease: str() });
 const worktrees = arr(worktree);
 export const WorktreeData = local("alex.worktree-data", {
-  version: 1,
+  version: 2,
   params: {},
   members: {
     worktrees,
@@ -84,6 +84,17 @@ export const WorktreeData = local("alex.worktree-data", {
      * before any input was admitted. It removes nothing unless the checkout is still exactly as git made it.
      */
     rollback: method(obj({ id })),
+    /**
+     * Lets conversation `conversation` work in conversation `worktree`'s worktree, before it is created: its input is
+     * admitted as the worktree's, and its runs hold off the worktree's removal. `shared: false` when `worktree` has no
+     * worktree (it works in a project folder); a removed worktree is refused. Idempotent for the same pair.
+     */
+    share: method(
+      obj({ worktree: id, conversation: id }),
+      obj({ shared: bool() }),
+    ),
+    /** Takes back a share whose conversation was refused before any input was admitted. */
+    unshare: method(obj({ conversation: id })),
     status,
     remove,
     /** Admits input to conversation `id`: refused once its worktree is gone; a removal waits for the end of its admission. */

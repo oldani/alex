@@ -46,8 +46,9 @@ function inside(parent: string, path: string) {
   );
 }
 /**
- * The worktree `cwd` works in, if it is under `<home>/worktrees/<id>/<repo name>`: its git branch and the main
- * checkout, read from git's files, so it is known before the first turn without running git.
+ * The worktree `cwd` works in, if it is under `<home>/worktrees/<id>/<repo name>`: its ID (the conversation that owns
+ * it), its git branch, and the main checkout, read from git's files, so it is known before the first turn without
+ * running git.
  */
 function worktreeOf(home: string, cwd: string) {
   const holder = join(home, "worktrees");
@@ -63,6 +64,7 @@ function worktreeOf(home: string, cwd: string) {
     const ref = "ref: refs/heads/";
     const common = readFileSync(join(gitDir, "commondir"), "utf8").trim();
     return {
+      id,
       branch: head.startsWith(ref) ? head.slice(ref.length) : undefined,
       main: dirname(resolve(gitDir, common)),
     };
@@ -74,6 +76,15 @@ function worktreeOf(home: string, cwd: string) {
 /** The `worktree` prompt section; its text stays the same across turns, so it keeps the prompt cache. */
 export function worktreeSection(cwd: string, branch: string, main: string) {
   return `This conversation works in its own git worktree at \`${cwd}\`, on git branch \`${branch}\`. The project's main checkout is at \`${main}\`. Make your changes here, not there, and don't switch git branches in this worktree. The worktree started without untracked files such as dependencies or \`.env\`; install or create what you need. Commit your work on this branch.`;
+}
+
+/** The `worktree` prompt section of a conversation that works in another conversation's worktree. */
+export function sharedWorktreeSection(
+  cwd: string,
+  branch: string,
+  main: string,
+) {
+  return `This conversation works in another conversation's git worktree at \`${cwd}\`, on git branch \`${branch}\`. The project's main checkout is at \`${main}\`. Another agent may be working in this folder. Don't switch git branches in this worktree.`;
 }
 
 /**
@@ -103,7 +114,11 @@ export default defineFacet((host) =>
         const { cwd } = worker.init.meta;
         const found = worktreeOf(worker.init.home, cwd);
         if (!found?.branch) return;
-        const text = worktreeSection(cwd, found.branch, found.main);
+        const text = (
+          found.id === worker.init.conversation
+            ? worktreeSection
+            : sharedWorktreeSection
+        )(cwd, found.branch, found.main);
         extensions.set({
           "alex.worktree": defineExtension({
             name: "alex.worktree",

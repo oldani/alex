@@ -59,6 +59,21 @@ const Rows = defineTable("worktrees", {
   },
   key: ["id"],
 });
+/**
+ * Conversations that work in another conversation's worktree (reviews), keyed by their own ID. A row outlives its
+ * conversation's deletion: without a status or a lease, it holds nothing off.
+ */
+const Users = defineTable("worktree_users", {
+  version: 1,
+  columns: {
+    conversation: str(),
+    /** The worktree's ID: the conversation that owns it. */
+    worktree: str(),
+    createdAt: int(),
+  },
+  key: ["conversation"],
+  indexes: { by_worktree: ["worktree"] },
+});
 type Row = {
   id: string;
   projectId: string;
@@ -92,12 +107,23 @@ export default defineFacet((host) => {
     const info = self.get(ServerInfo, {}),
       projects = self.get(ProjectData, {}),
       statuses = self.get(StatusStore, {});
-    const rows = self.table(Rows);
+    const rows = self.table(Rows),
+      users = self.table(Users);
     const listing = self.query(
       rows,
       query(Rows).orderBy((r) => r.createdAt, "desc"),
       10000,
     );
+    const sharing = self.query(
+      users,
+      query(Users).orderBy((r) => r.conversation, "asc"),
+      10000,
+    );
+    /** The worktree conversation `id` works in: its own, or the one it shares; itself when it has neither. */
+    async function worktreeOf(id: string, ctx: Context) {
+      if (await rows.get({ id }, ctx)) return id;
+      return (await users.get({ conversation: id }, ctx))?.worktree ?? id;
+    }
     const home = self.open(
       async () => canonicalHome(),
       () => {},
@@ -141,21 +167,39 @@ export default defineFacet((host) => {
       return next;
     }
     /**
-     * Admissions in progress, by conversation: each lasts from its gate until its input committed and the worker
-     * reported its status. A lease the worker never released (it crashed) lapses.
+     * Admissions in progress, by worktree (a conversation's own ID when it has none): each lasts from its gate until
+     * its input committed and the worker reported its status. A lease the worker never released (it crashed) lapses.
      */
     const leases = new Map<string, Map<string, number>>();
+    /** Each lease in `leases`: the conversation that took it, and the worktree it is held under. */
+    const leaseHolders = new Map<
+      string,
+      { conversation: string; holder: string }
+    >();
     function leased(id: string) {
       const held = leases.get(id);
       if (!held) return false;
       const now = Date.now();
-      for (const [lease, until] of held) if (until <= now) held.delete(lease);
+      for (const [lease, until] of held)
+        if (until <= now) {
+          held.delete(lease);
+          leaseHolders.delete(lease);
+        }
       if (!held.size) leases.delete(id);
       return held.size > 0;
     }
-    /** Whether the conversation works, or input to it is being admitted. */
-    const busy = (id: string) =>
-      !!statuses.statuses.value[id]?.working || leased(id);
+    /** Whether the worktree's conversation or a conversation sharing it works, or input to one is being admitted. */
+    const busy = (id: string) => {
+      const working = (conversation: string) =>
+        !!statuses.statuses.value[conversation]?.working;
+      return (
+        working(id) ||
+        sharing.value.some(
+          (u) => u.worktree === id && working(u.conversation),
+        ) ||
+        leased(id)
+      );
+    };
     const busyError = () =>
       domainError(
         "worktree_busy",
@@ -186,6 +230,18 @@ export default defineFacet((host) => {
     // then git's metadata is pruned and the row goes. Anything else is kept, `ready`, for the owner to decide in
     // Settings. The git branch always stays: that it exists doesn't prove Alex made it.
     self.onLive(async (ctx) => {
+      // Shares of a worktree that a rollback deleted.
+      const shares = await users.page(
+        query(Users).orderBy((r) => r.conversation, "asc"),
+        10000,
+        ctx,
+      );
+      for (const user of shares.items)
+        if (!(await rows.get({ id: user.worktree }, ctx)))
+          await self.tx(
+            (tx) => tx.delete(users, { conversation: user.conversation }),
+            ctx,
+          );
       const page = await rows.page(
         query(Rows)
           .where((r) => eq(r.state, "creating"))
@@ -305,6 +361,36 @@ export default defineFacet((host) => {
           }
           return null;
         }),
+      share: ({ worktree, conversation }, call) =>
+        serial(worktree, async () => {
+          const ctx = withoutAbortSignal(call);
+          const row = await rows.get({ id: worktree }, ctx);
+          if (!row) return { shared: false };
+          if (row.state !== "ready" || !(await isFolder(row.path)))
+            throw domainError(
+              "worktree_removed",
+              "This conversation's worktree was removed.",
+            );
+          await self.tx(async (tx) => {
+            const existing = await tx.get(users, { conversation });
+            if (existing && existing.worktree !== worktree)
+              throw invalid("args", "Conversation already shares a worktree");
+            if (!existing)
+              await tx.put(users, {
+                conversation,
+                worktree,
+                createdAt: Date.now(),
+              });
+          }, ctx);
+          return { shared: true };
+        }),
+      unshare: async ({ conversation }, call) => {
+        await self.tx(
+          (tx) => tx.delete(users, { conversation }),
+          withoutAbortSignal(call),
+        );
+        return null;
+      },
       status: async ({ id }, ctx) => status(await ready(id, ctx)),
       remove: ({ id, deleteBranch, confirmed }, call) =>
         serial(id, async () => {
@@ -363,22 +449,29 @@ export default defineFacet((host) => {
             };
           }
         }),
-      admit: ({ id }, ctx) =>
-        serial(id, async () => {
-          const row = await rows.get({ id }, ctx);
+      admit: async ({ id }, ctx) => {
+        const holder = await worktreeOf(id, ctx);
+        return serial(holder, async () => {
+          const row = await rows.get({ id: holder }, ctx);
           if (row && (row.state !== "ready" || !(await isFolder(row.path))))
             throw domainError(
               "worktree_removed",
               "This conversation's worktree was removed. Start a new conversation.",
             );
           const lease = randomUUID();
-          const held = leases.get(id) ?? new Map<string, number>();
-          leases.set(id, held.set(lease, Date.now() + LEASE_MS));
+          const held = leases.get(holder) ?? new Map<string, number>();
+          leases.set(holder, held.set(lease, Date.now() + LEASE_MS));
+          leaseHolders.set(lease, { conversation: id, holder });
           return { lease };
-        }),
+        });
+      },
       endAdmission: async ({ id, lease }) => {
-        leases.get(id)?.delete(lease);
-        leased(id);
+        // Only the conversation that took a lease ends it.
+        const taken = leaseHolders.get(lease);
+        if (taken?.conversation !== id) return null;
+        leaseHolders.delete(lease);
+        leases.get(taken.holder)?.delete(lease);
+        leased(taken.holder);
         return null;
       },
     };

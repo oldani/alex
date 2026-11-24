@@ -171,14 +171,15 @@ export function sharedWorktreeSection(
 
 ### Tests
 
-Extend `apps/backend/test/worktrees/conversations.test.ts`, test
-`"worktrees: subfolders, the project folder by default, rollback, and a busy conversation"`:
+Done in `apps/backend/test/worktrees/conversations.test.ts`, test
+`"worktrees: subfolders, the project folder by default, rollback, a busy conversation, and sharing"`:
 
-- Create a conversation with `checkout: { conversation: <worktree conversation> }`: its `cwd` is the worktree's.
-- While the sharer is working (faux gate), `Worktrees.remove` of the parent's worktree → `worktree_busy`.
+- A conversation with `checkout: { conversation: <worktree conversation> }` gets the worktree's `cwd` and the
+  shared prompt section.
+- While only the sharer is working (faux gate), `Worktrees.remove` of the parent's worktree → `worktree_busy`.
 - After removal, a send to the sharer → `worktree_removed`.
-- Deleting the sharer leaves the worktree folder and the parent intact.
-- A scratch parent and a mismatched project are refused with `invalid`.
+- A scratch parent and a mismatched project are refused with `invalid`. (Deleting a sharer can't remove the
+  folder: a sharer is never a scratch conversation.)
 
 ### Docs
 
