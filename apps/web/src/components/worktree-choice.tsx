@@ -55,7 +55,7 @@ export function WorktreeChoice({ worktree }: { worktree: WorktreeDraft }) {
             <Button
               variant="link"
               size="sm"
-              className="min-w-0 max-w-full justify-start gap-1.5 px-1.5 pointer-coarse:min-h-11"
+              className="min-w-0 max-w-full justify-start gap-1.5 px-1.5 text-muted-foreground pointer-coarse:min-h-11"
             />
           }
           aria-label="Choose a checkout"

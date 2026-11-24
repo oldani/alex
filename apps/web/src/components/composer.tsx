@@ -308,7 +308,7 @@ export function Composer({
                     type="button"
                     variant="link"
                     size="sm"
-                    className="ml-auto min-w-0 max-w-[45%] pointer-coarse:min-h-11"
+                    className="ml-auto min-w-0 max-w-[45%] text-muted-foreground pointer-coarse:min-h-11"
                     aria-label="Current git branch (read only)"
                   />
                 }
