@@ -18,9 +18,17 @@ is two commits). Each phase lists the files to change, the exact shapes, the tes
 
 Don't reopen these without asking.
 
-- **Only conversations get actions.** A project preview (`ProjectFiles`, before the first message) stays
-  read-only: no menus, no buttons, no comments. Write methods exist only on `FilesData` and
-  `ConversationFiles`.
+- **Project previews get the same actions as conversations.** Before the first message, the Files and Changes
+  panels act on the selected project's checkout: delete, stage, unstage, discard, commit, and review comments.
+  The owner can commit or review without starting a conversation, and the first message can carry the review.
+  The write methods are in the shared folder contract, so `FilesData`, `ProjectFolder`, `ConversationFiles`,
+  and `ProjectFiles` all have them.
+- **A preview's review comments live in the browser** for the page's lifetime, one list per project, like the
+  new-conversation text (`NEW_DRAFT` in `composer-text.ts`, also page memory). They aren't stored on disk and
+  don't follow the owner to other devices. Once a conversation exists, its comments are stored in its worker.
+- **A review can start a conversation in a new worktree.** The comments still describe the project checkout,
+  and a new worktree starts from its base branch without the checkout's uncommitted changes. The composer says
+  so (Phase 6b) but doesn't block sending.
 - **Deleting a file needs no confirmation.** It runs at once. Only files can be deleted, not folders.
 - **The tree's row menu opens from its row button only**: Pierre's `triggerMode: "button"`, not right-click and
   not `"both"`.
@@ -82,7 +90,7 @@ Inside `apps/backend/plugins/files/`, replace `git.ts` with:
 | `git/read.ts`         | Everything in today's `git.ts`: `locate`, `status`, `log`, `resolveCommit`, `commit`, `blobSide`, plus `indexSide` |
 | `git/write.ts`        | Stage, unstage, discard, commit, and later hunks (Phases 3 to 7)                                                   |
 | `folder.ts`           | Unchanged role: `serveFolder` (read members) and `folderView`                                                      |
-| `writes.ts` (Phase 2) | `folderWrites(folder)`: the write members, served only by the worker                                               |
+| `writes.ts` (Phase 2) | `folderWrites(folder)`: the write members, added to `serveFolder`'s members for conversations and previews         |
 
 Keep the Git helpers in the plugin. Don't add them to `@alex/app/v1/node`: `AGENTS.md` keeps `src/` for host
 wiring. They move with the code if a `git` plugin is extracted later.
@@ -91,27 +99,31 @@ wiring. They move with the code if a `git` plugin is extracted later.
 
 Apply these in `writes.ts` and `git/write.ts`:
 
-1. **Owner only, conversation only.** The write methods are members of `FilesData` and of the `ConversationFiles`
-   owner variant. `ProjectFolder` and `ProjectFiles` never get them.
-2. **Validate every path** with `checkedPath(cwd, path)` from `paths.ts`. It rejects absolute paths, `..`, `.git`
+1. **Owner only.** The write methods are members of every folder object (`FilesData` in the worker,
+   `ProjectFolder` on the server) and of the owner variants of `ConversationFiles` and `ProjectFiles`, which
+   forward them with `ownerMethods`.
+2. **Two writers can share a checkout.** A preview (server process) and a conversation that works in the project
+   folder itself, without a worktree (worker process), write the same checkout through separate queues. Git's
+   `index.lock` decides; the loser gets `git_busy` (rule 8) and the owner tries again.
+3. **Validate every path** with `checkedPath(cwd, path)` from `paths.ts`. It rejects absolute paths, `..`, `.git`
    segments, backslashes, NUL, and symlinks that leave the folder. Lists take
    `arr(path, { minItems: 1, maxItems: 1000 })`.
-3. **The server classifies.** The client sends only paths. Each method reads `git status` for those paths and
+4. **The server classifies.** The client sends only paths. Each method reads `git status` for those paths and
    decides what to do. It never trusts a status from the client.
-4. **Literal paths through stdin.** Every Git write runs with `--literal-pathspecs` (a global option, before the
+5. **Literal paths through stdin.** Every Git write runs with `--literal-pathspecs` (a global option, before the
    subcommand) and passes paths as `--pathspec-from-file=- --pathspec-file-nul` with `input: paths.join("\0")`.
    Commands that don't support `--pathspec-from-file` (`git rm`) get `--` followed by the paths in argv,
    with `--literal-pathspecs`; batch them in groups of 200.
-5. **Paths are relative to the folder.** Run Git with `cwd` set to the conversation's folder, so a conversation
-   in a subfolder works.
-6. **One write at a time per folder.** Add `write<T>(fn: () => Promise<T>): Promise<T>` to the object that
+6. **Paths are relative to the folder.** Run Git with `cwd` set to the folder being served (the conversation's folder or the
+   project path), so a conversation in a subfolder works.
+7. **One write at a time per folder.** Add `write<T>(fn: () => Promise<T>): Promise<T>` to the object that
    `watchFolder` returns. It chains each call on the previous one's promise (a failure doesn't break the chain),
    runs `fn`, then `await refresh()` (not `refreshQuietly`) before it resolves. This way the method's reply comes
    after the new `changes` state, which `useOptimisticCall` needs.
-7. **Map Git failures to domain errors** in `gitWrite`:
+8. **Map Git failures to domain errors** in `gitWrite`:
    - stderr contains `index.lock` → `domainError("git_busy", "Another Git process is running in this folder. Try again.")`
    - any other non-zero exit → `new Error(stderr.trim() || "git failed")`
-8. **Writes are allowed while the agent runs.** The agent may still edit the same files. The discard dialog says
+9. **Writes are allowed while the agent runs.** The agent may still edit the same files. The discard dialog says
    so (Phase 4).
 
 Add every new code to the `ErrorCode` union in `apps/backend/src/app/v1/index.ts` in the phase that first uses it.
@@ -206,17 +218,17 @@ None (no behavior change yet).
 `contract.ts`:
 
 ```ts
-/** Owner actions on a conversation's folder. Project previews don't have them. */
+/** The owner's actions on a folder: a conversation's, or a previewed project checkout. */
 const writes = {
   /** Deletes one file from disk. A missing file is already deleted. Folders are refused. */
   remove: method(obj({ path })),
 };
 ```
 
-- `FilesData.members` becomes `{ ...folder, ...writes }`. `ConversationFiles` owner variant becomes
-  `{ state, methods: { ...methods, ...writes } }`. `ProjectFolder` and `ProjectFiles` are unchanged.
-- Bump `FilesData` and `ConversationFiles` again only if Phase 1 is already on `main`. Versions never go down,
-  and an already released version must not change shape.
+- Spread `writes` into `methods`, so `folder` (`FilesData`, `ProjectFolder`) and both owner variants
+  (`ConversationFiles`, `ProjectFiles`) get them. Later phases add their methods to `writes`.
+- Bump all four versions again only if Phase 1 is already on `main`. Versions never go down, and an already
+  released version must not change shape.
 
 `writes.ts` → `folderWrites(folder: () => WatchedFolder)` returns `{ remove }`:
 
@@ -234,24 +246,19 @@ remove: ({ path }, _ctx) => folder().write(async () => {
 - `rm` removes a symlink itself, not its target. `checkedPath` has already refused links that leave the folder.
 - Disk only: no `git rm`. A deleted tracked file then shows in Changes as deleted, and Discard restores it.
 
-`worker.ts`:
+`folder.ts`:
 
-- `FilesData` returns `{ ...members, ...folderWrites(() => folder.value) }`.
-- `ConversationFiles`:
-
-  ```ts
-  const view = folderView(self, data, watch);
-  return { ...view, members: { ...view.members, ...ownerMethods(data, ["remove"]) } };
-  ```
-
-  Later phases add their method names to this list. Keep it in one `WRITE_METHODS` constant in `worker.ts`.
+- `serveFolder` returns `members: { ...readMembers, ...folderWrites(() => native.value) }`. The worker's
+  `FilesData` and the server's `ProjectFolder` both use it, so neither facet changes.
+- `folderView` forwards the writes: add them to its `ownerMethods(data, [...])` list. Keep the names in one
+  `WRITE_METHODS` constant in `writes.ts`, and add each later phase's method there.
 
 ### Web
 
 `use-folder-files.tsx`:
 
-- Add `writable: boolean`, true only for `folder.kind === "conversation"` with a live ref.
-- Add `actions`, defined only when writable. Each action calls the ref's method with `BACKGROUND_CONTEXT`:
+- Add `actions`, for conversations and previews alike. Each action calls the ref's method with
+  `BACKGROUND_CONTEXT` and throws "Files are still loading" without a ref, like `query`:
   `remove(path)` (later phases add `stage(paths)`, `unstage(paths)`, `discard(paths, scope)`,
   `commit(message, all)`).
 
@@ -268,7 +275,7 @@ remove: ({ path }, _ctx) => folder().write(async () => {
   portaled content, call `context.close()` when it closes, and run `onSelect` after closing. An item list that
   `menu` returns empty means no button for that row.
 
-`file-tree.tsx`: when `data.writable`, pass `menu`:
+`file-tree.tsx`: pass `menu`:
 
 - file rows: **Delete** (destructive), **Copy path** (`navigator.clipboard.writeText(path)`)
 - folder rows: **Copy path** only
@@ -277,7 +284,7 @@ remove: ({ path }, _ctx) => folder().write(async () => {
 `role="alert"` bar at the top of the tree, styled like `Stale` in `changes.tsx`. Name it `ActionError` and export
 it from `changes.tsx` for later phases.
 
-`files-panel.tsx`: when `panel.view === "files" && panel.path && data.writable`, show a ghost icon button
+`files-panel.tsx`: when `panel.view === "files" && panel.path`, show a ghost icon button
 (`Trash2`, `aria-label="Delete file"`) in the header before the close button. It deletes the file and then calls
 `leave({ view: "files" })`.
 
@@ -297,14 +304,17 @@ Extend `apps/backend/test/files/views.test.ts`, test `"files and bounded reads w
 symlink boundaries"`: `remove` refuses `.git/config`, `../x`, `/etc/hosts`, and a symlink that points outside the
 folder (it reuses that test's symlink). Name the security boundary in the assertion messages.
 
-`apps/backend/test/files/project.test.ts`: assert `!("remove" in files)` on the `ProjectFiles` owner ref.
+Extend `apps/backend/test/files/project.test.ts`, test `"a draft can browse its project's files, changes, and
+commits before creating a conversation"`: `remove` a tracked file through the `ProjectFiles` ref, and its
+`changes` shows it deleted. No conversation or worker starts.
 
 ### Docs
 
 `docs/architecture.md`, the worktrees paragraph: replace "The `files` plugin reads Git state without writing to
 `.git` or attributing changes to the agent." with text saying that it reads Git state, writes to the folder or
-`.git` only when the owner acts in the panel, never during the agent's tool rounds, and that project previews
-stay read-only.
+`.git` only when the owner acts in the panel, never during the agent's tool rounds, and that a preview acts on
+the project checkout before the first message. Also update "Before the first message, the Files and Changes
+panels preview the selected project's existing checkout" to say they can change it too.
 
 **Commit:** `feat(files): delete files from the Files panel`
 
@@ -346,14 +356,14 @@ Validate each path with `checkedPath` before running Git. Add `git_busy` to `Err
 A file with both staged and unstaged edits appears in both sections. `ChangeTree` gets `stage` and `menu`
 props. Each section has its own tree memory key (`${data.key}:staged` and `${data.key}:changes`).
 
-Row menus (only when `data.writable`):
+Row menus:
 
 - Staged rows: **Unstage**, **Copy path**
 - Changes rows: **Stage**, **Copy path**
 - Folder rows: **Stage folder** or **Unstage folder**. These send the changed paths under that folder from the
   same section, never the folder path itself.
 
-Header buttons in `files-panel.tsx` for `panel.view === "changes" && panel.path && panel.stage && data.writable`:
+Header buttons in `files-panel.tsx` for `panel.view === "changes" && panel.path && panel.stage`:
 **Stage** when `stage === "unstaged"`, **Unstage** when `stage === "staged"`. After the action, if the file no
 longer has that part, go back with `leave({ view: "changes" })`.
 
@@ -478,8 +488,7 @@ Add `nothing_to_commit`, `git_identity_missing`, and `commit_failed` to `ErrorCo
 
 ### Web
 
-`changes.tsx`, a `CommitBox` above the Staged section, shown when `data.writable` and there is at least one
-change:
+`changes.tsx`, a `CommitBox` above the Staged section, shown when there is at least one change:
 
 - `Textarea` (`components/ui/textarea.tsx`), `aria-label="Commit message"`, placeholder `Commit message`.
 - A **Commit** button when something is staged, otherwise **Commit all** (`all: true`). It is disabled while the
@@ -500,6 +509,9 @@ Extend `actions.test.ts`:
   hash equals `repo.head`
 - missing identity: run with `HOME` pointing to an empty temporary folder and `GIT_CONFIG_NOSYSTEM=1`, or unset
   `user.name` in the repo's config if the fixture sets it there → `git_identity_missing`
+
+Extend the preview test in `project.test.ts` (the one Phase 2 extended): after the `remove`, `createCommit` with
+`all: true` through the `ProjectFiles` ref, and the project's `log` shows the commit.
 
 ### Docs
 
@@ -602,11 +614,25 @@ state as `review`, next to `draft`.
   none, return `null` (outdated). Comments on a `commit` never move.
 - `reviewMessage(typed: string, comments: ReviewComment[]): string`. See the [format](#review-message-format).
 
-`apps/web/src/features/files/review-context.tsx`: `ReviewProvider` and `useReview()`. The provider takes the
-active conversation's replica. `useReview()` returns `{ comments, add, update, remove }`, calling `replica.chat`
-methods with `BACKGROUND_CONTEXT`, or `null` when there is no conversation (a preview). Wrap both the
-conversation view and `FilesPanel` in `ReviewProvider` in `apps/web/src/pages/conversation-page.tsx`. Never in
-`new-conversation-page.tsx`.
+`apps/web/src/features/files/preview-review.ts`: a preview's comments, in page memory, one list per project ID.
+Build it like `composer-text.ts` (a `Map` with listeners, writable from outside React): `previewComments(project)`,
+`setPreviewComments(project, comments)`, `usePreviewComments(project)`, and `restorePreviewComments(project,
+comments)`, which puts sent comments back in front of the current ones when a creation is refused. Keep at most
+200 per project, like the server.
+
+`apps/web/src/features/files/review-context.tsx`: `ReviewProvider` and `useReview()`. The provider takes a source:
+
+- `{ kind: "conversation", replica }`: comments from `replica` state `review`. `add`, `update`, and `remove` call
+  `replica.chat` methods with `BACKGROUND_CONTEXT`.
+- `{ kind: "project", id }`: comments from `usePreviewComments(id)`. `add`, `update`, and `remove` change that
+  list at once.
+
+`useReview()` returns `{ comments, add, update, remove }`, or `null` outside a provider. Wrap the conversation
+view and `FilesPanel` in `ReviewProvider`:
+
+- `apps/web/src/pages/conversation-page.tsx`: the conversation source.
+- `apps/web/src/pages/new-conversation-page.tsx`: the project source, for `ws.preview.id` (the project the
+  panel previews). With no project selected, no provider.
 
 `diff-view.tsx` and `file-view.tsx`, when `useReview()` is not null:
 
@@ -619,7 +645,8 @@ conversation view and `FilesPanel` in `ReviewProvider` in `apps/web/src/pages/co
 - Show saved comments matching this `path`, `view`, `stage`, and `commit` as `lineAnnotations` at `anchor(...)`.
   Each annotation shows its text (or "Cited"), and **Edit** and **Delete** buttons. An outdated comment
   (`anchor` returns `null`) shows in a list above the code with an "Outdated" badge and its quote.
-- Use `useOptimisticCall` over `comments` for add, update, and remove.
+- Use `useOptimisticCall` over `comments` for add, update, and remove (conversations only; preview comments
+  change at once).
 
 Copy the interaction details from `git show 6be4ca4:apps/web/src/features/files/review-surface.tsx`, adjusted to
 this contract.
@@ -639,8 +666,8 @@ this contract.
 - `docs/storage.md`: add the row
   `` `alex.chat-review` state `alex.review` (v1), worker | Persisted Chord state | `plugins/chat/worker.ts` ``
   to the inventory.
-- `docs/architecture.md`: a short "Review comments" paragraph: where comments are stored, that they follow the
-  owner between devices, and that previews have none.
+- `docs/architecture.md`: a short "Review comments" paragraph: a conversation's comments are stored in its
+  worker and follow the owner between devices; a preview's stay in the page, like the new-conversation text.
 
 The commit message must say: "Stored data: adds persisted state `alex.review` v1 (new, empty by default); no
 existing data changes."
@@ -676,18 +703,35 @@ existing data changes."
 The page that builds `Outgoing` (follow `submit` from `composer.tsx`) sets
 `text: reviewMessage(typed, comments)`, `typed`, and `review: comments.map((c) => c.id)`.
 
+The first message of a new conversation (`apps/web/src/features/conversations/use-workspace.ts`, where
+`conversationStarts.add` is called):
+
+- Builds `message` the same way: `text: reviewMessage(typed, comments)` and `typed`. Don't set `review`: the
+  comments aren't on the server.
+- `Start` (in `conversation-start.ts`) gains `review?: { project: string; comments: readonly ReviewComment[] }`.
+- On send, clear the project's preview comments with `setPreviewComments(project, [])`, just as the
+  new-conversation text is cleared.
+- Export `restoreStartDraft(start)` from `conversation-start.ts`. It puts back `start.message.typed ??
+  start.message.text` (not the full message) with `restoreComposerText(NEW_DRAFT, ...)`, and calls
+  `restorePreviewComments(start.review.project, start.review.comments)` when `start.review` is set.
+  `restore(start, error)` in `use-conversation-starts.ts` calls it before showing the error.
+
+In the new-conversation composer, when there are comments and the destination is a new worktree, show a muted
+line under the tray: `These comments are on the project checkout. A new worktree starts from <base> without its
+uncommitted changes.` It doesn't block sending.
+
 ### Review message format
 
-````
+````text
 <typed text, if any>
 
 <review>
-Review comments on files in this conversation's folder. Address each one; a comment without a note is context.
+Review comments on files in this folder. Address each one; a comment without a note is context.
 
 1. src/files/git.ts:40-44 (uncommitted, staged)
 ```ts
 <quote, as it was>
-````
+```
 Use literal pathspecs here.
 
 2. src/a.ts:3 (commit abc1234, removed lines)
@@ -695,7 +739,7 @@ Use literal pathspecs here.
 <quote>
 ```
 </review>
-```
+````
 
 - Order by `path`, then `start`.
 - The location suffix is `(file)`, `(uncommitted)`, `(uncommitted, staged)`, or `(commit <7 chars>)`. Add
@@ -715,7 +759,9 @@ comment as location, quote, and note. Older messages have no block and are unaff
 
 - `review.test.ts`: `reviewMessage` (order, suffixes, fence length with a quote containing ` ``` `, typed text
   first) and `splitReview` round trip.
-- `outbox.test.ts`: a refused message restores `typed`, not the full text.
+- `conversation-start.test.ts`: `restoreStartDraft` puts back the typed text (not the review block) and the
+  preview comments, ahead of comments added since. Losing a review on a refused creation would lose the owner's
+  work.
 
 ### Docs
 
