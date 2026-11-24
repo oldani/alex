@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { ConversationFiles } from "@plugins/files/contract";
 import type { TargetInput } from "@plugins/reviews/contract";
@@ -116,6 +116,7 @@ function Body({
   const base = defaultBase(worktree?.base, branches.branches?.local);
   const [model, setModel] = useState(
     () =>
+      request.model ??
       lastModel ??
       (choice.model && choice.thinking
         ? { model: choice.model, thinking: choice.thinking }
@@ -123,6 +124,15 @@ function Body({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(request.error ?? "");
+  // Mounted only for the current request: dismissing, replacing, or leaving it unmounts this body, and a prepare
+  // that answers after that starts nothing.
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => {
+      current.current = false;
+    };
+  }, []);
   // The default target needs the changes, the latest commit, and the base: the form waits for them.
   const loaded =
     files.ready &&
@@ -163,6 +173,7 @@ function Body({
         instructions,
         autoReport,
       });
+      if (!current.current) return;
       lastModel = model;
       // The page opens the review at once; its create runs whenever the page is connected.
       const id = uuidv7();
@@ -170,7 +181,11 @@ function Body({
         id,
         projectId,
         worktree: null,
-        review: { parent, target: prepared.target },
+        review: {
+          parent,
+          target: prepared.target,
+          draft: { target, instructions, autoReport },
+        },
         model: model.model,
         thinking: model.thinking,
         message: outgoingMessage(uuidv7(), prepared.content, "steer"),
@@ -178,9 +193,9 @@ function Body({
       closeReview();
       navigate(`/c/${id}`);
     } catch (reason) {
-      setError(errorMessage(reason));
+      if (current.current) setError(errorMessage(reason));
     } finally {
-      setPending(false);
+      if (current.current) setPending(false);
     }
   }
   const selected =
@@ -199,7 +214,11 @@ function Body({
       }}
       branches={{ value: branches.branches, error: branches.error }}
       base={base}
-      initial={{ target, instructions: request.instructions ?? "" }}
+      initial={{
+        target,
+        instructions: request.instructions ?? "",
+        autoReport: request.autoReport ?? false,
+      }}
       model={
         <ModelThinkingPicker
           models={choice.models}

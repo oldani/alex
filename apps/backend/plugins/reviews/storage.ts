@@ -16,3 +16,10 @@ export const ReviewRows = defineTable("reviews", {
   key: ["id"],
   indexes: { by_parent: ["parent", "createdAt"] },
 });
+
+/** One row per report a review sent, by its tool call: a replayed call counts once. */
+export const ReportReceipts = defineTable("review_reports", {
+  version: 1,
+  columns: { review: str(), callId: str(), submissionId: str(), sentAt: int() },
+  key: ["review", "callId"],
+});

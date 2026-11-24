@@ -85,9 +85,10 @@ export const WorktreeData = local("alex.worktree-data", {
      */
     rollback: method(obj({ id })),
     /**
-     * Lets conversation `conversation` work in conversation `worktree`'s worktree, before it is created: its input is
-     * admitted as the worktree's, and its runs hold off the worktree's removal. `shared: false` when `worktree` has no
-     * worktree (it works in a project folder); a removed worktree is refused. Idempotent for the same pair.
+     * Lets conversation `conversation` work in the worktree that conversation `worktree` works in (its own, or one it
+     * shares), before it is created: its input is admitted as the worktree's, and its runs hold off the worktree's
+     * removal. `shared: false` when there is no worktree (a project folder); a removed worktree is refused. Idempotent
+     * for the same pair.
      */
     share: method(
       obj({ worktree: id, conversation: id }),

@@ -154,6 +154,11 @@ test("worktrees: subfolders, the project folder by default, rollback, a busy con
   });
   const other = sharer.conversationId;
   assert.equal((await f.list.get({ id: other }, ctx)).cwd, cwd);
+  // A conversation in the sharer's folder (a review of a review) shares the same worktree.
+  const second = await f.create("Second review", {
+    projectId: sub.id,
+    checkout: other,
+  });
   assert.equal(
     await worktreePrompt(sharer.transcript),
     `<worktree>\n${sharedWorktreeSection(cwd, "alex/sub", plain.path)}\n</worktree>`,
@@ -189,9 +194,14 @@ test("worktrees: subfolders, the project folder by default, rollback, a busy con
   await assert.rejects(remove(), /Stop it first/);
   await sharer.chat.stop({}, ctx);
   await until(statuses.statuses, (s) => s[other]?.working === false, ctx);
+  const last = second.conversationId;
+  await until(statuses.statuses, (s) => s[last]?.working === true, ctx);
+  await assert.rejects(remove(), /Stop it first/);
+  await second.chat.stop({}, ctx);
+  await until(statuses.statuses, (s) => s[last]?.working === false, ctx);
   await remove();
-  // A page that still holds either conversation can't send to it: the worker refuses the input.
-  for (const each of [working, sharer])
+  // A page that still holds any of them can't send to it: the worker refuses the input.
+  for (const each of [working, sharer, second])
     await assert.rejects(
       expectVariant(each.chat, "owner").send(
         { content: "After removal", requestId: "late", whenBusy: "steer" },

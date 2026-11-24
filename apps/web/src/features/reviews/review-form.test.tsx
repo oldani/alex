@@ -22,7 +22,11 @@ function Harness({ onStart }: { onStart: () => void }) {
       }}
       branches={{ value: undefined, error: undefined }}
       base="main"
-      initial={{ target: { kind: "uncommitted" }, instructions: "" }}
+      initial={{
+        target: { kind: "uncommitted" },
+        instructions: "",
+        autoReport: false,
+      }}
       model={null}
       working={false}
       pending={false}

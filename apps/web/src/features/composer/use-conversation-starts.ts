@@ -5,8 +5,7 @@ import { connectionSnapshot, subscribeConnection } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import { createConversation } from "@/features/conversations/commands";
 import { startReview } from "@/features/reviews/commands";
-import { openReview } from "@/features/reviews/review-store";
-import { splitReviewPrompt } from "@/features/reviews/review-text";
+import { openReview, refusedReview } from "@/features/reviews/review-store";
 import { conversationStarts } from "./conversation-start";
 import { outboxOf, refused } from "./outbox";
 import { NEW_DRAFT, restoreComposerText } from "./composer-text";
@@ -90,12 +89,13 @@ export function useConversationStarts(
           const { location, navigate } = latest.current;
           if (location === `/c/${start.id}`)
             navigate(`/c/${start.review.parent}`);
-          openReview({
-            parent: start.review.parent,
-            instructions:
-              splitReviewPrompt(start.message.text)?.instructions ?? "",
-            error: errorMessage(error),
-          });
+          openReview(
+            refusedReview(
+              start.review,
+              { model: start.model, thinking: start.thinking },
+              errorMessage(error),
+            ),
+          );
           return;
         }
         restoreComposerText(NEW_DRAFT, [start.message.text]);

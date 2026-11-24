@@ -37,17 +37,17 @@ export function targetHint(target: ReviewTarget) {
   }
 }
 
-/** What to review and the git commands that show it. */
+/** What to review and the git commands that show it, limited to the conversation's folder (`-- .`). */
 function scope(target: ReviewTarget) {
   switch (target.kind) {
     case "uncommitted":
-      return "Review the current code changes (staged, unstaged, and untracked files). Run `git status --short` and `git diff HEAD`, and read each untracked file.";
+      return "Review the current code changes (staged, unstaged, and untracked files). Run `git status --short -- .` and `git diff HEAD -- .`, and read each untracked file.";
     case "commit":
-      return `Review the code changes introduced by commit ${target.commit}${target.subject ? ` ("${target.subject}")` : ""}. Run \`git show --stat ${target.commit}\`, then \`git show ${target.commit}\`.`;
+      return `Review the code changes introduced by commit ${target.commit}${target.subject ? ` ("${target.subject}")` : ""}. Run \`git show --stat ${target.commit} -- .\`, then \`git show ${target.commit} -- .\`.`;
     case "range":
-      return `Review the code changes introduced by the commit range ${target.from} through ${target.to} (inclusive, ${target.count} ${target.count === 1 ? "commit" : "commits"}). Run \`git log --oneline ${target.to} --not ${target.from}^@\` to list them, and \`git diff ${target.base} ${target.to}\` to inspect the cumulative changes.`;
+      return `Review the code changes introduced by the commit range ${target.from} through ${target.to} (inclusive, ${target.count} ${target.count === 1 ? "commit" : "commits"} in this folder). Run \`git log --oneline ${target.to} --not ${target.from}^@ -- .\` to list them, and \`git diff ${target.base} ${target.to} -- .\` to inspect the cumulative changes.`;
     case "branch":
-      return `Review the code changes against the base branch '${target.base}'. The merge base commit for this comparison is ${target.mergeBase}. Run \`git log --oneline ${target.mergeBase}..HEAD\` to list the commits, and \`git diff ${target.mergeBase}\` to inspect the changes, uncommitted ones included. Also read the untracked files that \`git status --short\` lists.`;
+      return `Review the code changes against the base branch '${target.base}'. The merge base commit for this comparison is ${target.mergeBase}. Run \`git log --oneline ${target.mergeBase}..HEAD -- .\` to list the commits, and \`git diff ${target.mergeBase} -- .\` to inspect the changes, uncommitted ones included. Also read the untracked files that \`git status --short -- .\` lists.`;
   }
 }
 
@@ -62,7 +62,7 @@ export function reviewMessage(
     RUBRIC,
     "---",
     `Please perform a code review with the following focus:\n\n${scope(target)}`,
-    "This folder is shared with the conversation that made these changes, and its agent may still be working. Number your findings by priority, each with `path:line`, why it matters, and a suggested change. Keep defects apart from optional improvements.",
+    "The review covers this folder only: keep `-- .` on git commands. The folder is shared with the conversation that made these changes, and its agent may still be working. Number your findings by priority, each with `path:line`, why it matters, and a suggested change. Keep defects apart from optional improvements.",
     autoReport
       ? "When your review is done, send it back with `report_review`."
       : "When I ask you to report back, use `report_review`.",

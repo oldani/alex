@@ -361,9 +361,11 @@ export default defineFacet((host) => {
           }
           return null;
         }),
-      share: ({ worktree, conversation }, call) =>
-        serial(worktree, async () => {
-          const ctx = withoutAbortSignal(call);
+      share: async ({ worktree: parent, conversation }, call) => {
+        const ctx = withoutAbortSignal(call);
+        // The worktree the parent works in: its own, or the one it shares (a review of a review).
+        const worktree = await worktreeOf(parent, ctx);
+        return serial(worktree, async () => {
           const row = await rows.get({ id: worktree }, ctx);
           if (!row) return { shared: false };
           if (row.state !== "ready" || !(await isFolder(row.path)))
@@ -383,7 +385,8 @@ export default defineFacet((host) => {
               });
           }, ctx);
           return { shared: true };
-        }),
+        });
+      },
       unshare: async ({ conversation }, call) => {
         await self.tx(
           (tx) => tx.delete(users, { conversation }),

@@ -25,14 +25,15 @@ import {
 } from "./contract.ts";
 import { checkTarget, resolveTarget } from "./git.ts";
 import { reportMessage, reviewMessage } from "./prompt.ts";
-import { ReviewRows } from "./storage.ts";
+import { ReportReceipts, ReviewRows } from "./storage.ts";
 
 const missing = (error: unknown) =>
   error instanceof PluginError && error.code === "conversation_not_found";
 
 export default defineFacet((host) => {
   host.serve(ReviewData, (_, self) => {
-    const rows = self.table(ReviewRows);
+    const rows = self.table(ReviewRows),
+      receipts = self.table(ReportReceipts);
     const catalog = self.get(Catalog, {});
     const decode = (row: {
       id: string;
@@ -56,6 +57,9 @@ export default defineFacet((host) => {
           throw error;
         },
       );
+    /** Whether review `row` started its conversation: the catalog row exists and its create was this start's. */
+    const started = (row: { id: string; requestId: string }, ctx: Context) =>
+      catalog.owns({ id: row.id, requestId: row.requestId }, ctx);
     async function chat(id: string, ctx: Ctx) {
       const chat = inVariant(
         await ctx.get(Chat, { conversation: id }),
@@ -64,7 +68,7 @@ export default defineFacet((host) => {
       if (!chat) throw new Error("Chat unavailable");
       return chat;
     }
-    // Reviews whose conversation is gone: a delete, or a start that failed.
+    // Reviews that don't own their conversation: deleted, or a start that failed.
     self.onLive(async (ctx) => {
       const page = await rows.page(
         query(ReviewRows).orderBy((r) => r.id, "asc"),
@@ -72,8 +76,18 @@ export default defineFacet((host) => {
         ctx,
       );
       for (const row of page.items)
-        if (!(await exists(row.id, ctx).catch(() => true)))
-          await self.tx((tx) => tx.delete(rows, { id: row.id }), ctx);
+        if (!(await started(row, ctx).catch(() => true))) {
+          const sent = await receipts.page(
+            query(ReportReceipts).where((r) => eq(r.review, row.id)),
+            10000,
+            ctx,
+          );
+          await self.tx(async (tx) => {
+            for (const receipt of sent.items)
+              await tx.delete(receipts, receipt);
+            await tx.delete(rows, { id: row.id });
+          }, ctx);
+        }
     });
     return {
       prepare: async ({ parent, target, instructions, autoReport }, ctx) => {
@@ -90,6 +104,9 @@ export default defineFacet((host) => {
         if (existing && existing.requestId !== input.requestId)
           throw invalid("args", "Conversation ID already in use");
         if (!existing) {
+          // An ID already in use is another conversation's: refused before anything is written.
+          if (await exists(input.id, ctx))
+            throw invalid("args", "Conversation ID already in use");
           await checkTarget(parent.cwd, input.target);
           // Written before the conversation exists, so its worker finds it on its first activation.
           await self.tx(async (tx) => {
@@ -121,16 +138,23 @@ export default defineFacet((host) => {
             ctx,
           );
         } catch (error) {
-          // A failed create removes its own row: without it, this review never started.
+          // Kept only if this start's create made the conversation: a refused create (its row removed, or the ID
+          // another request's) leaves no review behind.
           const cleanup = withoutAbortSignal(ctx);
-          if (!(await exists(input.id, cleanup).catch(() => true)))
-            await self.tx((tx) => tx.delete(rows, { id: input.id }), cleanup);
+          const own = { id: input.id, requestId: input.requestId };
+          if (!(await started(own, cleanup).catch(() => true)))
+            await self.tx(async (tx) => {
+              const now = await tx.get(rows, { id: input.id });
+              if (now?.requestId === input.requestId)
+                await tx.delete(rows, { id: input.id });
+            }, cleanup);
           throw error;
         }
       },
       mine: async ({ conversation }, ctx) => {
         const row = await rows.get({ id: conversation }, ctx);
-        return row ? decode(row) : null;
+        // A row its start didn't own (a refused start racing another conversation's create) makes nothing a review.
+        return row && (await started(row, ctx)) ? decode(row) : null;
       },
       report: async ({ conversation, callId, report }, ctx) => {
         const row = await rows.get({ id: conversation }, ctx);
@@ -155,14 +179,17 @@ export default defineFacet((host) => {
           },
           withoutAbortSignal(ctx),
         );
+        // The receipt and the count change together: a replayed call finds its receipt and counts nothing.
         await self.tx(async (tx) => {
+          const key = { review: conversation, callId };
           const now = await tx.get(rows, { id: conversation });
-          if (now)
-            await tx.update(
-              rows,
-              { id: conversation },
-              { reports: now.reports + 1 },
-            );
+          if (!now || (await tx.get(receipts, key))) return;
+          await tx.put(receipts, { ...key, submissionId, sentAt: Date.now() });
+          await tx.update(
+            rows,
+            { id: conversation },
+            { reports: now.reports + 1 },
+          );
         }, ctx);
         const parent = await catalog.get({ id: row.parent }, ctx);
         return { submissionId, parentTitle: parent.title };

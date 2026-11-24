@@ -338,6 +338,8 @@ export default defineFacet((host) => {
         return meta;
       },
       get: ({ id }, ctx) => row(id, ctx),
+      owns: async ({ id, requestId }, ctx) =>
+        (await rows.get({ id }, ctx))?.requestId === requestId,
       create: async (input, ctx) => {
         // Overlapping creates of one ID: the same request shares the first's outcome, another is refused.
         const running = creating.get(input.id);

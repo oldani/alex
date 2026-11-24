@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
@@ -17,14 +17,14 @@ import {
 } from "#plugins/reviews/contract.ts";
 
 /**
- * Each conversation's first turn calls report_review once; every other answer is text. Only a review conversation has
- * the tool, so the parent's call fails.
+ * Each conversation calls report_review twice with the same call ID (a replay), then answers text. Only a review
+ * conversation has the tool, so the parent's calls fail.
  */
 const RESPONSES = `Array.from({length: 40}, () => ((context) => {
   const last = context.messages.at(-1);
   const title = typeof last?.content === "string" && last.content.startsWith("Give a 3–6 word title");
-  return !title && !context.messages.some((m) => m.role === "toolResult")
-    ? fauxAssistantMessage(fauxToolCall("report_review", {report: "## Open\\n1. c.txt:1 needs a newline.\\n\\n## Fixed\\nNone"}), {stopReason: "toolUse"})
+  return !title && context.messages.filter((m) => m.role === "toolResult").length < 2
+    ? fauxAssistantMessage(fauxToolCall("report_review", {report: "## Open\\n1. c.txt:1 needs a newline.\\n\\n## Fixed\\nNone"}, {id: "report-1"}), {stopReason: "toolUse"})
     : fauxAssistantMessage("Answer");
 }) as FauxResponseFactory)`;
 
@@ -100,6 +100,26 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     prepare({ kind: "range", from: head, to: root }),
     code("invalid"),
   );
+  // A review covers its conversation's folder, as the Changes panel does: a sibling folder's change isn't in it.
+  await mkdir(join(repo.path, "sub"));
+  await writeFile(join(repo.path, "sub", "s.txt"), "s\n");
+  await repo.git("add", ".");
+  await repo.git("commit", "-qm", "sub");
+  const sub = await projects.add({ path: join(repo.path, "sub") }, ctx);
+  const inSub = await f.create("In sub", { projectId: sub.id });
+  await writeFile(join(repo.path, "sibling.txt"), "x\n");
+  await assert.rejects(
+    reviews.prepare(
+      {
+        parent: inSub.conversationId,
+        target: { kind: "uncommitted" },
+        instructions: "",
+        autoReport: false,
+      },
+      ctx,
+    ),
+    code("nothing_to_review"),
+  );
 
   const start = {
     id: uuidv7(),
@@ -110,6 +130,16 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     model: { provider: "faux", modelId: "faux-1" },
     thinking: "off" as const,
   };
+  // A start that reuses another conversation's ID is refused, and leaves that conversation no review.
+  await assert.rejects(
+    reviews.start({ ...start, id, requestId: crypto.randomUUID() }, ctx),
+    code("invalid"),
+  );
+  const notReview = expectVariant(
+    await f.client.get(ConversationReview, { id }, ctx),
+    "owner",
+  );
+  assert.equal(notReview.review.value, null);
   const started = await reviews.start(start, ctx);
   // A retried start answers the same conversation.
   assert.deepEqual(await reviews.start(start, ctx), started);
@@ -126,7 +156,15 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     await f.client.get(ConversationReviews, { parent: id }, ctx),
     "owner",
   );
-  await until(listed.reviews, (r) => r[0]?.reports === 1, ctx);
+  // The second call replays the first (same call ID): one message, counted once.
+  const reviewing = await f.transcript(reviewer);
+  await until(
+    reviewing.view,
+    (v) =>
+      idle(v) &&
+      messages(v).filter((m) => m.role === "toolResult").length === 2,
+    ctx,
+  );
   const view = await until(
     parent.transcript.view,
     (v) =>
@@ -141,6 +179,7 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     (m) => m.role === "user" && textOf(m.content).includes("<review-report"),
   );
   assert.equal(reports.length, 1);
+  assert.equal(listed.reviews.value[0]?.reports, 1);
   const [report] = reports;
   assert.ok(
     report?.role === "user" &&

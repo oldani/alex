@@ -69,6 +69,7 @@ export function ReviewForm({
   initial: {
     target: TargetInput | undefined;
     instructions: string;
+    autoReport: boolean;
   };
   /** The model and thinking picker. */
   model: ReactNode;
@@ -88,7 +89,7 @@ export function ReviewForm({
 }) {
   const [target, setTarget] = useState(initial.target);
   const [instructions, setInstructions] = useState(initial.instructions);
-  const [autoReport, setAutoReport] = useState(false);
+  const [autoReport, setAutoReport] = useState(initial.autoReport);
   const [base, setBase] = useState(
     initial.target?.kind === "branch" ? initial.target.base : defaultBase,
   );

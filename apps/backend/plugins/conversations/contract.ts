@@ -81,7 +81,7 @@ const methods = {
 export const projectsSchema = arr(nullable(str()), { maxItems: 500 });
 const byProject = obj({ projects: projectsSchema });
 export const Catalog = local("alex.catalog", {
-  version: 3,
+  version: 4,
   params: {},
   members: {
     ...methods,
@@ -92,6 +92,8 @@ export const Catalog = local("alex.catalog", {
     summaries: queries(conversationSummarySchema, {
       recent: obj({ projects: opt(projectsSchema) }),
     }),
+    /** Whether row `id` exists and was created by request `requestId`. */
+    owns: method(obj({ id: idSchema, requestId: str() }), bool()),
     /** A worker's start data; a missing row is `conversation_deleted`. */
     meta: method(obj({ id: idSchema }), metaSchema),
     report: method(obj({ id: str(), generation: int(), change: reportSchema })),

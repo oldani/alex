@@ -9,7 +9,7 @@
  * Messages sent while the conversation is being created go to its outbox, which waits for its `Chat` reference.
  */
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
-import type { ReviewTarget } from "@plugins/reviews/contract";
+import type { ReviewStart } from "@/features/reviews/review-store";
 import { GIVE_UP, type Outgoing, retryDelay } from "./outbox";
 
 /** The conversation's ID, where and with which model it starts, and its first message. */
@@ -19,7 +19,7 @@ export type Start = {
   /** A new git worktree to work in, or `null` for the project folder. */
   readonly worktree: { readonly base: string; readonly branch: string } | null;
   /** A review of conversation `parent`, in its folder; the message is the prepared review prompt. */
-  readonly review?: { readonly parent: string; readonly target: ReviewTarget };
+  readonly review?: ReviewStart;
   readonly model: ModelSelection;
   readonly thinking: ThinkingLevel;
   readonly message: Outgoing;

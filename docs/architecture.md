@@ -66,8 +66,9 @@ Deleting the conversation leaves the
 worktree for the owner to remove. Another conversation can start in a
 conversation's folder, and then shares its worktree (and git branch) when it
 has one: its input is refused once the worktree is removed, and while it runs,
-the worktree can't be removed. Its prompt says another agent may be working in
-the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state without
+the worktree can't be removed. A conversation in that conversation's folder
+(a review of a review) shares the same worktree. Its prompt says another agent
+may be working in the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state without
 writing to `.git` or attributing changes to the agent. Before the first
 message, the Files and Changes panels preview the selected project's
 existing checkout without starting a worker or creating a worktree. The
@@ -142,16 +143,21 @@ review another conversation's work. The review conversation has its own model
 and works in the reviewed conversation's folder, sharing its worktree when it
 has one. It reviews uncommitted changes, one commit, an inclusive range of
 commits, or what the branch adds to a base branch (uncommitted changes
-included). The server resolves the target in that folder and pins its commits,
-so later commits don't move it, and refuses a target with nothing to review.
+included). Like the Changes panel, a review covers only that folder, which is
+the whole repository when the folder is its root. The server resolves the
+target there and pins its commits, so later commits don't move it, and refuses
+a target with nothing to review in the folder.
 It writes the review prompt, the owner's rubric with the exact `git` commands,
 which becomes the conversation's first message. Nothing restricts the reviewer:
 the owner can ask it to fix findings in the same conversation.
 
 Only review conversations get the `report_review` tool. It sends the report
 (open and fixed findings) to the reviewed conversation as a message, which
-starts a turn there, or runs after its current turn. The server admits each
-tool call's report once, so a replay after a restart sends nothing twice.
+starts a turn there, or runs after its current turn. The server admits and
+counts each tool call's report once, so a replay after a restart sends
+nothing twice. A review row counts only when the start that wrote it also
+created its conversation, so a refused start never turns another conversation
+into a review.
 
 The owner starts a review with `/review` (its arguments, such as
 `commit <ref>` or `range <from>..<to>`, fill in the dialog), the header's
@@ -162,7 +168,9 @@ branch against its base, then the latest commit, and starts with the model of
 the last review the page started. While it is open, it watches the folder, so
 edits made outside the agent's tool rounds count. Starting goes through
 `conversation-start.ts` and opens the review at once; a refused start returns
-to the reviewed conversation with the dialog and the reason. The review shows a
+to the reviewed conversation with the dialog as the owner left it (target,
+instructions, model, and auto-report) and the reason. A dismissed dialog
+starts nothing, even if its preparation answers later. The review shows a
 bar with its target, a link back, and Report back, which asks the reviewer to
 call `report_review`; it also shows the reviewed conversation's worktree chip.
 Its first message shows only the heading and the owner's instructions, with the

@@ -40,6 +40,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.worktree-data` table `worktrees` (v1)                                    | Chord table              | `plugins/worktrees/server.ts`                                               |
 | `alex.worktree-data` table `worktree_users` (v1)                               | Chord table              | `plugins/worktrees/server.ts`                                               |
 | `alex.review-data` table `reviews` (v1), `target` (v1)                         | Chord table, JSON column | `plugins/reviews/storage.ts`                                                |
+| `alex.review-data` table `review_reports` (v1)                                 | Chord table              | `plugins/reviews/storage.ts`                                                |
 | `alex.provider-data` table `provider_meta` (v1)                                | Chord table              | `plugins/providers/server.ts`                                               |
 | `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)              | Chord table, JSON column | `plugins/providers/server.ts`                                               |
 | `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker | Chord tables             | `plugins/artifacts/tables.ts`                                               |
