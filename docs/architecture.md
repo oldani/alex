@@ -40,7 +40,10 @@ The [`chat` plugin](../apps/backend/plugins/chat) exposes conversation-wide
 state through `Chat` and branch history through `Transcript`. The browser
 outbox retries `Chat.send` with the same request ID, so a dropped reply does
 not admit the message twice. The worker stores the draft so it follows the
-owner between devices. The transcript shows a parked tool call as waiting,
+owner between devices. On touch-first devices, Return inserts a newline even
+when suggestions are open; use the send button to submit. On desktop, Enter
+sends (or accepts a suggestion), and Shift+Enter inserts a newline.
+The transcript shows a parked tool call as waiting,
 not running or finished.
 
 `alex.branches` records the branches and which one receives the next message.

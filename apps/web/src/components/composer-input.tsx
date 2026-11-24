@@ -28,7 +28,7 @@ const LIST_ID = "composer-completion";
 /**
  * The message textarea with `@` file and `/` command completion. References are highlighted by a layer drawn
  * behind the (transparent) textarea, so typing, IME composition, and undo stay native; the message is plain text.
- * `onKeyDown` gets every key the completion doesn't use.
+ * `onKeyDown` gets keys not handled by completion or reserved for a native newline.
  */
 export function ComposerInput({
   value,
@@ -128,6 +128,9 @@ export function ComposerInput({
     place(head + rest.replace(/^ /, ""), head.length);
   }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Leave Return to the textarea on touch-first devices, even with suggestions open.
+    if (event.key === "Enter" && window.matchMedia("(pointer: coarse)").matches)
+      return;
     if (open && !event.nativeEvent.isComposing) {
       const count = items.length;
       if (event.key === "ArrowDown" && count > 0) {
@@ -229,7 +232,7 @@ export function ComposerInput({
         onBlur={() => setDismissed(tokenKey)}
         onFocus={() => setDismissed(undefined)}
         onKeyDown={keyDown}
-        enterKeyHint="send"
+        enterKeyHint="enter"
       />
     </div>
   );
