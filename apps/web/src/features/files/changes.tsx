@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
 import type { Change } from "@plugins/files/contract";
+import { ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
 import { PathTree } from "./path-tree";
+import { openReview } from "@/features/reviews/review-store";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
 export function LoadingFiles() {
@@ -82,6 +84,30 @@ export function ChangeTree({
         );
       }}
     />
+  );
+}
+/** Opens the review dialog with a target filled in; a conversation's panel only. */
+export function ReviewButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="pointer-coarse:min-h-11"
+      aria-label={label}
+      onClick={onClick}
+    >
+      <ScanSearch data-icon="inline-start" />
+      {children}
+    </Button>
   );
 }
 function Heading({ children }: { children: ReactNode }) {
@@ -178,13 +204,29 @@ export function ChangesView() {
   const data = useFolderFiles();
   if (!data.repo) return <Note>Not a git repository.</Note>;
   const { repo, changes } = data;
+  const parent = data.conversation;
   return (
     <div className="h-full overflow-y-auto overscroll-contain pb-4">
       <p className="truncate px-4 pt-3 font-mono text-xs text-muted-foreground">
         {repo.branch ?? "detached"}
         {repo.head ? ` · ${repo.head.slice(0, 7)}` : ""}
       </p>
-      <Heading>Uncommitted ({changes.length})</Heading>
+      <div className="flex items-end justify-between gap-2 pe-2">
+        <Heading>Uncommitted ({changes.length})</Heading>
+        {parent && changes.length > 0 && (
+          <ReviewButton
+            label="Review uncommitted changes"
+            onClick={() =>
+              openReview({
+                parent,
+                target: { kind: "uncommitted" },
+              })
+            }
+          >
+            Review…
+          </ReviewButton>
+        )}
+      </div>
       {changes.length ? (
         <ChangeTree changes={changes} memory={`${data.key}:changes`} />
       ) : (

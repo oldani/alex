@@ -8,6 +8,7 @@ import { uuidv7 } from "@/lib/ids";
 import { conversationStarts } from "@/features/composer/conversation-start";
 import { useConversationStarts } from "@/features/composer/use-conversation-starts";
 import { outgoingMessage } from "@/features/composer/use-outbox";
+import { useConversationReview } from "@/features/reviews/use-reviews";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
 import { useModelChoice } from "./use-model-choice";
@@ -52,8 +53,12 @@ export function useWorkspace() {
     enabled: search.get("worktree") === "1",
     setEnabled: (enabled) => goToDraft(projectId, enabled),
   });
-  /** The worktree of the open conversation, if it has or had one. */
-  const activeWorktree = worktrees.of(active.id);
+  /** The review the open conversation is, if it is one. */
+  const review = useConversationReview(active.id) ?? undefined;
+  /** The worktree of the open conversation, if it has or had one: a review works in its parent's. */
+  const ownWorktree = worktrees.of(active.id);
+  const activeWorktree =
+    ownWorktree ?? (review ? worktrees.of(review.parent) : undefined);
 
   const goToDraft = (next: string | null, inWorktree = false) =>
     navigate(
@@ -125,6 +130,9 @@ export function useWorkspace() {
     /** The new conversation's worktree choice. */
     worktree,
     activeWorktree,
+    /** The open conversation works in another conversation's worktree. */
+    sharedWorktree: !ownWorktree && !!activeWorktree,
+    review,
     /** Where the composer's `@` files, commands, and the Resources panel come from. */
     source,
     resources,

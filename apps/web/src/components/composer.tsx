@@ -26,6 +26,8 @@ import { queue, textOf } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
 import { useFolderFiles } from "@/features/files/use-folder-files";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
+import { parseReviewArgs, reviewCommand } from "@/features/reviews/review-args";
+import { openReview } from "@/features/reviews/review-store";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -105,11 +107,21 @@ export function Composer({
       ? (contextTokens / choice.selectedModel.contextWindow) * 100
       : 0,
   };
+  /** Opens the review dialog for this conversation, filled in from `/review`'s arguments. */
+  function review(args: string) {
+    if (active.id) openReview({ parent: active.id, ...parseReviewArgs(args) });
+  }
   async function send(mode: SendMode = "steer") {
-    // `/tree` runs in the page, also after its menu was dismissed.
+    // `/tree` and `/review` run in the page, also after their menu was dismissed.
     if (draft.trim() === "/tree" && active.id && !active.starting) {
       setDraft("");
       active.openTree();
+      return;
+    }
+    const args = reviewCommand(draft);
+    if (args !== undefined && active.id && !active.starting) {
+      setDraft("");
+      review(args);
       return;
     }
     if (!draft.trim() || sending.current || disabledReason) return;
@@ -221,7 +233,10 @@ export function Composer({
                 value={draft}
                 onChange={setDraft}
                 onCommand={
-                  active.id && !active.starting ? active.openTree : undefined
+                  active.id && !active.starting
+                    ? (name, args) =>
+                        name === "tree" ? active.openTree() : review(args)
+                    : undefined
                 }
                 source={source}
                 resources={resources.resources}

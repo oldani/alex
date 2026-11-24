@@ -153,6 +153,24 @@ Only review conversations get the `report_review` tool. It sends the report
 starts a turn there, or runs after its current turn. The server admits each
 tool call's report once, so a replay after a restart sends nothing twice.
 
+The owner starts a review with `/review` (its arguments, such as
+`commit <ref>` or `range <from>..<to>`, fill in the dialog), the header's
+Reviews button, or the Changes panel's Review buttons for uncommitted changes
+and for a commit. The dialog is a bottom sheet on phones. It picks the target
+in steps that keep what was chosen, defaults to uncommitted changes, then the
+branch against its base, then the latest commit, and starts with the model of
+the last review the page started. While it is open, it watches the folder, so
+edits made outside the agent's tool rounds count. Starting goes through
+`conversation-start.ts` and opens the review at once; a refused start returns
+to the reviewed conversation with the dialog and the reason. The review shows a
+bar with its target, a link back, and Report back, which asks the reviewer to
+call `report_review`; it also shows the reviewed conversation's worktree chip.
+Its first message shows only the heading and the owner's instructions, with the
+whole prompt behind Show prompt. In the reviewed conversation, a report is a
+card (collapsed on phones), and the Reviews button lists its reviews. On a
+phone, that button appears only once there is a review, to keep the header
+from overflowing.
+
 ## Artifacts
 
 The [`artifacts` plugin](../apps/backend/plugins/artifacts) stores each

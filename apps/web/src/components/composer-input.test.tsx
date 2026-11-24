@@ -63,7 +63,7 @@ it("leaves Return to the textarea on touch-first devices, even with a suggestion
     const desktopEnter = enter();
     await act(async () => textarea.dispatchEvent(desktopEnter));
     expect(desktopEnter.defaultPrevented).toBe(true);
-    expect(onCommand).toHaveBeenCalledWith("tree");
+    expect(onCommand).toHaveBeenCalledWith("tree", "");
   } finally {
     await act(async () => root.unmount());
     container.remove();

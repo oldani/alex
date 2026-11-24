@@ -4,6 +4,9 @@ import { useLocation } from "wouter";
 import { connectionSnapshot, subscribeConnection } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import { createConversation } from "@/features/conversations/commands";
+import { startReview } from "@/features/reviews/commands";
+import { openReview } from "@/features/reviews/review-store";
+import { splitReviewPrompt } from "@/features/reviews/review-text";
 import { conversationStarts } from "./conversation-start";
 import { outboxOf, refused } from "./outbox";
 import { NEW_DRAFT, restoreComposerText } from "./composer-text";
@@ -19,6 +22,13 @@ const WORKTREE_CODES = new Set([
 ]);
 export const worktreeRefusal = (error: unknown) =>
   error instanceof PluginError && WORKTREE_CODES.has(error.code);
+/** Refusals of a review's start: what it reviews or where it works is gone. */
+const REVIEW_CODES = new Set([
+  "commit_not_found",
+  "conversation_not_found",
+  "nothing_to_review",
+  "worktree_removed",
+]);
 
 export function useConversationStarts(
   onError: (message: string) => void,
@@ -43,15 +53,25 @@ export function useConversationStarts(
     }
     conversationStarts.connect({
       async create(start) {
-        const { submissionId } = await createConversation({
-          id: start.id,
-          projectId: start.projectId,
-          model: start.model,
-          thinking: start.thinking,
-          content: start.message.text,
-          requestId: start.message.id,
-          ...(start.worktree ? { worktree: start.worktree } : {}),
-        });
+        const { submissionId } = start.review
+          ? await startReview({
+              id: start.id,
+              requestId: start.message.id,
+              parent: start.review.parent,
+              target: start.review.target,
+              content: start.message.text,
+              model: start.model,
+              thinking: start.thinking,
+            })
+          : await createConversation({
+              id: start.id,
+              projectId: start.projectId,
+              model: start.model,
+              thinking: start.thinking,
+              content: start.message.text,
+              requestId: start.message.id,
+              ...(start.worktree ? { worktree: start.worktree } : {}),
+            });
         // Shown until the transcript shows it; later messages already wait in this outbox.
         outboxOf(start.id).add({
           ...start.message,
@@ -61,9 +81,23 @@ export function useConversationStarts(
       },
       refused: (error) =>
         refused(error) ||
-        (error instanceof PluginError && error.code === "project_missing") ||
+        (error instanceof PluginError &&
+          (error.code === "project_missing" || REVIEW_CODES.has(error.code))) ||
         worktreeRefusal(error),
       restore(start, error) {
+        if (start.review) {
+          // Back to the reviewed conversation, with the dialog open again and the refusal in it.
+          const { location, navigate } = latest.current;
+          if (location === `/c/${start.id}`)
+            navigate(`/c/${start.review.parent}`);
+          openReview({
+            parent: start.review.parent,
+            instructions:
+              splitReviewPrompt(start.message.text)?.instructions ?? "",
+            error: errorMessage(error),
+          });
+          return;
+        }
         restoreComposerText(NEW_DRAFT, [start.message.text]);
         const { location, navigate, onError, onWorktree } = latest.current;
         if (location === `/c/${start.id}`)

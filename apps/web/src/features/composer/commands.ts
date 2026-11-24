@@ -15,6 +15,13 @@ const BUILT_IN: MenuItem[] = [
     description: "Pick a point to continue from",
     kind: "command",
   },
+  {
+    name: "review",
+    description: "Review this conversation's changes in a new conversation",
+    argumentHint:
+      "[uncommitted | commit <ref> | range <from>[..<to>] | branch <base>] [instructions]",
+    kind: "command",
+  },
 ];
 
 /**

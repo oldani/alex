@@ -46,8 +46,8 @@ export function ComposerInput({
   source: ResourceSource;
   resources: Resources | undefined;
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
-  /** Runs a built-in command (`/tree`); none outside a conversation. */
-  onCommand: ((name: "tree") => void) | undefined;
+  /** Runs a built-in command (`/tree`, `/review` with its arguments); none outside a conversation. */
+  onCommand: ((name: "tree" | "review", args: string) => void) | undefined;
   disabled: boolean;
 }) {
   const [cursor, setCursor] = useState(value.length);
@@ -117,11 +117,17 @@ export function ComposerInput({
     const item = commands[index];
     if (!item) return;
     const rest = value.slice(cursor).replace(/^\S*/, "");
+    if (item.kind === "command" && item.name === "review") {
+      // The rest of the text is the review's arguments: it moves into the review dialog.
+      place("", 0);
+      onCommand?.("review", rest.trim());
+      return;
+    }
     if (item.kind === "command") {
       // Runs in the page: the `/tree` token goes, the rest of the text stays.
       const before = value.slice(0, cursor).replace(/\/\S*$/, "");
       place(before + rest.replace(/^ /, ""), before.length);
-      onCommand?.("tree");
+      onCommand?.("tree", "");
       return;
     }
     const head = `/${item.name} `;

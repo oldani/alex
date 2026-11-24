@@ -48,6 +48,7 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
   const keyPrefix =
     folder &&
     (folder.kind === "conversation" ? folder.id : `project:${folder.id}`);
+  const conversation = folder?.kind === "conversation" ? folder.id : undefined;
   const state = useRefState(ref);
   const revision = useWatch(ref?.revision);
   const repo = useWatch(ref?.repo),
@@ -67,9 +68,11 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
         return request(ref);
       },
     });
-    const folder = revision ?? -1;
+    const at = revision ?? -1;
     return {
       key: keyPrefix,
+      /** The conversation whose folder this is; a project preview has none (and nothing to review). */
+      conversation,
       ready,
       error:
         state?.kind === "failed"
@@ -82,19 +85,17 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
       changes: changes ?? emptyChanges,
       truncated,
       queries: {
-        files: () => query("files", folder, (r) => r.files({}, ctx)),
+        files: () => query("files", at, (r) => r.files({}, ctx)),
         read: (path: string) =>
-          query(`read:${path}`, folder, (r) => r.read({ path }, ctx)),
+          query(`read:${path}`, at, (r) => r.read({ path }, ctx)),
         diff: (path: string, commit?: string) =>
           commit
             ? query(`diff@${commit}:${path}`, IMMUTABLE, (r) =>
                 r.diff({ path, commit }, ctx),
               )
-            : query(`diff:${path}`, folder, (r) => r.diff({ path }, ctx)),
+            : query(`diff:${path}`, at, (r) => r.diff({ path }, ctx)),
         log: (skip: number, limit: number) =>
-          query(`log:${skip}:${limit}`, folder, (r) =>
-            r.log({ skip, limit }, ctx),
-          ),
+          query(`log:${skip}:${limit}`, at, (r) => r.log({ skip, limit }, ctx)),
         commit: (hash: string) =>
           query(`commit:${hash}`, IMMUTABLE, (r) => r.commit({ hash }, ctx)),
       },
@@ -103,7 +104,7 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
         if (ready) cache.load(query);
       },
     };
-  }, [keyPrefix, ref, state, repo, revision, changes, truncated]);
+  }, [keyPrefix, conversation, ref, state, repo, revision, changes, truncated]);
 }
 export type FolderFilesState = ReturnType<typeof useFilesData>;
 

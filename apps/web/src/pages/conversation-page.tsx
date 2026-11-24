@@ -8,6 +8,8 @@ import { ConversationView } from "@/components/conversation-view";
 import { NotFound } from "@/pages/not-found";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { ReviewBar } from "@/features/reviews/review-bar";
+import { ReviewDialog } from "@/features/reviews/review-dialog";
 export function ConversationPage({
   ws,
   composerRef,
@@ -44,6 +46,7 @@ export function ConversationPage({
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {ws.review && <ReviewBar review={ws.review} active={active} />}
         <div className="min-h-0 flex-1">
           <ConversationView
             key={active.conversation.id}
@@ -68,6 +71,7 @@ export function ConversationPage({
           />
         </div>
       </div>
+      <ReviewDialog ws={ws} />
       {panel && (
         <Suspense fallback={null}>
           {isFilesView(panel) ? (

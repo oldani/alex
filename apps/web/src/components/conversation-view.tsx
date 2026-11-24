@@ -52,6 +52,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { Markdown } from "@/components/markdown";
+import { isReviewText, ReviewText } from "@/features/reviews/review-messages";
 import { ResourcesPanel } from "@/components/resources-panel";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import {
@@ -246,6 +247,10 @@ function Row({
         typeof item.content === "string"
           ? [{ type: "text" as const, text: item.content }]
           : item.content;
+      const joined = parts
+        .filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("");
       return (
         <Message align="end">
           <MessageContent className="gap-1">
@@ -260,28 +265,28 @@ function Row({
             </MessageHeader>
             <Bubble variant="secondary" align="end">
               <BubbleContent className="text-lg whitespace-pre-wrap">
-                {parts.map((part, position) =>
-                  part.type === "text" ? (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: immutable user content parts retain their positions.
-                    <span key={position}>{part.text}</span>
-                  ) : (
-                    <ImageThumbnail
-                      key={part.data}
-                      data={part.data}
-                      mimeType={part.mimeType}
-                    />
-                  ),
+                {parts.every((part) => part.type === "text") &&
+                isReviewText(joined) ? (
+                  <ReviewText text={joined} />
+                ) : (
+                  parts.map((part, position) =>
+                    part.type === "text" ? (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: immutable user content parts retain their positions.
+                      <span key={position}>{part.text}</span>
+                    ) : (
+                      <ImageThumbnail
+                        key={part.data}
+                        data={part.data}
+                        mimeType={part.mimeType}
+                      />
+                    ),
+                  )
                 )}
               </BubbleContent>
             </Bubble>
             {/* On hover and keyboard focus; always on touch screens, which have no hover. */}
             <MessageFooter className="opacity-0 transition-opacity duration-150 ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100">
-              <CopyMessageAction
-                text={parts
-                  .filter((part) => part.type === "text")
-                  .map((part) => part.text)
-                  .join("")}
-              />
+              <CopyMessageAction text={joined} />
               {item.editable && entryId !== undefined && (
                 <MessageAction
                   label="Edit message"

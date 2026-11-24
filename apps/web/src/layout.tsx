@@ -190,6 +190,8 @@ export function Layout() {
                 key={active.id ?? "new"}
                 active={active}
                 worktree={ws.activeWorktree}
+                sharedWorktree={ws.sharedWorktree}
+                isReview={Boolean(ws.review)}
                 preview={Boolean(ws.preview)}
                 onManageWorktrees={() => {
                   setSettingsSection("worktrees");

@@ -38,17 +38,20 @@ describe("menuItems", () => {
       "skill:review",
     ]);
   });
-  it("lists /tree first, only in a conversation", () => {
+  it("lists Alex's commands first, only in a conversation", () => {
     const names = (query: string) =>
       menuItems(query, resources, { conversation: true }).map(
         (item) => `${item.kind}:${item.name}`,
       );
     expect(names("")).toEqual([
       "command:tree",
+      "command:review",
       "template:fix",
       "template:rename",
       "skill:skill:review",
     ]);
     expect(names("tr")).toEqual(["command:tree"]);
+    // A prefix match comes before the skill whose name only contains it.
+    expect(names("rev")).toEqual(["command:review", "skill:skill:review"]);
   });
 });

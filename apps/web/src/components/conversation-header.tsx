@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { PanelButtons } from "@/features/files/panel-buttons";
 import { ArtifactsButton } from "@/features/artifacts/artifacts-button";
+import { ReviewsButton } from "@/features/reviews/reviews-button";
 import {
   Tooltip,
   TooltipContent,
@@ -22,12 +23,18 @@ import {
 export function ConversationHeader({
   active,
   worktree,
+  sharedWorktree,
+  isReview,
   preview,
   onManageWorktrees,
 }: {
   active: ActiveConversation;
   /** The conversation's worktree, if it has or had one. */
   worktree: Worktree | undefined;
+  /** The worktree is another conversation's (a review works in its parent's). */
+  sharedWorktree: boolean;
+  /** The conversation is a review: it has no reviews of its own. */
+  isReview: boolean;
   /** A draft previewing its project's files. */
   preview: boolean;
   onManageWorktrees: () => void;
@@ -108,10 +115,17 @@ export function ConversationHeader({
           </span>
         )}
         {worktree && (
-          <WorktreeChip worktree={worktree} onManage={onManageWorktrees} />
+          <WorktreeChip
+            worktree={worktree}
+            shared={sharedWorktree}
+            onManage={onManageWorktrees}
+          />
         )}
       </div>
       <BranchesButton active={active} />
+      {active.id && !active.starting && !isReview && (
+        <ReviewsButton conversation={active.id} />
+      )}
       <ArtifactsButton />
       <PanelButtons />
     </>
@@ -153,9 +167,11 @@ function BranchesButton({ active }: { active: ActiveConversation }) {
 /** The conversation's git worktree: its git branch, or why it is gone; its popover has the path. */
 function WorktreeChip({
   worktree,
+  shared,
   onManage,
 }: {
   worktree: Worktree;
+  shared: boolean;
   onManage: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -187,7 +203,10 @@ function WorktreeChip({
       <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
         <div className="flex flex-col gap-1">
           <p className="font-medium">
-            {gone || "This conversation works in its own worktree"}
+            {gone ||
+              (shared
+                ? "This conversation works in another conversation's worktree"
+                : "This conversation works in its own worktree")}
           </p>
           <p className="text-muted-foreground">
             Git branch <code>{worktree.branch}</code>, from{" "}
