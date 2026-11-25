@@ -40,6 +40,8 @@ export function anchor(
   return best === null ? null : { start: best + 1, end: best + quote.length };
 }
 
+/** The longest message the server takes (`contentSchema`). */
+export const MAX_MESSAGE = 1_000_000;
 /** Comments to send with a message, and those whose lines are gone. */
 export type SentComments = {
   comments: readonly ReviewComment[];
@@ -99,6 +101,35 @@ const OPEN = "<review-comments>";
 const CLOSE = "</review-comments>";
 const INTRO =
   "Review comments on files in this folder. Address each one; a comment without a note is context.";
+/** One comment as a message carries it. */
+export type SentComment = {
+  location: string;
+  /** What follows the location in parentheses. */
+  place: string;
+  quote: string;
+  note: string;
+};
+/** `path:lines`'s path, for the fence language. */
+const pathOf = (location: string) =>
+  location.slice(0, location.lastIndexOf(":"));
+function formatComment(index: number, comment: SentComment) {
+  const fence = fenceFor(comment.quote);
+  return [
+    `${index + 1}. ${comment.location} (${comment.place})`,
+    `${fence}${languageOf(pathOf(comment.location))}`,
+    comment.quote,
+    fence,
+    ...(comment.note ? [comment.note] : []),
+  ].join("\n");
+}
+const blockOf = (comments: readonly SentComment[]) =>
+  [
+    OPEN,
+    INTRO,
+    "",
+    comments.map((c, i) => formatComment(i, c)).join("\n\n"),
+    CLOSE,
+  ].join("\n");
 /**
  * The message that carries `comments`: what the owner typed, then a `<review-comments>` block with each comment's
  * location, its quote in a fence, and its note. `outdated`: the IDs whose lines are gone.
@@ -113,35 +144,31 @@ export function commentsMessage(
     (a, b) =>
       (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.start - b.start,
   );
-  const items = sorted.map((c, index) => {
-    const suffix = [
-      placeOf(c),
-      ...(c.side === "deletions" ? ["removed lines"] : []),
-      ...(outdated.has(c.id) ? ["outdated"] : []),
-    ].join(", ");
-    const fence = fenceFor(c.quote);
-    return [
-      `${index + 1}. ${commentLocation(c)} (${suffix})`,
-      `${fence}${languageOf(c.path)}`,
-      c.quote,
-      fence,
-      ...(c.text.trim() ? [c.text.trim()] : []),
-    ].join("\n");
-  });
-  const block = [OPEN, INTRO, "", items.join("\n\n"), CLOSE].join("\n");
+  const block = blockOf(
+    sorted.map((c) => ({
+      location: commentLocation(c),
+      place: [
+        placeOf(c),
+        ...(c.side === "deletions" ? ["removed lines"] : []),
+        ...(outdated.has(c.id) ? ["outdated"] : []),
+      ].join(", "),
+      quote: c.quote,
+      note: c.text.trim(),
+    })),
+  );
   return typed.trim() ? `${typed.trimEnd()}\n\n${block}` : block;
 }
-/** One comment as a message shows it. */
-export type SentComment = {
-  location: string;
-  /** What follows the location in parentheses. */
-  place: string;
-  quote: string;
-  note: string;
-};
+/** Whether `lines[at]` starts comment `index` (0-based): its numbered heading, then its quote's fence. */
+function headingAt(lines: readonly string[], at: number, index: number) {
+  const head = /^(\d+)\. (.+) \(([^()]*)\)$/.exec(lines[at] ?? "");
+  const fence = /^(`{3,})/.exec(lines[at + 1] ?? "")?.[1];
+  if (!head || !fence || Number(head[1]) !== index + 1) return null;
+  return { location: head[2] ?? "", place: head[3] ?? "", fence };
+}
 /**
- * A message's text before its `<review-comments>` block, and the block's comments; `null` without a block. Parses
- * what `commentsMessage` writes.
+ * A message's text before its `<review-comments>` block, and the block's comments; `null` without a block, or when
+ * the block isn't exactly what `commentsMessage` writes for what was parsed (the transcript then shows the text as
+ * it is). A comment's note ends only where the next numbered heading and its fence begin.
  */
 export function splitComments(
   text: string,
@@ -149,34 +176,32 @@ export function splitComments(
   const open = text.indexOf(`${OPEN}\n`);
   const close = text.lastIndexOf(CLOSE);
   if (open < 0 || close < open) return null;
-  const lines = text.slice(open + OPEN.length + 1, close).split("\n");
+  const lines = text.slice(open, close + CLOSE.length).split("\n");
   const comments: SentComment[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const head = /^\d+\. (.+) \(([^()]*)\)$/.exec(lines[i] ?? "");
-    const fence = /^(`{3,})/.exec(lines[i + 1] ?? "")?.[1];
-    if (!head || !fence) {
-      i++;
-      continue;
-    }
+  let i = 3;
+  for (;;) {
+    const head = headingAt(lines, i, comments.length);
+    if (!head) break;
     let end = i + 2;
-    while (end < lines.length && lines[end] !== fence) end++;
+    while (end < lines.length && lines[end] !== head.fence) end++;
     const quote = lines.slice(i + 2, end).join("\n");
     let next = end + 1;
     const note: string[] = [];
     while (
-      next < lines.length &&
-      !(lines[next] === "" && /^\d+\. /.test(lines[next + 1] ?? ""))
+      next < lines.length - 1 &&
+      !(lines[next] === "" && headingAt(lines, next + 1, comments.length + 1))
     )
       note.push(lines[next++] ?? "");
     comments.push({
-      location: head[1] ?? "",
-      place: head[2] ?? "",
+      location: head.location,
+      place: head.place,
       quote,
-      note: note.join("\n").trim(),
+      note: note.join("\n"),
     });
-    i = next;
+    i = next + 1;
   }
+  const block = text.slice(open, close + CLOSE.length);
+  if (!comments.length || blockOf(comments) !== block) return null;
   return { before: text.slice(0, open).trimEnd(), comments };
 }
 /**

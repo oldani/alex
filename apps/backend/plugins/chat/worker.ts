@@ -400,12 +400,15 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         );
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
-        if (fresh) {
-          await drafts.clearSent({ text: textOf(input.content) }, ctx);
-          // The same for the comments it carried: a retry clears nothing again.
-          if (input.comments?.length)
-            await comments.clearSent({ ids: input.comments }, ctx);
-        }
+        if (fresh)
+          await drafts.clearSent(
+            { text: input.typed ?? textOf(input.content) },
+            ctx,
+          );
+        // The comments it carried are gone too. A retry clears them again, so an interruption between admitting the
+        // message and this cleanup can't leave them behind; a comment edited since keeps its new text.
+        if (input.comments?.length)
+          await comments.clearSent({ comments: input.comments }, ctx);
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -530,10 +533,12 @@ export default defineFacet((host) => {
         }, ctx);
         return null;
       },
-      clearSent: async ({ ids }, ctx) => {
-        const sent = new Set(ids);
+      clearSent: async ({ comments: sent }, ctx) => {
+        const texts = new Map(sent.map((c) => [c.id, c.text]));
         await comments.change((value) => {
-          value.comments = value.comments.filter((c) => !sent.has(c.id));
+          value.comments = value.comments.filter(
+            (c) => texts.get(c.id) !== c.text,
+          );
         }, ctx);
         return null;
       },

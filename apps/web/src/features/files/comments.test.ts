@@ -111,6 +111,25 @@ it("writes comments after the typed text, in order, and reads them back", () => 
     ],
   });
   expect(splitComments("No comments here")).toBeNull();
+  // A note with its own numbered list stays whole.
+  const list = commentsMessage("", [
+    comment({
+      id: "e",
+      text: "Two things:\n\n1. rename it (later)\n2. test it",
+    }),
+    comment({ id: "f", path: "src/b.ts", text: "Fine" }),
+  ]);
+  expect(splitComments(list)?.comments.map((c) => c.note)).toEqual([
+    "Two things:\n\n1. rename it (later)\n2. test it",
+    "Fine",
+  ]);
+  // A block that isn't what the composer writes shows as text.
+  expect(
+    splitComments(list.replace(/```\n\nFine|```\nFine/, "Fine")),
+  ).toBeNull();
+  expect(
+    splitComments("Look\n\n<review-comments>\nhello\n</review-comments>"),
+  ).toBeNull();
 });
 
 it("knows which comments a new worktree won't have", () => {

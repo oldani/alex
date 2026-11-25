@@ -69,7 +69,15 @@ export function useOutbox(
             content: message.text,
             requestId: message.id,
             whenBusy: message.whenBusy,
-            ...(message.comments ? { comments: [...message.comments] } : {}),
+            ...(message.typed === undefined ? {} : { typed: message.typed }),
+            ...(message.comments
+              ? {
+                  comments: message.comments.map(({ id, text }) => ({
+                    id,
+                    text,
+                  })),
+                }
+              : {}),
           },
           BACKGROUND_CONTEXT,
         );

@@ -113,6 +113,8 @@ export const commentsSchema = obj({
 });
 export type ChatComments = Static<typeof commentsSchema>;
 const commentEdit = obj({ id: commentId, text: str({ max: 4000 }) });
+/** A comment as a message sent it: removed only while it still has this text, so a newer edit survives. */
+const sentComments = arr(commentEdit, { maxItems: 200 });
 const state = {
   meta: metaSchema,
   stats: statsSchema,
@@ -127,8 +129,10 @@ const methods = {
       content: contentSchema,
       requestId: str({ min: 1, max: 200 }),
       whenBusy: opt(oneOf(["steer", "followUp"])),
-      /** The comments this message carries: cleared once it is admitted. */
-      comments: opt(arr(commentId, { maxItems: 200 })),
+      /** The comments this message carries: cleared once it is admitted, also by a retry. */
+      comments: opt(sentComments),
+      /** What the owner typed, when `content` adds comments to it: the draft is cleared against this. */
+      typed: opt(str({ max: 1_000_000 })),
     }),
     obj({ submissionId: entryId }),
   ),
@@ -171,25 +175,25 @@ export const DraftData = local("alex.chat-draft", {
 });
 /** The worker's persisted comments (one per conversation's worker). Unknown IDs are ignored. */
 export const CommentData = local("alex.chat-comments", {
-  version: 1,
+  version: 2,
   params: {},
   members: {
     comments: commentsSchema,
     add: method(reviewComment),
     update: method(commentEdit),
     remove: method(obj({ id: commentId })),
-    /** Removes the comments a sent message carried. */
-    clearSent: method(obj({ ids: arr(commentId, { maxItems: 200 }) })),
+    /** Removes the comments a sent message carried, each only while its text is still the one sent. */
+    clearSent: method(obj({ comments: sentComments })),
   },
 });
 /** The conversation in the worker, shared by every `Chat` holder: conversation-wide state and methods. */
 export const ChatData = local("alex.chat-conversation", {
-  version: 2,
+  version: 3,
   params: { conversation: str() },
   members: { ...state, ...methods },
 });
 export const Chat = remote("alex.chat", {
-  version: 2,
+  version: 3,
   params: { conversation: str() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },

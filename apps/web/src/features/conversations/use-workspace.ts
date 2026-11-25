@@ -9,7 +9,7 @@ import { conversationStarts } from "@/features/composer/conversation-start";
 import { useConversationStarts } from "@/features/composer/use-conversation-starts";
 import { outgoingMessage } from "@/features/composer/use-outbox";
 import { commentsMessage, type SentComments } from "@/features/files/comments";
-import { setPreviewComments } from "@/features/files/preview-comments";
+import { removeSentPreviewComments } from "@/features/files/preview-comments";
 import { useConversationReview } from "@/features/reviews/use-reviews";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
@@ -96,7 +96,10 @@ export function useWorkspace() {
         full,
         mode,
         comments.length
-          ? { typed: text, comments: comments.map((c) => c.id) }
+          ? {
+              typed: text,
+              comments: comments.map(({ id, text }) => ({ id, text })),
+            }
           : undefined,
       );
       return true;
@@ -121,7 +124,9 @@ export function useWorkspace() {
         ? { comments: { project: projectId, comments } }
         : {}),
     });
-    if (comments.length && projectId) setPreviewComments(projectId, []);
+    // Only what was sent: comments added or edited while it was prepared stay.
+    if (comments.length && projectId)
+      removeSentPreviewComments(projectId, comments);
     select(id);
     return true;
   }

@@ -64,14 +64,18 @@ test("the draft is shared between devices and sending clears it", async (t) => {
     text,
     createdAt: Date.now(),
   });
-  const [kept, sent] = [comment("Keep"), comment("Send")];
-  await first.addComment(sent, ctx);
-  await first.addComment(kept, ctx);
+  const [kept, sent, edited] = [
+    comment("Keep"),
+    comment("Send"),
+    comment("Before"),
+  ];
+  for (const c of [sent, kept, edited]) await first.addComment(c, ctx);
   await f.restart([]);
   const chat = await f.client.get(Chat, { conversation: id }, ctx);
+  const ids = () => chat.comments.value.comments.map((c) => c.id);
   assert.deepEqual(
     chat.comments.value.comments.map((c) => c.text),
-    ["Send", "Keep"],
+    ["Send", "Keep", "Before"],
   );
   await chat.saveDraft({ text: "Half a thought" }, ctx);
   assert.equal(chat.draft.value.text, "Half a thought");
@@ -79,36 +83,53 @@ test("the draft is shared between devices and sending clears it", async (t) => {
   t.after(() => other.client.close(ctx));
   const phone = await other.client.get(Chat, { conversation: id }, ctx);
   assert.equal(phone.draft.value.text, "Half a thought");
+  // Another device edits a comment after this one read it for sending.
+  await phone.updateComment({ id: edited.id, text: "After" }, ctx);
+  // The wire payload: the typed text with the comments block after it, and the comments as they were sent.
+  const content = "Half a thought\n\n<review-comments>\n…\n</review-comments>";
   await chat.send(
     {
-      content: "Half a thought",
+      content,
+      typed: "Half a thought",
       requestId: "draft-send",
       whenBusy: "followUp",
-      comments: [sent.id],
+      comments: [
+        { id: sent.id, text: "Send" },
+        { id: edited.id, text: "Before" },
+      ],
     },
     ctx,
   );
+  // The draft is cleared against what was typed; the newer edit stays.
   assert.equal(chat.draft.value.text, "");
-  assert.deepEqual(
-    chat.comments.value.comments.map((c) => c.id),
-    [kept.id],
+  assert.deepEqual(ids(), [kept.id, edited.id]);
+  // An admitted send whose cleanup was lost (the worker stopped in between) clears its comments when retried.
+  await chat.send(
+    { content: "Keep this", requestId: "lost", whenBusy: "followUp" },
+    ctx,
   );
+  await chat.send(
+    {
+      content: "Keep this",
+      requestId: "lost",
+      whenBusy: "followUp",
+      comments: [{ id: kept.id, text: "Keep" }],
+    },
+    ctx,
+  );
+  assert.deepEqual(ids(), [edited.id]);
   // A retry of an accepted send (its answer was lost) never clears a newer draft.
   await chat.saveDraft({ text: "Newer thought" }, ctx);
   await chat.send(
     {
-      content: "Half a thought",
+      content,
+      typed: "Half a thought",
       requestId: "draft-send",
       whenBusy: "followUp",
-      comments: [sent.id, kept.id],
     },
     ctx,
   );
   assert.equal(chat.draft.value.text, "Newer thought");
-  assert.deepEqual(
-    chat.comments.value.comments.map((c) => c.id),
-    [kept.id],
-  );
   // A new send of other text keeps an edited draft too.
   await chat.send(
     { content: "Something else", requestId: "other", whenBusy: "followUp" },

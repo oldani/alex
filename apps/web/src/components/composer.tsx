@@ -30,6 +30,8 @@ import type { ReviewComment } from "@plugins/chat/contract";
 import { useComments } from "@/features/files/comments-context";
 import {
   commentLocation,
+  commentsMessage,
+  MAX_MESSAGE,
   onUncommitted,
   type SentComments,
 } from "@/features/files/comments";
@@ -98,6 +100,8 @@ export function Composer({
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
   useServerDraft(active.id, active.replica, draft, setDraft);
   const [pending, setPending] = useState(false);
+  /** Characters over the message limit at the last send, or 0. */
+  const [tooLong, setTooLong] = useState(0);
   const sending = useRef(false);
   // A draft shows the project checkout's git branch; a conversation, its own folder's (a worktree has its own).
   const projectGit = useProjectGit(active.id ? null : projectId);
@@ -120,7 +124,9 @@ export function Composer({
   const { open: openPanel } = usePanel();
   // Comments a message still being sent carries stay out of the tray: they go with that message.
   const inFlight = new Set(
-    active.pending.flatMap((message) => message.comments ?? []),
+    active.pending.flatMap(
+      (message) => message.comments?.map((c) => c.id) ?? [],
+    ),
   );
   const comments = (commentsState?.comments ?? []).filter(
     (c) => !inFlight.has(c.id),
@@ -172,6 +178,13 @@ export function Composer({
       const sent = comments.length
         ? { comments, outdated: await outdatedComments(files, comments) }
         : undefined;
+      // The server takes at most a million characters: say how much to remove, and keep the draft and comments.
+      const over = sent
+        ? commentsMessage(draft, sent.comments, sent.outdated).length -
+          MAX_MESSAGE
+        : 0;
+      setTooLong(Math.max(0, over));
+      if (over > 0) return;
       // Templates and skills expand on the backend; the transcript shows the expanded message.
       if (await submit(draft, mode, sent)) {
         if (active.id) sentDraft(active.id);
@@ -266,6 +279,12 @@ export function Composer({
           open={openPanel}
           remove={(id) => commentsState?.remove(id)}
         />
+      )}
+      {tooLong > 0 && (
+        <p role="alert" className="mb-2 text-sm text-destructive">
+          This message is {tooLong.toLocaleString()} characters too long. Remove
+          some comments or shorten them.
+        </p>
       )}
       {newWorktreeBase && onUncommitted(comments, files.changes) && (
         <p className="mb-2 text-sm text-muted-foreground">

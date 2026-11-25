@@ -1,3 +1,4 @@
+import type { Outgoing } from "@/features/composer/outbox";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import { compile } from "@alex/app/v1";
@@ -178,7 +179,7 @@ export function useActiveConversation(
     submit: (
       text: string,
       mode: commands.SendMode,
-      comments?: { typed: string; comments: readonly string[] },
+      comments?: Pick<Outgoing, "typed" | "comments">,
     ) => {
       setError("");
       outbox.add(text, mode, comments);

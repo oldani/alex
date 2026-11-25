@@ -31,8 +31,11 @@ export type Outgoing = {
   readonly text: string;
   /** What the owner typed, when `text` adds comments to it: a refused message gives this back. */
   readonly typed?: string;
-  /** The IDs of the conversation's comments this message carries; the server clears them when it admits it. */
-  readonly comments?: readonly string[];
+  /**
+   * The conversation's comments this message carries, as sent: the server clears each when it admits the message,
+   * unless it was edited since.
+   */
+  readonly comments?: readonly { readonly id: string; readonly text: string }[];
   readonly whenBusy: "steer" | "followUp";
   /** The message as the transcript will show it, shown until it does. */
   readonly item: Extract<RenderItem, { kind: "user" }>;

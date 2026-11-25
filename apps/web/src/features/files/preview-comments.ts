@@ -41,6 +41,17 @@ export function restorePreviewComments(
     ...previewComments(project).filter((c) => !ids.has(c.id)),
   ]);
 }
+/** Removes the comments a message sent, each only while it is unchanged: later additions and edits stay. */
+export function removeSentPreviewComments(
+  project: string,
+  sent: readonly ReviewComment[],
+) {
+  const texts = new Map(sent.map((c) => [c.id, c.text]));
+  setPreviewComments(
+    project,
+    previewComments(project).filter((c) => texts.get(c.id) !== c.text),
+  );
+}
 export function usePreviewComments(project: string) {
   const entry = list(project);
   return useSyncExternalStore(

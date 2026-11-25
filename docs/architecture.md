@@ -91,8 +91,11 @@ as literal pathspecs on stdin, and each folder object runs one write at a time.
 Discard puts unstaged changes back to the index at once, without asking; it
 deletes untracked files and refuses conflicts.
 The one-line commit box above the lists (Enter commits) commits what is staged, or every change in the
-folder when nothing is (Commit all), and refuses while files outside the
-folder are staged. Another Git process holding `index.lock` makes a write fail with "Try again";
+folder when nothing is (Commit all). It refuses while any staged path is
+outside the folder (a staged rename into it counts its outside deletion), and
+Commit all refuses once something was staged after it was offered. The panel
+lists at most 1,000 changes; an uncapped staged count picks Commit or Commit
+all, and list buttons say "shown" when the list is cut. Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
 agents work in the same checkout.
 
@@ -104,8 +107,13 @@ new-conversation text. A comment keeps the lines it quotes, so it follows them
 when lines above change, and shows as outdated when they are gone. The
 composer lists the comments the next message carries; sending puts them in a
 `<review-comments>` block after the typed text, which the transcript shows as
-a card. `Chat.send` clears a conversation's sent comments in the call that
-admits the message, so a retry never sends them twice. A refused first message
+a card, or as plain text if the block isn't exactly what the composer writes.
+`Chat.send` carries the typed text, which clears the shared draft, and each
+comment's ID and text: once the message is admitted, a comment still holding
+that text is removed, also when a retry arrives, so a cleanup lost to a stop is
+done then and a comment edited since stays. A first message removes only the
+preview comments it carried. The composer refuses a message over the server's
+million-character limit and says how much to remove. A refused first message
 puts its text and comments back on the new-conversation page. When the first
 message starts a new worktree, the composer notes comments on uncommitted
 lines: the worktree starts from its base branch without them.
