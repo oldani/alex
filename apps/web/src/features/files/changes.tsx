@@ -4,7 +4,7 @@ import { Minus, Plus, ScanSearch, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
 import { PathTree } from "./path-tree";
@@ -279,7 +279,7 @@ export function moveParts(
 }
 /** Unsent commit messages by folder, kept while the page lives, so closing the panel loses nothing. */
 const commitMessages = new Map<string, string>();
-/** A commit message and its button: Commit what is staged, or Commit all when nothing is. */
+/** A one-line commit message and its button (Enter commits): Commit what is staged, or Commit all when nothing is. */
 function CommitBox({ show, staged }: { show: boolean; staged: boolean }) {
   const data = useFolderFiles();
   const key = data.key ?? "";
@@ -314,30 +314,30 @@ function CommitBox({ show, staged }: { show: boolean; staged: boolean }) {
   return (
     <div className="flex flex-col gap-2 px-4 pt-3">
       {show && (
-        <>
-          <Textarea
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <Input
             aria-label="Commit message"
             placeholder="Commit message"
+            className="min-w-0 flex-1 pointer-coarse:min-h-11"
             value={message}
             onChange={(event) => edit(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                submit();
-              }
-            }}
           />
           <Button
-            type="button"
+            type="submit"
             size="sm"
-            className="self-end pointer-coarse:min-h-11"
+            className="shrink-0 pointer-coarse:min-h-11"
             disabled={!ready}
-            onClick={submit}
           >
             {pending && <Spinner data-icon="inline-start" />}
             {staged ? "Commit" : "Commit all"}
           </Button>
-        </>
+        </form>
       )}
       {result?.kind === "done" && (
         <p role="status" className="text-xs text-muted-foreground">

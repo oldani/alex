@@ -90,7 +90,7 @@ one file or a whole list. Paths go to Git
 as literal pathspecs on stdin, and each folder object runs one write at a time.
 Discard puts unstaged changes back to the index at once, without asking; it
 deletes untracked files and refuses conflicts.
-The commit box above the lists commits what is staged, or every change in the
+The one-line commit box above the lists (Enter commits) commits what is staged, or every change in the
 folder when nothing is (Commit all), and refuses while files outside the
 folder are staged. Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
