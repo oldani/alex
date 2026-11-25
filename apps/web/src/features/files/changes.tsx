@@ -150,7 +150,8 @@ function Section({ title, children }: { title: string; children?: ReactNode }) {
     </div>
   );
 }
-const ago = (time: number) => {
+/** A short age: `now`, `5m`, `3h`, `2d`, or a date. */
+export const ago = (time: number) => {
   const minutes = Math.round((Date.now() - time) / 60000);
   if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes}m`;

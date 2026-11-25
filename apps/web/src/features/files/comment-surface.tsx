@@ -1,5 +1,5 @@
 // Interaction adapted from this repository's earlier review surface (6be4ca4).
-import { type ReactNode, useCallback, useId, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import type { DiffLineAnnotation, SelectedLineRange } from "@pierre/diffs";
 import type { Stage } from "@plugins/files/contract";
 import type { ReviewComment } from "@plugins/chat/contract";
@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { uuidv7 } from "@/lib/ids";
 import { useComments } from "./comments-context";
 import { anchor, commentLocation, quoteLines } from "./comments";
+import { ago } from "./changes";
 
 /** Where the shown lines come from; comments made here keep it. */
 export type CommentPlace = {
@@ -23,6 +24,47 @@ export type CommentMark =
   | { kind: "comment"; comment: ReviewComment };
 const MAX_QUOTE = 8000;
 
+/** The owner's avatar, as in Pierre's comment threads. */
+function Avatar() {
+  return (
+    <span
+      aria-hidden
+      className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
+    >
+      Y
+    </span>
+  );
+}
+/** A comment's small text action, like Pierre's thread links. */
+function LinkAction({
+  onClick,
+  disabled,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex items-center text-sm text-blue-600 transition-colors hover:text-blue-700 disabled:opacity-50 dark:text-blue-400 dark:hover:text-blue-300 pointer-coarse:min-h-11"
+    >
+      {children}
+    </button>
+  );
+}
+/** One comment row: avatar, then the content beside it. */
+function Thread({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex gap-2.5 border-y bg-background px-4 py-3 font-sans text-sm">
+      <Avatar />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">{children}</div>
+    </div>
+  );
+}
 /** A comment's text box: Comment (or Save), Cite for a new one, and Cancel. Escape cancels; ⌘/Ctrl+Enter saves. */
 function CommentEditor({
   label,
@@ -40,17 +82,13 @@ function CommentEditor({
   cancel: () => void;
 }) {
   const [text, setText] = useState(initial);
-  const id = useId();
   const ready = !tooLong && text.trim() !== "";
   return (
-    <div className="flex flex-col gap-2 p-3 font-sans">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
-      </label>
+    <Thread>
       <Textarea
-        id={id}
-        aria-label="Comment"
-        className="min-h-20 text-base"
+        aria-label={label}
+        placeholder={editing ? "Edit comment" : "Add a comment"}
+        className="min-h-16 text-sm"
         maxLength={4000}
         value={text}
         autoFocus
@@ -70,7 +108,7 @@ function CommentEditor({
           Select fewer lines: a comment quotes at most 8,000 characters.
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           className="pointer-coarse:min-h-11"
@@ -80,26 +118,13 @@ function CommentEditor({
           {editing ? "Save" : "Comment"}
         </Button>
         {!editing && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="pointer-coarse:min-h-11"
-            disabled={tooLong}
-            onClick={() => save("")}
-          >
+          <LinkAction disabled={tooLong} onClick={() => save("")}>
             Cite
-          </Button>
+          </LinkAction>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="pointer-coarse:min-h-11"
-          onClick={cancel}
-        >
-          Cancel
-        </Button>
+        <LinkAction onClick={cancel}>Cancel</LinkAction>
       </div>
-    </div>
+    </Thread>
   );
 }
 function SavedComment({
@@ -114,10 +139,23 @@ function SavedComment({
   remove: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 p-3 font-sans text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{commentLocation(comment)}</span>
-        {outdated && <Badge variant="secondary">Outdated</Badge>}
+    <Thread>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium">You</span>
+        <time
+          className="text-xs text-muted-foreground"
+          dateTime={new Date(comment.createdAt).toISOString()}
+        >
+          {ago(comment.createdAt)}
+        </time>
+        {outdated && (
+          <>
+            <span className="text-xs text-muted-foreground">
+              {commentLocation(comment)}
+            </span>
+            <Badge variant="secondary">Outdated</Badge>
+          </>
+        )}
       </div>
       {outdated && (
         <pre className="max-h-32 overflow-auto rounded-md bg-muted p-2 text-xs whitespace-pre-wrap">
@@ -129,25 +167,11 @@ function SavedComment({
           <span className="text-muted-foreground italic">Cited</span>
         )}
       </p>
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          className="pointer-coarse:min-h-11"
-          onClick={edit}
-        >
-          Edit
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="pointer-coarse:min-h-11"
-          onClick={remove}
-        >
-          Delete
-        </Button>
+      <div className="flex gap-3">
+        <LinkAction onClick={edit}>Edit</LinkAction>
+        <LinkAction onClick={remove}>Delete</LinkAction>
       </div>
-    </div>
+    </Thread>
   );
 }
 /**
@@ -280,7 +304,7 @@ export function useCommentSurface(
   const outdated = placed.filter((p) => !p.at).map((p) => p.comment);
   const above =
     outdated.length > 0 || comments?.error ? (
-      <div className="flex flex-col divide-y border-b">
+      <div className="flex flex-col">
         {comments?.error && (
           <p role="alert" className="px-4 py-2 text-xs text-destructive">
             {comments.error}
