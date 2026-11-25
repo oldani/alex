@@ -75,6 +75,10 @@ export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
       log: async ({ skip, limit }: { skip: number; limit: number }) =>
         git.log(cwd(), skip, limit),
       commit: async ({ hash }: { hash: string }) => git.commit(cwd(), hash),
+      refresh: async () => {
+        await native.value.refresh();
+        return null;
+      },
       ...folderWrites(() => native.value),
       watch: async (_: object, ctx: Ctx) => {
         await native.value.watch(withoutAbortSignal(ctx));
@@ -118,6 +122,7 @@ export function folderView(
         "diff",
         "log",
         "commit",
+        "refresh",
         ...WRITE_METHODS,
       ]),
     },

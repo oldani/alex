@@ -1,4 +1,5 @@
 import { Projects } from "../../../../backend/plugins/projects/contract";
+import { ProjectFiles } from "@plugins/files/contract";
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
@@ -25,11 +26,12 @@ export const listDirectories = (
       withAbortSignal(signal, BACKGROUND_CONTEXT),
     ),
   );
-export const gitStatus = (id: string, signal: AbortSignal) =>
-  withContract(Projects, {}, (ref) =>
-    ref.git({ id }, withAbortSignal(signal, BACKGROUND_CONTEXT)),
-  );
 export const projectBranches = (id: string, signal: AbortSignal) =>
   withContract(Projects, {}, (ref) =>
     ref.branches({ id }, withAbortSignal(signal, BACKGROUND_CONTEXT)),
+  );
+/** Checks out git branch `name` in project `id`'s checkout; the server refuses while a conversation works in it. */
+export const switchBranch = (id: string, name: string) =>
+  withContract(ProjectFiles, { project: id, watch: false }, (ref) =>
+    ref.switchBranch({ name }, BACKGROUND_CONTEXT),
   );

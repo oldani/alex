@@ -1,6 +1,6 @@
 import { domainError, PluginError } from "@alex/app/v1";
-import { gitRoot, gitStatus, gitText, realpath } from "@alex/app/v1/node";
-import type { GitStatus, ProjectBranches } from "./contract.ts";
+import { gitRoot, gitText, realpath } from "@alex/app/v1/node";
+import type { ProjectBranches } from "./contract.ts";
 
 const HEADS = "refs/heads/";
 const REMOTES = "refs/remotes/";
@@ -32,44 +32,50 @@ export async function detect(cwd: string) {
   return root === null ? null : realpath(root);
 }
 
-export async function status(cwd: string): Promise<GitStatus> {
-  const found = await launch(
-    () => gitStatus(cwd, { untracked: "normal", timeoutMs: TIMEOUT_MS }),
-    notGit,
-  );
-  return {
-    branch: found.branch,
-    head: found.head?.slice(0, 7) ?? "",
-    dirty: found.entries.length > 0,
-    ...(found.ahead === null ? {} : { ahead: found.ahead }),
-    ...(found.behind === null ? {} : { behind: found.behind }),
-  };
-}
-
 export async function branches(cwd: string): Promise<ProjectBranches> {
+  // `%(worktreepath)` names the checkout a local git branch is on.
   const output = await launch(
     () =>
-      gitText(cwd, ["for-each-ref", "--format=%(refname)", HEADS, REMOTES], {
-        timeoutMs: TIMEOUT_MS,
-      }),
+      gitText(
+        cwd,
+        [
+          "for-each-ref",
+          "--format=%(refname)%00%(worktreepath)",
+          HEADS,
+          REMOTES,
+        ],
+        { timeoutMs: TIMEOUT_MS },
+      ),
     notGit,
   );
   if (output === null) notGit();
-  const refs = (output ?? "").split("\n").filter(Boolean);
-  const current = await launch(
+  const refs = (output ?? "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [ref = "", worktree = ""] = line.split("\0");
+      return { ref, worktree };
+    });
+  const found = await launch(
     () =>
       gitText(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"], {
         timeoutMs: TIMEOUT_MS,
       }),
     () => null,
   );
+  const current = found?.trimEnd() || null;
+  const local = refs.filter(({ ref }) => ref.startsWith(HEADS));
   return {
-    current: current?.trimEnd() ?? null,
-    local: refs
-      .filter((ref) => ref.startsWith(HEADS))
-      .map((ref) => ref.slice(HEADS.length)),
+    current,
+    local: local.map(({ ref }) => ref.slice(HEADS.length)),
     remote: refs
-      .filter((ref) => ref.startsWith(REMOTES) && !ref.endsWith("/HEAD"))
-      .map((ref) => ref.slice(REMOTES.length)),
+      .filter(({ ref }) => ref.startsWith(REMOTES) && !ref.endsWith("/HEAD"))
+      .map(({ ref }) => ref.slice(REMOTES.length)),
+    // A checkout has one HEAD: every other checked-out git branch is in another worktree.
+    elsewhere: local
+      .filter(
+        ({ ref, worktree }) => worktree && ref.slice(HEADS.length) !== current,
+      )
+      .map(({ ref }) => ref.slice(HEADS.length)),
   };
 }

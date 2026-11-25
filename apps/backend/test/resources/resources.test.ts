@@ -21,7 +21,6 @@ test("resources plugin lists current global resources and refuses a missing proj
             rename: unused,
             remove: unused,
             touch: unused,
-            git: unused,
             branches: unused,
             directories: unused,
             files: unused,

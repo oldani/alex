@@ -71,13 +71,13 @@ export function NewConversationPage({
             key={ws.composerKey}
             active={ws.active}
             choice={ws.choice}
-            projectId={ws.projectId}
             disabledReason={ws.disabledReason}
             send={ws.send}
             inputRef={composerRef}
             onConnect={onConnect}
             source={ws.source}
             resources={ws.resources}
+            gitBranch={ws.gitBranch}
             footerStart={
               <WorktreeChoice key={ws.projectId} worktree={ws.worktree} />
             }

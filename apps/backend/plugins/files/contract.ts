@@ -104,6 +104,8 @@ const methods = {
     obj({ commits: arr(commitSummary), more: bool() }),
   ),
   commit: method(obj({ hash }), commitDetail),
+  /** Reads the folder's git state again, for changes made outside Alex while nothing watches it. */
+  refresh: method(obj({})),
 };
 const state = {
   repo,
@@ -123,27 +125,35 @@ const folder = {
   unwatch: method(obj({})),
 };
 export const FilesData = local("alex.files-data", {
-  version: 8,
+  version: 9,
   params: {},
   members: folder,
 });
 /** `watch`: hold this while a files panel is open, so edits made outside tool rounds show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
-  version: 8,
+  version: 9,
   params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
 });
+/** What only a project's own checkout offers: conversations in worktrees stay on their git branch. Its git branches are `Projects.branches`. */
+const checkout = {
+  /**
+   * Checks out a local git branch, or a remote one through its local namesake (tracking it when new). Changes that
+   * don't conflict carry over. Refused while a conversation working in this checkout runs.
+   */
+  switchBranch: method(obj({ name: str({ min: 1, max: 255 }) })),
+};
 /** One project checkout on the server, shared by every preview of it. */
 export const ProjectFolder = local("alex.project-folder", {
-  version: 7,
+  version: 8,
   params: { project: str({ min: 1 }) },
-  members: folder,
+  members: { ...folder, ...checkout },
 });
-/** A project checkout preview, without a conversation worker. `watch` as in `ConversationFiles`. */
+/** A project checkout, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
-  version: 7,
+  version: 8,
   params: { project: str({ min: 1 }), watch: bool() },
   hostAddress: serverHost,
-  variants: { owner: { state, methods } },
+  variants: { owner: { state, methods: { ...methods, ...checkout } } },
 });

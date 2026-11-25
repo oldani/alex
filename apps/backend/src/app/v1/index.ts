@@ -163,6 +163,7 @@ export type ErrorCode =
   | "nothing_to_commit"
   | "git_identity_missing"
   | "commit_failed"
+  | "checkout_failed"
   | "bad_path"
   | "folder_not_found";
 /** A safe domain error that crosses links: `PluginError` with a known code. */

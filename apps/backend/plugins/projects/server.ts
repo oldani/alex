@@ -189,7 +189,6 @@ export default defineFacet((host) => {
         );
         return null;
       },
-      git: async ({ id }, ctx) => git.status(await gitPath(id, ctx)),
       branches: async ({ id }, ctx) => git.branches(await gitPath(id, ctx)),
       directories: async ({ path }) => listDirectories(path),
       files: async ({ id, query }, ctx) =>
@@ -208,7 +207,6 @@ export default defineFacet((host) => {
           "rename",
           "remove",
           "touch",
-          "git",
           "branches",
           "directories",
           "files",

@@ -48,13 +48,9 @@ test("projects plugin: canonical folders, concurrent duplicates, git/branches an
   const renamed = await projects.rename({ id: added.id, name: "Renamed" }, ctx);
   assert.equal(renamed.name, "Renamed");
   assert.equal(projects.projects.value[0]?.name, "Renamed");
-  const status = await projects.git({ id: added.id }, ctx);
-  assert.equal(status.branch, "main");
-  assert.equal(status.dirty, false);
   const branches = await projects.branches({ id: added.id }, ctx);
+  assert.equal(branches.current, "main");
   assert.deepEqual(branches.local, ["main"]);
-  await writeFile(join(path, "hello.ts"), "changed");
-  assert.equal((await projects.git({ id: added.id }, ctx)).dirty, true);
   assert.ok(
     (await projects.directories({ path: f.home }, ctx)).entries.some(
       (e) => e.name === "repo",
@@ -64,7 +60,7 @@ test("projects plugin: canonical folders, concurrent duplicates, git/branches an
   assert.ok(projects.projects.value[0]?.lastUsedAt);
   await projects.remove({ id: added.id }, ctx);
   assert.equal(projects.projects.value.length, 0);
-  await assert.rejects(projects.git({ id: added.id }, ctx), /not found/i);
+  await assert.rejects(projects.branches({ id: added.id }, ctx), /not found/i);
   await assert.rejects(projects.touch({ id: added.id }, ctx), /not found/i);
   const folder = join(f.home, "folder");
   await mkdir(folder);
@@ -75,7 +71,10 @@ test("projects plugin: canonical folders, concurrent duplicates, git/branches an
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
   const only = projects.projects.value[0];
   assert.ok(only);
-  await assert.rejects(projects.git({ id: only.id }, ctx), /Not a git project/);
+  await assert.rejects(
+    projects.branches({ id: only.id }, ctx),
+    /Not a git project/,
+  );
   assert.deepEqual(f.unserved(), []);
   assert.deepEqual(f.errors, []);
 });

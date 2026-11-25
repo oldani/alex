@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
-import { projectBranches } from "@/features/projects/commands";
+import { afterEach, expect, it } from "vitest";
+import type { Repo } from "@plugins/files/contract";
 import {
   defaultBranchName,
   useWorktreeDraft,
@@ -10,25 +10,19 @@ import {
 } from "@/features/worktrees/use-worktree-draft";
 import { WorktreeChoice } from "./worktree-choice";
 
-vi.mock("@/features/projects/commands", () => ({
-  projectBranches: vi.fn(async () => ({
-    current: "main",
-    local: ["main", "feature"],
-    remote: ["origin/main"],
-  })),
-}));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let latest: WorktreeDraft | undefined;
 const firstId = "019a0000-0000-7000-8000-00000000aaaa";
-function Harness({ git, nextId = firstId }: { git: boolean; nextId?: string }) {
+function Harness({ repo, nextId = firstId }: { repo: Repo; nextId?: string }) {
   const [enabled, setEnabled] = useState(false);
   const worktree = useWorktreeDraft({
     nextId,
     projectId: "p",
-    available: git,
+    available: true,
     enabled,
     setEnabled,
+    repo,
   });
   latest = worktree;
   return <WorktreeChoice worktree={worktree} />;
@@ -39,30 +33,22 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   container.remove();
 });
-async function render(git: boolean) {
+const main = { branch: "main", head: "abc1234" };
+
+it("starts a worktree from the checkout's git branch, following a switch until a base is picked", async () => {
   document.body.append(container);
   root = createRoot(container);
-  await act(async () => root?.render(<Harness git={git} />));
-}
-
-it("commits a worktree only after choosing a base, preserves it on back/dismiss, and creates its generated branch on send", async () => {
-  await render(true);
+  await act(async () => root?.render(<Harness repo={main} />));
   const trigger = container.querySelector("button");
-  expect(trigger?.textContent).toContain("Current checkout · main");
-  expect(latest?.blocked()).toBe("");
-  expect(projectBranches).toHaveBeenCalled();
-
+  expect(trigger?.textContent).toContain("Current checkout");
   const button = (label: string) => {
     const found = [...document.querySelectorAll("button")].find(
-      (element) =>
-        element !== trigger &&
-        (element.textContent?.includes(label) ||
-          element.getAttribute("aria-label") === label),
+      (element) => element !== trigger && element.textContent?.includes(label),
     );
     if (!found) throw new Error(`Button not found: ${label}`);
     return found;
   };
-  const click = async (label: string) => act(async () => button(label).click());
+  // One choice, no base step: the worktree starts from the git branch the checkout is on.
   await act(async () => trigger?.click());
   await act(async () =>
     button("Current checkout").dispatchEvent(
@@ -70,55 +56,35 @@ it("commits a worktree only after choosing a base, preserves it on back/dismiss,
     ),
   );
   expect(document.activeElement).toBe(button("New worktree"));
-  await click("New worktree");
-  expect(latest?.enabled).toBe(false);
-  expect(document.activeElement?.getAttribute("aria-label")).toBe(
-    "Search Git branches",
-  );
-  await click("Back to destinations");
-  expect(latest?.enabled).toBe(false);
-  await click("New worktree");
-  expect(document.body.textContent).toContain("origin/main");
-  const remote = document.querySelector<HTMLElement>(
-    '[cmdk-item][data-value="origin/main"]',
-  );
-  expect(remote).not.toBeNull();
-  await act(async () => remote?.click());
+  await act(async () => button("New worktree").click());
   expect(latest?.enabled).toBe(true);
-  expect(latest?.base).toBe("origin/main");
-  expect(latest?.branch).toBe(defaultBranchName(firstId));
-  expect(latest?.branch).toMatch(/^alex\/[0-9a-f]{8}$/);
-  expect(container.textContent).toContain(`Creates ${latest?.branch} on send`);
-  expect(trigger?.textContent).toContain("New worktree · origin/main");
-
-  await act(async () => trigger?.click());
-  await click("New worktree");
-  await act(async () =>
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    ),
-  );
-  expect(latest?.base).toBe("origin/main");
-  expect(latest?.enabled).toBe(true);
-  await act(async () => trigger?.click());
-  await click("Current checkout");
-  expect(latest?.enabled).toBe(false);
-  expect(trigger?.textContent).toContain("Current checkout · main");
-  await act(async () => trigger?.click());
-  await click("New worktree");
-  const local = document.querySelector<HTMLElement>(
-    '[cmdk-item][data-value="main"]',
-  );
-  await act(async () => local?.click());
   expect(latest?.base).toBe("main");
+  expect(latest?.blocked()).toBe("");
+  expect(latest?.branch).toBe(defaultBranchName(firstId));
+  expect(container.textContent).toContain(`Creates ${latest?.branch} on send`);
+
+  // The checkout switched elsewhere (or detached): the default follows it.
+  await act(async () =>
+    root?.render(<Harness repo={{ branch: "feature", head: "def5678" }} />),
+  );
+  expect(latest?.base).toBe("feature");
+  await act(async () =>
+    root?.render(<Harness repo={{ branch: null, head: "def5678" }} />),
+  );
+  expect(latest?.base).toBe("def5678");
+  // A base picked in the composer's git branch picker stays.
+  await act(async () => latest?.setBase("origin/main"));
+  await act(async () => root?.render(<Harness repo={main} />));
+  expect(latest?.base).toBe("origin/main");
 
   const shown = latest;
   let taken: ReturnType<WorktreeDraft["take"]> | undefined;
   await act(async () => {
     taken = shown?.take();
   });
-  expect(taken).toEqual({ base: "main", branch: shown?.branch });
+  expect(taken).toEqual({ base: "origin/main", branch: shown?.branch });
+  expect(latest?.base).toBe("main");
   const nextId = "019a0000-0000-7000-8000-00000000bbbb";
-  await act(async () => root?.render(<Harness git nextId={nextId} />));
+  await act(async () => root?.render(<Harness repo={main} nextId={nextId} />));
   expect(latest?.branch).toBe(defaultBranchName(nextId));
 });

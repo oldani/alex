@@ -54,14 +54,27 @@ conversation's `cwd`.
 
 The [`worktrees` plugin](../apps/backend/plugins/worktrees) gives a
 conversation its own Git checkout. Below the new-conversation composer, the
-checkout picker sits at the left of the footer row, with the read-only Git
-branch at the far right. Both controls keep their muted text color and underline
-on hover rather than filling their background. The picker defaults to the current checkout and shows its
-Git branch.
-Choosing New worktree opens a searchable list of local and remote base branches;
-selecting one commits the choice and closes the picker. Back or dismiss leaves
-the previous destination unchanged. The picker shows the generated `alex/<short>`
-branch name, and creates the worktree only when the first message is sent.
+checkout picker sits at the left of the footer row, with the Git branch picker
+at the far right. Both controls keep their muted text color and underline on
+hover rather than filling their background. The checkout picker offers Current
+checkout (the default) and New worktree, nothing more. With the current
+checkout, the Git branch picker switches the project's checkout; with New
+worktree, it picks the worktree's base instead and leaves the checkout alone.
+The base defaults to the Git branch the checkout is on (its commit when
+detached) and follows a switch until the owner picks one. The picker shows the
+generated `alex/<short>` branch name, and creates the worktree only when the
+first message is sent.
+
+The Git branch picker lists local and remote Git branches. Picking a remote one
+checks out its local namesake, which tracks it when new. A switch carries
+changes that don't conflict; Git refuses the rest, and the picker stays open
+with the reason. A branch another worktree has checked out is disabled.
+Switching runs on the server in the project folder's write queue, and is
+refused while any conversation working in that checkout (not in its own
+worktree) runs a turn. An open conversation in the project folder switches
+the same way; one in a worktree shows its Git branch read-only, since a
+worktree stays on its own branch. The composer reads the folder's Git state
+again when it gains focus, so a switch made in a terminal shows up.
 Deleting the conversation leaves the
 worktree for the owner to remove. Another conversation can start in a
 conversation's folder, and then shares its worktree (and git branch) when it

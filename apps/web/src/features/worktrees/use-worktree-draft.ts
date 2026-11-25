@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useProjectBranches } from "@/features/projects/use-project-branches";
+import type { Repo } from "@plugins/files/contract";
 
 /** `alex/` and 8 hex characters from the random end of conversation ID `id`. */
 export const defaultBranchName = (id: string) =>
@@ -7,8 +7,8 @@ export const defaultBranchName = (id: string) =>
 
 /**
  * The new conversation's worktree choice. Whether it is on lives in the URL (`enabled`, `setEnabled`); the base and
- * the git branch's name live here, defaulting to the project's current git branch and a name from the next
- * conversation's ID, which is chosen before it is sent.
+ * the git branch's name live here, defaulting to the git branch the project's checkout is on now (its commit when
+ * detached) and a name from the next conversation's ID, which is chosen before it is sent.
  */
 export function useWorktreeDraft(options: {
   /** The next conversation's ID. */
@@ -18,13 +18,15 @@ export function useWorktreeDraft(options: {
   available: boolean;
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
+  /** The project checkout's git state: `undefined` while it loads, `null` outside git. */
+  repo: Repo | undefined;
 }) {
   const [draft, setDraft] = useState<{ base?: string; branch?: string }>({});
   const [error, setError] = useState("");
   const enabled = options.available && options.enabled;
-  const git = useProjectBranches(options.available ? options.projectId : null);
+  const { repo } = options;
   const defaultBranch = defaultBranchName(options.nextId);
-  const base = draft.base ?? git.branches?.current ?? "";
+  const base = draft.base ?? repo?.branch ?? repo?.head ?? "";
   const branch = draft.branch ?? defaultBranch;
   return {
     available: options.available,
@@ -32,8 +34,6 @@ export function useWorktreeDraft(options: {
     base,
     branch,
     defaultBranch,
-    branches: git.branches,
-    branchesError: git.error,
     /** Why the server refused the last start's worktree. */
     error,
     setEnabled(value: boolean) {
@@ -48,8 +48,7 @@ export function useWorktreeDraft(options: {
     /** Why sending can't start the worktree yet, or "". */
     blocked() {
       if (!enabled) return "";
-      if (git.error) return git.error;
-      if (!git.branches) return "Loading git branches…";
+      if (repo === undefined) return "Loading the checkout's git branch…";
       if (!base) return "Choose a base branch for the worktree.";
       if (!branch.trim()) return "Name the worktree's git branch.";
       return "";

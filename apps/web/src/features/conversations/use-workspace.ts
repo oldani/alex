@@ -1,8 +1,12 @@
 import { useState } from "react";
+import { useWatch } from "@earendil-works/chord/react";
+import { ProjectFiles } from "@plugins/files/contract";
+import { useOptionalHold } from "@/lib/chord";
 import { useLocation, useSearch } from "wouter";
 import { useProjects } from "@/features/projects/use-projects";
 import { useWorktrees } from "@/features/worktrees/use-worktrees";
 import { useWorktreeDraft } from "@/features/worktrees/use-worktree-draft";
+import type { GitBranchControl } from "@/features/projects/git-branch-control";
 import { addProject as addRealProject } from "@/features/projects/commands";
 import { uuidv7 } from "@/lib/ids";
 import { conversationStarts } from "@/features/composer/conversation-start";
@@ -47,11 +51,21 @@ export function useWorkspace() {
   const project = projects.projects.find((row) => row.id === projectId);
   const source = resourceSource(active.id, projectId);
   const resources = useResources(source);
+  const worktreeAvailable = !active.id && project?.kind === "git";
+  // The checkout's state, shared with its other holds: a git branch switch moves the default base at once.
+  const checkout = useOptionalHold(
+    ProjectFiles,
+    worktreeAvailable && projectId
+      ? { project: projectId, watch: false }
+      : undefined,
+  );
+  const repo = useWatch(checkout?.repo);
   // A new conversation in a git project may work in its own worktree; the URL keeps the choice, not its fields.
   const worktree = useWorktreeDraft({
+    repo,
     nextId,
     projectId,
-    available: !active.id && project?.kind === "git",
+    available: worktreeAvailable,
     enabled: search.get("worktree") === "1",
     setEnabled: (enabled) => goToDraft(projectId, enabled),
   });
@@ -61,6 +75,32 @@ export function useWorkspace() {
   const ownWorktree = worktrees.of(active.id);
   const activeWorktree =
     ownWorktree ?? (review ? worktrees.of(review.parent) : undefined);
+
+  /** What the composer's git branch does: a worktree stays on its own; a project's checkout switches. */
+  const gitBranch: GitBranchControl =
+    !project || project.missing
+      ? { kind: "fixed", reason: "This folder isn't a project's checkout" }
+      : !active.id
+        ? worktree.enabled
+          ? {
+              kind: "base",
+              projectId: project.id,
+              base: worktree.base,
+              setBase: worktree.setBase,
+            }
+          : { kind: "switch", projectId: project.id, busy: "" }
+        : worktrees.loading || activeWorktree
+          ? {
+              kind: "fixed",
+              reason: "A worktree stays on its own git branch",
+            }
+          : {
+              kind: "switch",
+              projectId: project.id,
+              busy: active.running
+                ? "Switching waits until this conversation finishes."
+                : "",
+            };
 
   const goToDraft = (next: string | null, inWorktree = false) =>
     navigate(
@@ -158,6 +198,7 @@ export function useWorkspace() {
     /** The new conversation's worktree choice. */
     worktree,
     activeWorktree,
+    gitBranch,
     /** The open conversation works in another conversation's worktree. */
     sharedWorktree: !ownWorktree && !!activeWorktree,
     review,

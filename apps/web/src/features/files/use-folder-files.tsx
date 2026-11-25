@@ -122,6 +122,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
           act((r) => r.discard({ paths: [...paths] }, ctx)),
         commit: (message: string, all: boolean) =>
           act((r) => r.createCommit({ message, ...(all ? { all } : {}) }, ctx)),
+        /** Reads the folder's git state again, for changes made outside Alex. */
+        refresh: () => act((r) => r.refresh({}, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
       prefetch<T>(query: Query<T>) {

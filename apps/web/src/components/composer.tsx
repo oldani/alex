@@ -10,7 +10,7 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, AudioLines, GitBranch, MessageSquare, X } from "lucide-react";
+import { ArrowUp, AudioLines, MessageSquare, X } from "lucide-react";
 import { HandsFreeDock } from "@/components/hands-free-dock";
 import { useComposerVoice } from "@/features/voice/hands-free-provider";
 import { BranchTreePicker } from "@/components/branch-tree";
@@ -23,7 +23,8 @@ import type { ModelChoice } from "@/features/conversations/use-model-choice";
 import type { SendMode } from "@/features/conversations/commands";
 import { useReplicaState } from "@/features/conversations/use-conversation";
 import { queue, textOf } from "@/features/conversations/selectors";
-import { useProjectGit } from "@/features/projects/use-project-git";
+import type { GitBranchControl } from "@/features/projects/git-branch-control";
+import { GitBranchPicker } from "@/components/git-branch-picker";
 import { useFolderFiles } from "@/features/files/use-folder-files";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
 import type { ReviewComment } from "@plugins/chat/contract";
@@ -55,11 +56,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldGroup } from "@/components/ui/field";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@/components/ui/tooltip";
 
 /**
  * The message box with its model/thinking pickers, queue, and footer. `send` returns whether the
@@ -68,7 +64,6 @@ import {
 export function Composer({
   active,
   choice,
-  projectId,
   disabledReason,
   send: submit,
   inputRef,
@@ -77,10 +72,10 @@ export function Composer({
   resources,
   footerStart,
   newWorktreeBase,
+  gitBranch,
 }: {
   active: ActiveConversation;
   choice: ModelChoice;
-  projectId: string | null;
   disabledReason: string;
   send: (
     text: string,
@@ -95,6 +90,8 @@ export function Composer({
   footerStart?: ReactNode;
   /** The base branch when the first message starts a new worktree, which won't have uncommitted changes. */
   newWorktreeBase?: string | undefined;
+  /** What the git branch at the end of the footer does. */
+  gitBranch: GitBranchControl;
 }) {
   const handsFree = useComposerVoice();
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
@@ -104,21 +101,14 @@ export function Composer({
   const [tooLong, setTooLong] = useState(0);
   const sending = useRef(false);
   // A draft shows the project checkout's git branch; a conversation, its own folder's (a worktree has its own).
-  const projectGit = useProjectGit(active.id ? null : projectId);
   const files = useFolderFiles();
-  const git = active.id
+  const gitStatus = files.repo
     ? {
-        status: files.repo
-          ? {
-              branch: files.repo.branch,
-              head: files.repo.head?.slice(0, 7) ?? "",
-              dirty: files.changes.length > 0,
-            }
-          : undefined,
-        error: undefined,
-        refresh: () => {},
+        branch: files.repo.branch,
+        head: files.repo.head?.slice(0, 7) ?? "",
+        dirty: files.changes.length > 0,
       }
-    : projectGit;
+    : undefined;
   const { replica, running } = active;
   const commentsState = useComments();
   const { open: openPanel } = usePanel();
@@ -201,7 +191,8 @@ export function Composer({
       className="w-full min-w-0"
       onFocusCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
-          git.refresh();
+          // Nothing watches the folder while its panel is closed: switches made in a terminal show up here.
+          files.actions.refresh().catch(() => {});
           resources.refresh();
         }
       }}
@@ -398,38 +389,16 @@ export function Composer({
               </label>
             </>
           )}
-          {git.status && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="ml-auto min-w-0 max-w-[45%] text-muted-foreground pointer-coarse:min-h-11"
-                    aria-label="Current git branch (read only)"
-                  />
-                }
-              >
-                <GitBranch className="size-4.5" data-icon="inline-start" />
-                <span className="truncate">
-                  {git.status.branch ?? `Detached · ${git.status.head}`}
-                  {git.status.dirty && " ●"}
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                Switch branches in your terminal for now
-              </TooltipContent>
-            </Tooltip>
+          {gitStatus && (
+            <GitBranchPicker
+              control={gitBranch}
+              status={gitStatus}
+              onSwitched={files.actions.refresh}
+            />
           )}
         </div>
         <ComposerUsage model={choice.model} />
       </div>
-      {git.error && (
-        <p role="status" className="mb-2 text-xs text-muted-foreground">
-          {git.error}
-        </p>
-      )}
     </div>
   );
 }
