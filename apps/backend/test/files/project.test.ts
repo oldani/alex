@@ -55,5 +55,10 @@ test("a draft can browse its project's files, changes, and commits before creati
     files.changes.value.find((c) => c.path === "b.txt")?.status,
     "deleted",
   );
+  await files.createCommit({ message: "Remove b", all: true }, ctx);
+  assert.equal(
+    (await files.log({ skip: 0, limit: 1 }, ctx)).commits[0]?.subject,
+    "Remove b",
+  );
   assert.deepEqual(f.sidebar.list.value.rows, []);
 });

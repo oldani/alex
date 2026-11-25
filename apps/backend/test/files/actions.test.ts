@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { until } from "@alex/app/v1";
 import { gitRepo } from "#support/git.ts";
@@ -13,7 +13,9 @@ const code = (expected: string) => (error: Error & { code?: string }) =>
 test("the owner deletes, stages, unstages, discards, and commits in a conversation's folder", async (t) => {
   const repo = await gitRepo();
   t.after(() => repo.close());
-  const files = await conversation(t, repo.path, "printf 'u\\n' > u.txt", true);
+  const files = await conversation(t, repo.path, "printf 'u\\n' > u.txt");
+  // Every write replies after a refresh; removing a missing file changes nothing else.
+  const refresh = () => files.remove({ path: "missing.txt" }, ctx);
   const change = (path: string) =>
     files.changes.value.find((c) => c.path === path);
   await until(files.changes, (c) => c.some((x) => x.path === "u.txt"), ctx);
@@ -43,11 +45,7 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
     unstaged: null,
   });
   await writeFile(join(repo.path, "b.txt"), "on disk\n");
-  await until(
-    files.changes,
-    () => change("b.txt")?.unstaged === "modified",
-    ctx,
-  );
+  await refresh();
   assert.equal(change("b.txt")?.staged, "modified");
   assert.deepEqual(
     (await files.diff({ path: "b.txt", stage: "staged" }, ctx)).new,
@@ -114,20 +112,38 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
   await writeFile(join(repo.path, "b.txt"), "main\n");
   await repo.git("commit", "-qam", "main");
   await assert.rejects(repo.git("merge", "-q", "side"));
-  await until(
-    files.changes,
-    () => change("b.txt")?.status === "conflicted",
-    ctx,
-  );
+  await refresh();
+  assert.equal(change("b.txt")?.status, "conflicted");
   await assert.rejects(
     files.discard({ paths: ["b.txt"], scope: "all" }, ctx),
     code("invalid"),
   );
   await repo.git("merge", "--abort");
 
+  // Committing: what is staged, or every change with `all`.
+  await assert.rejects(
+    files.createCommit({ message: "Nothing" }, ctx),
+    code("nothing_to_commit"),
+  );
+  await writeFile(join(repo.path, "two.txt"), "two\n");
+  // The repository's empty name wins over any global one.
+  await repo.git("config", "user.name", "");
+  await assert.rejects(
+    files.createCommit({ message: "Two", all: true }, ctx),
+    code("git_identity_missing"),
+  );
+  await repo.git("config", "user.name", "Alex test");
+  const { hash } = await files.createCommit({ message: "Two", all: true }, ctx);
+  assert.deepEqual(files.changes.value, []);
+  assert.equal(hash, await repo.git("rev-parse", "HEAD"));
+  assert.equal(
+    (await files.log({ skip: 0, limit: 1 }, ctx)).commits[0]?.subject,
+    "Two",
+  );
+
   // Before the first commit, unstaging takes a file out of the index.
-  await rm(join(repo.path, ".git"), { recursive: true });
-  await repo.git("init", "-q", "-b", "main");
+  await repo.git("checkout", "-q", "--orphan", "fresh");
+  await repo.git("rm", "-rq", "--cached", ".");
   await files.stage({ paths: ["b.txt"] }, ctx);
   assert.equal(change("b.txt")?.staged, "added");
   await files.unstage({ paths: ["b.txt"] }, ctx);

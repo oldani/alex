@@ -85,6 +85,9 @@ folders, or a whole list from row menus and section buttons. Paths go to Git
 as literal pathspecs on stdin, and each folder object runs one write at a time.
 Discard, after a confirmation, puts unstaged changes back to the index, or a
 staged file back to HEAD; it deletes untracked files and refuses conflicts.
+The commit box above the lists commits what is staged, or every change in the
+folder when nothing is (Commit all), and refuses while files outside the
+folder are staged.
 Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
 agents work in the same checkout.

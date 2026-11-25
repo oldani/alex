@@ -1,8 +1,15 @@
 import { domainError, invalid } from "@alex/app/v1";
-import { join, rm, runGit, stat } from "@alex/app/v1/node";
+import { join, nulRecords, rm, runGit, stat } from "@alex/app/v1/node";
 import type { WorkingChange } from "../contract.ts";
 import { locate, workingChanges } from "./read.ts";
 
+/** Another Git process holds the index. */
+function busy(): never {
+  throw domainError(
+    "git_busy",
+    "Another Git process is running in this folder. Try again.",
+  );
+}
 /**
  * Runs a Git write in the folder, with literal pathspecs. `paths` go through stdin
  * (`--pathspec-from-file=- --pathspec-file-nul`), so no path is read as an option or a glob. Another Git process
@@ -22,11 +29,7 @@ export async function gitWrite(
     { cwd, ...(paths ? { input: paths.join("\0") } : {}) },
   );
   if (result.code) {
-    if (result.stderr.includes("index.lock"))
-      throw domainError(
-        "git_busy",
-        "Another Git process is running in this folder. Try again.",
-      );
+    if (result.stderr.includes("index.lock")) busy();
     throw new Error(result.stderr.trim() || "git failed");
   }
   return result.stdout.toString();
@@ -111,4 +114,48 @@ export async function discard(
   if (unindex.length)
     await gitWriteEach(cwd, ["rm", "--cached", "--quiet"], unindex);
   for (const path of deleteFromDisk) await rm(join(cwd, path), { force: true });
+}
+
+const IDENTITY =
+  /Please tell me who you are|Author identity unknown|empty ident/;
+/** Commits what is staged (with `all`, every change in the folder first) and returns the new commit's ID. */
+export async function createCommit(cwd: string, message: string, all: boolean) {
+  if (all) await gitWrite(cwd, ["add", "-A", "--", "."]);
+  const names = async (relative: boolean) =>
+    nulRecords(
+      await gitWrite(cwd, [
+        "diff",
+        "--cached",
+        "--name-only",
+        "-z",
+        ...(relative ? ["--relative"] : []),
+      ]),
+    ).length;
+  if ((await names(true)) !== (await names(false)))
+    throw domainError(
+      "commit_failed",
+      "Files outside this conversation's folder are staged. Commit them from a terminal.",
+    );
+  const staged = await runGit(["diff", "--cached", "--quiet"], { cwd });
+  if (staged.code === 0)
+    throw domainError("nothing_to_commit", "Stage changes to commit");
+  // Hooks can be slow.
+  const result = await runGit(["commit", "-F", "-", "--cleanup=strip"], {
+    cwd,
+    input: message,
+    timeoutMs: 120_000,
+  });
+  if (result.code) {
+    if (result.stderr.includes("index.lock")) busy();
+    if (IDENTITY.test(result.stderr))
+      throw domainError(
+        "git_identity_missing",
+        "Set your Git name and email to commit",
+      );
+    throw domainError(
+      "commit_failed",
+      result.stderr.trim().slice(-4000) || "git commit failed",
+    );
+  }
+  return { hash: (await gitWrite(cwd, ["rev-parse", "HEAD"])).trim() };
 }

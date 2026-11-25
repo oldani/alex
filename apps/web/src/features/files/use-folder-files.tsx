@@ -117,6 +117,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
           act((r) => r.unstage({ paths: [...paths] }, ctx)),
         discard: (paths: readonly string[], scope: "unstaged" | "all") =>
           act((r) => r.discard({ paths: [...paths], scope }, ctx)),
+        commit: (message: string, all: boolean) =>
+          act((r) => r.createCommit({ message, ...(all ? { all } : {}) }, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
       prefetch<T>(query: Query<T>) {

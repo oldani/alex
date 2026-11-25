@@ -3,6 +3,8 @@ import type { Change, Stage, WorkingChange } from "@plugins/files/contract";
 import { ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
 import { PathTree, type RowMenu } from "./path-tree";
@@ -324,6 +326,84 @@ const copyPath = (path: string) => ({
   label: "Copy path",
   onSelect: () => void navigator.clipboard.writeText(path),
 });
+/** Unsent commit messages by folder, kept while the page lives, so closing the panel loses nothing. */
+const commitMessages = new Map<string, string>();
+/** A commit message and its button: Commit what is staged, or Commit all when nothing is. */
+function CommitBox({ show, staged }: { show: boolean; staged: boolean }) {
+  const data = useFolderFiles();
+  const key = data.key ?? "";
+  const [message, setMessage] = useState(() => commitMessages.get(key) ?? "");
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<
+    { kind: "done"; hash: string } | { kind: "failed"; error: string } | null
+  >(null);
+  const edit = (text: string) => {
+    setMessage(text);
+    if (text) commitMessages.set(key, text);
+    else commitMessages.delete(key);
+  };
+  const ready = message.trim() !== "" && !pending;
+  const submit = () => {
+    if (!ready) return;
+    setPending(true);
+    setResult(null);
+    data.actions.commit(message, !staged).then(
+      ({ hash }) => {
+        setPending(false);
+        edit("");
+        setResult({ kind: "done", hash });
+      },
+      (error) => {
+        setPending(false);
+        setResult({ kind: "failed", error: errorMessage(error) });
+      },
+    );
+  };
+  if (!show && result?.kind !== "done") return null;
+  return (
+    <div className="flex flex-col gap-2 px-4 pt-3">
+      {show && (
+        <>
+          <Textarea
+            aria-label="Commit message"
+            placeholder="Commit message"
+            value={message}
+            onChange={(event) => edit(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            className="self-end pointer-coarse:min-h-11"
+            disabled={!ready}
+            onClick={submit}
+          >
+            {pending && <Spinner data-icon="inline-start" />}
+            {staged ? "Commit" : "Commit all"}
+          </Button>
+        </>
+      )}
+      {result?.kind === "done" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Committed <span className="font-mono">{result.hash.slice(0, 7)}</span>
+        </p>
+      )}
+      {result?.kind === "failed" && (
+        <p
+          role="alert"
+          className="text-xs whitespace-pre-wrap text-destructive"
+        >
+          {result.error}
+        </p>
+      )}
+    </div>
+  );
+}
 /** The branch, the commit box, staged changes, the other changes, then the branch's commits. */
 export function ChangesView() {
   const data = useFolderFiles();
@@ -419,6 +499,7 @@ export function ChangesView() {
           </ReviewButton>
         )}
       </div>
+      <CommitBox show={changes.length > 0} staged={staged.length > 0} />
       {staged.length > 0 && (
         <>
           <Section title={`Staged (${staged.length})`}>
