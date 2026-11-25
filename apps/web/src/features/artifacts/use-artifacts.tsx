@@ -23,9 +23,9 @@ function useArtifactsData(conversation: string | undefined) {
   );
   const list = useWatch(ref?.artifacts);
   // Versions never change: their contents are kept while the conversation is open, then dropped with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one cache per conversation.
   const contents = useMemo(
     () => new Map<string, Promise<string>>(),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one cache per conversation.
     [conversation],
   );
   return useMemo(() => {

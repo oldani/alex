@@ -171,7 +171,9 @@ export default defineFacet((host) => {
         const { title } = await catalog.get({ id: conversation }, ctx);
         // A replayed tool call has the same call ID: the parent admits its report once.
         const requestId = `review:${createHash("sha256").update(`${conversation}:${callId}`).digest("hex")}`;
-        const { submissionId } = await (await chat(row.parent, ctx)).send(
+        const { submissionId } = await (
+          await chat(row.parent, ctx)
+        ).send(
           {
             content: reportMessage(decode(row), title, report),
             requestId,

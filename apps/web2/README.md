@@ -27,6 +27,10 @@ $ npm install # or pnpm install or yarn install
 
 ## Available Scripts
 
+Use the repository root for lint and formatting. Run `npm ci` there,
+then `npm run lint -- apps/web2/src` for just the Solid app. The shared config
+applies the Solid v2 lint preset to this app's source.
+
 In the project directory, you can run:
 
 ### `npm run dev`

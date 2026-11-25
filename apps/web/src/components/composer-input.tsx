@@ -86,7 +86,7 @@ export function ComposerInput({
 
   // A new query starts at the top.
   const query = at?.query ?? slash;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only when the query changes.
+  // Reset only when the query changes.
   useEffect(() => setSelected(0), [query]);
   useEffect(() => {
     if (dismissed !== undefined && tokenKey !== dismissed)
@@ -206,14 +206,14 @@ export function ComposerInput({
             {segments.map((segment, index) =>
               segment.reference ? (
                 <mark
-                  // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and rebuilt from the text.
+                  // oxlint-disable-next-line react/no-array-index-key -- Segments are positional and rebuilt from the text.
                   key={index}
                   className="rounded-sm bg-primary/15 text-transparent"
                 >
                   {segment.text}
                 </mark>
               ) : (
-                // biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and rebuilt from the text.
+                // oxlint-disable-next-line react/no-array-index-key -- Segments are positional and rebuilt from the text.
                 <span key={index}>{segment.text}</span>
               ),
             )}

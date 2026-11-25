@@ -6,9 +6,10 @@ tested commits.
 ## Before every commit
 
 1. Update the doc that describes the behavior you changed.
-2. Run `npm run format`. It uses the root `biome.json`, including for Markdown.
-   Don't add other formatters. Don't hand-format generated files, lockfiles,
-   build output, or the vendored shadcn files in `apps/web/src/components/ui/`.
+2. Run `npm run format`. Root Oxlint and Oxfmt configs cover the repository,
+   including Markdown formatting. Don't add other formatters. Don't hand-format
+   generated files, lockfiles, build output, or the vendored shadcn files in
+   `apps/web/src/components/ui/`.
 3. Run `npm run format:check`, `npm run typecheck`, `npm test`, and
    `npm run build`.
 

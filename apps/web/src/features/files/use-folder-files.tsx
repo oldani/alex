@@ -180,9 +180,9 @@ export function useCachedQuery<T>(
     (listener) => source.subscribe(key, listener),
     () => source.get(key),
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key and revision name the request.
   useEffect(() => {
     if (enabled) source.load(query);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- The key and revision name the request.
   }, [source, key, revision, enabled]);
   return {
     value: entry?.value as T | undefined,

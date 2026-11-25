@@ -51,7 +51,7 @@ export function useActiveConversation(
   const branches = useReplicaState(replica, (s) => s.branches);
   const [treeOpen, setTreeOpen] = useState(false);
   // The tree picker belongs to the conversation shown.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close it when the conversation changes.
+  // close it when the conversation changes.
   useEffect(() => setTreeOpen(false), [id]);
   const current = branches?.current;
   const outbox = useOutbox(id, replica, setError);

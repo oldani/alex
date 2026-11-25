@@ -188,7 +188,6 @@ function Earlier({
       setLoading(false);
     }
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only new earliest entries rearm auto-loading, never a failed fetch.
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -203,6 +202,7 @@ function Earlier({
     );
     observer.observe(element);
     return () => observer.disconnect();
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- A failed fetch should not rearm auto-loading.
   }, [oldest, load]);
   return (
     <Button
@@ -277,7 +277,7 @@ function Row({
                 ) : (
                   parts.map((part, position) =>
                     part.type === "text" ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: immutable user content parts retain their positions.
+                      // oxlint-disable-next-line react/no-array-index-key -- immutable user content parts retain their positions.
                       <span key={position}>{part.text}</span>
                     ) : (
                       <ImageThumbnail

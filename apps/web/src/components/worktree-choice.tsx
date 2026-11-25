@@ -50,6 +50,7 @@ export function WorktreeChoice({ worktree }: { worktree: WorktreeDraft }) {
           initialFocus={worktree.enabled ? worktreeRef : folderRef}
         >
           <PopoverTitle className="sr-only">Choose a checkout</PopoverTitle>
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegate arrow keys from the focused checkout button. */}
           <fieldset
             aria-label="Checkout destinations"
             className="grid gap-0.5 p-1"

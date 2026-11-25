@@ -246,9 +246,10 @@ function rolledOutcomes(
           : { plugin, outcome: "applied" };
       },
     ),
-    ...built.removed.map(
-      (plugin): PluginOutcome => ({ plugin, outcome: "removed" }),
-    ),
+    ...built.removed.map((plugin): PluginOutcome => ({
+      plugin,
+      outcome: "removed",
+    })),
   ];
 }
 

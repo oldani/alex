@@ -13,8 +13,16 @@ from the repository root.
 | `npm run owner-link -- [origin]` | Creates a one-time link for `origin`, the public URL, or loopback  |
 | `npm test`                       | Runs the backend and web tests                                     |
 | `npm run typecheck`              | Type-checks all workspaces                                         |
-| `npm run format`                 | Formats and lints with Biome                                       |
+| `npm run lint`                   | Lints JS and TypeScript with Oxlint                                |
+| `npm run format`                 | Applies safe lint fixes and formats with Oxfmt                     |
 | `npm run format:check`           | Checks formatting and lint                                         |
+
+The root configs also cover `apps/web2`, the standalone Solid prototype,
+and apply Solid's v2 lint rules to its source. Its pnpm install and build
+are separate from Alex's npm workspaces. Oxlint checks backend plugin import
+boundaries and the React app's hooks and JSX accessibility. Oxfmt formats
+CSS, JSON, and Markdown; Oxlint does not lint those formats. Both tools skip
+vendored and generated sources.
 
 One backend runs per `ALEX_HOME`. On macOS, the backend holds a lock socket in
 `$TMPDIR` and removes it on exit. A hard kill leaves the socket behind, and the

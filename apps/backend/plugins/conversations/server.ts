@@ -137,7 +137,9 @@ export default defineFacet((host) => {
     }
     /** Answers a retry of the create that made row `id`: the first create's send is idempotent by its request ID. */
     async function retried(input: CreateInput, ctx: Ctx) {
-      const { submissionId } = await (await chat(input.id, ctx)).send(
+      const { submissionId } = await (
+        await chat(input.id, ctx)
+      ).send(
         {
           content: input.content,
           requestId: input.requestId,

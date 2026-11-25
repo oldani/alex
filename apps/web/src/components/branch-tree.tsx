@@ -44,7 +44,7 @@ type Load =
 function useTree(conversation: string, attempt: number) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [slow, setSlow] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again (Try again).
+  // `attempt` asks again (Try again).
   useEffect(() => {
     let current = true;
     setLoad({ kind: "loading" });
@@ -91,19 +91,19 @@ function TreeBody({
   const id = useId();
   const ready = load.kind === "ready" ? load : undefined;
   const rows = ready?.rows ?? [];
-  // biome-ignore lint/correctness/useExhaustiveDependencies: start at the position once per load.
   useEffect(() => {
     if (ready) setSelected(initialRow(ready.rows, ready.tree));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Start at the position once per load.
   }, [ready?.tree]);
   useEffect(() => {
     if (!ready) return;
     treeRef.current?.focus();
   }, [ready, treeRef]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the selection moves.
   useEffect(() => {
     document
       .getElementById(`${id}-${selected}`)
       ?.scrollIntoView({ block: "nearest" });
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Scroll whenever the selection or rows change.
   }, [id, selected, rows]);
   async function choose(index: number) {
     const row = rows[index];
@@ -180,8 +180,7 @@ function TreeBody({
                   {row.label ?? title}
                 </p>
               )}
-              {/* biome-ignore lint/a11y/useFocusableInteractive: the tree keeps focus; rows are its active descendants. */}
-              {/* biome-ignore lint/a11y/useKeyWithClickEvents: keys go to the focused tree. */}
+              {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- The tree keeps focus and handles keys for its active descendants. */}
               <div
                 id={`${id}-${index}`}
                 role="treeitem"

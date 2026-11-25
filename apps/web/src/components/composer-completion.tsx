@@ -53,7 +53,7 @@ export function ComposerCompletion({
   anchor: RefObject<HTMLTextAreaElement | null>;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever the selection or the items change.
+  // scroll whenever the selection or the items change.
   useEffect(() => {
     list.current
       ?.querySelector('[aria-selected="true"]')

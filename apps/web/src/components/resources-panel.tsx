@@ -161,7 +161,7 @@ export function ResourcesPanel({ state }: { state: ResourcesState }) {
         >
           {diagnostics.map((diagnostic, index) => (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: one file can have several diagnostics.
+              // oxlint-disable-next-line react/no-array-index-key -- one file can have several diagnostics.
               key={index}
               className="flex min-w-0 flex-col"
             >

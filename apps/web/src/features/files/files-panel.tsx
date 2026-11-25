@@ -77,7 +77,7 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
   const [failed, setFailed] = useState("");
   // A failure belongs to the view it happened in.
   const shown = JSON.stringify(panel);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view clears the last one's failure.
+  // a new view clears the last one's failure.
   useEffect(() => setFailed(""), [shown]);
   /** Runs a header action, then goes to `after`; a failure stays on this view with its reason. */
   const act = (action: () => Promise<unknown>, after?: () => void) => {

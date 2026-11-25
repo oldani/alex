@@ -7,22 +7,26 @@
     "node": ">=22.19.0"
   },
   "workspaces": [
-    "apps/*",
+    "apps/backend",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
     "voice:try": "npm run voice:try -w @alex/backend --",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces",
-    "format": "biome check --write .",
-    "format:check": "biome check .",
+    "lint": "oxlint --ignore-path .gitignore",
+    "format": "npm run lint -- --fix && oxfmt --write",
+    "format:check": "oxfmt --check && npm run lint",
     "test": "npm run test --workspaces --if-present",
     "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend",
     "owner-link": "npm exec -w @alex/backend -- tsx --env-file-if-exists=.env scripts/owner-link.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
+    "eslint-plugin-solid": "0.20.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
     "typescript": "^7.0.2"
   }
 }

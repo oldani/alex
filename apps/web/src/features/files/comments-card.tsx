@@ -17,7 +17,7 @@ export function CommentsCard({
       >
         <ol className="flex flex-col gap-3">
           {split.comments.map((comment, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a sent message's comments never change.
+            // oxlint-disable-next-line react/no-array-index-key -- a sent message's comments never change.
             <li key={index} className="flex min-w-0 flex-col gap-1">
               <span className="text-sm">
                 <span className="font-mono">{comment.location}</span>{" "}

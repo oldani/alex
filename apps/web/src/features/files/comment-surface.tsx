@@ -91,6 +91,7 @@ function CommentEditor({
         className="min-h-16 text-sm"
         maxLength={4000}
         value={text}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- Focus the editor after the user opens it.
         autoFocus
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {

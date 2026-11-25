@@ -63,9 +63,10 @@ export function Layout() {
     setSettingsSection("providers");
     open("settings");
   }
+  const { isMobile, setOpenMobile } = sidebar;
   useEffect(() => {
-    if (!sidebar.isMobile) sidebar.setOpenMobile(false);
-  }, [sidebar.isMobile, sidebar.setOpenMobile]);
+    if (!isMobile) setOpenMobile(false);
+  }, [isMobile, setOpenMobile]);
   function closeSidebar() {
     sidebar.setOpenMobile(false);
   }

@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "endOfLine": "lf",
+  "printWidth": 80,
+  "semi": true,
+  "singleQuote": false,
+  "jsxSingleQuote": false,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "useTabs": false,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "apps/web/src/components/ui/**",
+    "apps/web/index.html",
+    "apps/web2/AGENTS.md",
+    "apps/web2/file-routes.d.ts",
+    "apps/web2/**/*.gen.*",
+    "docs/prototypes/**",
+    "packages/app/v1/**"
+  ]
+}

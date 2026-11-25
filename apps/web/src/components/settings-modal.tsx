@@ -337,7 +337,10 @@ function SectionList({
       {sections.map(({ id, label, Icon }) => (
         <Item
           key={id}
-          render={<button type="button" onClick={() => onOpen(id)} />}
+          render={
+            // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Base UI renders this Item's visible title inside the button.
+            <button type="button" onClick={() => onOpen(id)} />
+          }
         >
           <ItemMedia
             variant="icon"

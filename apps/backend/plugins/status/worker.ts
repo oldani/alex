@@ -54,12 +54,9 @@ export default defineFacet((host) => {
       }
       if (working) return;
       // A settled run: report its answer once.
-      const page = await (await durable.conversation(current, ctx))?.entries(
-        { order: "descending" },
-        20,
-        undefined,
-        ctx,
-      );
+      const page = await (
+        await durable.conversation(current, ctx)
+      )?.entries({ order: "descending" }, 20, undefined, ctx);
       const answer = page?.items.find((entry) =>
         entry.model?.some((message) => message.role === "assistant"),
       )?.id;

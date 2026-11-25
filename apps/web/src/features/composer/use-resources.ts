@@ -26,7 +26,7 @@ export function useResources(source: ResourceSource) {
     value?: Resources;
     error?: string;
   }>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the source; `revision` asks again.
+  // `key` is the source; `revision` asks again.
   useEffect(() => {
     const controller = new AbortController();
     getResources(JSON.parse(key) as ResourceSource, controller.signal).then(

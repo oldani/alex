@@ -28,7 +28,7 @@ export function createCodeHighlighter() {
       return Array.from({ length: tokenizer.lineCount }, (_, line) =>
         tokenizer.getLineTokens(line).tokens.map((token, index) => (
           <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: tokens are stateless spans in source order.
+            // oxlint-disable-next-line react/no-array-index-key -- tokens are stateless spans in source order.
             key={index}
             style={{ ...token.htmlStyle }}
             className="text-(--hls-light) dark:text-(--hls-dark) [font-style:var(--hls-light-font-style,normal)] dark:[font-style:var(--hls-dark-font-style,normal)] [font-weight:var(--hls-light-font-weight,normal)] dark:[font-weight:var(--hls-dark-font-weight,normal)]"

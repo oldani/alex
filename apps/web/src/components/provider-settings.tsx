@@ -103,6 +103,7 @@ function ProviderRow({ provider }: { provider: ProviderStatus }) {
   return (
     <Item
       render={
+        // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- Base UI renders this Item's visible title inside the button.
         <button
           type="button"
           onClick={() =>

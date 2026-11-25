@@ -24,7 +24,7 @@ function readWav(wav: Buffer) {
     throw new Error(usage);
   let pcm: Buffer | undefined;
   let valid = false;
-  for (let i = 12; i + 8 <= wav.length; ) {
+  for (let i = 12; i + 8 <= wav.length;) {
     const name = wav.toString("ascii", i, i + 4);
     const size = wav.readUInt32LE(i + 4);
     i += 8;

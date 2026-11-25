@@ -211,7 +211,7 @@ function Script({ code, expanded }: { code: string; expanded: boolean }) {
         )}
       >
         {lines.map((line, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: source lines retain their position while streaming.
+          // oxlint-disable-next-line react/no-array-index-key -- source lines retain their position while streaming.
           <CodeBlockLine key={index}>{line}</CodeBlockLine>
         ))}
       </CodeBlockContent>

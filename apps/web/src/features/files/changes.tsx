@@ -225,7 +225,7 @@ function Commits() {
   };
   return Array.from({ length: pages }, (_, page) => (
     <CommitPage
-      // biome-ignore lint/suspicious/noArrayIndexKey: a page is its index.
+      // a page is its index.
       key={page}
       skip={page * PAGE}
       last={page === pages - 1}

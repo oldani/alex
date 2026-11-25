@@ -318,6 +318,7 @@ export function ConversationSidebar({
             />
           </nav>
         ) : (
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegate arrow keys from the focused conversation button.
           <nav
             ref={nav}
             aria-label="Conversations"
