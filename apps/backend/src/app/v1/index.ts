@@ -159,6 +159,7 @@ export type ErrorCode =
   | "not_git"
   | "permission_denied"
   | "git_unavailable"
+  | "git_busy"
   | "bad_path"
   | "folder_not_found";
 /** A safe domain error that crosses links: `PluginError` with a known code. */

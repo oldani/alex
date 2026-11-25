@@ -68,10 +68,11 @@ conversation's folder, and then shares its worktree (and git branch) when it
 has one: its input is refused once the worktree is removed, and while it runs,
 the worktree can't be removed. A conversation in that conversation's folder
 (a review of a review) shares the same worktree. Its prompt says another agent
-may be working in the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state without
-writing to `.git` or attributing changes to the agent. Before the first
-message, the Files and Changes panels preview the selected project's
-existing checkout without starting a worker or creating a worktree. The
+may be working in the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state. It writes to the folder or `.git` only
+when the owner acts in the panel (deleting a file, for one), never during an
+agent's tool rounds. Before the first message, the Files and Changes panels
+preview the selected project's existing checkout, and can change it, without
+starting a worker or creating a worktree. The
 server keeps one watcher per project for every preview of it. Once the
 conversation starts, the panels use its own folder. Projects and worktrees
 check for missing folders every 10 seconds by default; server fixtures can

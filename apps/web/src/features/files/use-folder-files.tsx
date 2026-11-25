@@ -70,6 +70,10 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
       },
     });
     const at = revision ?? -1;
+    const act = async <T,>(call: (r: Ref) => Promise<T>) => {
+      if (!ref) throw new Error("Files are still loading");
+      return call(ref);
+    };
     return {
       key: keyPrefix,
       /** The conversation whose folder this is; a project preview has none (and nothing to review). */
@@ -101,6 +105,10 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
           query(`log:${skip}:${limit}`, at, (r) => r.log({ skip, limit }, ctx)),
         commit: (hash: string) =>
           query(`commit:${hash}`, IMMUTABLE, (r) => r.commit({ hash }, ctx)),
+      },
+      /** The owner's actions on the folder. Each resolves after the folder's state shows its effect. */
+      actions: {
+        remove: (path: string) => act((r) => r.remove({ path }, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
       prefetch<T>(query: Query<T>) {

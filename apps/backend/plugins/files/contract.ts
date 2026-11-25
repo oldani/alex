@@ -69,7 +69,13 @@ export type CommitSummary = Static<typeof commitSummary>;
 export type CommitDetail = Static<typeof commitDetail>;
 const path = str({ min: 1, max: 4096 });
 const hash = str({ pattern: "^[0-9a-f]{7,64}$" });
+/** The owner's actions on a folder: a conversation's, or a previewed project checkout. */
+const writes = {
+  /** Deletes one file from disk. A missing file is already deleted. Folders are refused. */
+  remove: method(obj({ path })),
+};
 const methods = {
+  ...writes,
   files: method(obj({}), obj({ paths: arr(str()), truncated: bool() })),
   read: method(obj({ path }), side),
   /**
@@ -100,26 +106,26 @@ const folder = {
   unwatch: method(obj({})),
 };
 export const FilesData = local("alex.files-data", {
-  version: 3,
+  version: 4,
   params: {},
   members: folder,
 });
 /** `watch`: hold this while a files panel is open, so edits made outside tool rounds show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
-  version: 3,
+  version: 4,
   params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
 });
 /** One project checkout on the server, shared by every preview of it. */
 export const ProjectFolder = local("alex.project-folder", {
-  version: 2,
+  version: 3,
   params: { project: str({ min: 1 }) },
   members: folder,
 });
-/** Read-only project checkout preview, without a conversation worker. `watch` as in `ConversationFiles`. */
+/** A project checkout preview, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
-  version: 2,
+  version: 3,
   params: { project: str({ min: 1 }), watch: bool() },
   hostAddress: serverHost,
   variants: { owner: { state, methods } },

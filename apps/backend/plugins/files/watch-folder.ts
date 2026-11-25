@@ -6,7 +6,7 @@ import {
 } from "@alex/app/v1/node";
 import type { FileWatcher } from "@earendil-works/pi-durable/env";
 import type { Repo, WorkingChange } from "./contract.ts";
-import * as git from "./git.ts";
+import * as git from "./git/read.ts";
 
 const log = (error: unknown) => console.error("files", error);
 type State = {
@@ -27,20 +27,29 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
   let location: git.Location | null = null;
   const listeners = new Set<() => void>();
   let refreshes = 0;
-  /** Reads the folder's git status again. Only the newest refresh publishes. */
-  async function refresh() {
+  let newest: Promise<void> = Promise.resolve();
+  /**
+   * Reads the folder's git status again. Only the newest refresh publishes; an older one resolves once the newest
+   * has, so a caller always waits for a state read after it called.
+   */
+  function refresh(): Promise<void> {
     const ticket = ++refreshes;
-    // Located each time: the folder may have become a repository, or stopped being one.
-    const found = await git.locate(cwd);
-    const next = found
-      ? await git.status(cwd, found)
-      : { repo: null, changes: [], truncated: false };
-    if (ticket !== refreshes) return;
-    location = found;
-    state = { ...next, revision: state.revision + 1 };
-    for (const fn of listeners) fn();
+    newest = (async () => {
+      // Located each time: the folder may have become a repository, or stopped being one.
+      const found = await git.locate(cwd);
+      const next = found
+        ? await git.status(cwd, found)
+        : { repo: null, changes: [], truncated: false };
+      if (ticket !== refreshes) return newest;
+      location = found;
+      state = { ...next, revision: state.revision + 1 };
+      for (const fn of listeners) fn();
+    })();
+    return newest;
   }
   const refreshQuietly = () => refresh().catch(log);
+  /** The tail of the write queue; a failed write doesn't break the chain. */
+  let writes: Promise<unknown> = Promise.resolve();
 
   let watchers = 0;
   let watcher: FileWatcher | undefined;
@@ -111,6 +120,21 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
       return () => listeners.delete(fn);
     },
     refresh: refreshQuietly,
+    /**
+     * Runs one owner write after the ones before it in this folder object, then refreshes, so the reply comes after
+     * the state it changed. Other processes have their own queues; Git refuses a write that meets theirs.
+     */
+    write<T>(fn: () => Promise<T>): Promise<T> {
+      const run = writes.then(async () => {
+        try {
+          return await fn();
+        } finally {
+          await refresh().catch(log);
+        }
+      });
+      writes = run.catch(() => {});
+      return run;
+    },
     async watch(context: Context) {
       watchers++;
       await watch(context);

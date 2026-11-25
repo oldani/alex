@@ -54,6 +54,31 @@ export function Stale({ error, retry }: { error: string; retry: () => void }) {
     </div>
   );
 }
+/** A panel action failed; the owner dismisses it. */
+export function ActionError({
+  error,
+  dismiss,
+}: {
+  error: string;
+  dismiss: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-center gap-2 border-b bg-muted/50 px-4 py-1.5 text-xs"
+    >
+      <span className="min-w-0 flex-1 truncate" title={error}>
+        {error}
+      </span>
+      <Button variant="ghost" size="sm" className="min-h-9" onClick={dismiss}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+/** An error's message, for `ActionError`. */
+export const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
 export function Note({ children }: { children: string }) {
   return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
 }

@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { ArrowLeft, Trash2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
@@ -7,7 +7,13 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useFolderFiles } from "./use-folder-files";
 import { type FilesView, parentOf, usePanel } from "@/lib/panel";
 import { PierreProvider } from "./pierre";
-import { ChangesView, Failed, LoadingFiles } from "./changes";
+import {
+  ActionError,
+  ChangesView,
+  Failed,
+  LoadingFiles,
+  messageOf,
+} from "./changes";
 import AllFiles from "./file-tree";
 import FileView from "./file-view";
 import DiffView from "./diff-view";
@@ -37,6 +43,17 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
   const { leave } = usePanel();
   const mobile = useIsMobile();
   const up = parentOf(panel);
+  const [failed, setFailed] = useState("");
+  // A failure belongs to the view it happened in.
+  const shown = JSON.stringify(panel);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new view clears the last one's failure.
+  useEffect(() => setFailed(""), [shown]);
+  /** Runs a header action, then goes to `after`; a failure stays on this view with its reason. */
+  const act = (action: () => Promise<unknown>, after?: () => void) => {
+    setFailed("");
+    action().then(after, (error) => setFailed(messageOf(error)));
+  };
+  const path = panel.path;
   return (
     <SidePanel
       label={panel.view === "files" ? "Files" : "Changes"}
@@ -63,6 +80,21 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
             {/* The bidi isolate keeps a path's punctuation in order while truncating from the start. */}
             <bdi>{title(panel)}</bdi>
           </h2>
+          {panel.view === "files" && path && (
+            <Button
+              variant="ghost"
+              className="min-h-11 min-w-11"
+              aria-label="Delete file"
+              onClick={() =>
+                act(
+                  () => data.actions.remove(path),
+                  () => leave({ view: "files" }),
+                )
+              }
+            >
+              <Trash2 className="size-4.5" />
+            </Button>
+          )}
           {up && (
             <Button
               variant="ghost"
@@ -76,50 +108,55 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
         </>
       }
     >
-      {data.error ? (
-        <Failed error={data.error} retry={data.retry} />
-      ) : !data.ready ? (
-        <LoadingFiles />
-      ) : (
-        <PierreProvider>
-          {panel.view === "files" ? (
-            <>
-              <Layer active={!panel.path}>
-                <AllFiles />
-              </Layer>
-              {panel.path && (
-                <Layer active>
-                  <FileView key={panel.path} path={panel.path} />
-                </Layer>
-              )}
-            </>
+      <div className="flex h-full min-h-0 flex-col">
+        {failed && <ActionError error={failed} dismiss={() => setFailed("")} />}
+        <div className="relative min-h-0 flex-1">
+          {data.error ? (
+            <Failed error={data.error} retry={data.retry} />
+          ) : !data.ready ? (
+            <LoadingFiles />
           ) : (
-            <>
-              <Layer active={panel.view === "changes" && !panel.path}>
-                <ChangesView />
-              </Layer>
-              {panel.view === "commit" && (
-                <Layer active={!panel.path}>
-                  <CommitView key={panel.hash} hash={panel.hash} />
-                </Layer>
+            <PierreProvider>
+              {panel.view === "files" ? (
+                <>
+                  <Layer active={!panel.path}>
+                    <AllFiles />
+                  </Layer>
+                  {panel.path && (
+                    <Layer active>
+                      <FileView key={panel.path} path={panel.path} />
+                    </Layer>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Layer active={panel.view === "changes" && !panel.path}>
+                    <ChangesView />
+                  </Layer>
+                  {panel.view === "commit" && (
+                    <Layer active={!panel.path}>
+                      <CommitView key={panel.hash} hash={panel.hash} />
+                    </Layer>
+                  )}
+                  {panel.path && (
+                    <Layer active>
+                      <DiffView
+                        key={`${panel.view === "commit" ? panel.hash : (panel.stage ?? "")}:${panel.path}`}
+                        path={panel.path}
+                        {...(panel.view === "commit"
+                          ? { commit: panel.hash }
+                          : panel.stage
+                            ? { stage: panel.stage }
+                            : {})}
+                      />
+                    </Layer>
+                  )}
+                </>
               )}
-              {panel.path && (
-                <Layer active>
-                  <DiffView
-                    key={`${panel.view === "commit" ? panel.hash : (panel.stage ?? "")}:${panel.path}`}
-                    path={panel.path}
-                    {...(panel.view === "commit"
-                      ? { commit: panel.hash }
-                      : panel.stage
-                        ? { stage: panel.stage }
-                        : {})}
-                  />
-                </Layer>
-              )}
-            </>
+            </PierreProvider>
           )}
-        </PierreProvider>
-      )}
+        </div>
+      </div>
     </SidePanel>
   );
 }

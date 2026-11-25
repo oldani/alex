@@ -14,8 +14,8 @@ import type {
   Repo,
   Side,
   WorkingChange,
-} from "./contract.ts";
-import { MAX_FILE_BYTES, textSide } from "./paths.ts";
+} from "../contract.ts";
+import { MAX_FILE_BYTES, textSide } from "../paths.ts";
 
 /** Read-only git on the conversation folder. `GIT_OPTIONAL_LOCKS=0` (set by `runGit`) keeps `status` off the index. */
 const MAX_CHANGES = 1000;

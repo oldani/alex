@@ -50,6 +50,19 @@ test("files and bounded reads work without git, with path and symlink boundaries
   assert.deepEqual(await files.read({ path: "missing.txt" }, ctx), {
     kind: "missing",
   });
+  // Deleting is bounded like reading: nothing outside the folder or in `.git` can go.
+  for (const path of [
+    ".git/config",
+    "../x",
+    "/etc/hosts",
+    "outside",
+    "outside/auth.json",
+  ])
+    await assert.rejects(
+      files.remove({ path }, ctx),
+      /Invalid file path|leaves the conversation folder/,
+      `remove refuses ${path}, which is outside the folder's boundary`,
+    );
 });
 
 test("a watched folder without git follows edits made outside the agent", async (t) => {

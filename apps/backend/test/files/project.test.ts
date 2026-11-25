@@ -48,5 +48,12 @@ test("a draft can browse its project's files, changes, and commits before creati
     text: "changed\n",
   });
   assert.equal(await directoryHash(join(repo.path, ".git")), before);
+
+  // The owner acts on the checkout before the first message.
+  await files.remove({ path: "b.txt" }, ctx);
+  assert.equal(
+    files.changes.value.find((c) => c.path === "b.txt")?.status,
+    "deleted",
+  );
   assert.deepEqual(f.sidebar.list.value.rows, []);
 });

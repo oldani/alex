@@ -8,9 +8,10 @@ import {
 } from "@alex/app/v1";
 import { listFiles, withoutAbortSignal } from "@alex/app/v1/node";
 import type { FileDiff, FilesData, Stage } from "./contract.ts";
-import * as git from "./git.ts";
+import * as git from "./git/read.ts";
 import { diskSide, validPath } from "./paths.ts";
 import type { WatchedFolder } from "./watch-folder.ts";
+import { folderWrites, WRITE_METHODS } from "./writes.ts";
 
 /** The members of a folder object (`FilesData`, `ProjectFolder`) for the folder `open` watches. */
 export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
@@ -73,6 +74,7 @@ export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
       log: async ({ skip, limit }: { skip: number; limit: number }) =>
         git.log(cwd(), skip, limit),
       commit: async ({ hash }: { hash: string }) => git.commit(cwd(), hash),
+      ...folderWrites(() => native.value),
       watch: async (_: object, ctx: Ctx) => {
         await native.value.watch(withoutAbortSignal(ctx));
         return null;
@@ -108,7 +110,14 @@ export function folderView(
       revision: data.revision,
       changes: data.changes,
       truncated: data.truncated,
-      ...ownerMethods(data, ["files", "read", "diff", "log", "commit"]),
+      ...ownerMethods(data, [
+        "files",
+        "read",
+        "diff",
+        "log",
+        "commit",
+        ...WRITE_METHODS,
+      ]),
     },
   };
 }
