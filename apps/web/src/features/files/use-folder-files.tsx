@@ -88,6 +88,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
       retry: () => ref?.retry(),
       repo,
       changes: changes ?? emptyChanges,
+      /** The changes as the last reply left them, before React renders them: an action's effect, read after it. */
+      latestChanges: () => ref?.changes.value ?? emptyChanges,
       truncated,
       queries: {
         files: () => query("files", at, (r) => r.files({}, ctx)),
@@ -109,6 +111,10 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
       /** The owner's actions on the folder. Each resolves after the folder's state shows its effect. */
       actions: {
         remove: (path: string) => act((r) => r.remove({ path }, ctx)),
+        stage: (paths: readonly string[]) =>
+          act((r) => r.stage({ paths: [...paths] }, ctx)),
+        unstage: (paths: readonly string[]) =>
+          act((r) => r.unstage({ paths: [...paths] }, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
       prefetch<T>(query: Query<T>) {

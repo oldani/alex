@@ -1,7 +1,8 @@
+import { errorMessage } from "@/lib/api";
 import { useState } from "react";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
-import { ActionError, Failed, LoadingFiles, messageOf, Stale } from "./changes";
+import { ActionError, Failed, LoadingFiles, Stale } from "./changes";
 import { PathTree, type RowMenu } from "./path-tree";
 /** Every file in the folder, as a searchable tree. */
 export default function AllFiles() {
@@ -17,7 +18,9 @@ export default function AllFiles() {
             destructive: true,
             onSelect: () => {
               setFailed("");
-              data.actions.remove(path).catch((e) => setFailed(messageOf(e)));
+              data.actions
+                .remove(path)
+                .catch((e) => setFailed(errorMessage(e)));
             },
           },
         ]

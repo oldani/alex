@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { until } from "@alex/app/v1";
 import { gitRepo } from "#support/git.ts";
@@ -13,7 +13,9 @@ const code = (expected: string) => (error: Error & { code?: string }) =>
 test("the owner deletes, stages, unstages, discards, and commits in a conversation's folder", async (t) => {
   const repo = await gitRepo();
   t.after(() => repo.close());
-  const files = await conversation(t, repo.path, "printf 'u\\n' > u.txt");
+  const files = await conversation(t, repo.path, "printf 'u\\n' > u.txt", true);
+  const change = (path: string) =>
+    files.changes.value.find((c) => c.path === path);
   await until(files.changes, (c) => c.some((x) => x.path === "u.txt"), ctx);
 
   // Deleting: a tracked file shows as deleted, an untracked one disappears.
@@ -30,4 +32,66 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
   await mkdir(join(repo.path, "folder"));
   await assert.rejects(files.remove({ path: "folder" }, ctx), code("invalid"));
   await files.remove({ path: "missing.txt" }, ctx);
+
+  // Staging and unstaging move each part between the index and the disk.
+  await writeFile(join(repo.path, "b.txt"), "staged\n");
+  await files.stage({ paths: ["b.txt"] }, ctx);
+  assert.deepEqual(change("b.txt"), {
+    path: "b.txt",
+    status: "modified",
+    staged: "modified",
+    unstaged: null,
+  });
+  await writeFile(join(repo.path, "b.txt"), "on disk\n");
+  await until(
+    files.changes,
+    () => change("b.txt")?.unstaged === "modified",
+    ctx,
+  );
+  assert.equal(change("b.txt")?.staged, "modified");
+  assert.deepEqual(
+    (await files.diff({ path: "b.txt", stage: "staged" }, ctx)).new,
+    { kind: "text", text: "staged\n" },
+  );
+  assert.deepEqual(
+    (await files.diff({ path: "b.txt", stage: "unstaged" }, ctx)).new,
+    { kind: "text", text: "on disk\n" },
+  );
+  await files.unstage({ paths: ["b.txt"] }, ctx);
+  assert.deepEqual(change("b.txt"), {
+    path: "b.txt",
+    status: "modified",
+    staged: null,
+    unstaged: "modified",
+  });
+  await writeFile(join(repo.path, "new.txt"), "new\n");
+  await files.stage({ paths: ["a.txt", "new.txt"] }, ctx);
+  assert.equal(change("a.txt")?.staged, "deleted");
+  assert.deepEqual(change("new.txt"), {
+    path: "new.txt",
+    status: "added",
+    staged: "added",
+    unstaged: null,
+  });
+  await files.unstage({ paths: ["a.txt", "new.txt"] }, ctx);
+  assert.deepEqual(
+    [change("a.txt")?.unstaged, change("new.txt")?.status],
+    ["deleted", "untracked"],
+  );
+  // Paths are literal: `*.txt` names one file, not a glob.
+  await writeFile(join(repo.path, "*.txt"), "star\n");
+  await files.stage({ paths: ["*.txt"] }, ctx);
+  assert.deepEqual(
+    files.changes.value.filter((c) => c.staged).map((c) => c.path),
+    ["*.txt"],
+  );
+  await files.unstage({ paths: ["*.txt"] }, ctx);
+
+  // Before the first commit, unstaging takes a file out of the index.
+  await rm(join(repo.path, ".git"), { recursive: true });
+  await repo.git("init", "-q", "-b", "main");
+  await files.stage({ paths: ["b.txt"] }, ctx);
+  assert.equal(change("b.txt")?.staged, "added");
+  await files.unstage({ paths: ["b.txt"] }, ctx);
+  assert.equal(change("b.txt")?.status, "untracked");
 });

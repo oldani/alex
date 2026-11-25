@@ -1,12 +1,14 @@
-import { type ReactNode, useEffect, useState } from "react";
-import type { Change } from "@plugins/files/contract";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import type { Change, Stage, WorkingChange } from "@plugins/files/contract";
 import { ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
-import { PathTree } from "./path-tree";
+import { PathTree, type RowMenu } from "./path-tree";
 import { openReview } from "@/features/reviews/review-store";
+import { errorMessage } from "@/lib/api";
+import { useOptimisticCall } from "@/lib/optimistic";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
 export function LoadingFiles() {
@@ -76,9 +78,6 @@ export function ActionError({
     </div>
   );
 }
-/** An error's message, for `ActionError`. */
-export const messageOf = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 export function Note({ children }: { children: string }) {
   return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
 }
@@ -86,11 +85,16 @@ export function Note({ children }: { children: string }) {
 export function ChangeTree({
   changes,
   commit,
+  stage,
   memory,
+  menu,
 }: {
   changes: readonly Change[];
   commit?: string;
+  /** Which part of uncommitted changes the rows open. */
+  stage?: Stage;
   memory: string;
+  menu?: RowMenu;
 }) {
   const data = useFolderFiles();
   const { open } = usePanel();
@@ -100,12 +104,13 @@ export function ChangeTree({
       changes={changes}
       memory={memory}
       fit
+      {...(menu ? { menu } : {})}
       onOpen={(path) => {
-        data.prefetch(data.queries.diff(path, commit));
+        data.prefetch(data.queries.diff(path, commit, stage));
         open(
           commit
             ? { view: "commit", hash: commit, path }
-            : { view: "changes", path },
+            : { view: "changes", path, ...(stage ? { stage } : {}) },
         );
       }}
     />
@@ -140,6 +145,35 @@ function Heading({ children }: { children: ReactNode }) {
     <h3 className="px-4 pt-4 pb-1 text-sm font-medium text-muted-foreground">
       {children}
     </h3>
+  );
+}
+/** A section's heading with its actions at the end. */
+function Section({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-2 pe-2">
+      <Heading>{title}</Heading>
+      {children && <div className="flex gap-1">{children}</div>}
+    </div>
+  );
+}
+/** A section header's action. */
+function SectionButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="pointer-coarse:min-h-11"
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   );
 }
 const ago = (time: number) => {
@@ -224,20 +258,123 @@ function Commits() {
     />
   ));
 }
-/** Uncommitted changes against HEAD, then the branch's commits. */
+/** Where a guess moves the parts of `paths`. */
+type Move = { paths: readonly string[]; to: Stage };
+/** Moves each part as staging or unstaging would, so the lists change at once. */
+export function moveParts(
+  changes: readonly WorkingChange[],
+  { paths, to }: Move,
+): WorkingChange[] {
+  const moved = new Set(paths);
+  return changes.flatMap((c): WorkingChange[] => {
+    if (!moved.has(c.path)) return [c];
+    if (to === "staged") {
+      if (c.staged === "added" && c.unstaged === "deleted") return [];
+      const staged =
+        c.staged === "added"
+          ? "added"
+          : c.unstaged === "untracked"
+            ? "added"
+            : (c.unstaged ?? c.staged ?? "modified");
+      return [
+        {
+          path: c.path,
+          status:
+            staged === "added"
+              ? "added"
+              : c.status === "conflicted"
+                ? "modified"
+                : c.status,
+          staged,
+          unstaged: null,
+        },
+      ];
+    }
+    if (c.staged === null) return [c];
+    const unstaged =
+      c.staged === "added" ? "untracked" : (c.unstaged ?? c.staged);
+    return [
+      {
+        path: c.path,
+        status: unstaged === "untracked" ? "untracked" : c.status,
+        staged: null,
+        unstaged,
+      },
+    ];
+  });
+}
+/** A section's marks: each row shows that section's part. */
+const stagedMarks = (changes: readonly WorkingChange[]): Change[] =>
+  changes.map((c) => ({ path: c.path, status: c.staged ?? c.status }));
+const unstagedMarks = (changes: readonly WorkingChange[]): Change[] =>
+  changes.map((c) => ({
+    path: c.path,
+    status: c.status === "conflicted" ? "conflicted" : (c.unstaged ?? c.status),
+  }));
+/** The changed paths under `folder` in a section; a folder itself is never sent. */
+const under = (changes: readonly WorkingChange[], folder: string) =>
+  changes.map((c) => c.path).filter((p) => p.startsWith(`${folder}/`));
+const copyPath = (path: string) => ({
+  label: "Copy path",
+  onSelect: () => void navigator.clipboard.writeText(path),
+});
+/** The branch, the commit box, staged changes, the other changes, then the branch's commits. */
 export function ChangesView() {
   const data = useFolderFiles();
+  const [failed, setFailed] = useState("");
+  const fail = useCallback(
+    (error: unknown) => setFailed(errorMessage(error)),
+    [],
+  );
+  const [changes, guess] = useOptimisticCall(data.changes, moveParts, fail);
   if (!data.repo) return <Note>Not a git repository.</Note>;
-  const { repo, changes } = data;
+  const { repo } = data;
   const parent = data.conversation;
+  const staged = changes.filter((c) => c.staged !== null);
+  const unstaged = changes.filter(
+    (c) => c.unstaged !== null || c.status === "conflicted",
+  );
+  const move = (paths: readonly string[], to: Stage) => {
+    if (!paths.length) return;
+    setFailed("");
+    guess({ paths, to }, () =>
+      to === "staged" ? data.actions.stage(paths) : data.actions.unstage(paths),
+    );
+  };
+  const stagedMenu: RowMenu = ({ kind, path }) =>
+    kind === "file"
+      ? [
+          { label: "Unstage", onSelect: () => move([path], "unstaged") },
+          copyPath(path),
+        ]
+      : [
+          {
+            label: "Unstage folder",
+            onSelect: () => move(under(staged, path), "unstaged"),
+          },
+          copyPath(path),
+        ];
+  const unstagedMenu: RowMenu = ({ kind, path }) =>
+    kind === "file"
+      ? [
+          { label: "Stage", onSelect: () => move([path], "staged") },
+          copyPath(path),
+        ]
+      : [
+          {
+            label: "Stage folder",
+            onSelect: () => move(under(unstaged, path), "staged"),
+          },
+          copyPath(path),
+        ];
   return (
     <div className="h-full overflow-y-auto overscroll-contain pb-4">
-      <p className="truncate px-4 pt-3 font-mono text-xs text-muted-foreground">
-        {repo.branch ?? "detached"}
-        {repo.head ? ` · ${repo.head.slice(0, 7)}` : ""}
-      </p>
-      <div className="flex items-end justify-between gap-2 pe-2">
-        <Heading>Uncommitted ({changes.length})</Heading>
+      {failed && <ActionError error={failed} dismiss={() => setFailed("")} />}
+      <div className="flex items-center gap-2 px-4 pt-3 pe-2">
+        <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+          {repo.branch ?? "detached"}
+          {repo.head ? ` · ${repo.head.slice(0, 7)}` : ""}
+        </p>
         {parent && changes.length > 0 && (
           <ReviewButton
             label="Review uncommitted changes"
@@ -252,10 +389,51 @@ export function ChangesView() {
           </ReviewButton>
         )}
       </div>
-      {changes.length ? (
-        <ChangeTree changes={changes} memory={`${data.key}:changes`} />
+      {staged.length > 0 && (
+        <>
+          <Section title={`Staged (${staged.length})`}>
+            <SectionButton
+              onClick={() =>
+                move(
+                  staged.map((c) => c.path),
+                  "unstaged",
+                )
+              }
+            >
+              Unstage all
+            </SectionButton>
+          </Section>
+          <ChangeTree
+            changes={stagedMarks(staged)}
+            stage="staged"
+            menu={stagedMenu}
+            memory={`${data.key}:staged`}
+          />
+        </>
+      )}
+      <Section title={`Changes (${unstaged.length})`}>
+        {unstaged.length > 0 && (
+          <SectionButton
+            onClick={() =>
+              move(
+                unstaged.map((c) => c.path),
+                "staged",
+              )
+            }
+          >
+            Stage all
+          </SectionButton>
+        )}
+      </Section>
+      {unstaged.length ? (
+        <ChangeTree
+          changes={unstagedMarks(unstaged)}
+          stage="unstaged"
+          menu={unstagedMenu}
+          memory={`${data.key}:changes`}
+        />
       ) : (
-        <Note>No uncommitted changes.</Note>
+        !changes.length && <Note>No uncommitted changes.</Note>
       )}
       {data.truncated && <Note>Showing the first 1,000 changes.</Note>}
       <Heading>Commits</Heading>

@@ -1,10 +1,11 @@
 import { invalid } from "@alex/app/v1";
-import { rm, stat } from "@alex/app/v1/node";
+import { commitId, rm, stat } from "@alex/app/v1/node";
+import * as git from "./git/write.ts";
 import { checkedPath } from "./paths.ts";
 import type { WatchedFolder } from "./watch-folder.ts";
 
 /** The owner's actions on a folder, in the order `folderView` forwards them. */
-export const WRITE_METHODS = ["remove"] as const;
+export const WRITE_METHODS = ["remove", "stage", "unstage"] as const;
 
 /** A path that isn't there: nothing to act on. */
 function missingIsNull(error: unknown): null {
@@ -15,7 +16,23 @@ function missingIsNull(error: unknown): null {
 
 /** The write members of a folder object. Each runs in the folder's write queue and replies after its refresh. */
 export function folderWrites(folder: () => WatchedFolder) {
+  /** Runs `fn` in the write queue on paths `checkedPath` accepted. */
+  const onPaths = (
+    paths: readonly string[],
+    fn: (cwd: string, paths: readonly string[]) => Promise<unknown>,
+  ) =>
+    folder().write(async () => {
+      const { cwd } = folder();
+      for (const path of paths) await checkedPath(cwd, path);
+      await fn(cwd, paths);
+      return null;
+    });
   return {
+    stage: ({ paths }: { paths: string[] }) => onPaths(paths, git.stage),
+    unstage: ({ paths }: { paths: string[] }) =>
+      onPaths(paths, async (cwd, paths) =>
+        git.unstage(cwd, paths, (await commitId(cwd, "HEAD")) !== null),
+      ),
     remove: ({ path }: { path: string }) =>
       folder().write(async () => {
         const target = await checkedPath(folder().cwd, path);

@@ -1,19 +1,15 @@
+import { errorMessage } from "@/lib/api";
 import { type ReactNode, useEffect, useState } from "react";
 import { ArrowLeft, Trash2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
+import type { Stage } from "@plugins/files/contract";
 import { useFolderFiles } from "./use-folder-files";
 import { type FilesView, parentOf, usePanel } from "@/lib/panel";
 import { PierreProvider } from "./pierre";
-import {
-  ActionError,
-  ChangesView,
-  Failed,
-  LoadingFiles,
-  messageOf,
-} from "./changes";
+import { ActionError, ChangesView, Failed, LoadingFiles } from "./changes";
 import AllFiles from "./file-tree";
 import FileView from "./file-view";
 import DiffView from "./diff-view";
@@ -38,6 +34,40 @@ function title(panel: FilesView) {
   if (panel.view === "commit") return `Commit ${panel.hash.slice(0, 7)}`;
   return panel.view === "files" ? "Files" : "Changes";
 }
+/** Stages or unstages the open diff's file; goes back once the file no longer has that part. */
+function StageButton({
+  path,
+  stage,
+  act,
+  done,
+}: {
+  path: string;
+  stage: Stage;
+  act: (action: () => Promise<unknown>, after?: () => void) => void;
+  done: () => void;
+}) {
+  const data = useFolderFiles();
+  const staging = stage === "unstaged";
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="min-h-11"
+      onClick={() =>
+        act(
+          () =>
+            staging ? data.actions.stage([path]) : data.actions.unstage([path]),
+          () => {
+            const change = data.latestChanges().find((c) => c.path === path);
+            if (!change?.[stage]) done();
+          },
+        )
+      }
+    >
+      {staging ? "Stage" : "Unstage"}
+    </Button>
+  );
+}
 export default function FilesPanel({ panel }: { panel: FilesView }) {
   const data = useFolderFiles();
   const { leave } = usePanel();
@@ -51,7 +81,7 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
   /** Runs a header action, then goes to `after`; a failure stays on this view with its reason. */
   const act = (action: () => Promise<unknown>, after?: () => void) => {
     setFailed("");
-    action().then(after, (error) => setFailed(messageOf(error)));
+    action().then(after, (error) => setFailed(errorMessage(error)));
   };
   const path = panel.path;
   return (
@@ -94,6 +124,14 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
             >
               <Trash2 className="size-4.5" />
             </Button>
+          )}
+          {panel.view === "changes" && path && panel.stage && (
+            <StageButton
+              path={path}
+              stage={panel.stage}
+              act={act}
+              done={() => leave({ view: "changes" })}
+            />
           )}
           {up && (
             <Button

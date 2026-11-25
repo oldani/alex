@@ -29,3 +29,33 @@ export async function gitWrite(
   }
   return result.stdout.toString();
 }
+
+/** For commands without `--pathspec-from-file` (`git rm`): paths after `--`, 200 at a time. */
+export async function gitWriteEach(
+  cwd: string,
+  args: readonly string[],
+  paths: readonly string[],
+) {
+  for (let i = 0; i < paths.length; i += 200)
+    await gitWrite(cwd, [...args, "--", ...paths.slice(i, i + 200)]);
+}
+
+/** Stages each path's changes, deletions included. Staging a conflicted path marks it resolved. */
+export async function stage(cwd: string, paths: readonly string[]) {
+  await gitWrite(cwd, ["add", "-A"], paths);
+}
+
+/** Puts each path's index entry back to HEAD's; before the first commit, takes it out of the index. */
+export async function unstage(
+  cwd: string,
+  paths: readonly string[],
+  hasHead: boolean,
+) {
+  if (hasHead) await gitWrite(cwd, ["restore", "--staged"], paths);
+  else
+    await gitWriteEach(
+      cwd,
+      ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch"],
+      paths,
+    );
+}

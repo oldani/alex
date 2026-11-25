@@ -78,6 +78,15 @@ conversation starts, the panels use its own folder. Projects and worktrees
 check for missing folders every 10 seconds by default; server fixtures can
 set a shorter interval.
 
+The Changes panel lists staged changes (HEAD to the index) in a Staged list,
+shown only while something is staged, and everything else in a Changes list.
+A file with both parts appears in both. The owner stages and unstages files,
+folders, or a whole list from row menus and section buttons. Paths go to Git
+as literal pathspecs on stdin, and each folder object runs one write at a time.
+Another Git process holding `index.lock` makes a write fail with "Try again";
+nothing is locked for longer than one Git command, so the owner can act while
+agents work in the same checkout.
+
 ## Plugins define features and contracts
 
 Each feature lives in `apps/backend/plugins/<feature>/`. Its `contract.ts`
