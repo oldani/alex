@@ -85,6 +85,19 @@ it("validates restored file and artifact panels and reads their parents", () => 
     view: "commit",
     hash: "abc1234",
   });
+  expect(readPanel({ view: "changes", path: "a", stage: "staged" })).toEqual({
+    view: "changes",
+    path: "a",
+    stage: "staged",
+  });
+  expect(readPanel({ view: "changes", path: "a", stage: "index" })).toEqual({
+    view: "changes",
+    path: "a",
+  });
+  expect(readPanel({ view: "files", path: "a", stage: "staged" })).toEqual({
+    view: "files",
+    path: "a",
+  });
   expect(readPanel({ view: "commit", hash: "HEAD" })).toBeNull();
   expect(readPanel({ view: "files", path: "" })).toBeNull();
   expect(readPanel({ view: "tab" })).toBeNull();

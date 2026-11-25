@@ -5,14 +5,14 @@ import {
   type ExecutionEnv,
 } from "@alex/app/v1/node";
 import type { FileWatcher } from "@earendil-works/pi-durable/env";
-import type { Change, Repo } from "./contract.ts";
+import type { Repo, WorkingChange } from "./contract.ts";
 import * as git from "./git.ts";
 
 const log = (error: unknown) => console.error("files", error);
 type State = {
   repo: Repo;
   revision: number;
-  changes: Change[];
+  changes: WorkingChange[];
   truncated: boolean;
 };
 

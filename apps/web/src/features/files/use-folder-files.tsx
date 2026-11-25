@@ -12,7 +12,8 @@ import type { Held } from "@earendil-works/chord";
 import {
   ConversationFiles,
   ProjectFiles,
-  type Change,
+  type Stage,
+  type WorkingChange,
 } from "@plugins/files/contract";
 import { useOptionalHold } from "@/lib/chord";
 import { FilesCache, type Query } from "./files-cache";
@@ -20,7 +21,7 @@ import { FilesCache, type Query } from "./files-cache";
 type Ref = Held<typeof ConversationFiles> | Held<typeof ProjectFiles>;
 /** Whose files: a conversation's own folder, or a project checkout a draft previews. */
 export type Folder = { kind: "conversation" | "project"; id: string };
-const emptyChanges: Change[] = [];
+const emptyChanges: WorkingChange[] = [];
 /** One budget for every folder's answers. */
 const cache = new FilesCache();
 /** Commits and anything read at one never change: their revision is fixed. */
@@ -88,12 +89,14 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
         files: () => query("files", at, (r) => r.files({}, ctx)),
         read: (path: string) =>
           query(`read:${path}`, at, (r) => r.read({ path }, ctx)),
-        diff: (path: string, commit?: string) =>
+        diff: (path: string, commit?: string, stage?: Stage) =>
           commit
             ? query(`diff@${commit}:${path}`, IMMUTABLE, (r) =>
                 r.diff({ path, commit }, ctx),
               )
-            : query(`diff:${path}`, at, (r) => r.diff({ path }, ctx)),
+            : query(`diff:${stage ?? "head"}:${path}`, at, (r) =>
+                r.diff({ path, ...(stage ? { stage } : {}) }, ctx),
+              ),
         log: (skip: number, limit: number) =>
           query(`log:${skip}:${limit}`, at, (r) => r.log({ skip, limit }, ctx)),
         commit: (hash: string) =>

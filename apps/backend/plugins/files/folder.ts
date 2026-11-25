@@ -1,12 +1,13 @@
 import {
   followNative,
+  invalid,
   ownerMethods,
   type Ctx,
   type Reference,
   type Self,
 } from "@alex/app/v1";
 import { listFiles, withoutAbortSignal } from "@alex/app/v1/node";
-import type { FileDiff, FilesData } from "./contract.ts";
+import type { FileDiff, FilesData, Stage } from "./contract.ts";
 import * as git from "./git.ts";
 import { diskSide, validPath } from "./paths.ts";
 import type { WatchedFolder } from "./watch-folder.ts";
@@ -41,16 +42,24 @@ export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
       async diff({
         path,
         commit,
+        stage,
       }: {
         path: string;
         commit?: string;
+        stage?: Stage;
       }): Promise<FileDiff> {
         validPath(path);
+        if (commit && stage)
+          throw invalid("args", "Pass either commit or stage");
         if (!commit) {
-          // Before the first commit, or outside git, HEAD has no files.
+          // Before the first commit, or outside git, HEAD has no files. An untracked file has no index entry.
           const [old, current] = await Promise.all([
-            git.blobSide(cwd(), "HEAD", path),
-            diskSide(cwd(), path),
+            stage === "unstaged"
+              ? git.indexSide(cwd(), path)
+              : git.blobSide(cwd(), "HEAD", path),
+            stage === "staged"
+              ? git.indexSide(cwd(), path)
+              : diskSide(cwd(), path),
           ]);
           return { path, old, new: current };
         }

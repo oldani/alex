@@ -13,6 +13,7 @@ import type {
   CommitSummary,
   Repo,
   Side,
+  WorkingChange,
 } from "./contract.ts";
 import { MAX_FILE_BYTES, textSide } from "./paths.ts";
 
@@ -48,23 +49,38 @@ function statusOf(
 export async function status(
   cwd: string,
   { prefix }: Location,
-): Promise<{ repo: Repo; changes: Change[]; truncated: boolean }> {
+): Promise<{ repo: Repo; changes: WorkingChange[]; truncated: boolean }> {
   const found = await gitStatus(cwd, { folder: true, renames: false });
-  const changes: Change[] = [];
+  const changes: WorkingChange[] = [];
   for (const entry of found.entries) {
     // Porcelain paths are relative to the work tree's root.
     const path = entry.path.slice(prefix.length);
     switch (entry.kind) {
       case "tracked":
-        changes.push({ path, status: statusOf(entry.index, entry.worktree) });
+        changes.push({
+          path,
+          status: statusOf(entry.index, entry.worktree),
+          staged: entry.index,
+          unstaged: entry.worktree,
+        });
         break;
       case "renamed":
         throw new Error("git reported a rename despite --no-renames");
       case "conflicted":
-        changes.push({ path, status: "conflicted" });
+        changes.push({
+          path,
+          status: "conflicted",
+          staged: null,
+          unstaged: null,
+        });
         break;
       case "untracked":
-        changes.push({ path, status: "untracked" });
+        changes.push({
+          path,
+          status: "untracked",
+          staged: null,
+          unstaged: "untracked",
+        });
         break;
     }
   }
@@ -158,7 +174,12 @@ export async function blobSide(
   path: string,
 ): Promise<Side> {
   if (!rev) return { kind: "missing" };
-  const object = `${rev}:./${path}`;
+  return objectSide(cwd, `${rev}:./${path}`);
+}
+/** A file as staged in the index, with `path` relative to the folder; missing when it isn't there. */
+export const indexSide = (cwd: string, path: string) =>
+  objectSide(cwd, `:./${path}`);
+async function objectSide(cwd: string, object: string): Promise<Side> {
   const size = await git(cwd, ["cat-file", "-s", object]);
   if (size.code) return { kind: "missing" };
   const bytes = Number(size.stdout.toString().trim());

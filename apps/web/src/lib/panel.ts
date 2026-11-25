@@ -1,3 +1,4 @@
+import type { Stage } from "@plugins/files/contract";
 import { useLocation, useSearch } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 
@@ -8,7 +9,7 @@ import { useHistoryState } from "wouter/use-browser-location";
  */
 export type Panel =
   | { view: "files"; path?: string }
-  | { view: "changes"; path?: string }
+  | { view: "changes"; path?: string; stage?: Stage }
   | { view: "commit"; hash: string; path?: string }
   | { view: "artifacts" }
   /** No `version`: the latest. `full`: over the chat and the sidebar. */
@@ -29,7 +30,7 @@ const text = (value: unknown, max = 4096) =>
 /** A panel from history state, which any older build or other page may have written. */
 export function readPanel(value: unknown): Panel | null {
   if (!value || typeof value !== "object") return null;
-  const { view, path, hash, id, version, full } = value as Record<
+  const { view, path, hash, id, version, full, stage } = value as Record<
     string,
     unknown
   >;
@@ -55,7 +56,13 @@ export function readPanel(value: unknown): Panel | null {
   }
   if (path !== undefined && !text(path)) return null;
   const at = path === undefined ? {} : { path: path as string };
-  if (view === "files" || view === "changes") return { view, ...at };
+  if (view === "files") return { view, ...at };
+  if (view === "changes")
+    return {
+      view,
+      ...at,
+      ...(stage === "staged" || stage === "unstaged" ? { stage } : {}),
+    };
   if (
     view === "commit" &&
     typeof hash === "string" &&

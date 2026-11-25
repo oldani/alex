@@ -18,9 +18,14 @@ test("uncommitted changes follow the agent's tool rounds without touching .git",
   );
   const changes = await until(files.changes, (c) => c.length === 3, ctx);
   assert.deepEqual(changes, [
-    { path: "a.txt", status: "modified" },
-    { path: "b.txt", status: "deleted" },
-    { path: "u #.txt", status: "untracked" },
+    { path: "a.txt", status: "modified", staged: null, unstaged: "modified" },
+    { path: "b.txt", status: "deleted", staged: null, unstaged: "deleted" },
+    {
+      path: "u #.txt",
+      status: "untracked",
+      staged: null,
+      unstaged: "untracked",
+    },
   ]);
   assert.equal(files.repo.value?.branch, "main");
   assert.deepEqual(await files.diff({ path: "a.txt" }, ctx), {
@@ -28,6 +33,10 @@ test("uncommitted changes follow the agent's tool rounds without touching .git",
     old: { kind: "text", text: "a\n" },
     new: { kind: "text", text: "a\nx\n" },
   });
+  assert.equal(
+    (await files.diff({ path: "a.txt", stage: "unstaged" }, ctx)).new.kind,
+    "text",
+  );
   assert.equal((await files.diff({ path: "b.txt" }, ctx)).new.kind, "missing");
   assert.equal(
     (await files.diff({ path: "u #.txt" }, ctx)).old.kind,
@@ -53,7 +62,9 @@ test("a conversation in a subfolder sees only that folder, with paths relative t
     "printf 'x\\n' >> c.txt; printf 'y\\n' >> ../a.txt",
   );
   const changes = await until(files.changes, (c) => c.length > 0, ctx);
-  assert.deepEqual(changes, [{ path: "c.txt", status: "modified" }]);
+  assert.deepEqual(changes, [
+    { path: "c.txt", status: "modified", staged: null, unstaged: "modified" },
+  ]);
   assert.deepEqual((await files.diff({ path: "c.txt" }, ctx)).old, {
     kind: "text",
     text: "c\n",

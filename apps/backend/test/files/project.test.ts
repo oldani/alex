@@ -41,7 +41,7 @@ test("a draft can browse its project's files, changes, and commits before creati
   await writeFile(join(repo.path, "a.txt"), "changed\n");
   assert.deepEqual(
     await until(files.changes, (changes) => changes.length > 0, ctx),
-    [{ path: "a.txt", status: "modified" }],
+    [{ path: "a.txt", status: "modified", staged: null, unstaged: "modified" }],
   );
   assert.deepEqual((await files.diff({ path: "a.txt" }, ctx)).new, {
     kind: "text",

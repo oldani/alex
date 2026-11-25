@@ -106,9 +106,13 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
               {panel.path && (
                 <Layer active>
                   <DiffView
-                    key={`${panel.view === "commit" ? panel.hash : ""}:${panel.path}`}
+                    key={`${panel.view === "commit" ? panel.hash : (panel.stage ?? "")}:${panel.path}`}
                     path={panel.path}
-                    {...(panel.view === "commit" ? { commit: panel.hash } : {})}
+                    {...(panel.view === "commit"
+                      ? { commit: panel.hash }
+                      : panel.stage
+                        ? { stage: panel.stage }
+                        : {})}
                   />
                 </Layer>
               )}

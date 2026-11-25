@@ -24,8 +24,8 @@ test("a watched folder follows edits and commits, and commits show their files a
     ctx,
   );
   assert.deepEqual(files.changes.value, [
-    { path: "a.txt", status: "modified" },
-    { path: "staged.txt", status: "added" },
+    { path: "a.txt", status: "modified", staged: null, unstaged: "modified" },
+    { path: "staged.txt", status: "added", staged: "added", unstaged: null },
   ]);
   await repo.git("commit", "-qam", "second");
   await until(files.changes, (c) => c.length === 0, ctx);

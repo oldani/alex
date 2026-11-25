@@ -1,20 +1,25 @@
 import { useMemo } from "react";
+import type { Stage } from "@plugins/files/contract";
 import { FileDiff } from "@pierre/diffs/react";
 import { parseDiffFromFile } from "@pierre/diffs";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { useDiffOptions } from "./pierre";
 import { Failed, LoadingFiles, Note, Stale } from "./changes";
 import { sideNote } from "./sides";
-/** One file's diff: uncommitted (HEAD against disk) or in `commit`. */
+/** One file's diff: uncommitted (HEAD against disk, or one `stage` of it) or in `commit`. */
 export default function DiffView({
   path,
   commit,
+  stage,
 }: {
   path: string;
   commit?: string;
+  stage?: Stage;
 }) {
   const data = useFolderFiles();
-  const { value, error, retry } = useQuery(data.queries.diff(path, commit));
+  const { value, error, retry } = useQuery(
+    data.queries.diff(path, commit, stage),
+  );
   const options = useDiffOptions();
   const fileDiff = useMemo(() => {
     if (!value) return undefined;

@@ -85,7 +85,9 @@ test("a conversation in a worktree works on its own git branch, and outlives del
   );
   if (files.variant !== "owner") throw new Error("Owner required");
   const changes = await until(files.changes, (c) => c.length > 0, ctx);
-  assert.deepEqual(changes, [{ path: "a.txt", status: "modified" }]);
+  assert.deepEqual(changes, [
+    { path: "a.txt", status: "modified", staged: null, unstaged: "modified" },
+  ]);
   assert.equal(files.repo.value?.branch, "alex/work");
   assert.equal(await repo.git("status", "--porcelain"), "M b.txt");
 
