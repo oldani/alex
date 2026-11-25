@@ -45,8 +45,7 @@ export function folderWrites(folder: () => WatchedFolder) {
         git.createCommit(folder().cwd, message, all ?? false),
       ),
     stage: ({ paths }: { paths: string[] }) => onPaths(paths, git.stage),
-    discard: ({ paths, scope }: { paths: string[]; scope: git.DiscardScope }) =>
-      onPaths(paths, (cwd, paths) => git.discard(cwd, paths, scope)),
+    discard: ({ paths }: { paths: string[] }) => onPaths(paths, git.discard),
     unstage: ({ paths }: { paths: string[] }) =>
       onPaths(paths, async (cwd, paths) =>
         git.unstage(cwd, paths, (await commitId(cwd, "HEAD")) !== null),

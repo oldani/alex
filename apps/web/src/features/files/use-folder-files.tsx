@@ -54,7 +54,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
   const revision = useWatch(ref?.revision);
   const repo = useWatch(ref?.repo),
     changes = useWatch(ref?.changes),
-    truncated = useWatch(ref?.truncated) ?? false;
+    truncated = useWatch(ref?.truncated) ?? false,
+    stagedCount = useWatch(ref?.staged) ?? 0;
   return useMemo(() => {
     const ready = Boolean(ref) && repo !== undefined && revision !== undefined;
     const query = <T,>(
@@ -91,6 +92,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
       /** The changes as the last reply left them, before React renders them: an action's effect, read after it. */
       latestChanges: () => ref?.changes.value ?? emptyChanges,
       truncated,
+      /** How many changes have a staged part, counting past the first 1,000 that `changes` lists. */
+      stagedCount,
       queries: {
         files: () => query("files", at, (r) => r.files({}, ctx)),
         read: (path: string) =>
@@ -115,8 +118,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
           act((r) => r.stage({ paths: [...paths] }, ctx)),
         unstage: (paths: readonly string[]) =>
           act((r) => r.unstage({ paths: [...paths] }, ctx)),
-        discard: (paths: readonly string[], scope: "unstaged" | "all") =>
-          act((r) => r.discard({ paths: [...paths], scope }, ctx)),
+        discard: (paths: readonly string[]) =>
+          act((r) => r.discard({ paths: [...paths] }, ctx)),
         commit: (message: string, all: boolean) =>
           act((r) => r.createCommit({ message, ...(all ? { all } : {}) }, ctx)),
       },
@@ -125,7 +128,17 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
         if (ready) cache.load(query);
       },
     };
-  }, [keyPrefix, conversation, ref, state, repo, revision, changes, truncated]);
+  }, [
+    keyPrefix,
+    conversation,
+    ref,
+    state,
+    repo,
+    revision,
+    changes,
+    truncated,
+    stagedCount,
+  ]);
 }
 export type FolderFilesState = ReturnType<typeof useFilesData>;
 

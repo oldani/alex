@@ -65,17 +65,11 @@ export async function unstage(
     );
 }
 
-/** `unstaged`: back to the index. `all`: back to HEAD. */
-export type DiscardScope = "unstaged" | "all";
 /**
- * Throws away each path's changes in `scope`. Untracked files are deleted from disk. Conflicted paths and untracked
- * folders (nested repositories) refuse the whole call before anything changes.
+ * Puts each path's unstaged changes back to the index; staged changes stay. Untracked files are deleted from disk.
+ * Conflicted paths and untracked folders (nested repositories) refuse the whole call before anything changes.
  */
-export async function discard(
-  cwd: string,
-  paths: readonly string[],
-  scope: DiscardScope,
-) {
+export async function discard(cwd: string, paths: readonly string[]) {
   const location = await locate(cwd);
   if (!location) throw invalid("args", "Not a git repository");
   const { changes } = await workingChanges(cwd, location);
@@ -83,9 +77,7 @@ export async function discard(
     changes.map((c) => [c.path, c]),
   );
   const deleteFromDisk: string[] = [];
-  const unindex: string[] = [];
   const toIndex: string[] = [];
-  const toHead: string[] = [];
   for (const path of new Set(paths)) {
     const change = byPath.get(path);
     if (!change) continue;
@@ -95,47 +87,57 @@ export async function discard(
       if ((await stat(join(cwd, path)).catch(() => null))?.isDirectory())
         throw invalid("args", `Can't discard a folder: ${path}`);
       deleteFromDisk.push(path);
-    } else if (change.staged === "added") {
-      // The index keeps a new file unless the whole change goes.
-      if (scope === "all") {
-        unindex.push(path);
-        deleteFromDisk.push(path);
-      }
-    } else if (scope === "all") toHead.push(path);
-    else if (change.unstaged !== null) toIndex.push(path);
+    } else if (change.unstaged !== null) toIndex.push(path);
   }
   if (toIndex.length) await gitWrite(cwd, ["restore", "--worktree"], toIndex);
-  if (toHead.length)
-    await gitWrite(
-      cwd,
-      ["restore", "--source=HEAD", "--staged", "--worktree"],
-      toHead,
-    );
-  if (unindex.length)
-    await gitWriteEach(cwd, ["rm", "--cached", "--quiet"], unindex);
   for (const path of deleteFromDisk) await rm(join(cwd, path), { force: true });
 }
 
+/**
+ * Staged paths that aren't in the folder (`prefix` from the work tree's root). Renames are off, so a rename into the
+ * folder shows its outside deletion, and `diff.relative` is off, so the list covers the whole index.
+ */
+async function stagedOutside(cwd: string, prefix: string) {
+  const staged = nulRecords(
+    await gitWrite(cwd, [
+      "-c",
+      "diff.relative=false",
+      "diff",
+      "--cached",
+      "--name-only",
+      "-z",
+      "--no-renames",
+    ]),
+  );
+  return staged.filter((path) => !path.startsWith(prefix));
+}
+const outsideRefusal = () =>
+  domainError(
+    "commit_failed",
+    "Files outside this conversation's folder are staged. Commit them from a terminal.",
+  );
 const IDENTITY =
   /Please tell me who you are|Author identity unknown|empty ident/;
 /** Commits what is staged (with `all`, every change in the folder first) and returns the new commit's ID. */
 export async function createCommit(cwd: string, message: string, all: boolean) {
-  if (all) await gitWrite(cwd, ["add", "-A", "--", "."]);
-  const names = async (relative: boolean) =>
-    nulRecords(
-      await gitWrite(cwd, [
-        "diff",
-        "--cached",
-        "--name-only",
-        "-z",
-        ...(relative ? ["--relative"] : []),
-      ]),
-    ).length;
-  if ((await names(true)) !== (await names(false)))
-    throw domainError(
-      "commit_failed",
-      "Files outside this conversation's folder are staged. Commit them from a terminal.",
-    );
+  const location = await locate(cwd);
+  if (!location) throw invalid("args", "Not a git repository");
+  // Refused before anything is staged; checked again after staging. Another process could still stage outside the
+  // folder in the moment before `git commit` runs: nothing locks the index for longer than one Git command.
+  if ((await stagedOutside(cwd, location.prefix)).length)
+    throw outsideRefusal();
+  if (all) {
+    // Commit all was chosen while nothing was staged: staging since then would be committed unseen.
+    const before = await runGit(["diff", "--cached", "--quiet"], { cwd });
+    if (before.code !== 0)
+      throw domainError(
+        "commit_failed",
+        "Changes were staged since. Review them, then commit.",
+      );
+    await gitWrite(cwd, ["add", "-A", "--", "."]);
+    if ((await stagedOutside(cwd, location.prefix)).length)
+      throw outsideRefusal();
+  }
   const staged = await runGit(["diff", "--cached", "--quiet"], { cwd });
   if (staged.code === 0)
     throw domainError("nothing_to_commit", "Stage changes to commit");

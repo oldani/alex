@@ -389,7 +389,7 @@ export function ChangesView() {
   /** Discards at once, like VS Code without its prompt; the reply follows the refreshed lists. */
   const discard = (paths: readonly string[]) => {
     setFailed("");
-    data.actions.discard(paths, "unstaged").catch(fail);
+    data.actions.discard(paths).catch(fail);
   };
   return (
     <div className="h-full overflow-y-auto overscroll-contain pb-4">
@@ -413,12 +413,16 @@ export function ChangesView() {
           </ReviewButton>
         )}
       </div>
-      <CommitBox show={changes.length > 0} staged={staged.length > 0} />
+      <CommitBox
+        show={changes.length > 0}
+        // The list may stop at 1,000 changes; the count doesn't, so a staged file past it still means Commit.
+        staged={(data.truncated ? data.stagedCount : staged.length) > 0}
+      />
       {staged.length > 0 && (
         <>
           <Section title={`Staged (${staged.length})`}>
             <IconAction
-              label="Unstage all"
+              label={data.truncated ? "Unstage all shown" : "Unstage all"}
               onClick={() =>
                 move(
                   staged.map((c) => c.path),
@@ -446,7 +450,11 @@ export function ChangesView() {
       <Section title={`Changes (${unstaged.length})`}>
         {discardable.length > 0 && (
           <IconAction
-            label="Discard all changes"
+            label={
+              data.truncated
+                ? "Discard all shown changes"
+                : "Discard all changes"
+            }
             onClick={() => discard(discardable)}
           >
             <Undo2 />
@@ -454,7 +462,7 @@ export function ChangesView() {
         )}
         {unstaged.length > 0 && (
           <IconAction
-            label="Stage all"
+            label={data.truncated ? "Stage all shown" : "Stage all"}
             onClick={() =>
               move(
                 unstaged.map((c) => c.path),

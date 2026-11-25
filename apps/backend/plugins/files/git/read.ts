@@ -49,12 +49,18 @@ function statusOf(
 export async function status(
   cwd: string,
   location: Location,
-): Promise<{ repo: Repo; changes: WorkingChange[]; truncated: boolean }> {
+): Promise<{
+  repo: Repo;
+  changes: WorkingChange[];
+  truncated: boolean;
+  staged: number;
+}> {
   const { repo, changes } = await workingChanges(cwd, location);
   return {
     repo,
     changes: changes.slice(0, MAX_CHANGES),
     truncated: changes.length > MAX_CHANGES,
+    staged: changes.filter((c) => c.staged !== null).length,
   };
 }
 /** Every uncommitted change in the folder, with paths relative to it. */

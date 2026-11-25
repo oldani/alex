@@ -14,6 +14,7 @@ type State = {
   revision: number;
   changes: WorkingChange[];
   truncated: boolean;
+  staged: number;
 };
 
 export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
@@ -23,6 +24,7 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
     revision: Date.now(),
     changes: [],
     truncated: false,
+    staged: 0,
   };
   let location: git.Location | null = null;
   const listeners = new Set<() => void>();
@@ -39,7 +41,7 @@ export function watchFolder(cwd: string, env: (cwd: string) => ExecutionEnv) {
       const found = await git.locate(cwd);
       const next = found
         ? await git.status(cwd, found)
-        : { repo: null, changes: [], truncated: false };
+        : { repo: null, changes: [], truncated: false, staged: 0 };
       if (ticket !== refreshes) return newest;
       location = found;
       state = { ...next, revision: state.revision + 1 };

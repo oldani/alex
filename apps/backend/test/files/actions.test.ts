@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { until } from "@alex/app/v1";
 import { gitRepo } from "#support/git.ts";
@@ -85,25 +85,33 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
   );
   await files.unstage({ paths: ["*.txt"] }, ctx);
 
-  // Discarding: `unstaged` goes back to the index, `all` to HEAD, and untracked files are deleted.
+  // Discarding puts unstaged changes back to the index, and untracked files are deleted.
   await writeFile(join(repo.path, "b.txt"), "staged\n");
   await files.stage({ paths: ["b.txt"] }, ctx);
   await writeFile(join(repo.path, "b.txt"), "on disk\n");
-  await files.discard({ paths: ["b.txt", "new.txt"], scope: "unstaged" }, ctx);
+  await files.discard({ paths: ["b.txt", "new.txt"] }, ctx);
   assert.equal(await readFile(join(repo.path, "b.txt"), "utf8"), "staged\n");
   assert.deepEqual(
     [change("b.txt")?.staged, change("b.txt")?.unstaged, change("new.txt")],
     ["modified", null, undefined],
   );
+  // A staged new file edited or deleted on disk goes back to its staged version.
   await writeFile(join(repo.path, "added.txt"), "added\n");
-  await files.stage({ paths: ["added.txt"] }, ctx);
-  await files.discard(
-    { paths: ["added.txt", "a.txt", "b.txt", "*.txt"], scope: "all" },
-    ctx,
+  await writeFile(join(repo.path, "gone.txt"), "gone\n");
+  await files.stage({ paths: ["added.txt", "gone.txt"] }, ctx);
+  await writeFile(join(repo.path, "added.txt"), "edited\n");
+  await rm(join(repo.path, "gone.txt"));
+  await files.discard({ paths: ["added.txt", "gone.txt"] }, ctx);
+  assert.equal(await readFile(join(repo.path, "added.txt"), "utf8"), "added\n");
+  assert.equal(await readFile(join(repo.path, "gone.txt"), "utf8"), "gone\n");
+  assert.deepEqual(
+    [change("added.txt")?.unstaged, change("gone.txt")?.unstaged],
+    [null, null],
   );
+  await repo.git("reset", "-q", "--hard");
+  await repo.git("clean", "-fq");
+  await refresh();
   assert.deepEqual(files.changes.value, []);
-  assert.equal(await readFile(join(repo.path, "a.txt"), "utf8"), "a\n");
-  await assert.rejects(readFile(join(repo.path, "added.txt")), /ENOENT/);
   // A conflict is resolved by staging, never discarded.
   await repo.git("checkout", "-qb", "side");
   await writeFile(join(repo.path, "b.txt"), "side\n");
@@ -115,25 +123,31 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
   await refresh();
   assert.equal(change("b.txt")?.status, "conflicted");
   await assert.rejects(
-    files.discard({ paths: ["b.txt"], scope: "all" }, ctx),
+    files.discard({ paths: ["b.txt"] }, ctx),
     code("invalid"),
   );
   await repo.git("merge", "--abort");
 
-  // Committing: what is staged, or every change with `all`.
+  // Committing what is staged; Commit all is covered by the project preview test.
   await assert.rejects(
     files.createCommit({ message: "Nothing" }, ctx),
     code("nothing_to_commit"),
   );
   await writeFile(join(repo.path, "two.txt"), "two\n");
+  // Commit all is chosen while nothing is staged: staging since then refuses it.
+  await files.stage({ paths: ["two.txt"] }, ctx);
+  await assert.rejects(
+    files.createCommit({ message: "Two", all: true }, ctx),
+    code("commit_failed"),
+  );
   // The repository's empty name wins over any global one.
   await repo.git("config", "user.name", "");
   await assert.rejects(
-    files.createCommit({ message: "Two", all: true }, ctx),
+    files.createCommit({ message: "Two" }, ctx),
     code("git_identity_missing"),
   );
   await repo.git("config", "user.name", "Alex test");
-  const { hash } = await files.createCommit({ message: "Two", all: true }, ctx);
+  const { hash } = await files.createCommit({ message: "Two" }, ctx);
   assert.deepEqual(files.changes.value, []);
   assert.equal(hash, await repo.git("rev-parse", "HEAD"));
   assert.equal(

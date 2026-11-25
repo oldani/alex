@@ -29,6 +29,7 @@ export function serveFolder(self: Self, open: () => Promise<WatchedFolder>) {
       revision: self.derive([state], ([s]) => s.revision),
       changes: self.derive([state], ([s]) => s.changes),
       truncated: self.derive([state], ([s]) => s.truncated),
+      staged: self.derive([state], ([s]) => s.staged),
       async files() {
         const listing = await listFiles(native.value.env(cwd()), cwd());
         return {
@@ -110,6 +111,7 @@ export function folderView(
       revision: data.revision,
       changes: data.changes,
       truncated: data.truncated,
+      staged: data.staged,
       ...ownerMethods(data, [
         "files",
         "read",

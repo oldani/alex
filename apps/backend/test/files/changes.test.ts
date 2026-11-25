@@ -76,4 +76,13 @@ test("a conversation in a subfolder sees only that folder, with paths relative t
   );
   const commit = await files.commit({ hash: commits[0]?.hash ?? "" }, ctx);
   assert.deepEqual(commit.files, [{ path: "c.txt", status: "added" }]);
+  // A staged rename into the folder also deletes a file outside it: committing here is refused.
+  await repo.git("checkout", "-q", "--", "a.txt");
+  await repo.git("mv", "a.txt", "sub/moved.txt");
+  await assert.rejects(
+    files.createCommit({ message: "Move", all: true }, ctx),
+    (error: Error & { code?: string }) =>
+      error.code === "commit_failed" && /outside/.test(error.message),
+  );
+  assert.equal(await repo.git("log", "-1", "--format=%s"), "sub");
 });

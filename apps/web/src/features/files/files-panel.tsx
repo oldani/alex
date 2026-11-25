@@ -139,7 +139,7 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
                 title="Discard changes"
                 onClick={() =>
                   act(
-                    () => data.actions.discard([path], "unstaged"),
+                    () => data.actions.discard([path]),
                     () => leave({ view: "changes" }),
                   )
                 }
