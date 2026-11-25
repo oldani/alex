@@ -1,13 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { Change, Stage, WorkingChange } from "@plugins/files/contract";
-import { ScanSearch } from "lucide-react";
+import { Minus, Plus, ScanSearch, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useFolderFiles, useQuery } from "./use-folder-files";
 import { usePanel } from "@/lib/panel";
-import { PathTree, type RowMenu } from "./path-tree";
+import { PathTree } from "./path-tree";
+import { ChangeList } from "./change-list";
+import { IconAction } from "./icon-action";
 import { openReview } from "@/features/reviews/review-store";
 import { errorMessage } from "@/lib/api";
 import { useOptimisticCall } from "@/lib/optimistic";
@@ -89,20 +91,15 @@ export function ActionError({
 export function Note({ children }: { children: string }) {
   return <p className="px-4 py-3 text-sm text-muted-foreground">{children}</p>;
 }
-/** Changed files as a tree with git marks; a tap prefetches the diff and opens it. */
+/** A commit's changed files as a tree with git marks; a tap prefetches the diff and opens it. */
 export function ChangeTree({
   changes,
   commit,
-  stage,
   memory,
-  menu,
 }: {
   changes: readonly Change[];
-  commit?: string;
-  /** Which part of uncommitted changes the rows open. */
-  stage?: Stage;
+  commit: string;
   memory: string;
-  menu?: RowMenu;
 }) {
   const data = useFolderFiles();
   const { open } = usePanel();
@@ -112,14 +109,9 @@ export function ChangeTree({
       changes={changes}
       memory={memory}
       fit
-      {...(menu ? { menu } : {})}
       onOpen={(path) => {
-        data.prefetch(data.queries.diff(path, commit, stage));
-        open(
-          commit
-            ? { view: "commit", hash: commit, path }
-            : { view: "changes", path, ...(stage ? { stage } : {}) },
-        );
+        data.prefetch(data.queries.diff(path, commit));
+        open({ view: "commit", hash: commit, path });
       }}
     />
   );
@@ -160,28 +152,8 @@ function Section({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="flex items-end justify-between gap-2 pe-2">
       <Heading>{title}</Heading>
-      {children && <div className="flex gap-1">{children}</div>}
+      {children && <div className="flex items-center">{children}</div>}
     </div>
-  );
-}
-/** A section header's action. */
-function SectionButton({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      className="pointer-coarse:min-h-11"
-      onClick={onClick}
-    >
-      {children}
-    </Button>
   );
 }
 const ago = (time: number) => {
@@ -311,21 +283,6 @@ export function moveParts(
     ];
   });
 }
-/** A section's marks: each row shows that section's part. */
-const stagedMarks = (changes: readonly WorkingChange[]): Change[] =>
-  changes.map((c) => ({ path: c.path, status: c.staged ?? c.status }));
-const unstagedMarks = (changes: readonly WorkingChange[]): Change[] =>
-  changes.map((c) => ({
-    path: c.path,
-    status: c.status === "conflicted" ? "conflicted" : (c.unstaged ?? c.status),
-  }));
-/** The changed paths under `folder` in a section; a folder itself is never sent. */
-const under = (changes: readonly WorkingChange[], folder: string) =>
-  changes.map((c) => c.path).filter((p) => p.startsWith(`${folder}/`));
-const copyPath = (path: string) => ({
-  label: "Copy path",
-  onSelect: () => void navigator.clipboard.writeText(path),
-});
 /** Unsent commit messages by folder, kept while the page lives, so closing the panel loses nothing. */
 const commitMessages = new Map<string, string>();
 /** A commit message and its button: Commit what is staged, or Commit all when nothing is. */
@@ -436,47 +393,8 @@ export function ChangesView() {
       to === "staged" ? data.actions.stage(paths) : data.actions.unstage(paths),
     );
   };
-  const stagedMenu: RowMenu = ({ kind, path }) =>
-    kind === "file"
-      ? [
-          { label: "Unstage", onSelect: () => move([path], "unstaged") },
-          {
-            label: "Discard…",
-            destructive: true,
-            onSelect: () => setDiscarding({ paths: [path], scope: "all" }),
-          },
-          copyPath(path),
-        ]
-      : [
-          {
-            label: "Unstage folder",
-            onSelect: () => move(under(staged, path), "unstaged"),
-          },
-          copyPath(path),
-        ];
-  const unstagedMenu: RowMenu = ({ kind, path }) =>
-    kind === "file"
-      ? [
-          { label: "Stage", onSelect: () => move([path], "staged") },
-          ...(conflicted.has(path)
-            ? []
-            : [
-                {
-                  label: "Discard…",
-                  destructive: true,
-                  onSelect: () =>
-                    setDiscarding({ paths: [path], scope: "unstaged" }),
-                },
-              ]),
-          copyPath(path),
-        ]
-      : [
-          {
-            label: "Stage folder",
-            onSelect: () => move(under(unstaged, path), "staged"),
-          },
-          copyPath(path),
-        ];
+  const discard = (paths: readonly string[]) =>
+    setDiscarding({ paths, scope: "unstaged" });
   return (
     <div className="h-full overflow-y-auto overscroll-contain pb-4">
       {failed && <ActionError error={failed} dismiss={() => setFailed("")} />}
@@ -503,7 +421,8 @@ export function ChangesView() {
       {staged.length > 0 && (
         <>
           <Section title={`Staged (${staged.length})`}>
-            <SectionButton
+            <IconAction
+              label="Unstage all"
               onClick={() =>
                 move(
                   staged.map((c) => c.path),
@@ -511,20 +430,35 @@ export function ChangesView() {
                 )
               }
             >
-              Unstage all
-            </SectionButton>
+              <Minus />
+            </IconAction>
           </Section>
-          <ChangeTree
-            changes={stagedMarks(staged)}
+          <ChangeList
+            changes={staged}
             stage="staged"
-            menu={stagedMenu}
-            memory={`${data.key}:staged`}
+            actions={(c) => (
+              <IconAction
+                label="Unstage"
+                onClick={() => move([c.path], "unstaged")}
+              >
+                <Minus />
+              </IconAction>
+            )}
           />
         </>
       )}
       <Section title={`Changes (${unstaged.length})`}>
+        {discardable.length > 0 && (
+          <IconAction
+            label="Discard all changes"
+            onClick={() => discard(discardable)}
+          >
+            <Undo2 />
+          </IconAction>
+        )}
         {unstaged.length > 0 && (
-          <SectionButton
+          <IconAction
+            label="Stage all"
             onClick={() =>
               move(
                 unstaged.map((c) => c.path),
@@ -532,25 +466,32 @@ export function ChangesView() {
               )
             }
           >
-            Stage all
-          </SectionButton>
-        )}
-        {discardable.length > 0 && (
-          <SectionButton
-            onClick={() =>
-              setDiscarding({ paths: discardable, scope: "unstaged" })
-            }
-          >
-            Discard all…
-          </SectionButton>
+            <Plus />
+          </IconAction>
         )}
       </Section>
       {unstaged.length ? (
-        <ChangeTree
-          changes={unstagedMarks(unstaged)}
+        <ChangeList
+          changes={unstaged}
           stage="unstaged"
-          menu={unstagedMenu}
-          memory={`${data.key}:changes`}
+          actions={(c) => (
+            <>
+              {!conflicted.has(c.path) && (
+                <IconAction
+                  label="Discard changes"
+                  onClick={() => discard([c.path])}
+                >
+                  <Undo2 />
+                </IconAction>
+              )}
+              <IconAction
+                label="Stage"
+                onClick={() => move([c.path], "staged")}
+              >
+                <Plus />
+              </IconAction>
+            </>
+          )}
         />
       ) : (
         !changes.length && <Note>No uncommitted changes.</Note>

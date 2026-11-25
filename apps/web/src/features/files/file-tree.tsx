@@ -10,8 +10,9 @@ export default function AllFiles() {
   const { open } = usePanel();
   const { value, error, retry } = useQuery(data.queries.files());
   const [failed, setFailed] = useState("");
-  const menu: RowMenu = ({ kind, path }) => [
-    ...(kind === "file"
+  // Only files can be deleted: folders have no menu.
+  const menu: RowMenu = ({ kind, path }) =>
+    kind === "file"
       ? [
           {
             label: "Delete",
@@ -24,12 +25,7 @@ export default function AllFiles() {
             },
           },
         ]
-      : []),
-    {
-      label: "Copy path",
-      onSelect: () => void navigator.clipboard.writeText(path),
-    },
-  ];
+      : [];
   if (!value)
     return error ? <Failed error={error} retry={retry} /> : <LoadingFiles />;
   return (

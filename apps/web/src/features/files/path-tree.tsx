@@ -16,7 +16,7 @@ export type MenuItem = {
   onSelect: () => void;
   destructive?: boolean;
 };
-/** The actions for a row; an empty list shows no menu. */
+/** The actions for a row; an empty list shows no menu (and a folder hides its row button). */
 export type RowMenu = (item: {
   kind: "file" | "directory";
   path: string;
@@ -111,6 +111,8 @@ function Tree({
     ...(changes ? { gitStatus: changes.map(gitStatus) } : {}),
     ...(menu
       ? {
+          // Pierre shows one row button for every row; a folder, whose menu is empty, hides it.
+          unsafeCSS: `*:has(> [data-type="context-menu-anchor"]):has([data-item-type="folder"][data-item-context-hover="true"]) > [data-type="context-menu-anchor"] { display: none !important; }`,
           composition: {
             contextMenu: {
               enabled: true,

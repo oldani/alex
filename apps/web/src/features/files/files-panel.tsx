@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/api";
 import { type ReactNode, useEffect, useState } from "react";
-import { ArrowLeft, Trash2, X } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
@@ -57,8 +57,9 @@ function StageButton({
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="min-h-11"
+      className="min-h-11 min-w-11"
+      aria-label={staging ? "Stage" : "Unstage"}
+      title={staging ? "Stage" : "Unstage"}
       onClick={() =>
         act(
           () =>
@@ -70,7 +71,7 @@ function StageButton({
         )
       }
     >
-      {staging ? "Stage" : "Unstage"}
+      {staging ? <Plus className="size-4.5" /> : <Minus className="size-4.5" />}
     </Button>
   );
 }
@@ -123,6 +124,7 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
               variant="ghost"
               className="min-h-11 min-w-11"
               aria-label="Delete file"
+              title="Delete file"
               onClick={() =>
                 act(
                   () => data.actions.remove(path),
@@ -133,21 +135,23 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
               <Trash2 className="size-4.5" />
             </Button>
           )}
-          {panel.view === "changes" && path && panel.stage && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="min-h-11"
-              onClick={() =>
-                setDiscarding({
-                  paths: [path],
-                  scope: panel.stage === "staged" ? "all" : "unstaged",
-                })
-              }
-            >
-              Discard…
-            </Button>
-          )}
+          {panel.view === "changes" &&
+            path &&
+            panel.stage === "unstaged" &&
+            data.changes.find((c) => c.path === path)?.status !==
+              "conflicted" && (
+              <Button
+                variant="ghost"
+                className="min-h-11 min-w-11"
+                aria-label="Discard changes"
+                title="Discard changes"
+                onClick={() =>
+                  setDiscarding({ paths: [path], scope: "unstaged" })
+                }
+              >
+                <Undo2 className="size-4.5" />
+              </Button>
+            )}
           {panel.view === "changes" && path && panel.stage && (
             <StageButton
               path={path}

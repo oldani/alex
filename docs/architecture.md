@@ -77,16 +77,19 @@ when the owner acts in the panel, never during an agent's tool rounds. Before
 the first message, the Files and Changes panels preview the selected project's
 existing checkout, and can change it, without starting a worker or creating a
 worktree. The server keeps one watcher per project for every preview of it.
-Once the conversation starts, the panels use its own folder. The Files tree's
-row menu deletes a file (folders can't be deleted) or copies its path.
+Once the conversation starts, the panels use its own folder. A file's row
+menu in the Files tree and an open file's header delete it; folders can't be
+deleted.
 
 The Changes panel lists staged changes (HEAD to the index) in a Staged list,
 shown only while something is staged, and everything else in a Changes list.
-A file with both parts appears in both. The owner stages and unstages files,
-folders, or a whole list from row menus and section buttons. Paths go to Git
+Both are flat lists, like VS Code's Source Control view. A file with both
+parts appears in both. Icon buttons on each row (shown on hover, always on
+touch), on each list's header, and on an open diff stage, unstage, or discard
+one file or a whole list. Paths go to Git
 as literal pathspecs on stdin, and each folder object runs one write at a time.
-Discard, after a confirmation, puts unstaged changes back to the index, or a
-staged file back to HEAD; it deletes untracked files and refuses conflicts.
+Discard, after a confirmation, puts unstaged changes back to the index; it
+deletes untracked files and refuses conflicts.
 The commit box above the lists commits what is staged, or every change in the
 folder when nothing is (Commit all), and refuses while files outside the
 folder are staged. Another Git process holding `index.lock` makes a write fail with "Try again";
