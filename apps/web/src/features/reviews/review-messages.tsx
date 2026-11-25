@@ -6,7 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { MessageCard } from "@/components/message-card";
 import { splitReport, splitReviewPrompt } from "./review-text";
 
 /** Whether a user message's text has review parts that `ReviewText` folds. */
@@ -18,33 +18,23 @@ export const isReviewText = (text: string) =>
  * heading and instructions, with the whole prompt behind **Show prompt**. Check `isReviewText` first.
  */
 export function ReviewText({ text }: { text: string }) {
-  const mobile = useIsMobile();
   const report = splitReport(text);
   if (report)
     return (
       <span className="flex flex-col gap-2">
         {report.before && <span>{report.before}</span>}
-        <Collapsible
-          // Read once the screen size is known: collapsed on a phone, open on a desktop.
-          key={String(mobile)}
-          defaultOpen={!mobile}
-          className="rounded-lg border bg-background text-base whitespace-normal"
+        <MessageCard
+          icon={<ScanSearch className="size-4 shrink-0" />}
+          title="Review report"
         >
-          <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 px-3 text-start font-medium">
-            <ScanSearch className="size-4 shrink-0" />
-            <span className="flex-1">Review report</span>
-            <ChevronDown className="size-4 transition-transform group-data-[panel-open]:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent className="overflow-x-auto border-t px-3 py-2">
-            <Markdown text={report.report} />
-            <Link
-              href={`/c/${report.conversation}`}
-              className="text-sm underline underline-offset-2"
-            >
-              Open the review
-            </Link>
-          </CollapsibleContent>
-        </Collapsible>
+          <Markdown text={report.report} />
+          <Link
+            href={`/c/${report.conversation}`}
+            className="text-sm underline underline-offset-2"
+          >
+            Open the review
+          </Link>
+        </MessageCard>
         {report.after && (
           <span className="text-sm text-muted-foreground">{report.after}</span>
         )}

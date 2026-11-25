@@ -10,7 +10,7 @@ import {
   sentDraft,
   useServerDraft,
 } from "@/features/composer/use-server-draft";
-import { ArrowUp, AudioLines, GitBranch, X } from "lucide-react";
+import { ArrowUp, AudioLines, GitBranch, MessageSquare, X } from "lucide-react";
 import { HandsFreeDock } from "@/components/hands-free-dock";
 import { useComposerVoice } from "@/features/voice/hands-free-provider";
 import { BranchTreePicker } from "@/components/branch-tree";
@@ -26,6 +26,26 @@ import { queue, textOf } from "@/features/conversations/selectors";
 import { useProjectGit } from "@/features/projects/use-project-git";
 import { useFolderFiles } from "@/features/files/use-folder-files";
 import { ModelThinkingPicker } from "@/components/model-thinking-picker";
+import type { ReviewComment } from "@plugins/chat/contract";
+import { useComments } from "@/features/files/comments-context";
+import {
+  commentLocation,
+  onUncommitted,
+  type SentComments,
+} from "@/features/files/comments";
+import { outdatedComments } from "@/features/files/outdated-comments";
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@/components/ui/attachment";
+import { type Panel, usePanel } from "@/lib/panel";
 import { parseReviewArgs, reviewCommand } from "@/features/reviews/review-args";
 import { openReview } from "@/features/reviews/review-store";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
@@ -54,18 +74,25 @@ export function Composer({
   source,
   resources,
   footerStart,
+  newWorktreeBase,
 }: {
   active: ActiveConversation;
   choice: ModelChoice;
   projectId: string | null;
   disabledReason: string;
-  send: (text: string, mode: SendMode) => Promise<boolean>;
+  send: (
+    text: string,
+    mode: SendMode,
+    comments?: SentComments,
+  ) => Promise<boolean>;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onConnect: () => void;
   source: ResourceSource;
   resources: ResourcesState;
   /** Optional controls at the start of the row below the message box. */
   footerStart?: ReactNode;
+  /** The base branch when the first message starts a new worktree, which won't have uncommitted changes. */
+  newWorktreeBase?: string | undefined;
 }) {
   const handsFree = useComposerVoice();
   const [draft, setDraft] = useComposerText(active.id ?? NEW_DRAFT);
@@ -89,6 +116,15 @@ export function Composer({
       }
     : projectGit;
   const { replica, running } = active;
+  const commentsState = useComments();
+  const { open: openPanel } = usePanel();
+  // Comments a message still being sent carries stay out of the tray: they go with that message.
+  const inFlight = new Set(
+    active.pending.flatMap((message) => message.comments ?? []),
+  );
+  const comments = (commentsState?.comments ?? []).filter(
+    (c) => !inFlight.has(c.id),
+  );
   const inbox = useReplicaState(replica, (s) => s.view?.docs["pi.inbox"]);
   const stats = useReplicaState(replica, (s) => s.stats);
   const contextTokens = useReplicaState(
@@ -124,12 +160,20 @@ export function Composer({
       review(args);
       return;
     }
-    if (!draft.trim() || sending.current || disabledReason) return;
+    if (
+      (!draft.trim() && !comments.length) ||
+      sending.current ||
+      disabledReason
+    )
+      return;
     sending.current = true;
     setPending(true);
     try {
+      const sent = comments.length
+        ? { comments, outdated: await outdatedComments(files, comments) }
+        : undefined;
       // Templates and skills expand on the backend; the transcript shows the expanded message.
-      if (await submit(draft, mode)) {
+      if (await submit(draft, mode, sent)) {
         if (active.id) sentDraft(active.id);
         setDraft("");
       }
@@ -216,6 +260,19 @@ export function Composer({
           }}
         />
       )}
+      {comments.length > 0 && !handsFree.phase && (
+        <CommentTray
+          comments={comments}
+          open={openPanel}
+          remove={(id) => commentsState?.remove(id)}
+        />
+      )}
+      {newWorktreeBase && onUncommitted(comments, files.changes) && (
+        <p className="mb-2 text-sm text-muted-foreground">
+          Some comments are on uncommitted changes. The new worktree starts from{" "}
+          {newWorktreeBase} and won't have them.
+        </p>
+      )}
       {/* Hidden, not unmounted, while the dock replaces it: the draft and the input's anchors stay. */}
       <form
         hidden={Boolean(handsFree.phase)}
@@ -230,6 +287,9 @@ export function Composer({
               <ComposerInput
                 inputRef={inputRef}
                 disabled={pending}
+                {...(comments.length && !draft
+                  ? { placeholder: "Add a note to your comments (optional)" }
+                  : {})}
                 value={draft}
                 onChange={setDraft}
                 onCommand={
@@ -286,7 +346,11 @@ export function Composer({
                     size="icon-sm"
                     className="rounded-full pointer-coarse:size-11"
                     aria-label={running ? "Steer" : "Send"}
-                    disabled={!draft.trim() || pending || !!disabledReason}
+                    disabled={
+                      (!draft.trim() && !comments.length) ||
+                      pending ||
+                      !!disabledReason
+                    }
                     aria-busy={pending}
                   >
                     {pending ? <Spinner /> : <ArrowUp className="size-4.5" />}
@@ -396,4 +460,69 @@ function BranchSwitch({ active }: { active: ActiveConversation }) {
       Opening the branch…
     </p>
   ) : null;
+}
+
+/** Where a comment was made, to open it again in the panel. */
+function sourceOf(comment: ReviewComment): Panel {
+  if (comment.view === "file") return { view: "files", path: comment.path };
+  if (comment.commit)
+    return { view: "commit", hash: comment.commit, path: comment.path };
+  return {
+    view: "changes",
+    path: comment.path,
+    ...(comment.stage ? { stage: comment.stage } : {}),
+  };
+}
+const preview = (text: string) =>
+  text.length > 60 ? `${text.slice(0, 59)}…` : text;
+/** The comments the next message carries; a tap opens one where it was made. */
+function CommentTray({
+  comments,
+  open,
+  remove,
+}: {
+  comments: readonly ReviewComment[];
+  open: (panel: Panel) => void;
+  remove: (id: string) => void;
+}) {
+  return (
+    <AttachmentGroup role="list" aria-label="Review comments" className="mb-2">
+      {comments.map((comment) => {
+        const location = commentLocation(comment);
+        return (
+          <Attachment
+            key={comment.id}
+            role="listitem"
+            size="sm"
+            className="max-w-64 min-w-0"
+          >
+            <AttachmentTrigger
+              aria-label={`Open comment on ${location}`}
+              onClick={() => open(sourceOf(comment))}
+            />
+            <AttachmentMedia>
+              <MessageSquare />
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle dir="rtl" className="text-left">
+                <bdi>{location}</bdi>
+              </AttachmentTitle>
+              <AttachmentDescription>
+                {comment.text ? preview(comment.text) : "Cited"}
+              </AttachmentDescription>
+            </AttachmentContent>
+            <AttachmentActions>
+              <AttachmentAction
+                aria-label={`Remove comment on ${location}`}
+                className="pointer-coarse:size-11"
+                onClick={() => remove(comment.id)}
+              >
+                <X />
+              </AttachmentAction>
+            </AttachmentActions>
+          </Attachment>
+        );
+      })}
+    </AttachmentGroup>
+  );
 }

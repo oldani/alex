@@ -9,8 +9,11 @@
  * Messages sent while the conversation is being created go to its outbox, which waits for its `Chat` reference.
  */
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
+import type { ReviewComment } from "@plugins/chat/contract";
 import type { ReviewStart } from "@/features/reviews/review-store";
+import { restorePreviewComments } from "@/features/files/preview-comments";
 import { GIVE_UP, type Outgoing, retryDelay } from "./outbox";
+import { NEW_DRAFT, restoreComposerText } from "./composer-text";
 
 /** The conversation's ID, where and with which model it starts, and its first message. */
 export type Start = {
@@ -20,6 +23,11 @@ export type Start = {
   readonly worktree: { readonly base: string; readonly branch: string } | null;
   /** A review of conversation `parent`, in its folder; the message is the prepared review prompt. */
   readonly review?: ReviewStart;
+  /** A preview's comments the first message carries (never with `review`): a refused start puts them back. */
+  readonly comments?: {
+    readonly project: string;
+    readonly comments: readonly ReviewComment[];
+  };
   readonly model: ModelSelection;
   readonly thinking: ThinkingLevel;
   readonly message: Outgoing;
@@ -115,6 +123,13 @@ export class ConversationStarts {
       this.#running = false;
     }
   }
+}
+
+/** Puts a refused start's typed text (not its comments block) and its preview comments back on the new-chat page. */
+export function restoreStartDraft(start: Start) {
+  restoreComposerText(NEW_DRAFT, [start.message.typed ?? start.message.text]);
+  if (start.comments)
+    restorePreviewComments(start.comments.project, start.comments.comments);
 }
 
 /** The page's conversation starts. */

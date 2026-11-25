@@ -53,6 +53,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Markdown } from "@/components/markdown";
 import { isReviewText, ReviewText } from "@/features/reviews/review-messages";
+import { splitComments } from "@/features/files/comments";
+import { CommentsCard } from "@/features/files/comments-card";
 import { ResourcesPanel } from "@/components/resources-panel";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import {
@@ -251,6 +253,9 @@ function Row({
         .filter((part) => part.type === "text")
         .map((part) => part.text)
         .join("");
+      const allText = parts.every((part) => part.type === "text");
+      // Owner messages never hold a report or a review prompt, so comments come first.
+      const sentComments = allText ? splitComments(joined) : null;
       return (
         <Message align="end">
           <MessageContent className="gap-1">
@@ -265,8 +270,9 @@ function Row({
             </MessageHeader>
             <Bubble variant="secondary" align="end">
               <BubbleContent className="text-lg whitespace-pre-wrap">
-                {parts.every((part) => part.type === "text") &&
-                isReviewText(joined) ? (
+                {allText && sentComments ? (
+                  <CommentsCard split={sentComments} />
+                ) : allText && isReviewText(joined) ? (
                   <ReviewText text={joined} />
                 ) : (
                   parts.map((part, position) =>

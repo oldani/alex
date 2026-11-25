@@ -81,6 +81,9 @@ export function NewConversationPage({
             footerStart={
               <WorktreeChoice key={ws.projectId} worktree={ws.worktree} />
             }
+            newWorktreeBase={
+              ws.worktree.enabled ? ws.worktree.base || "its base" : undefined
+            }
           />
         </div>
       </div>

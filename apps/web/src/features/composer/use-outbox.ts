@@ -69,6 +69,7 @@ export function useOutbox(
             content: message.text,
             requestId: message.id,
             whenBusy: message.whenBusy,
+            ...(message.comments ? { comments: [...message.comments] } : {}),
           },
           BACKGROUND_CONTEXT,
         );
@@ -76,7 +77,8 @@ export function useOutbox(
       },
       refused,
       restore: (message, error) => {
-        restoreComposerText(id, [message.text]);
+        // The comments stay in the conversation's comments: the server didn't clear them.
+        restoreComposerText(id, [message.typed ?? message.text]);
         onErrorRef.current(errorMessage(error));
       },
     });
@@ -109,14 +111,22 @@ export function useOutbox(
         ),
       [pending],
     ),
-    add(text: string, whenBusy: Outgoing["whenBusy"]) {
+    add(
+      text: string,
+      whenBusy: Outgoing["whenBusy"],
+      comments?: Pick<Outgoing, "typed" | "comments">,
+    ) {
       if (!outbox) return;
       const requestId = uuidv7();
-      outbox.add(outgoingMessage(requestId, text, whenBusy));
+      outbox.add({
+        ...outgoingMessage(requestId, text, whenBusy),
+        ...comments,
+      });
     },
     takeUnsent: () => outbox?.takeUnsent() ?? [],
   };
 }
+/** `text` is the whole message; see `Outgoing` for `typed` and `comments`. */
 export function outgoingMessage(
   id: string,
   text: string,

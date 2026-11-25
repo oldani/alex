@@ -166,7 +166,7 @@ export function useActiveConversation(
         // What the outbox has not sent comes back to the composer, as the server's queued inputs do.
         restoreComposerText(
           id,
-          outbox.takeUnsent().map((message) => message.text),
+          outbox.takeUnsent().map((message) => message.typed ?? message.text),
         );
         const { restored } = await commands.stop(id);
         restoreComposerText(id, restored);
@@ -175,9 +175,13 @@ export function useActiveConversation(
     withdraw: (submissionId: string) =>
       run((id) => commands.withdraw(id, submissionId)),
     /** Queues `text` in the outbox: it shows at once and is sent whenever the conversation is connected. */
-    submit: (text: string, mode: commands.SendMode) => {
+    submit: (
+      text: string,
+      mode: commands.SendMode,
+      comments?: { typed: string; comments: readonly string[] },
+    ) => {
       setError("");
-      outbox.add(text, mode);
+      outbox.add(text, mode, comments);
     },
     pending: start ? startMessage : outbox.pending,
     pendingSubmissions: outbox.pendingSubmissions,

@@ -39,6 +39,7 @@ export function ComposerInput({
   onKeyDown,
   onCommand,
   disabled,
+  placeholder = "Ask Alex to build, fix, or explore… Type @ for files, / for commands",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -49,6 +50,7 @@ export function ComposerInput({
   /** Runs a built-in command (`/tree`, `/review` with its arguments); none outside a conversation. */
   onCommand: ((name: "tree" | "review", args: string) => void) | undefined;
   disabled: boolean;
+  placeholder?: string;
 }) {
   const [cursor, setCursor] = useState(value.length);
   const [selected, setSelected] = useState(0);
@@ -226,7 +228,7 @@ export function ComposerInput({
         aria-expanded={open}
         aria-controls={open ? LIST_ID : undefined}
         disabled={disabled}
-        placeholder="Ask Alex to build, fix, or explore… Type @ for files, / for commands"
+        placeholder={placeholder}
         className="relative max-h-48 min-h-24 w-full text-lg!"
         value={value}
         onChange={(event) => {

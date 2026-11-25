@@ -6,9 +6,8 @@ import { errorMessage } from "@/lib/api";
 import { createConversation } from "@/features/conversations/commands";
 import { startReview } from "@/features/reviews/commands";
 import { openReview, refusedReview } from "@/features/reviews/review-store";
-import { conversationStarts } from "./conversation-start";
+import { conversationStarts, restoreStartDraft } from "./conversation-start";
 import { outboxOf, refused } from "./outbox";
-import { NEW_DRAFT, restoreComposerText } from "./composer-text";
 
 /** Creates queued new conversations while the page is connected; a refused one goes back to the new-chat page. */
 /** Refusals about the worktree a new conversation asked for: shown beside its git branch field. */
@@ -98,7 +97,7 @@ export function useConversationStarts(
           );
           return;
         }
-        restoreComposerText(NEW_DRAFT, [start.message.text]);
+        restoreStartDraft(start);
         const { location, navigate, onError, onWorktree } = latest.current;
         if (location === `/c/${start.id}`)
           navigate(

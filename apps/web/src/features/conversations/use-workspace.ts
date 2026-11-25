@@ -8,6 +8,8 @@ import { uuidv7 } from "@/lib/ids";
 import { conversationStarts } from "@/features/composer/conversation-start";
 import { useConversationStarts } from "@/features/composer/use-conversation-starts";
 import { outgoingMessage } from "@/features/composer/use-outbox";
+import { commentsMessage, type SentComments } from "@/features/files/comments";
+import { setPreviewComments } from "@/features/files/preview-comments";
 import { useConversationReview } from "@/features/reviews/use-reviews";
 import { useActiveConversation } from "./use-active-conversation";
 import { useConversationList } from "./use-conversation-list";
@@ -79,11 +81,24 @@ export function useWorkspace() {
     const only = list.filter.length === 1 ? list.filter[0] : undefined;
     goToDraft(only === undefined ? projectId : only === "none" ? null : only);
   }
-  async function send(text: string, mode: commands.SendMode) {
+  /** Sends what the owner typed, with `sent` comments after it in a `<review-comments>` block. */
+  async function send(
+    text: string,
+    mode: commands.SendMode,
+    sent?: SentComments,
+  ) {
     const { model } = choice;
     if (!model || !choice.selectedModel || !choice.thinking) return false;
+    const comments = sent?.comments ?? [];
+    const full = commentsMessage(text, comments, sent?.outdated);
     if (active.id) {
-      active.submit(text, mode);
+      active.submit(
+        full,
+        mode,
+        comments.length
+          ? { typed: text, comments: comments.map((c) => c.id) }
+          : undefined,
+      );
       return true;
     }
     setCreateError("");
@@ -97,8 +112,16 @@ export function useWorkspace() {
       worktree: fields,
       model,
       thinking: choice.thinking,
-      message: outgoingMessage(uuidv7(), text, mode),
+      message: {
+        ...outgoingMessage(uuidv7(), full, mode),
+        ...(comments.length ? { typed: text } : {}),
+      },
+      // The preview's comments aren't on the server: a refused start puts them back.
+      ...(comments.length && projectId
+        ? { comments: { project: projectId, comments } }
+        : {}),
     });
+    if (comments.length && projectId) setPreviewComments(projectId, []);
     select(id);
     return true;
   }

@@ -68,15 +68,17 @@ conversation's folder, and then shares its worktree (and git branch) when it
 has one: its input is refused once the worktree is removed, and while it runs,
 the worktree can't be removed. A conversation in that conversation's folder
 (a review of a review) shares the same worktree. Its prompt says another agent
-may be working in the folder. A scratch conversation's folder can't be shared. The `files` plugin reads Git state. It writes to the folder or `.git` only
-when the owner acts in the panel (deleting a file, for one), never during an
-agent's tool rounds. Before the first message, the Files and Changes panels
-preview the selected project's existing checkout, and can change it, without
-starting a worker or creating a worktree. The
-server keeps one watcher per project for every preview of it. Once the
-conversation starts, the panels use its own folder. Projects and worktrees
-check for missing folders every 10 seconds by default; server fixtures can
-set a shorter interval.
+may be working in the folder. A scratch conversation's folder can't be shared.
+Projects and worktrees check for missing folders every 10 seconds by default;
+server fixtures can set a shorter interval.
+
+The `files` plugin reads Git state. It writes to the folder or `.git` only
+when the owner acts in the panel, never during an agent's tool rounds. Before
+the first message, the Files and Changes panels preview the selected project's
+existing checkout, and can change it, without starting a worker or creating a
+worktree. The server keeps one watcher per project for every preview of it.
+Once the conversation starts, the panels use its own folder. The Files tree's
+row menu deletes a file (folders can't be deleted) or copies its path.
 
 The Changes panel lists staged changes (HEAD to the index) in a Staged list,
 shown only while something is staged, and everything else in a Changes list.
@@ -87,8 +89,7 @@ Discard, after a confirmation, puts unstaged changes back to the index, or a
 staged file back to HEAD; it deletes untracked files and refuses conflicts.
 The commit box above the lists commits what is staged, or every change in the
 folder when nothing is (Commit all), and refuses while files outside the
-folder are staged.
-Another Git process holding `index.lock` makes a write fail with "Try again";
+folder are staged. Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
 agents work in the same checkout.
 
@@ -97,7 +98,14 @@ or cites them without a note. A conversation's comments are stored in its
 worker (in a review conversation, the review's) and follow the owner between
 devices. A preview's stay in the page, one list per project, like the
 new-conversation text. A comment keeps the lines it quotes, so it follows them
-when lines above change, and shows as outdated when they are gone.
+when lines above change, and shows as outdated when they are gone. The
+composer lists the comments the next message carries; sending puts them in a
+`<review-comments>` block after the typed text, which the transcript shows as
+a card. `Chat.send` clears a conversation's sent comments in the call that
+admits the message, so a retry never sends them twice. A refused first message
+puts its text and comments back on the new-conversation page. When the first
+message starts a new worktree, the composer notes comments on uncommitted
+lines: the worktree starts from its base branch without them.
 
 ## Plugins define features and contracts
 

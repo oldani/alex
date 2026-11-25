@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { ConversationStarts, type Start } from "./conversation-start";
+import type { ReviewComment } from "@plugins/chat/contract";
+import {
+  previewComments,
+  setPreviewComments,
+} from "@/features/files/preview-comments";
+import { commentsMessage } from "@/features/files/comments";
+import {
+  ConversationStarts,
+  restoreStartDraft,
+  type Start,
+} from "./conversation-start";
+import { NEW_DRAFT, readComposerText, setComposerText } from "./composer-text";
 
 const start = (id: string): Start => ({
   id,
@@ -50,5 +61,39 @@ describe("conversation starts", () => {
     await wait();
     expect(restored).toEqual(["text a"]);
     expect(starts.find("a")).toBeUndefined();
+  });
+
+  it("puts a refused start's typed text and comments back, ahead of comments added since", () => {
+    const comment = (id: string, text: string): ReviewComment => ({
+      id,
+      path: "a.ts",
+      view: "file",
+      stage: null,
+      commit: null,
+      side: "additions",
+      start: 1,
+      end: 1,
+      quote: "a",
+      text,
+      createdAt: 0,
+    });
+    const sent = [comment("sent", "Fix this")];
+    setPreviewComments("project", [comment("later", "Added since")]);
+    setComposerText(NEW_DRAFT, "");
+    restoreStartDraft({
+      ...start("a"),
+      projectId: "project",
+      message: {
+        ...start("a").message,
+        text: commentsMessage("Please look", sent),
+        typed: "Please look",
+      },
+      comments: { project: "project", comments: sent },
+    });
+    expect(readComposerText(NEW_DRAFT)).toBe("Please look");
+    expect(previewComments("project").map((c) => c.id)).toEqual([
+      "sent",
+      "later",
+    ]);
   });
 });

@@ -27,7 +27,12 @@ export const refused = (error: unknown) =>
 export type Outgoing = {
   /** The request ID (a UUIDv7): a retry of this message is admitted once. */
   readonly id: string;
+  /** The whole message sent: what the owner typed, then the comments it carries. */
   readonly text: string;
+  /** What the owner typed, when `text` adds comments to it: a refused message gives this back. */
+  readonly typed?: string;
+  /** The IDs of the conversation's comments this message carries; the server clears them when it admits it. */
+  readonly comments?: readonly string[];
   readonly whenBusy: "steer" | "followUp";
   /** The message as the transcript will show it, shown until it does. */
   readonly item: Extract<RenderItem, { kind: "user" }>;
