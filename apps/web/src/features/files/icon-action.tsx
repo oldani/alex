@@ -26,7 +26,7 @@ export function IconAction({
             type="button"
             size="icon-xs"
             variant="ghost"
-            className={`pointer-coarse:size-11 ${className ?? ""}`}
+            className={`pointer-coarse:size-8 ${className ?? ""}`}
             aria-label={label}
             onClick={onClick}
           />

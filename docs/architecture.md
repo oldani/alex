@@ -88,7 +88,7 @@ parts appears in both. Icon buttons on each row (shown on hover, always on
 touch), on each list's header, and on an open diff stage, unstage, or discard
 one file or a whole list. Paths go to Git
 as literal pathspecs on stdin, and each folder object runs one write at a time.
-Discard, after a confirmation, puts unstaged changes back to the index; it
+Discard puts unstaged changes back to the index at once, without asking; it
 deletes untracked files and refuses conflicts.
 The commit box above the lists commits what is staged, or every change in the
 folder when nothing is (Commit all), and refuses while files outside the

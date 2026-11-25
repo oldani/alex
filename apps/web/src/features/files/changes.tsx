@@ -13,12 +13,6 @@ import { IconAction } from "./icon-action";
 import { openReview } from "@/features/reviews/review-store";
 import { errorMessage } from "@/lib/api";
 import { useOptimisticCall } from "@/lib/optimistic";
-import {
-  DiscardDialog,
-  type DiscardRequest,
-  newFiles,
-  useFolderWorking,
-} from "./discard-dialog";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
 export function LoadingFiles() {
@@ -370,8 +364,6 @@ export function ChangesView() {
     [],
   );
   const [changes, guess] = useOptimisticCall(data.changes, moveParts, fail);
-  const [discarding, setDiscarding] = useState<DiscardRequest | null>(null);
-  const working = useFolderWorking(data.conversation);
   if (!data.repo) return <Note>Not a git repository.</Note>;
   const { repo } = data;
   const parent = data.conversation;
@@ -393,8 +385,11 @@ export function ChangesView() {
       to === "staged" ? data.actions.stage(paths) : data.actions.unstage(paths),
     );
   };
-  const discard = (paths: readonly string[]) =>
-    setDiscarding({ paths, scope: "unstaged" });
+  /** Discards at once, like VS Code without its prompt; the reply follows the refreshed lists. */
+  const discard = (paths: readonly string[]) => {
+    setFailed("");
+    data.actions.discard(paths, "unstaged").catch(fail);
+  };
   return (
     <div className="h-full overflow-y-auto overscroll-contain pb-4">
       {failed && <ActionError error={failed} dismiss={() => setFailed("")} />}
@@ -499,13 +494,6 @@ export function ChangesView() {
       {data.truncated && <Note>Showing the first 1,000 changes.</Note>}
       <Heading>Commits</Heading>
       <Commits />
-      <DiscardDialog
-        request={discarding}
-        deleted={discarding ? newFiles(changes, discarding) : 0}
-        working={working}
-        discard={({ paths, scope }) => data.actions.discard(paths, scope)}
-        onClose={() => setDiscarding(null)}
-      />
     </div>
   );
 }
