@@ -218,10 +218,10 @@ function rolledOutcomes(
     failures.set(plugin, [...(failures.get(plugin) ?? []), text]);
   for (const step of result.steps)
     for (const each of step.hosts) {
-      if ("report" in each)
+      if (each.kind === "reloaded")
         for (const { plugin, error } of each.report.failed)
           fail(plugin, `${each.host}: ${errorText(error)}`);
-      else if ("error" in each)
+      else if (each.kind === "failed")
         for (const facet of built.facets)
           if (facet.facet === kinds[step.name])
             fail(facet.plugin, `${each.host}: ${errorText(each.error)}`);

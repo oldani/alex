@@ -46,7 +46,7 @@ test("an explicit worker rollout keeps the active run and serves the new code", 
   );
   assert.equal(result.stopped, undefined);
   assert.ok(
-    result.steps[0]?.hosts.some((host) => "report" in host),
+    result.steps[0]?.hosts.some((host) => host.kind === "reloaded"),
     JSON.stringify(result),
   );
   await assert.rejects(read(), /Choose a path inside the conversation/);

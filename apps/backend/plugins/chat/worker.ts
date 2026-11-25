@@ -387,7 +387,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
             }
             if (previous) return { submissionId: previous.id, fresh: false };
             (await metaDraft(tx)).settled = false;
-            const id = await conversation.submit(tx, {
+            const id = await conversation.admit(tx, {
               type: "input",
               content,
               requestId: input.requestId,
@@ -467,7 +467,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
             const previous = await admitted(tx, state, requestId);
             if (previous) return previous.id;
             (await metaDraft(tx)).settled = false;
-            return conversation.submit(tx, { type: "continue", requestId });
+            return conversation.admit(tx, { type: "continue", requestId });
           },
         );
         return { submissionId: String(submissionId) };
