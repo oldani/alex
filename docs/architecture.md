@@ -84,7 +84,9 @@ defines the API. Its `server.ts` and `worker.ts` facets run on the hosts that
 own the feature's state. A plugin can have either facet or both.
 
 Chord builds the facets with esbuild. Plugins use `@alex/app/v1` and declared
-host packages instead of importing each other's code. Workers read
+host packages instead of importing each other's code. Code that several
+plugins need, such as the Git helpers, lives in `@alex/app/v1/node`. Changing
+it restarts the server instead of reloading a plugin. Workers read
 `HarnessConfig` and `Extensions` at each use, so a new turn can use updated
 settings without a restart.
 

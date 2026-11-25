@@ -174,14 +174,17 @@ test("remove: confirmed numbers, the git branch, and a folder deleted by hand", 
   const id = dirty.worktree.id;
   const inTree = (...args: string[]) => f.repo.git("-C", dirty.cwd, ...args);
   await writeFile(join(dirty.cwd, ".gitignore"), ".env\n");
-  await inTree("add", ".gitignore");
+  await writeFile(join(dirty.cwd, "old.txt"), "moved\n");
+  await inTree("add", ".gitignore", "old.txt");
   await inTree("commit", "-qm", "ignore");
+  // A staged rename counts as one change.
+  await inTree("mv", "old.txt", "moved.txt");
   await writeFile(join(dirty.cwd, "a.txt"), "changed\n");
   await writeFile(join(dirty.cwd, "new.txt"), "new\n");
   await writeFile(join(dirty.cwd, ".env"), "SECRET=1\n");
   const status = await worktrees.status({ id }, ctx);
   assert.deepEqual(status, {
-    changes: 2,
+    changes: 3,
     ignored: 1,
     uniqueCommits: 1,
     head: "alex/dirty",

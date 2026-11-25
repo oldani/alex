@@ -1,5 +1,11 @@
 import { domainError, invalid } from "@alex/app/v1";
-import { runGit } from "@alex/app/v1/node";
+import {
+  commitId,
+  gitRoot,
+  gitStatus,
+  gitText,
+  runGit,
+} from "@alex/app/v1/node";
 import type { ReviewTarget, TargetInput } from "./contract.ts";
 
 /**
@@ -7,29 +13,21 @@ import type { ReviewTarget, TargetInput } from "./contract.ts";
  * a review covers only that folder (`-- .`), which is the whole repository when the folder is its root.
  */
 async function out(cwd: string, args: readonly string[], input?: string) {
-  const result = await runGit(args, {
-    cwd,
-    ...(input === undefined ? {} : { input }),
-  });
-  return result.code ? null : result.stdout.toString().trim();
+  const text = await gitText(cwd, args, input === undefined ? {} : { input });
+  return text === null ? null : text.trim();
 }
 const nothing = (message: string) => domainError("nothing_to_review", message);
 
 /** The commit `ref` names, as a full ID. */
 async function commitOf(cwd: string, ref: string) {
-  const sha = await out(cwd, [
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    "--end-of-options",
-    `${ref}^{commit}`,
-  ]);
+  const sha = await commitId(cwd, ref);
   if (!sha) throw domainError("commit_not_found", `No commit named ${ref}`);
   return sha;
 }
 /** Whether the folder has staged, unstaged, or untracked changes. */
 async function dirty(cwd: string) {
-  return !!(await out(cwd, ["status", "--porcelain", "--", "."]));
+  const status = await gitStatus(cwd, { folder: true, untracked: "normal" });
+  return status.entries.length > 0;
 }
 /** How many of the commits `revs` lists change the folder. */
 async function touching(cwd: string, revs: readonly string[]) {
@@ -41,7 +39,7 @@ export async function resolveTarget(
   cwd: string,
   input: TargetInput,
 ): Promise<ReviewTarget> {
-  if ((await out(cwd, ["rev-parse", "--show-toplevel"])) === null)
+  if ((await gitRoot(cwd)) === null)
     throw domainError("not_git", "Not a git project");
   switch (input.kind) {
     case "uncommitted":

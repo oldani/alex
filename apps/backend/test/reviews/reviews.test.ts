@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
 import { expectVariant, textOf, until } from "@alex/app/v1";
-import { runGit } from "#src/app/v1/node/git-process.ts";
+import { runGit } from "#src/app/v1/node/git.ts";
 import { ctx } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { workerFixture } from "#support/workers.ts";

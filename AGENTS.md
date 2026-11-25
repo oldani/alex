@@ -15,8 +15,8 @@ tested commits.
 ## Code
 
 - Put new behavior in a plugin under `apps/backend/plugins/<feature>/`, or in
-  the `chat` plugin. Change `apps/backend/src/` only for host wiring or harness
-  registries.
+  the `chat` plugin. Change `apps/backend/src/` only for host wiring, harness
+  registries, or helpers that several plugins share through `@alex/app/v1`.
 - Plugins import only `@alex/app/v1`, their declared host packages, and their own
   files. Import shared schemas from `@alex/app/v1`, not another plugin's contract.
 - Don't add compatibility layers to code. Migrate callers and delete old APIs

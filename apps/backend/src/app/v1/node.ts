@@ -8,7 +8,18 @@ export {
   resolve,
 } from "node:path";
 export { randomUUID } from "node:crypto";
-export { runGit } from "./node/git-process.ts";
+export {
+  runGit,
+  gitText,
+  gitChecked,
+  nulRecords,
+  gitRoot,
+  commitId,
+  gitStatus,
+  type GitStatus,
+  type StatusEntry,
+  type StatusPart,
+} from "./node/git.ts";
 export { listFiles, type Listing } from "#src/fs/list-files.ts";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
@@ -31,7 +42,6 @@ export {
 } from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
-export { createGit } from "#src/projects/git.ts";
 export { followMissingFolders, isFolder } from "#src/fs/missing-folders.ts";
 export {
   listDirectories,

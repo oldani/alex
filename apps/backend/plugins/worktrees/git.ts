@@ -1,38 +1,36 @@
 import { domainError, type ErrorCode } from "@alex/app/v1";
-import { realpath, runGit, stat } from "@alex/app/v1/node";
+import {
+  commitId,
+  gitChecked,
+  gitRoot,
+  gitStatus,
+  gitText,
+  realpath,
+  stat,
+} from "@alex/app/v1/node";
 
 /** Runs git in `cwd`: its stdout, or `null` when it exits nonzero. */
-async function run(cwd: string, args: string[], timeoutMs?: number) {
-  const result = await runGit(args, {
-    cwd,
-    ...(timeoutMs ? { timeoutMs } : {}),
-  });
-  return result.code === 0
-    ? { ok: true as const, stdout: result.stdout.toString() }
-    : { ok: false as const, stderr: result.stderr.trim() };
-}
+const run = (cwd: string, args: string[], timeoutMs?: number) =>
+  gitText(cwd, args, timeoutMs ? { timeoutMs } : {});
 /** Runs git in `cwd`, throwing `code` with git's message when it fails. */
-async function must(
+const must = (
   cwd: string,
   args: string[],
   code: ErrorCode,
   message: string,
   timeoutMs?: number,
-) {
-  const result = await run(cwd, args, timeoutMs);
-  if (!result.ok)
-    throw domainError(
-      code,
-      result.stderr ? `${message}: ${result.stderr}` : message,
-    );
-  return result.stdout;
-}
+) =>
+  gitChecked(cwd, args, {
+    ...(timeoutMs ? { timeoutMs } : {}),
+    fail: (stderr) =>
+      domainError(
+        code,
+        stderr.trim() ? `${message}: ${stderr.trim()}` : message,
+      ),
+  });
 
 /** The root of the work tree at `cwd`, or `null` outside one. */
-export async function topLevel(cwd: string) {
-  const result = await run(cwd, ["rev-parse", "--show-toplevel"]);
-  return result.ok ? result.stdout.trimEnd() : null;
-}
+export const topLevel = gitRoot;
 /**
  * What is at `path`: `absent` (nothing there), `worktree` (the root of a work tree git finished creating), or
  * `unknown` (something is there, but git couldn't say it is that work tree). Only `absent` proves git made nothing.
@@ -63,30 +61,30 @@ export async function validBranch(repo: string, name: string) {
 }
 export async function branchExists(repo: string, name: string) {
   return (
-    await run(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${name}`])
-  ).ok;
+    (await run(repo, [
+      "show-ref",
+      "--verify",
+      "--quiet",
+      `refs/heads/${name}`,
+    ])) !== null
+  );
 }
 /** The full SHA of the commit `ref` names. */
 export async function resolve(repo: string, ref: string) {
-  const result = await run(repo, [
-    "rev-parse",
-    "--verify",
-    "-q",
-    `${ref}^{commit}`,
-  ]);
-  if (!result.ok)
+  const id = await commitId(repo, ref);
+  if (!id)
     throw domainError("branch_not_found", `Git branch "${ref}" not found`);
-  return result.stdout.trim();
+  return id;
 }
 /** The commit git branch `name` points at, or `null` without one. */
 export async function branchCommit(repo: string, name: string) {
-  const result = await run(repo, [
+  const id = await run(repo, [
     "rev-parse",
     "--verify",
     "-q",
     `refs/heads/${name}`,
   ]);
-  return result.ok ? result.stdout.trim() : null;
+  return id === null ? null : id.trim();
 }
 /** Checks out new git branch `branch` at `baseCommit` in `path`, without an upstream. */
 export async function add(
@@ -140,34 +138,27 @@ export async function ignored(path: string) {
 }
 /** The git branch checked out at `path`, or `null` for a detached HEAD. */
 export async function head(path: string) {
-  const result = await run(path, ["symbolic-ref", "-q", "--short", "HEAD"]);
-  if (result.ok) return result.stdout.trim();
+  const branch = await run(path, ["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (branch !== null) return branch.trim();
   // `symbolic-ref -q` exits 1 for a detached HEAD; anything else is a git failure.
-  const detached = await run(path, ["rev-parse", "--verify", "-q", "HEAD"]);
-  if (detached.ok) return null;
-  throw domainError(
-    "worktree_failed",
-    `Couldn't read the worktree's HEAD: ${result.stderr || detached.stderr}`,
-  );
-}
-/** Porcelain entries in `path`, untracked files included. */
-export async function changes(path: string) {
-  const output = await must(
+  await must(
     path,
-    ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    ["rev-parse", "--verify", "-q", "HEAD"],
     "worktree_failed",
-    "Couldn't read the worktree's status",
+    "Couldn't read the worktree's HEAD",
   );
-  const records = output.split("\0");
-  let count = 0;
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i] ?? "";
-    if (!record) continue;
-    count++;
-    // A rename or copy is followed by its source path's record.
-    if (/^(?:[RC]|.[RC])/.test(record)) i++;
+  return null;
+}
+/** Changed paths in `path`, untracked files included; a staged rename counts once. */
+export async function changes(path: string) {
+  try {
+    return (await gitStatus(path)).entries.length;
+  } catch (error) {
+    throw domainError(
+      "worktree_failed",
+      `Couldn't read the worktree's status: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  return count;
 }
 /** Commits of git branch `branch` that no other branch or remote ref holds; 0 without the branch. */
 export async function uniqueCommits(repo: string, branch: string) {

@@ -1,5 +1,12 @@
 import { domainError } from "@alex/app/v1";
-import { runGit } from "@alex/app/v1/node";
+import {
+  commitId,
+  gitChecked,
+  gitStatus,
+  nulRecords,
+  runGit,
+  type StatusPart,
+} from "@alex/app/v1/node";
 import type {
   Change,
   CommitDetail,
@@ -12,13 +19,6 @@ import { MAX_FILE_BYTES, textSide } from "./paths.ts";
 /** Read-only git on the conversation folder. `GIT_OPTIONAL_LOCKS=0` (set by `runGit`) keeps `status` off the index. */
 const MAX_CHANGES = 1000;
 const git = (cwd: string, args: readonly string[]) => runGit(args, { cwd });
-async function checked(cwd: string, args: readonly string[]) {
-  const result = await git(cwd, args);
-  if (result.code) throw new Error(result.stderr.trim() || "git failed");
-  return result.stdout.toString();
-}
-/** Records of `-z` output, without the empty one after the last separator. */
-const records = (output: string) => output.split("\0").filter(Boolean);
 
 /** The folder's git directory and its path below the work tree's root, or `null` outside a repository. */
 export async function locate(cwd: string) {
@@ -34,11 +34,14 @@ export async function locate(cwd: string) {
 }
 export type Location = NonNullable<Awaited<ReturnType<typeof locate>>>;
 
-/** A porcelain v2 status code: the work tree's letter wins over the index's. */
-function statusOf(xy: string): Change["status"] {
-  if (xy[1] === "D") return "deleted";
-  if (xy[0] === "A") return "added";
-  if (xy[0] === "D") return "deleted";
+/** One status for a change: the work tree's part wins over the index's. */
+function statusOf(
+  index: StatusPart | null,
+  worktree: StatusPart | null,
+): Change["status"] {
+  if (worktree === "deleted") return "deleted";
+  if (index === "added") return "added";
+  if (index === "deleted") return "deleted";
   return "modified";
 }
 /** Uncommitted changes in the folder against HEAD, with paths relative to it. */
@@ -46,38 +49,27 @@ export async function status(
   cwd: string,
   { prefix }: Location,
 ): Promise<{ repo: Repo; changes: Change[]; truncated: boolean }> {
-  const output = await checked(cwd, [
-    "status",
-    "--porcelain=v2",
-    "-z",
-    "--branch",
-    "--untracked-files=all",
-    "--no-renames",
-    "--ignore-submodules=dirty",
-    "--",
-    ".",
-  ]);
-  let branch: string | null = null,
-    head: string | null = null;
+  const found = await gitStatus(cwd, { folder: true, renames: false });
   const changes: Change[] = [];
-  // Porcelain paths are relative to the work tree's root, after a fixed number of fields.
-  const add = (record: string, fields: number, status: Change["status"]) => {
-    // A nested repository shows as its folder, with a trailing slash.
-    const path = record.split(" ").slice(fields).join(" ").replace(/\/$/, "");
-    changes.push({ path: path.slice(prefix.length), status });
-  };
-  for (const record of records(output)) {
-    if (record.startsWith("# branch.head "))
-      branch = record === "# branch.head (detached)" ? null : record.slice(14);
-    else if (record.startsWith("# branch.oid "))
-      head = record === "# branch.oid (initial)" ? null : record.slice(13);
-    else if (record.startsWith("1 ")) add(record, 8, statusOf(record.slice(2)));
-    else if (record.startsWith("u ")) add(record, 10, "conflicted");
-    else if (record.startsWith("? ")) add(record, 1, "untracked");
+  for (const entry of found.entries) {
+    // Porcelain paths are relative to the work tree's root.
+    const path = entry.path.slice(prefix.length);
+    switch (entry.kind) {
+      case "tracked":
+        changes.push({ path, status: statusOf(entry.index, entry.worktree) });
+        break;
+      case "renamed":
+        throw new Error("git reported a rename despite --no-renames");
+      case "conflicted":
+        changes.push({ path, status: "conflicted" });
+        break;
+      case "untracked":
+        changes.push({ path, status: "untracked" });
+        break;
+    }
   }
-  changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   return {
-    repo: { branch, head },
+    repo: { branch: found.branch, head: found.head },
     changes: changes.slice(0, MAX_CHANGES),
     truncated: changes.length > MAX_CHANGES,
   };
@@ -101,7 +93,7 @@ export async function log(
   ]);
   // No HEAD yet: no commits.
   if (result.code) return { commits: [], more: false };
-  const all = records(result.stdout.toString()).map((record) => {
+  const all = nulRecords(result.stdout.toString()).map((record) => {
     const [hash = "", short = "", author = "", time = "0", subject = ""] =
       record.split("\x1f");
     return { hash, short, author, time: Number(time) * 1000, subject };
@@ -111,19 +103,9 @@ export async function log(
 
 /** The full hash of a commit and of its first parent (`null` for a root commit). */
 export async function resolveCommit(cwd: string, hash: string) {
-  const resolved = await git(cwd, [
-    "rev-parse",
-    "--verify",
-    "-q",
-    `${hash}^{commit}`,
-  ]);
-  if (resolved.code) throw domainError("commit_not_found", "Commit not found");
-  const full = resolved.stdout.toString().trim();
-  const parent = await git(cwd, ["rev-parse", "--verify", "-q", `${full}^`]);
-  return {
-    hash: full,
-    parent: parent.code ? null : parent.stdout.toString().trim(),
-  };
+  const full = await commitId(cwd, hash);
+  if (!full) throw domainError("commit_not_found", "Commit not found");
+  return { hash: full, parent: await commitId(cwd, `${full}^`) };
 }
 
 const STATUS: Record<string, Change["status"]> = {
@@ -132,7 +114,7 @@ const STATUS: Record<string, Change["status"]> = {
 };
 export async function commit(cwd: string, hash: string): Promise<CommitDetail> {
   const { hash: full, parent } = await resolveCommit(cwd, hash);
-  const meta = await checked(cwd, [
+  const meta = await gitChecked(cwd, [
     "show",
     "-s",
     "--format=%an%x1f%ct%x1f%B",
@@ -141,8 +123,8 @@ export async function commit(cwd: string, hash: string): Promise<CommitDetail> {
   ]);
   const [author = "", time = "0", ...message] = meta.split("\x1f");
   // `--relative`: paths below the folder, relative to it, as everywhere else.
-  const names = records(
-    await checked(cwd, [
+  const names = nulRecords(
+    await gitChecked(cwd, [
       "diff-tree",
       "-r",
       "-z",

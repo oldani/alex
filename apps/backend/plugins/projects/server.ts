@@ -20,12 +20,12 @@ import {
   canonicalHome,
   expandPath,
   displayPath,
-  createGit,
   NodeExecutionEnv,
   listDirectories,
 } from "@alex/app/v1/node";
 import { ServerInfo } from "@alex/app/v1/server";
 import { createFileSearch } from "./files.ts";
+import * as git from "./git.ts";
 import { ProjectData, Projects, type Project } from "./contract.ts";
 const Rows = defineTable("projects", {
   version: 1,
@@ -66,7 +66,6 @@ export default defineFacet((host) => {
       query(Rows).orderBy((r) => r.last_used_at, "desc"),
       10000,
     );
-    const git = createGit(new NodeExecutionEnv({ cwd: "/" }));
     const home = self.open(
       async () => canonicalHome(),
       () => {},

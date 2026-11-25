@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { loadContextFiles } from "#plugins/resources/context-files.ts";
-import { runGit } from "#src/app/v1/node/git-process.ts";
+import { runGit } from "#src/app/v1/node/git.ts";
 import { gitRepo } from "#support/git.ts";
 
 function setup(t: { after: (fn: () => void) => void }) {
