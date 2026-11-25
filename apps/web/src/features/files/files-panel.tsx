@@ -1,6 +1,6 @@
 import { errorMessage } from "@/lib/api";
 import { type ReactNode, useEffect, useState } from "react";
-import { ArrowLeft, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Undo2, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/side-panel";
@@ -111,22 +111,6 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
             {/* The bidi isolate keeps a path's punctuation in order while truncating from the start. */}
             <bdi>{title(panel)}</bdi>
           </h2>
-          {panel.view === "files" && path && (
-            <Button
-              variant="ghost"
-              className="min-h-11 min-w-11"
-              aria-label="Delete file"
-              title="Delete file"
-              onClick={() =>
-                act(
-                  () => data.actions.remove(path),
-                  () => leave({ view: "files" }),
-                )
-              }
-            >
-              <Trash2 className="size-4.5" />
-            </Button>
-          )}
           {panel.view === "changes" &&
             path &&
             panel.stage === "unstaged" &&

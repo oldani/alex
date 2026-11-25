@@ -77,9 +77,9 @@ when the owner acts in the panel, never during an agent's tool rounds. Before
 the first message, the Files and Changes panels preview the selected project's
 existing checkout, and can change it, without starting a worker or creating a
 worktree. The server keeps one watcher per project for every preview of it.
-Once the conversation starts, the panels use its own folder. A file's row
-menu in the Files tree and an open file's header delete it; folders can't be
-deleted.
+Once the conversation starts, the panels use its own folder. Files can be
+deleted from their row menu in the Files tree, not from the open file's
+header. Folders can't be deleted.
 
 The Changes panel lists staged changes (HEAD to the index) in a Staged list,
 shown only while something is staged, and everything else in a Changes list.
