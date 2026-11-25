@@ -1,5 +1,7 @@
-import { domainError } from "@alex/app/v1";
-import { runGit } from "@alex/app/v1/node";
+import { domainError, invalid } from "@alex/app/v1";
+import { join, rm, runGit, stat } from "@alex/app/v1/node";
+import type { WorkingChange } from "../contract.ts";
+import { locate, workingChanges } from "./read.ts";
 
 /**
  * Runs a Git write in the folder, with literal pathspecs. `paths` go through stdin
@@ -58,4 +60,55 @@ export async function unstage(
       ["rm", "--cached", "-r", "--quiet", "--ignore-unmatch"],
       paths,
     );
+}
+
+/** `unstaged`: back to the index. `all`: back to HEAD. */
+export type DiscardScope = "unstaged" | "all";
+/**
+ * Throws away each path's changes in `scope`. Untracked files are deleted from disk. Conflicted paths and untracked
+ * folders (nested repositories) refuse the whole call before anything changes.
+ */
+export async function discard(
+  cwd: string,
+  paths: readonly string[],
+  scope: DiscardScope,
+) {
+  const location = await locate(cwd);
+  if (!location) throw invalid("args", "Not a git repository");
+  const { changes } = await workingChanges(cwd, location);
+  const byPath = new Map<string, WorkingChange>(
+    changes.map((c) => [c.path, c]),
+  );
+  const deleteFromDisk: string[] = [];
+  const unindex: string[] = [];
+  const toIndex: string[] = [];
+  const toHead: string[] = [];
+  for (const path of new Set(paths)) {
+    const change = byPath.get(path);
+    if (!change) continue;
+    if (change.status === "conflicted")
+      throw invalid("args", `Resolve conflicts before discarding: ${path}`);
+    if (change.status === "untracked") {
+      if ((await stat(join(cwd, path)).catch(() => null))?.isDirectory())
+        throw invalid("args", `Can't discard a folder: ${path}`);
+      deleteFromDisk.push(path);
+    } else if (change.staged === "added") {
+      // The index keeps a new file unless the whole change goes.
+      if (scope === "all") {
+        unindex.push(path);
+        deleteFromDisk.push(path);
+      }
+    } else if (scope === "all") toHead.push(path);
+    else if (change.unstaged !== null) toIndex.push(path);
+  }
+  if (toIndex.length) await gitWrite(cwd, ["restore", "--worktree"], toIndex);
+  if (toHead.length)
+    await gitWrite(
+      cwd,
+      ["restore", "--source=HEAD", "--staged", "--worktree"],
+      toHead,
+    );
+  if (unindex.length)
+    await gitWriteEach(cwd, ["rm", "--cached", "--quiet"], unindex);
+  for (const path of deleteFromDisk) await rm(join(cwd, path), { force: true });
 }

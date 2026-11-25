@@ -5,7 +5,7 @@ import { checkedPath } from "./paths.ts";
 import type { WatchedFolder } from "./watch-folder.ts";
 
 /** The owner's actions on a folder, in the order `folderView` forwards them. */
-export const WRITE_METHODS = ["remove", "stage", "unstage"] as const;
+export const WRITE_METHODS = ["remove", "stage", "unstage", "discard"] as const;
 
 /** A path that isn't there: nothing to act on. */
 function missingIsNull(error: unknown): null {
@@ -29,6 +29,8 @@ export function folderWrites(folder: () => WatchedFolder) {
     });
   return {
     stage: ({ paths }: { paths: string[] }) => onPaths(paths, git.stage),
+    discard: ({ paths, scope }: { paths: string[]; scope: git.DiscardScope }) =>
+      onPaths(paths, (cwd, paths) => git.discard(cwd, paths, scope)),
     unstage: ({ paths }: { paths: string[] }) =>
       onPaths(paths, async (cwd, paths) =>
         git.unstage(cwd, paths, (await commitId(cwd, "HEAD")) !== null),

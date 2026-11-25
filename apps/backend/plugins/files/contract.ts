@@ -78,6 +78,8 @@ const writes = {
   stage: method(obj({ paths })),
   /** Puts each path's index entry back to HEAD's. */
   unstage: method(obj({ paths })),
+  /** `unstaged`: back to the index. `all`: back to HEAD. Untracked files are deleted. Conflicted paths are refused. */
+  discard: method(obj({ paths, scope: oneOf(["unstaged", "all"]) })),
 };
 const methods = {
   ...writes,
@@ -111,26 +113,26 @@ const folder = {
   unwatch: method(obj({})),
 };
 export const FilesData = local("alex.files-data", {
-  version: 5,
+  version: 6,
   params: {},
   members: folder,
 });
 /** `watch`: hold this while a files panel is open, so edits made outside tool rounds show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
-  version: 5,
+  version: 6,
   params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },
 });
 /** One project checkout on the server, shared by every preview of it. */
 export const ProjectFolder = local("alex.project-folder", {
-  version: 4,
+  version: 5,
   params: { project: str({ min: 1 }) },
   members: folder,
 });
 /** A project checkout preview, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
-  version: 4,
+  version: 5,
   params: { project: str({ min: 1 }), watch: bool() },
   hostAddress: serverHost,
   variants: { owner: { state, methods } },

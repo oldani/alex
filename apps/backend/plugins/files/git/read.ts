@@ -45,11 +45,23 @@ function statusOf(
   if (index === "deleted") return "deleted";
   return "modified";
 }
-/** Uncommitted changes in the folder against HEAD, with paths relative to it. */
+/** Uncommitted changes in the folder against HEAD, with paths relative to it, at most `MAX_CHANGES`. */
 export async function status(
   cwd: string,
-  { prefix }: Location,
+  location: Location,
 ): Promise<{ repo: Repo; changes: WorkingChange[]; truncated: boolean }> {
+  const { repo, changes } = await workingChanges(cwd, location);
+  return {
+    repo,
+    changes: changes.slice(0, MAX_CHANGES),
+    truncated: changes.length > MAX_CHANGES,
+  };
+}
+/** Every uncommitted change in the folder, with paths relative to it. */
+export async function workingChanges(
+  cwd: string,
+  { prefix }: Location,
+): Promise<{ repo: NonNullable<Repo>; changes: WorkingChange[] }> {
   const found = await gitStatus(cwd, { folder: true, renames: false });
   const changes: WorkingChange[] = [];
   for (const entry of found.entries) {
@@ -84,11 +96,7 @@ export async function status(
         break;
     }
   }
-  return {
-    repo: { branch: found.branch, head: found.head },
-    changes: changes.slice(0, MAX_CHANGES),
-    truncated: changes.length > MAX_CHANGES,
-  };
+  return { repo: { branch: found.branch, head: found.head }, changes };
 }
 
 export async function log(

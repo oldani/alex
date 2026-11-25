@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { until } from "@alex/app/v1";
 import { gitRepo } from "#support/git.ts";
@@ -86,6 +86,44 @@ test("the owner deletes, stages, unstages, discards, and commits in a conversati
     ["*.txt"],
   );
   await files.unstage({ paths: ["*.txt"] }, ctx);
+
+  // Discarding: `unstaged` goes back to the index, `all` to HEAD, and untracked files are deleted.
+  await writeFile(join(repo.path, "b.txt"), "staged\n");
+  await files.stage({ paths: ["b.txt"] }, ctx);
+  await writeFile(join(repo.path, "b.txt"), "on disk\n");
+  await files.discard({ paths: ["b.txt", "new.txt"], scope: "unstaged" }, ctx);
+  assert.equal(await readFile(join(repo.path, "b.txt"), "utf8"), "staged\n");
+  assert.deepEqual(
+    [change("b.txt")?.staged, change("b.txt")?.unstaged, change("new.txt")],
+    ["modified", null, undefined],
+  );
+  await writeFile(join(repo.path, "added.txt"), "added\n");
+  await files.stage({ paths: ["added.txt"] }, ctx);
+  await files.discard(
+    { paths: ["added.txt", "a.txt", "b.txt", "*.txt"], scope: "all" },
+    ctx,
+  );
+  assert.deepEqual(files.changes.value, []);
+  assert.equal(await readFile(join(repo.path, "a.txt"), "utf8"), "a\n");
+  await assert.rejects(readFile(join(repo.path, "added.txt")), /ENOENT/);
+  // A conflict is resolved by staging, never discarded.
+  await repo.git("checkout", "-qb", "side");
+  await writeFile(join(repo.path, "b.txt"), "side\n");
+  await repo.git("commit", "-qam", "side");
+  await repo.git("checkout", "-q", "main");
+  await writeFile(join(repo.path, "b.txt"), "main\n");
+  await repo.git("commit", "-qam", "main");
+  await assert.rejects(repo.git("merge", "-q", "side"));
+  await until(
+    files.changes,
+    () => change("b.txt")?.status === "conflicted",
+    ctx,
+  );
+  await assert.rejects(
+    files.discard({ paths: ["b.txt"], scope: "all" }, ctx),
+    code("invalid"),
+  );
+  await repo.git("merge", "--abort");
 
   // Before the first commit, unstaging takes a file out of the index.
   await rm(join(repo.path, ".git"), { recursive: true });

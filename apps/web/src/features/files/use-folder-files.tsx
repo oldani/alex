@@ -115,6 +115,8 @@ function useFilesData(folder: Folder | undefined, watching: boolean) {
           act((r) => r.stage({ paths: [...paths] }, ctx)),
         unstage: (paths: readonly string[]) =>
           act((r) => r.unstage({ paths: [...paths] }, ctx)),
+        discard: (paths: readonly string[], scope: "unstaged" | "all") =>
+          act((r) => r.discard({ paths: [...paths], scope }, ctx)),
       },
       /** Starts loading what a tap opens, together with its navigation step. */
       prefetch<T>(query: Query<T>) {

@@ -11,6 +11,12 @@ import { type FilesView, parentOf, usePanel } from "@/lib/panel";
 import { PierreProvider } from "./pierre";
 import { ActionError, ChangesView, Failed, LoadingFiles } from "./changes";
 import AllFiles from "./file-tree";
+import {
+  DiscardDialog,
+  type DiscardRequest,
+  newFiles,
+  useFolderWorking,
+} from "./discard-dialog";
 import FileView from "./file-view";
 import DiffView from "./diff-view";
 import CommitView from "./commit-view";
@@ -84,6 +90,8 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
     action().then(after, (error) => setFailed(errorMessage(error)));
   };
   const path = panel.path;
+  const [discarding, setDiscarding] = useState<DiscardRequest | null>(null);
+  const working = useFolderWorking(data.conversation);
   return (
     <SidePanel
       label={panel.view === "files" ? "Files" : "Changes"}
@@ -123,6 +131,21 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
               }
             >
               <Trash2 className="size-4.5" />
+            </Button>
+          )}
+          {panel.view === "changes" && path && panel.stage && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="min-h-11"
+              onClick={() =>
+                setDiscarding({
+                  paths: [path],
+                  scope: panel.stage === "staged" ? "all" : "unstaged",
+                })
+              }
+            >
+              Discard…
             </Button>
           )}
           {panel.view === "changes" && path && panel.stage && (
@@ -195,6 +218,17 @@ export default function FilesPanel({ panel }: { panel: FilesView }) {
           )}
         </div>
       </div>
+      <DiscardDialog
+        request={discarding}
+        deleted={discarding ? newFiles(data.changes, discarding) : 0}
+        working={working}
+        discard={({ paths, scope }) =>
+          data.actions.discard(paths, scope).then(() => {
+            leave({ view: "changes" });
+          })
+        }
+        onClose={() => setDiscarding(null)}
+      />
     </SidePanel>
   );
 }

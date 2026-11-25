@@ -9,6 +9,12 @@ import { PathTree, type RowMenu } from "./path-tree";
 import { openReview } from "@/features/reviews/review-store";
 import { errorMessage } from "@/lib/api";
 import { useOptimisticCall } from "@/lib/optimistic";
+import {
+  DiscardDialog,
+  type DiscardRequest,
+  newFiles,
+  useFolderWorking,
+} from "./discard-dialog";
 const PAGE = 50;
 /** Skeleton rows, shown only when an answer takes long enough to notice: a fast one never flashes. */
 export function LoadingFiles() {
@@ -327,6 +333,8 @@ export function ChangesView() {
     [],
   );
   const [changes, guess] = useOptimisticCall(data.changes, moveParts, fail);
+  const [discarding, setDiscarding] = useState<DiscardRequest | null>(null);
+  const working = useFolderWorking(data.conversation);
   if (!data.repo) return <Note>Not a git repository.</Note>;
   const { repo } = data;
   const parent = data.conversation;
@@ -334,6 +342,13 @@ export function ChangesView() {
   const unstaged = changes.filter(
     (c) => c.unstaged !== null || c.status === "conflicted",
   );
+  const conflicted = new Set(
+    unstaged.filter((c) => c.status === "conflicted").map((c) => c.path),
+  );
+  // Discard refuses conflicts, so Discard all leaves them out.
+  const discardable = unstaged
+    .map((c) => c.path)
+    .filter((p) => !conflicted.has(p));
   const move = (paths: readonly string[], to: Stage) => {
     if (!paths.length) return;
     setFailed("");
@@ -345,6 +360,11 @@ export function ChangesView() {
     kind === "file"
       ? [
           { label: "Unstage", onSelect: () => move([path], "unstaged") },
+          {
+            label: "Discard…",
+            destructive: true,
+            onSelect: () => setDiscarding({ paths: [path], scope: "all" }),
+          },
           copyPath(path),
         ]
       : [
@@ -358,6 +378,16 @@ export function ChangesView() {
     kind === "file"
       ? [
           { label: "Stage", onSelect: () => move([path], "staged") },
+          ...(conflicted.has(path)
+            ? []
+            : [
+                {
+                  label: "Discard…",
+                  destructive: true,
+                  onSelect: () =>
+                    setDiscarding({ paths: [path], scope: "unstaged" }),
+                },
+              ]),
           copyPath(path),
         ]
       : [
@@ -424,6 +454,15 @@ export function ChangesView() {
             Stage all
           </SectionButton>
         )}
+        {discardable.length > 0 && (
+          <SectionButton
+            onClick={() =>
+              setDiscarding({ paths: discardable, scope: "unstaged" })
+            }
+          >
+            Discard all…
+          </SectionButton>
+        )}
       </Section>
       {unstaged.length ? (
         <ChangeTree
@@ -438,6 +477,13 @@ export function ChangesView() {
       {data.truncated && <Note>Showing the first 1,000 changes.</Note>}
       <Heading>Commits</Heading>
       <Commits />
+      <DiscardDialog
+        request={discarding}
+        deleted={discarding ? newFiles(changes, discarding) : 0}
+        working={working}
+        discard={({ paths, scope }) => data.actions.discard(paths, scope)}
+        onClose={() => setDiscarding(null)}
+      />
     </div>
   );
 }

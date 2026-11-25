@@ -83,6 +83,8 @@ shown only while something is staged, and everything else in a Changes list.
 A file with both parts appears in both. The owner stages and unstages files,
 folders, or a whole list from row menus and section buttons. Paths go to Git
 as literal pathspecs on stdin, and each folder object runs one write at a time.
+Discard, after a confirmation, puts unstaged changes back to the index, or a
+staged file back to HEAD; it deletes untracked files and refuses conflicts.
 Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
 agents work in the same checkout.
