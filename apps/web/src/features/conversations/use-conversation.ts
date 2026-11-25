@@ -8,6 +8,7 @@ import {
   Chat,
   Transcript as TranscriptContract,
   type ChatBranches,
+  type ChatComments,
   type ChatDraft,
 } from "@plugins/chat/contract";
 import {
@@ -27,6 +28,8 @@ export type Snapshot = {
   /** The current branch's context size. */
   context?: { contextTokens: number } | undefined;
   draft?: ChatDraft;
+  /** The owner's unsent review comments. */
+  comments?: ChatComments;
   branches?: ChatBranches;
   transcript?: Transcript;
   /** The shown transcript's failure ("" once it is live again). */
@@ -181,6 +184,7 @@ export function createReplica(chat: Held<typeof Chat>, conversation: string) {
         follow(chat.meta, (meta) => update({ meta })),
         follow(chat.stats, (stats) => update({ stats })),
         follow(chat.draft, (draft) => update({ draft })),
+        follow(chat.comments, (comments) => update({ comments })),
         follow(chat.branches, (branches) => {
           update({ branches });
           hold(branches.current);

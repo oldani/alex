@@ -92,6 +92,13 @@ Another Git process holding `index.lock` makes a write fail with "Try again";
 nothing is locked for longer than one Git command, so the owner can act while
 agents work in the same checkout.
 
+Review comments: the owner comments on lines of a file or diff in the panel,
+or cites them without a note. A conversation's comments are stored in its
+worker (in a review conversation, the review's) and follow the owner between
+devices. A preview's stay in the page, one list per project, like the
+new-conversation text. A comment keeps the lines it quotes, so it follows them
+when lines above change, and shows as outdated when they are gone.
+
 ## Plugins define features and contracts
 
 Each feature lives in `apps/backend/plugins/<feature>/`. Its `contract.ts`

@@ -55,6 +55,7 @@ it("keeps the previous branch shown until the next one loads, and says why it do
     meta: source(),
     stats: source(),
     draft: source(),
+    comments: source(),
     branches: source(),
   };
   const replica = createReplica(chat as never, "c");

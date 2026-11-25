@@ -6,6 +6,7 @@ import { useFolderFiles, useQuery } from "./use-folder-files";
 import { useDiffOptions } from "./pierre";
 import { Failed, LoadingFiles, Note, Stale } from "./changes";
 import { sideNote } from "./sides";
+import { type CommentMark, useCommentSurface } from "./comment-surface";
 /** One file's diff: uncommitted (HEAD against disk, or one `stage` of it) or in `commit`. */
 export default function DiffView({
   path,
@@ -20,7 +21,25 @@ export default function DiffView({
   const { value, error, retry } = useQuery(
     data.queries.diff(path, commit, stage),
   );
-  const options = useDiffOptions();
+  const base = useDiffOptions();
+  const place = useMemo(
+    () => ({
+      path,
+      view: "diff" as const,
+      stage: commit ? null : (stage ?? null),
+      commit: commit ?? null,
+    }),
+    [path, commit, stage],
+  );
+  const surface = useCommentSurface(
+    place,
+    value?.old.kind === "text" ? value.old.text : undefined,
+    value?.new.kind === "text" ? value.new.text : undefined,
+  );
+  const options = useMemo(
+    () => ({ ...base, ...surface.options }),
+    [base, surface.options],
+  );
   const fileDiff = useMemo(() => {
     if (!value) return undefined;
     const old =
@@ -40,10 +59,17 @@ export default function DiffView({
   return (
     <div className="h-full min-h-0 overflow-auto overscroll-contain">
       {error && <Stale error={error} retry={retry} />}
+      {surface.above}
       {note ? (
         <Note>{note}</Note>
       ) : fileDiff ? (
-        <FileDiff fileDiff={fileDiff} options={options} />
+        <FileDiff<CommentMark>
+          fileDiff={fileDiff}
+          options={options}
+          lineAnnotations={surface.lineAnnotations}
+          renderAnnotation={surface.renderAnnotation}
+          selectedLines={surface.selectedLines}
+        />
       ) : (
         <Note>No changes.</Note>
       )}

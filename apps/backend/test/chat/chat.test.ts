@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { clientOf, ctx } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
-import { Chat } from "#plugins/chat/contract.ts";
+import { Chat, type ReviewComment } from "#plugins/chat/contract.ts";
+import { uuidv7 } from "@earendil-works/pi-ai";
 test("Chat over a relayed memory link: send, configure, paging, late join, delete", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
@@ -48,7 +49,30 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
 test("the draft is shared between devices and sending clears it", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
-  const { conversationId: id, chat } = await f.create();
+  const { conversationId: id, chat: first } = await f.create();
+  // Comments are stored in the worker and survive a restart.
+  const comment = (text: string): ReviewComment => ({
+    id: uuidv7(),
+    path: "a.ts",
+    view: "diff",
+    stage: null,
+    commit: null,
+    side: "additions",
+    start: 1,
+    end: 2,
+    quote: "a\nb",
+    text,
+    createdAt: Date.now(),
+  });
+  const [kept, sent] = [comment("Keep"), comment("Send")];
+  await first.addComment(sent, ctx);
+  await first.addComment(kept, ctx);
+  await f.restart([]);
+  const chat = await f.client.get(Chat, { conversation: id }, ctx);
+  assert.deepEqual(
+    chat.comments.value.comments.map((c) => c.text),
+    ["Send", "Keep"],
+  );
   await chat.saveDraft({ text: "Half a thought" }, ctx);
   assert.equal(chat.draft.value.text, "Half a thought");
   const other = await clientOf(f.server.host);
@@ -60,10 +84,15 @@ test("the draft is shared between devices and sending clears it", async (t) => {
       content: "Half a thought",
       requestId: "draft-send",
       whenBusy: "followUp",
+      comments: [sent.id],
     },
     ctx,
   );
   assert.equal(chat.draft.value.text, "");
+  assert.deepEqual(
+    chat.comments.value.comments.map((c) => c.id),
+    [kept.id],
+  );
   // A retry of an accepted send (its answer was lost) never clears a newer draft.
   await chat.saveDraft({ text: "Newer thought" }, ctx);
   await chat.send(
@@ -71,10 +100,15 @@ test("the draft is shared between devices and sending clears it", async (t) => {
       content: "Half a thought",
       requestId: "draft-send",
       whenBusy: "followUp",
+      comments: [sent.id, kept.id],
     },
     ctx,
   );
   assert.equal(chat.draft.value.text, "Newer thought");
+  assert.deepEqual(
+    chat.comments.value.comments.map((c) => c.id),
+    [kept.id],
+  );
   // A new send of other text keeps an edited draft too.
   await chat.send(
     { content: "Something else", requestId: "other", whenBusy: "followUp" },

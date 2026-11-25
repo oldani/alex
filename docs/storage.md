@@ -45,6 +45,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)              | Chord table, JSON column | `plugins/providers/server.ts`                                               |
 | `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker | Chord tables             | `plugins/artifacts/tables.ts`                                               |
 | `alex.chat-draft` state `alex.draft` (v3), worker                              | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
+| `alex.chat-comments` state `alex.comments` (v1), worker                        | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
 | `alex.conversation` (v1), type `ConversationMeta`                              | Durable doc              | `src/harness/conversation-doc.ts`                                           |
 | `alex.branches` (v1), absent until the first send or branch                    | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`        |
 | Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                      | Durable tasks            | `@earendil-works/pi-durable` 1.6.0                                          |

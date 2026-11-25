@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ReviewBar } from "@/features/reviews/review-bar";
 import { ReviewDialog } from "@/features/reviews/review-dialog";
+import { CommentsProvider } from "@/features/files/comments-context";
 export function ConversationPage({
   ws,
   composerRef,
@@ -44,43 +45,48 @@ export function ConversationPage({
       </div>
     );
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {ws.review && <ReviewBar review={ws.review} active={active} />}
-        <div className="min-h-0 flex-1">
-          <ConversationView
-            key={active.conversation.id}
-            active={active}
-            expandedTools={expandedTools}
-            showThinking={showThinking}
-            resources={ws.resources}
-          />
+    // In a review conversation, comments go to the review.
+    <CommentsProvider
+      source={{ kind: "conversation", replica: active.replica }}
+    >
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {ws.review && <ReviewBar review={ws.review} active={active} />}
+          <div className="min-h-0 flex-1">
+            <ConversationView
+              key={active.conversation.id}
+              active={active}
+              expandedTools={expandedTools}
+              showThinking={showThinking}
+              resources={ws.resources}
+            />
+          </div>
+          <div className="safe-bottom mx-auto flex max-h-[55dvh] w-full max-w-3xl shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 md:px-8">
+            <Composer
+              key={ws.composerKey}
+              active={active}
+              choice={ws.choice}
+              projectId={ws.projectId}
+              disabledReason={ws.disabledReason}
+              send={ws.send}
+              inputRef={composerRef}
+              onConnect={onConnect}
+              source={ws.source}
+              resources={ws.resources}
+            />
+          </div>
         </div>
-        <div className="safe-bottom mx-auto flex max-h-[55dvh] w-full max-w-3xl shrink-0 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 md:px-8">
-          <Composer
-            key={ws.composerKey}
-            active={active}
-            choice={ws.choice}
-            projectId={ws.projectId}
-            disabledReason={ws.disabledReason}
-            send={ws.send}
-            inputRef={composerRef}
-            onConnect={onConnect}
-            source={ws.source}
-            resources={ws.resources}
-          />
-        </div>
+        <ReviewDialog ws={ws} />
+        {panel && (
+          <Suspense fallback={null}>
+            {isFilesView(panel) ? (
+              <FilesPanel panel={panel} />
+            ) : (
+              <ArtifactPanel panel={panel} />
+            )}
+          </Suspense>
+        )}
       </div>
-      <ReviewDialog ws={ws} />
-      {panel && (
-        <Suspense fallback={null}>
-          {isFilesView(panel) ? (
-            <FilesPanel panel={panel} />
-          ) : (
-            <ArtifactPanel panel={panel} />
-          )}
-        </Suspense>
-      )}
-    </div>
+    </CommentsProvider>
   );
 }

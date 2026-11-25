@@ -84,10 +84,41 @@ export const draftSchema = obj({
   updatedAt: int(),
 });
 export type ChatDraft = Static<typeof draftSchema>;
+/** A comment's ID: a UUIDv7 the page makes, so a retried add replaces instead of adding twice. */
+const commentId = str({
+  pattern:
+    "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+});
+/** The owner's comment on lines of a file or diff in the conversation's folder, sent with a later message. */
+export const reviewComment = obj({
+  id: commentId,
+  path: str({ min: 1, max: 4096 }),
+  /** Where the lines were read: a file on disk, an uncommitted diff, or a commit's diff. */
+  view: oneOf(["file", "diff"]),
+  stage: nullable(oneOf(["staged", "unstaged"])),
+  commit: nullable(str({ pattern: "^[0-9a-f]{7,64}$" })),
+  /** `deletions`: lines on the old side of a diff. Files use `additions`. */
+  side: oneOf(["additions", "deletions"]),
+  start: int({ min: 1 }),
+  end: int({ min: 1 }),
+  /** The commented lines as they were, to find them again and to send. */
+  quote: str({ max: 8000 }),
+  /** Empty: a citation, sent as context without a remark. */
+  text: str({ max: 4000 }),
+  createdAt: int({ min: 0 }),
+});
+export type ReviewComment = Static<typeof reviewComment>;
+export const commentsSchema = obj({
+  comments: arr(reviewComment, { maxItems: 200 }),
+});
+export type ChatComments = Static<typeof commentsSchema>;
+const commentEdit = obj({ id: commentId, text: str({ max: 4000 }) });
 const state = {
   meta: metaSchema,
   stats: statsSchema,
   draft: draftSchema,
+  /** The owner's unsent comments, shared by every device; sending them with a message clears them. */
+  comments: commentsSchema,
   branches: branchesSchema,
 };
 const methods = {
@@ -96,6 +127,8 @@ const methods = {
       content: contentSchema,
       requestId: str({ min: 1, max: 200 }),
       whenBusy: opt(oneOf(["steer", "followUp"])),
+      /** The comments this message carries: cleared once it is admitted. */
+      comments: opt(arr(commentId, { maxItems: 200 })),
     }),
     obj({ submissionId: entryId }),
   ),
@@ -109,6 +142,10 @@ const methods = {
   configure: method(configureSchema, metaSchema),
   /** Saves the composer's text (the page debounces it); sending clears it. */
   saveDraft: method(obj({ text: str({ max: 1_000_000 }) })),
+  /** Adds a comment, or replaces the one with its ID (a retried add). */
+  addComment: method(reviewComment),
+  updateComment: method(commentEdit),
+  removeComment: method(obj({ id: commentId })),
   /** Every listed branch's messages, read when asked (no live updates). */
   tree: method(obj({}), treeSchema),
   /** Continues at `entry` with pi's rules; `text` is the picked user message's, for the composer. */
@@ -132,14 +169,27 @@ export const DraftData = local("alex.chat-draft", {
     clearSent: method(obj({ text: str({ max: 1_000_000 }) })),
   },
 });
+/** The worker's persisted comments (one per conversation's worker). Unknown IDs are ignored. */
+export const CommentData = local("alex.chat-comments", {
+  version: 1,
+  params: {},
+  members: {
+    comments: commentsSchema,
+    add: method(reviewComment),
+    update: method(commentEdit),
+    remove: method(obj({ id: commentId })),
+    /** Removes the comments a sent message carried. */
+    clearSent: method(obj({ ids: arr(commentId, { maxItems: 200 }) })),
+  },
+});
 /** The conversation in the worker, shared by every `Chat` holder: conversation-wide state and methods. */
 export const ChatData = local("alex.chat-conversation", {
-  version: 1,
+  version: 2,
   params: { conversation: str() },
   members: { ...state, ...methods },
 });
 export const Chat = remote("alex.chat", {
-  version: 1,
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
   variants: { owner: { state, methods } },

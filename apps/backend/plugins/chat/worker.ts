@@ -19,6 +19,7 @@ import {
   requireOwner,
   ownerMethods,
   domainError,
+  invalid,
   broken,
   inVariant,
   textOf,
@@ -45,6 +46,8 @@ import {
   Chat,
   ChatData,
   DraftData,
+  CommentData,
+  commentsSchema,
   Transcript,
   TranscriptData,
   draftSchema,
@@ -76,6 +79,18 @@ const Draft = defineState("alex.draft", {
   initial: () => ({ text: "", updatedAt: 0 }),
   checkpointWhen: () => true,
 });
+/** The owner's unsent review comments, persisted in the worker's store. */
+const Comments = defineState("alex.comments", {
+  schema: commentsSchema,
+  version: 1,
+  migrate: (_old, from) => {
+    throw new Error(`Cannot migrate comments from version ${from}`);
+  },
+  persist: true,
+  initial: () => ({ comments: [] }),
+  checkpointWhen: () => true,
+});
+const MAX_COMMENTS = 200;
 /** One branch's transcript: its view, its context size, and its history in pages. */
 const serveTranscript: Factory<typeof TranscriptData, AlexPrincipal> = (
   params,
@@ -159,6 +174,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   const catalog = self.get(Conversations, {});
   const status = self.get(StatusReport, {});
   const drafts = self.get(DraftData, {});
+  const comments = self.get(CommentData, {});
   const document = self.follow((observer, ctx) =>
     observeMeta(harness().durable, observer, ctx),
   );
@@ -330,8 +346,12 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
     meta,
     stats: self.derive([stats], ([value]) => value),
     draft: drafts.draft,
+    comments: comments.comments,
     branches,
     saveDraft: (input, ctx) => drafts.save(input, ctx),
+    addComment: (input, ctx) => comments.add(input, ctx),
+    updateComment: (input, ctx) => comments.update(input, ctx),
+    removeComment: (input, ctx) => comments.remove(input, ctx),
     tree: (_, ctx) =>
       worker().liveness.call(() => readTree(harness().durable, ctx)),
     navigate: ({ entry }, ctx) =>
@@ -380,7 +400,12 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
         );
         // Sent: the draft it came from is gone on every device. A retry (admitted before) clears nothing, and a
         // draft edited since is kept.
-        if (fresh) await drafts.clearSent({ text: textOf(input.content) }, ctx);
+        if (fresh) {
+          await drafts.clearSent({ text: textOf(input.content) }, ctx);
+          // The same for the comments it carried: a retry clears nothing again.
+          if (input.comments?.length)
+            await comments.clearSent({ ids: input.comments }, ctx);
+        }
         return { submissionId: String(submissionId) };
       }),
     configure: async (change: ConfigureChange, ctx) => {
@@ -478,6 +503,42 @@ export default defineFacet((host) => {
       },
     };
   });
+  host.serve(CommentData, (_, self) => {
+    const comments = self.state(Comments);
+    return {
+      comments,
+      add: async (comment, ctx) => {
+        await comments.change((value) => {
+          const at = value.comments.findIndex((c) => c.id === comment.id);
+          if (at >= 0) value.comments[at] = comment;
+          else if (value.comments.length >= MAX_COMMENTS)
+            throw invalid("args", `At most ${MAX_COMMENTS} comments`);
+          else value.comments.push(comment);
+        }, ctx);
+        return null;
+      },
+      update: async ({ id, text }, ctx) => {
+        await comments.change((value) => {
+          const found = value.comments.find((c) => c.id === id);
+          if (found) found.text = text;
+        }, ctx);
+        return null;
+      },
+      remove: async ({ id }, ctx) => {
+        await comments.change((value) => {
+          value.comments = value.comments.filter((c) => c.id !== id);
+        }, ctx);
+        return null;
+      },
+      clearSent: async ({ ids }, ctx) => {
+        const sent = new Set(ids);
+        await comments.change((value) => {
+          value.comments = value.comments.filter((c) => !sent.has(c.id));
+        }, ctx);
+        return null;
+      },
+    };
+  });
   host.serve(ChatData, serve);
   host.serve(TranscriptData, serveTranscript);
   host.serve(Transcript, ({ conversation: _, branch }, principal, self) => {
@@ -506,6 +567,7 @@ export default defineFacet((host) => {
         meta: data.meta,
         stats: data.stats,
         draft: data.draft,
+        comments: data.comments,
         branches: data.branches,
         ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
       },
