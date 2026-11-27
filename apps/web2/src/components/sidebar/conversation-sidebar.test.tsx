@@ -72,7 +72,7 @@ describe("the sidebar", () => {
     const settled = await screen.findByRole("button", { name: /Settled/ });
     settled.click();
     flush();
-    await screen.findByText("Fix composer focus after send");
+    await within(sidebar()).findByText("Fix composer focus after send");
     const sentinel = observers.at(-1)!;
     sentinel.callback(
       [
@@ -83,7 +83,7 @@ describe("the sidebar", () => {
       ],
       {} as IntersectionObserver,
     );
-    await screen.findByText("Reset search index on schema bump");
+    await within(sidebar()).findByText("Reset search index on schema bump");
     expect(fx.calls("conversations.loadOlder")).toHaveLength(1);
   });
 });

@@ -12,14 +12,17 @@ import { IconButton } from "./icon-button";
 type Entry<V> = {
   view: V;
   scroll: number;
-  restore: () => void;
+  restore: () => boolean;
 };
 
 export type ViewStackController<V> = {
   top(): V | undefined;
   depth(): number;
-  /** Opens `view` over the list, saving its scroll position and where focus was (or `opener`, to focus it back). */
-  open(view: V, opener?: Element | (() => void)): void;
+  /**
+   * Opens `view` over the list, saving its scroll position and where focus was. `opener` says what to focus on Back
+   * instead: a selector inside the stack (the list renders again), or a function.
+   */
+  open(view: V, opener?: string | (() => void)): void;
   /** Back one view, restoring the list's scroll position and the opener's focus. */
   back(): void;
   clear(): void;
@@ -34,20 +37,25 @@ export function createViewStack<V>(): ViewStackController<V> & {
   let pending: Entry<V> | undefined;
   const scroller = () =>
     container?.querySelector<HTMLElement>("[data-view-scroll]") ?? undefined;
-  const focuser = (opener: Element | (() => void) | undefined) => {
-    if (typeof opener === "function") return opener;
-    const element =
-      opener ?? (document.activeElement as HTMLElement | null) ?? undefined;
-    const path = element instanceof HTMLElement ? element : undefined;
-    const id = path?.id;
+  /** Returns whether it found what to focus: the list may still be loading its rows. */
+  const focuser = (
+    opener: string | (() => void) | undefined,
+  ): (() => boolean) => {
+    if (typeof opener === "function")
+      return () => {
+        opener();
+        return true;
+      };
+    const active = document.activeElement;
     return () => {
       const target =
-        path?.isConnected === true
-          ? path
-          : id
-            ? document.getElementById(id)
+        opener !== undefined
+          ? container?.querySelector<HTMLElement>(opener)
+          : active instanceof HTMLElement && active.isConnected
+            ? active
             : undefined;
       target?.focus();
+      return !!target;
     };
   };
   return {
@@ -77,9 +85,15 @@ export function createViewStack<V>(): ViewStackController<V> & {
       const entry = pending;
       pending = undefined;
       if (!entry) return;
-      const scroll = scroller();
-      if (scroll) scroll.scrollTop = entry.scroll;
-      entry.restore();
+      // The list renders again and may load its rows first: try for a moment.
+      let tries = 0;
+      const attempt = () => {
+        const scroll = scroller();
+        if (scroll) scroll.scrollTop = entry.scroll;
+        if (entry.restore() || ++tries > 40 || entries().length > 0) return;
+        setTimeout(attempt, 25);
+      };
+      attempt();
     },
   };
 }

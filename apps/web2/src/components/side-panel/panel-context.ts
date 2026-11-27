@@ -1,0 +1,75 @@
+import type { Stage, WorkingChange } from "@plugins/files/contract";
+import { createContext } from "solid-js";
+import type { ViewStackController } from "@/components/ui/view-stack";
+import type { ProjectFilesData } from "@/data/checkout";
+
+export type PanelView =
+  | { kind: "file"; path: string }
+  | { kind: "diff"; path: string; stage?: Stage; commit?: string }
+  | { kind: "commit"; hash: string; short: string };
+
+export type Panel = {
+  project: string;
+  files: ProjectFilesData;
+  stack: ViewStackController<PanelView>;
+  /** Answers by `[project, revision, query]`, kept for revisits: an LRU of recent reads. */
+  cached<T>(query: string, load: () => Promise<T>): Promise<T>;
+  toast(message: string): void;
+};
+
+export const PanelContext = createContext<Panel>();
+
+export type ChangeStage = "staged" | "unstaged";
+
+/** The letter for a change's part: M, A, U, D or C. */
+export function statusLetter(kind: WorkingChange["status"] | null) {
+  switch (kind) {
+    case "modified":
+      return "M";
+    case "added":
+      return "A";
+    case "untracked":
+      return "U";
+    case "deleted":
+      return "D";
+    case "conflicted":
+      return "C";
+    default:
+      return "";
+  }
+}
+
+export const statusColor = (letter: string) =>
+  ({
+    M: "text-modified",
+    A: "text-added",
+    U: "text-added",
+    D: "text-removed",
+    C: "text-destructive",
+  })[letter] ?? "text-muted-foreground";
+
+export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+export const folderOf = (path: string) =>
+  path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+
+/** A small LRU of promises, per panel. */
+export function createCache(limit = 32) {
+  const entries = new Map<string, Promise<unknown>>();
+  return <T>(key: string, load: () => Promise<T>): Promise<T> => {
+    const hit = entries.get(key);
+    if (hit) {
+      entries.delete(key);
+      entries.set(key, hit);
+      return hit as Promise<T>;
+    }
+    const value = load();
+    entries.set(key, value);
+    value.catch(() => entries.delete(key));
+    while (entries.size > limit) {
+      const oldest = entries.keys().next().value;
+      if (oldest === undefined) break;
+      entries.delete(oldest);
+    }
+    return value;
+  };
+}

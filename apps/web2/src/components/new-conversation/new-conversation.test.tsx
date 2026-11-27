@@ -36,6 +36,8 @@ describe("the new-conversation screen", () => {
           "Current checkout",
           "Branch: main",
           "Toggle sidebar",
+          "Files",
+          "Changes",
           "Settings",
           "Add project",
         ])
@@ -43,9 +45,11 @@ describe("the new-conversation screen", () => {
             expect.stringContaining(label),
           );
 
+        // "Commit message" in the side panel holds the word too: name the composer's box by its ref.
+        const box = components.find((entry) => entry.label === "Message")!;
         const result = await agent.act({
           steps: [
-            { ref: "Message", action: "setValue", args: ["Add a dark theme"] },
+            { ref: box.ref, action: "setValue", args: ["Add a dark theme"] },
             { ref: "Send", action: "press" },
           ],
         });

@@ -59,6 +59,8 @@ export function createFixtureData(
     };
   }
   const update = (change: (state: FixtureState) => void) => setState(change);
+  /** What the fake server reads: a plain copy, since a server call tracks nothing. */
+  const server = () => snapshot(state) as FixtureState;
 
   const notFound = (what: string) =>
     new PluginError("project_not_found", `${what} not found`);
@@ -90,16 +92,16 @@ export function createFixtureData(
           current()?.changes.filter((change) => change.staged !== null).length,
         truncated: () => current()?.truncated,
         files: method(own("files"), () => ({
-          paths: copy(state.checkouts[project()]?.paths ?? []),
+          paths: copy(server().checkouts[project()]?.paths ?? []),
           truncated: false,
         })),
         read: method(own("read"), (path: string) =>
-          side(state.checkouts[project()]?.disk[path]),
+          side(server().checkouts[project()]?.disk[path]),
         ),
         diff: method(
           own("diff"),
           (input: { path: string; commit?: string; stage?: Stage }) => {
-            const c = state.checkouts[project()]!;
+            const c = server().checkouts[project()]!;
             const [from, to] =
               input.stage === "staged"
                 ? [c.head, c.index]
@@ -114,14 +116,14 @@ export function createFixtureData(
           },
         ),
         log: method(own("log"), (input: { skip: number; limit: number }) => {
-          const commits = state.checkouts[project()]?.commits ?? [];
+          const commits = server().checkouts[project()]?.commits ?? [];
           return {
             commits: copy(commits.slice(input.skip, input.skip + input.limit)),
             more: commits.length > input.skip + input.limit,
           };
         }),
         commit: method(own("commit"), (hash: string) => {
-          const detail = state.checkouts[project()]?.details[hash];
+          const detail = server().checkouts[project()]?.details[hash];
           if (!detail)
             throw new PluginError("commit_not_found", "Commit not found");
           return copy(detail);
@@ -202,7 +204,7 @@ export function createFixtureData(
           },
         ),
         switchBranch: method(own("switchBranch"), (name: string) => {
-          const branches = state.branches[project()];
+          const branches = server().branches[project()];
           if (branches?.elsewhere.includes(name))
             throw new PluginError(
               "checkout_failed",
@@ -237,7 +239,7 @@ export function createFixtureData(
       projects: () => state.projects,
       add: method("projects.add", (path: string) => {
         const display = path.replace(/\/+$/, "");
-        const existing = state.projects.find(
+        const existing = server().projects.find(
           (p) => p.displayPath === display || p.path === display,
         );
         if (existing)
@@ -245,9 +247,9 @@ export function createFixtureData(
             projectId: existing.id,
           });
         const name = display.split("/").pop() ?? display;
-        const entry = listing(state.folders, display);
+        const entry = listing(server().folders, display);
         const added = {
-          id: `${name}-${state.projects.length + 1}`,
+          id: `${name}-${server().projects.length + 1}`,
           name,
           path: entry.path,
           displayPath: entry.displayPath,
@@ -265,7 +267,7 @@ export function createFixtureData(
           const p = s.projects.find((p) => p.id === id);
           if (p) p.name = name;
         });
-        const p = state.projects.find((p) => p.id === id);
+        const p = server().projects.find((p) => p.id === id);
         if (!p) throw notFound("Project");
         return copy(p);
       }),
@@ -281,12 +283,12 @@ export function createFixtureData(
         }),
       ),
       branches: method("projects.branches", (id: string) => {
-        const branches = state.branches[id];
+        const branches = server().branches[id];
         if (!branches) throw new PluginError("not_git", "Not a git folder");
         return copy(branches);
       }),
       directories: method("projects.directories", (path: string | undefined) =>
-        listing(copy(state.folders), path),
+        listing(copy(server().folders), path),
       ),
     },
     conversations: {
@@ -306,7 +308,7 @@ export function createFixtureData(
     },
     starts: {
       create: method("starts.create", (input) => {
-        if (!state.rows.some((row) => row.id === input.id))
+        if (!server().rows.some((row) => row.id === input.id))
           update((s) => {
             const now = Date.now();
             const title =
