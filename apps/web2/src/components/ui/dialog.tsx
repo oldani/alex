@@ -11,6 +11,7 @@ import { omit, useContext, type ComponentProps } from "solid-js";
 import { createInstant, InstantContext } from "./popup";
 import { floating, merged } from "./styles";
 
+export { createDialogController } from "@ui-sdk/solid/dialog";
 export { DialogClose, DialogDescription, DialogTitle, DialogTrigger };
 
 export const dialogMotion = [

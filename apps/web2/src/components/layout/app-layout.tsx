@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, useContext } from "solid-js";
+import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
 import { ConversationSidebar } from "@/components/sidebar/conversation-sidebar";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import {
@@ -170,6 +171,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
             </Drawer>
           </Show>
         </div>
+        <AddProjectDialog />
         <ConnectionBanner />
         <ToastRegion toaster={state.toaster} />
       </AppStateContext>

@@ -67,11 +67,17 @@ export function CommitBox(props: {
           variant="primary"
           size="sm"
           iconSide="end"
+          aria-keyshortcuts="Meta+Enter"
           disabled={!message().trim() || running()}
           onClick={() => commit()}
         >
           {all() ? "Commit all" : "Commit"}
-          <Kbd class="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+          <Kbd
+            decorative
+            class="bg-primary-foreground/15 text-primary-foreground"
+          >
+            ⌘↵
+          </Kbd>
         </Button>
       </div>
       <Show when={error()}>

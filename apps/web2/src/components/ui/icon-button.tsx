@@ -40,7 +40,11 @@ export function IconButton(props: IconButtonProps) {
         ]}
         aria-label={props.hint ? props.label : undefined}
         render={(trigger) =>
-          props.as ? props.as(trigger) : <ButtonPart {...trigger} {...rest} />
+          props.as ? (
+            props.as(trigger)
+          ) : (
+            <ButtonPart focusableWhenDisabled {...trigger} {...rest} />
+          )
         }
       >
         <LucideProvider

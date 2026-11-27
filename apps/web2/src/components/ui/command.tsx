@@ -12,6 +12,7 @@ import {
 import { omit, type ComponentProps } from "solid-js";
 import { groupLabel, menuItem, merged } from "./styles";
 
+export { createCommandController } from "@ui-sdk/solid/command";
 export { Command, CommandGroup, CommandSeparator, CommandStatus };
 
 export function CommandInput(props: ComponentProps<typeof CommandInputPart>) {

@@ -19,7 +19,7 @@ export function ToastRegion(props: { toaster: Toaster }) {
       maxVisible={3}
       expanded
       shortcut={null}
-      class="pointer-events-none fixed inset-x-3 top-16 z-50 m-0 flex flex-col items-center gap-2 border-0 bg-transparent p-0 pt-safe md:top-3"
+      class="pointer-events-none top-16 m-0 flex w-max max-w-full flex-col items-center gap-2 border-0 bg-transparent p-0 pt-safe md:top-3"
     >
       {() => (
         <Toast class="pointer-events-auto flex max-w-full items-center gap-2 rounded-3xl border border-transparent bg-popover px-3.5 py-2.5 text-xs text-popover-foreground ring-1 ring-floating-ring transition-[opacity,translate] duration-400 ease select-none data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:-translate-y-full motion-safe:data-ending-style:-translate-y-full">
