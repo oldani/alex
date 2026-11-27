@@ -1,0 +1,70 @@
+import { constant } from "@alex/app/v1";
+import { Projects } from "@plugins/projects/contract";
+import { createRoot, createSignal, flush } from "solid-js";
+import { describe, expect, test } from "vitest";
+import type { ChordHost } from "./connection";
+import { contract, live } from "./primitives";
+
+function fakeHost() {
+  const holds: { params: unknown; released: boolean }[] = [];
+  const host = {
+    hold(_type: unknown, params: unknown) {
+      const entry = { params, released: false };
+      holds.push(entry);
+      return {
+        state: constant({ kind: "live" }),
+        release: () => {
+          entry.released = true;
+        },
+      };
+    },
+  } as unknown as ChordHost;
+  return { host, holds };
+}
+
+describe("contract()", () => {
+  test("holds while params are defined, and releases on change and cleanup", () => {
+    const { host, holds } = fakeHost();
+    const [project, setProject] = createSignal<string | undefined>(undefined);
+    const dispose = createRoot((dispose) => {
+      const held = contract({ host, loaded: () => true }, Projects, () => {
+        const id = project();
+        return id ? ({ id } as never) : undefined;
+      });
+      // A memo runs when it's read: the page reads the ref through its members.
+      createRoot(() => held.state);
+      return dispose;
+    });
+    flush();
+    expect(holds).toEqual([]);
+
+    setProject("alex");
+    flush();
+    expect(holds).toEqual([{ params: { id: "alex" }, released: false }]);
+
+    setProject("sofi");
+    flush();
+    expect(holds.map((h) => [h.params, h.released])).toEqual([
+      [{ id: "alex" }, true],
+      [{ id: "sofi" }, false],
+    ]);
+
+    dispose();
+    expect(holds.every((h) => h.released)).toBe(true);
+  });
+});
+
+describe("live()", () => {
+  test("follows a constant watchable", async () => {
+    let read!: () => { a: number } | undefined;
+    const dispose = createRoot((dispose) => {
+      read = live(() => constant({ a: 1 }));
+      return dispose;
+    });
+    flush();
+    await Promise.resolve();
+    flush();
+    expect(read()).toEqual({ a: 1 });
+    dispose();
+  });
+});

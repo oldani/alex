@@ -1,0 +1,121 @@
+import type { Contract, Reference, Watchable } from "@alex/app/v1";
+import type { Held, ParamsOf, RefState } from "@earendil-works/chord";
+import {
+  BACKGROUND_CONTEXT,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
+import type { NativeWatchable } from "@earendil-works/chord/watch";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { reloadForMismatch, type ChordHost } from "./connection";
+
+/** JSON with sorted keys: two params objects that say the same thing hold the same reference. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object")
+    return `{${Object.keys(value)
+      .sort()
+      .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`,
+      )
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
+type Source<T> = Watchable<T> | NativeWatchable<T>;
+
+/** An accessor over `source`'s value, following each change until `source` changes or the owner is disposed. */
+export function live<T>(
+  source: () => Source<T> | undefined,
+): () => T | undefined {
+  const [value, setValue] = createSignal<{ v: T } | undefined>(undefined, {
+    ownedWrite: true,
+  });
+  createEffect(source, (watchable) => {
+    if (!watchable) {
+      setValue(undefined);
+      return;
+    }
+    const abort = new AbortController();
+    const read = () => {
+      try {
+        setValue({ v: watchable.value });
+      } catch {
+        // A member its variant lacks, or a reference not bound yet: no value.
+      }
+    };
+    read();
+    watchable.watch(withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
+      (watch) => {
+        if (abort.signal.aborted) return;
+        watch.start(async (call) => {
+          if (call.kind === "value") setValue({ v: call.value as T });
+        });
+        read();
+      },
+      () => {},
+    );
+    return () => abort.abort();
+  });
+  return () => value()?.v;
+}
+
+/**
+ * Holds `Type` while `params()` is defined, releasing it when the params change (by value) or the owner is disposed.
+ * `undefined` params hold nothing, so a draft never starts a worker.
+ */
+export function contract<C extends Contract>(
+  chord: { host: ChordHost; loaded: () => boolean },
+  Type: C,
+  params: () => ParamsOf<C> | undefined,
+) {
+  const key = createMemo(() => {
+    const value = params();
+    return chord.loaded() && value !== undefined
+      ? canonicalJson(value)
+      : undefined;
+  });
+  const ref = createMemo((): Held<C> | undefined => {
+    const k = key();
+    if (k === undefined) return undefined;
+    const held = chord.host.hold(Type, JSON.parse(k), BACKGROUND_CONTEXT);
+    onCleanup(() => held.release());
+    return held;
+  });
+  const state = live<RefState>(() => ref()?.state);
+  createEffect(state, (value) => {
+    if (
+      value?.kind === "failed" &&
+      value.cause.error.code === "contract_mismatch"
+    )
+      reloadForMismatch();
+  });
+  return {
+    ref,
+    state,
+    error: () => {
+      const value = state();
+      return value?.kind === "failed"
+        ? value.cause.error.message
+        : value?.kind === "ended"
+          ? value.error.message
+          : "";
+    },
+  };
+}
+
+/** A one-off reference for `fn`, released after it (a method of a type the page doesn't hold). */
+export async function call<C extends Contract, T>(
+  host: ChordHost,
+  Type: C,
+  params: ParamsOf<C>,
+  fn: (ref: Reference<C>) => Promise<T>,
+): Promise<T> {
+  const ref = await host.get(Type, params, BACKGROUND_CONTEXT);
+  try {
+    return await fn(ref);
+  } finally {
+    ref.release();
+  }
+}

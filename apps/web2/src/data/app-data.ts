@@ -1,0 +1,41 @@
+import { createContext } from "solid-js";
+import { createConnection, type Connection } from "@/lib/chord/connection";
+import { chordCheckout, type CheckoutData } from "./checkout";
+import { chordConversations, type ConversationsData } from "./conversations";
+import { chordDevices, type DevicesData } from "./devices";
+import { chordProviders, type ProvidersData } from "./models";
+import { chordProjects, type ProjectsData } from "./projects";
+import { chordSettings, type SettingsData } from "./settings";
+import { chordStarts, type StartsData } from "./start";
+import { chordWorktrees, type WorktreesData } from "./worktrees";
+
+/** Everything components read from the server: over Chord, or over fixtures in tests and `--mode fixtures`. */
+export type AppData = {
+  connection: () => Connection;
+  projects: ProjectsData;
+  conversations: ConversationsData;
+  starts: StartsData;
+  providers: ProvidersData;
+  settings: SettingsData;
+  checkout: CheckoutData;
+  worktrees: WorktreesData;
+  devices: DevicesData;
+};
+
+export const AppDataContext = createContext<AppData>();
+
+/** The page's data over its one Chord connection. Call it in the root component. */
+export function createChordData(): AppData {
+  const chord = createConnection();
+  return {
+    connection: chord.connection,
+    projects: chordProjects(chord),
+    conversations: chordConversations(chord),
+    starts: chordStarts(chord),
+    providers: chordProviders(chord),
+    settings: chordSettings(chord),
+    checkout: chordCheckout(chord),
+    worktrees: chordWorktrees(chord),
+    devices: chordDevices(chord),
+  };
+}
