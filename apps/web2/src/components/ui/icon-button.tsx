@@ -14,19 +14,31 @@ export type IconButtonProps = Omit<
   size?: ButtonSize;
   side?: "top" | "bottom" | "left" | "right";
   children: JSX.Element;
+  /** Shown in the tooltip instead of the label, which stays the name, such as why it's disabled. */
+  hint?: string | undefined;
   /** Another component's trigger to render instead of a plain Button, like a MenuTrigger. */
   as?: (props: Record<string, unknown>) => JSX.Element;
 };
 
 export function IconButton(props: IconButtonProps) {
-  const rest = omit(props, "label", "size", "side", "children", "as", "class");
+  const rest = omit(
+    props,
+    "label",
+    "size",
+    "side",
+    "children",
+    "as",
+    "class",
+    "hint",
+  );
   return (
-    <Tooltip type="label">
+    <Tooltip type={props.hint ? "description" : "label"}>
       <TooltipTrigger
         class={[
           buttonClass({ variant: "icon", size: props.size }),
           props.class as JSX.ClassValue,
         ]}
+        aria-label={props.hint ? props.label : undefined}
         render={(trigger) =>
           props.as ? props.as(trigger) : <ButtonPart {...trigger} {...rest} />
         }

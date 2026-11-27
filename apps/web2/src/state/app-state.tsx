@@ -199,6 +199,13 @@ export function createAppState(
   });
 
   let composer: { focus(): void } | undefined;
+  const openSettings = (section: SettingsSection = "general") =>
+    setStore((s) => {
+      s.ui.dialog = "settings";
+      s.ui.settingsSection = section;
+      s.ui.drawer = null;
+    });
+  models.openProviders = () => openSettings("providers");
 
   return {
     data,
@@ -207,13 +214,7 @@ export function createAppState(
       composer = api;
     },
     focusComposer: () => queueMicrotask(() => composer?.focus()),
-    openSettings(section: SettingsSection = "general") {
-      setStore((s) => {
-        s.ui.dialog = "settings";
-        s.ui.settingsSection = section;
-        s.ui.drawer = null;
-      });
-    },
+    openSettings,
     openAddProject() {
       setStore((s) => {
         s.ui.dialog = "add-project";

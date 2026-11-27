@@ -14,6 +14,7 @@ import { omit, useContext, type ComponentProps } from "solid-js";
 import { createInstant, InstantContext } from "./popup";
 import { floating, groupLabel, menuItem, merged, popupMotion } from "./styles";
 
+export { createMenuController, type MenuController } from "@ui-sdk/solid/menu";
 export { MenuGroup, MenuItemIndicator, MenuRadioGroup, MenuTrigger };
 
 export function Menu(props: ComponentProps<typeof MenuRoot>) {

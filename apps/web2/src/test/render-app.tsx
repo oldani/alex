@@ -7,12 +7,13 @@ import {
   createFixtureData,
   type FixtureData,
 } from "@/data/fixtures/fixture-data";
+import { prototypeFixtures, type Fixtures } from "@/data/fixtures/prototype";
 import NewConversation from "@/routes/index";
 import ConversationPage from "@/routes/c/[id]";
 
 /** Renders the whole app over fixture data at `path`, as the browser would. */
 export function renderApp(
-  options: { path?: string; data?: (data: FixtureData) => void } = {},
+  options: { path?: string; fixtures?: (fixtures: Fixtures) => void } = {},
 ) {
   let data!: FixtureData;
   const history = memoryHistory(options.path ?? "/");
@@ -24,8 +25,9 @@ export function renderApp(
     history,
   });
   const view = render(() => {
-    data = createFixtureData();
-    options.data?.(data);
+    const fixtures = prototypeFixtures();
+    options.fixtures?.(fixtures);
+    data = createFixtureData(fixtures);
     return (
       <LucideProvider size={16} strokeWidth={1.5} absoluteStrokeWidth>
         <AppDataContext value={data}>

@@ -15,7 +15,11 @@ export interface ModelChoice {
   model(): ModelInfo | undefined;
   /** The level the model will think at; `null` without a model. */
   thinking(): ThinkingLevel | null;
+  /** The level `info` would think at if it were chosen now. */
+  levelFor(info: ModelInfo): ThinkingLevel;
   choose(model: ModelSelection, level?: ThinkingLevel): void;
+  /** Opens Settings › Providers, for a page with no provider connected. */
+  openProviders?(): void;
 }
 
 export const sameModel = (info: ModelInfo, selection: ModelSelection) =>
@@ -131,6 +135,13 @@ export function createDraftModelChoice(data: AppData): DraftModelChoice {
     model: () => resolved().model,
     thinking: () => resolved().thinking,
     missing: () => resolved().missing,
+    levelFor: (info) => {
+      const now = resolved().model;
+      const level = resolved().thinking;
+      return now && sameModel(info, selectionOf(now)) && level
+        ? level
+        : rememberedThinking(info, data.settings.values());
+    },
     choose(model, level) {
       setChosen(level === undefined ? { model } : { model, thinking: level });
       if (level !== undefined)

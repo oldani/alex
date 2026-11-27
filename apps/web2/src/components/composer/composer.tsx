@@ -1,0 +1,122 @@
+import { ArrowUp } from "@lucide/solid";
+import type { JSX } from "@solidjs/web";
+import { createSignal, onSettled, Show } from "solid-js";
+import { IconButton } from "@/components/ui/icon-button";
+import { Textarea } from "@/components/ui/textarea";
+import type { GitBranchControl } from "@/state/git-branch-control";
+import type { ModelChoice } from "@/state/model-choice";
+import { BranchPicker } from "./branch-picker";
+import { ModelPicker } from "./model-picker";
+
+export type ComposerProps = {
+  draft: string;
+  onDraftChange: (text: string) => void;
+  placeholder: string;
+  /** Resolves once the message is accepted; a refusal resolves with its message. */
+  send: (
+    text: string,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** "" when Send is allowed. */
+  disabledReason: string;
+  /** Shown under the box. */
+  error?: string | undefined;
+  models: ModelChoice;
+  /** Left of the row under the box, such as the checkout picker. */
+  footerStart?: JSX.Element;
+  /** The right of that row; absent shows nothing. */
+  branch?: GitBranchControl | undefined;
+  /** Runs when the message box gains focus, to read the checkout's git state again. */
+  onFocus?: () => void;
+  ref?: (api: { focus(): void }) => void;
+  class?: string;
+  /** Classes for the box and the row under it, such as first-load motion. */
+  boxClass?: JSX.ClassValue;
+  footerClass?: JSX.ClassValue;
+};
+
+/** The message box, its footer and the row under it. It knows nothing about drafts versus conversations. */
+export function Composer(props: ComposerProps) {
+  let textarea: HTMLTextAreaElement | undefined;
+  const [sending, setSending] = createSignal(false);
+  const blank = () => !props.draft.trim();
+  const blocked = () => blank() || !!props.disabledReason || sending();
+  const send = async () => {
+    if (blocked()) return;
+    setSending(true);
+    try {
+      await props.send(props.draft);
+    } finally {
+      setSending(false);
+    }
+  };
+  onSettled(() => props.ref?.({ focus: () => textarea?.focus() }));
+  return (
+    <div class={["flex flex-col", props.class]}>
+      <div
+        class={[
+          "flex flex-col rounded-4xl border border-input bg-card text-card-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
+          props.boxClass,
+        ]}
+      >
+        <label for="composer-message" class="sr-only">
+          Message
+        </label>
+        <Textarea
+          id="composer-message"
+          ref={(element: HTMLTextAreaElement) => (textarea = element)}
+          bare
+          rows={3}
+          autoResize
+          value={props.draft}
+          onValueChange={(value) => props.onDraftChange(value)}
+          placeholder={props.placeholder}
+          onFocus={() => props.onFocus?.()}
+          onKeyDown={(event: KeyboardEvent) => {
+            if (event.key !== "Enter" || event.shiftKey || event.isComposing)
+              return;
+            if (window.matchMedia("(pointer: coarse)").matches) return;
+            event.preventDefault();
+            void send();
+          }}
+          class="max-h-64 min-h-24 p-4 pb-1.5 leading-6"
+        />
+        <div class="flex items-center gap-1 border-t border-border p-1.25">
+          <span class="flex-1" />
+          <ModelPicker models={props.models} class="min-w-0" />
+          <IconButton
+            label="Send"
+            hint={props.disabledReason || undefined}
+            side="top"
+            focusableWhenDisabled
+            disabled={blocked()}
+            onClick={() => void send()}
+            class="rounded-xl bg-primary text-primary-foreground hover:not-disabled:not-data-disabled:bg-primary/90 hover:not-disabled:not-data-disabled:text-primary-foreground"
+          >
+            <ArrowUp />
+          </IconButton>
+        </div>
+      </div>
+      <Show when={props.error}>
+        <p role="alert" class="mt-2 px-1 text-start text-xs text-destructive">
+          {props.error}
+        </p>
+      </Show>
+      <Show when={props.disabledReason}>
+        <p class="mt-2 px-1 text-start text-xs text-muted-foreground">
+          {props.disabledReason}
+        </p>
+      </Show>
+      <div
+        class={[
+          "mt-2.5 flex min-w-0 items-center justify-between gap-2",
+          props.footerClass,
+        ]}
+      >
+        <span class="flex min-w-0 items-center">{props.footerStart}</span>
+        <Show when={props.branch}>
+          {(branch) => <BranchPicker control={branch()} />}
+        </Show>
+      </div>
+    </div>
+  );
+}

@@ -11,7 +11,7 @@ export function merged<S>(base: JSX.ClassValue, cls: ClassProp<S> | undefined) {
 }
 
 export const floating =
-  "border border-transparent bg-popover text-popover-foreground ring-1 ring-floating-ring";
+  "border border-transparent bg-popover text-start text-popover-foreground ring-1 ring-floating-ring";
 
 export const focusRing =
   "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
