@@ -89,3 +89,6 @@ export function Button(props: ButtonProps) {
     </ButtonPart>
   );
 }
+
+/** A Button with no Reef look, for rows and other controls that draw their own. */
+export const UnstyledButton = ButtonPart;

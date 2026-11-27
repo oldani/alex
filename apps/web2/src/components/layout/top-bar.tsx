@@ -1,0 +1,49 @@
+import { GitCompare, Menu, PanelLeft, PanelRight } from "@lucide/solid";
+import { Show, useContext } from "solid-js";
+import { IconButton } from "@/components/ui/icon-button";
+import { AppStateContext } from "@/state/app-state";
+import { LayoutContext } from "./layout-context";
+
+export function TopBar(props: { title: string }) {
+  const state = useContext(AppStateContext);
+  const layout = useContext(LayoutContext);
+  const changes = () => state.checkout.changes()?.length ?? 0;
+  return (
+    <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">
+      <IconButton
+        id="toggle-sidebar"
+        label="Toggle sidebar"
+        aria-pressed={layout.sidebarOpen() ? "true" : "false"}
+        onClick={() => layout.toggleSidebar()}
+      >
+        <Show when={layout.isPhone()} fallback={<PanelLeft />}>
+          <Menu />
+        </Show>
+      </IconButton>
+      <span class="hidden min-w-0 truncate px-1 text-sm text-subtle-foreground md:inline">
+        {props.title}
+      </span>
+      <span class="flex-1" />
+      <span class="relative inline-flex">
+        <IconButton
+          id="toggle-panel"
+          label="Files and changes"
+          aria-pressed={layout.panelOpen() ? "true" : "false"}
+          onClick={() => layout.togglePanel()}
+        >
+          <Show when={layout.isPhone()} fallback={<PanelRight />}>
+            <GitCompare />
+          </Show>
+        </IconButton>
+        <Show when={layout.isPhone() && changes() > 0}>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs leading-none text-primary-foreground tabular-nums"
+          >
+            {changes()}
+          </span>
+        </Show>
+      </span>
+    </header>
+  );
+}

@@ -10,6 +10,12 @@ import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import { createDraftModelChoice } from "./model-choice";
 
 export type PanelTab = "files" | "changes";
+export type SettingsSection =
+  | "general"
+  | "providers"
+  | "projects"
+  | "worktrees"
+  | "devices";
 export type Checkout = "current" | "worktree";
 
 export type ScreenStore = {
@@ -19,8 +25,13 @@ export type ScreenStore = {
   /** The worktree's base once the owner picked one; until then it follows the checkout's branch. */
   worktreeBase: string | undefined;
   ui: {
+    /** The desktop columns. */
     sidebarOpen: boolean;
     panelOpen: boolean;
+    /** The phone drawer that's open: opening one closes the other. */
+    drawer: "sidebar" | "panel" | null;
+    dialog: "settings" | "add-project" | null;
+    settingsSection: SettingsSection;
     tab: PanelTab;
     sections: Record<
       "working" | "settled" | "staged" | "unstaged" | "commits",
@@ -91,6 +102,9 @@ export function createAppState(
     ui: {
       sidebarOpen: true,
       panelOpen: true,
+      drawer: null,
+      dialog: null,
+      settingsSection: "general",
       tab: "changes",
       sections: {
         working: true,
@@ -184,9 +198,33 @@ export function createAppState(
     return "";
   });
 
+  let composer: { focus(): void } | undefined;
+
   return {
     data,
     toaster,
+    registerComposer(api: { focus(): void } | undefined) {
+      composer = api;
+    },
+    focusComposer: () => queueMicrotask(() => composer?.focus()),
+    openSettings(section: SettingsSection = "general") {
+      setStore((s) => {
+        s.ui.dialog = "settings";
+        s.ui.settingsSection = section;
+        s.ui.drawer = null;
+      });
+    },
+    openAddProject() {
+      setStore((s) => {
+        s.ui.dialog = "add-project";
+        s.ui.drawer = null;
+      });
+    },
+    closeDialog() {
+      setStore((s) => {
+        s.ui.dialog = null;
+      });
+    },
     store,
     setStore,
     now,
