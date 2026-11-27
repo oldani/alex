@@ -149,9 +149,9 @@ const INDEX_CSS = sides([
 const PALETTE = [
   "/** Reef: Tide’s blue family, flat and flush. */",
   "export const reef = {",
-  '  background: "#0a0f1d",',
-  '  sidebar: "#0c1222",',
-  '  accent: "#5b8cff",',
+  '  background: "oklch(0.16 0.03 265)",',
+  '  sidebar: "oklch(0.18 0.03 265)",',
+  '  accent: "oklch(0.66 0.19 262)",',
   "} as const;",
   "",
 ].join("\n");

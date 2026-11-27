@@ -35,7 +35,9 @@ export function DevicesSettings() {
   const lastUse = (device: DeviceInfo) =>
     device.id === devices.current()
       ? "This device"
-      : `Last used ${age(device.lastUsed, state.now())} ago`;
+      : age(device.lastUsed, state.now()) === "now"
+        ? "Used just now"
+        : `Last used ${age(device.lastUsed, state.now())} ago`;
   return (
     <>
       <SettingGroup title="Signed in" description="Tap a device to rename it.">

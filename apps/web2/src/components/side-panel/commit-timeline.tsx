@@ -11,6 +11,7 @@ import {
 import { UnstyledButton } from "@/components/ui/button";
 import { AppStateContext } from "@/state/app-state";
 import { age } from "@/lib/time";
+import { shortHash } from "@/state/git-branch-control";
 import { PanelContext } from "./panel-context";
 
 const PAGE = 50;
@@ -98,7 +99,9 @@ export function CommitTimeline() {
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-sm">{commit().subject}</span>
                   <span class="truncate text-xs text-muted-foreground">
-                    <span class="font-mono tabular-nums">{commit().short}</span>
+                    <span class="font-mono tabular-nums">
+                      {shortHash(commit().hash)}
+                    </span>
                     {" · "}
                     {commit().author}
                     {" · "}

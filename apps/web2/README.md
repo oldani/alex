@@ -22,6 +22,29 @@ Run them from the repository root:
 `npm run build`, `npm run typecheck` and `npm test` at the root leave web2
 out, so a web2 problem never blocks an Alex update.
 
+## Run against your backend
+
+Alex keeps serving `apps/web`. web2 runs its own server on loopback and
+proxies the backend's endpoints, so the browser sees one origin:
+
+1. Start Alex as usual (`npm start`), on `http://127.0.0.1:3000` by default.
+   Set `ALEX_BACKEND_URL` when it runs elsewhere.
+2. Run `npm run web2 -- dev` (or `npm run web2 -- build && npm run web2 --
+   preview`). Both listen on `127.0.0.1:3001` only: the proxy speaks for the
+   owner, so it never listens on another interface.
+3. Sign in with `npm run owner-link -- http://127.0.0.1:3001`. The link opens
+   `/owner#…` on web2's origin and the proxy forwards it. The owner cookie is
+   scoped to the host, so it works on web2's port too.
+
+The proxy sends `/chord` (a WebSocket), `/owner` and `/signin` to the
+backend. It rewrites `Origin` to the backend's own, on requests and on
+socket upgrades, because the backend refuses requests from other origins,
+and it adds no `X-Forwarded-*` headers, which the backend refuses on
+loopback unless a relay vouches for them.
+
+`npm run web2 -- dev --mode fixtures` runs with no backend, on the
+prototype's data.
+
 ## Layout
 
 - `src/components/ui/`: Reef's design-system layer, one styled wrapper per
