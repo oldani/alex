@@ -11,12 +11,7 @@ export { Tabs, TabsPanel };
 
 export function TabsList(props: ComponentProps<typeof TabsListPart>) {
   const rest = omit(props, "class");
-  return (
-    <TabsListPart
-      {...rest}
-      class={merged("flex items-stretch gap-4", props.class)}
-    />
-  );
+  return <TabsListPart {...rest} class={merged("flex", props.class)} />;
 }
 
 /** A tab with the 2px `ring` indicator under it. Switching never animates. */

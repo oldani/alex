@@ -55,7 +55,10 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
       <Show when={props.tabs}>
-        <TabsList aria-label="Files and changes" class="h-full">
+        <TabsList
+          aria-label="Files and changes"
+          class="h-full items-stretch gap-4"
+        >
           <TabsTab value="files">Files</TabsTab>
           <TabsTab value="changes">
             Changes

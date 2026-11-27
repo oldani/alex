@@ -47,6 +47,7 @@ export function AddProjectDialog() {
     <Dialog
       open={state.store.ui.dialog === "add-project"}
       controller={dialog}
+      instant={state.store.ui.dialogInstant}
       onOpenChange={(open) => {
         if (open) return;
         state.closeDialog();

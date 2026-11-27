@@ -52,6 +52,8 @@ export function createFixtureData(
   ): (...args: A) => Promise<R> {
     return async (...args: A) => {
       log.set(name, [...(log.get(name) ?? []), args]);
+      // A server answers later, outside the caller's transaction.
+      await Promise.resolve();
       const handler = handlers.get(name) as
         | ((...args: A) => R | Promise<R>)
         | undefined;

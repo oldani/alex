@@ -24,11 +24,14 @@ export const dialogMotion = [
 export const backdrop =
   "fixed inset-0 bg-overlay transition-opacity duration-250 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 data-instant:transition-none";
 
-export function Dialog(props: ComponentProps<typeof DialogRoot>) {
+/** `instant`: the caller opened it from the keyboard (a shortcut), so it doesn't animate. */
+export function Dialog(
+  props: ComponentProps<typeof DialogRoot> & { instant?: boolean },
+) {
   const motion = createInstant();
-  const rest = omit(props, "onOpenChange");
+  const rest = omit(props, "onOpenChange", "instant");
   return (
-    <InstantContext value={motion.instant}>
+    <InstantContext value={() => !!props.instant || motion.instant()}>
       <DialogRoot {...rest} onOpenChange={motion.track(props.onOpenChange)} />
     </InstantContext>
   );

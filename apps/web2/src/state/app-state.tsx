@@ -31,6 +31,8 @@ export type ScreenStore = {
     /** The phone drawer that's open: opening one closes the other. */
     drawer: "sidebar" | "panel" | null;
     dialog: "settings" | "add-project" | null;
+    /** Opened from the keyboard: it doesn't animate. */
+    dialogInstant: boolean;
     settingsSection: SettingsSection;
     tab: PanelTab;
     sections: Record<
@@ -104,6 +106,7 @@ export function createAppState(
       panelOpen: true,
       drawer: null,
       dialog: null,
+      dialogInstant: false,
       settingsSection: "general",
       tab: "changes",
       sections: {
@@ -199,9 +202,13 @@ export function createAppState(
   });
 
   let composer: { focus(): void } | undefined;
-  const openSettings = (section: SettingsSection = "general") =>
+  const openSettings = (
+    section: SettingsSection = "general",
+    options: { instant?: boolean } = {},
+  ) =>
     setStore((s) => {
       s.ui.dialog = "settings";
+      s.ui.dialogInstant = !!options.instant;
       s.ui.settingsSection = section;
       s.ui.drawer = null;
     });
@@ -215,9 +222,10 @@ export function createAppState(
     },
     focusComposer: () => queueMicrotask(() => composer?.focus()),
     openSettings,
-    openAddProject() {
+    openAddProject(options: { instant?: boolean } = {}) {
       setStore((s) => {
         s.ui.dialog = "add-project";
+        s.ui.dialogInstant = !!options.instant;
         s.ui.drawer = null;
       });
     },

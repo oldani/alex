@@ -2,6 +2,7 @@ import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { ConversationSidebar } from "@/components/sidebar/conversation-sidebar";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import {
@@ -79,11 +80,11 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const title = () =>
     conversationId() ? (row()?.title ?? "") : "New conversation";
   const resizer = createResizableController();
-  useShortcut("mod+,", () => state.openSettings(), {
+  useShortcut("mod+,", () => state.openSettings("general", { instant: true }), {
     description: "Open Settings",
     allowInInput: true,
   });
-  useShortcut("mod+shift+n", () => state.openAddProject(), {
+  useShortcut("mod+shift+n", () => state.openAddProject({ instant: true }), {
     description: "Add project",
     allowInInput: true,
   });
@@ -172,6 +173,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
           </Show>
         </div>
         <AddProjectDialog />
+        <SettingsDialog />
         <ConnectionBanner />
         <ToastRegion toaster={state.toaster} />
       </AppStateContext>

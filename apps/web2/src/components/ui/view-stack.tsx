@@ -162,6 +162,8 @@ export function ViewStack<V>(props: {
 /** One stacked view: Back, its title (truncated from the start), its actions and Close, then its body. */
 export function ViewPage(props: {
   title: JSX.Element;
+  /** Machine values (paths, SHAs) use mono; names don't. */
+  mono?: boolean;
   actions?: JSX.Element;
   children: JSX.Element;
   class?: string;
@@ -185,7 +187,12 @@ export function ViewPage(props: {
         >
           <ArrowLeft />
         </IconButton>
-        <h2 class="min-w-0 flex-1 truncate-start px-1 font-mono text-xs font-medium text-foreground">
+        <h2
+          class={[
+            "min-w-0 flex-1 truncate-start px-1 font-medium text-foreground",
+            props.mono === false ? "text-sm" : "font-mono text-xs",
+          ]}
+        >
           <bdi>{props.title}</bdi>
         </h2>
         <div class="flex shrink-0 items-center gap-0.5">{props.actions}</div>

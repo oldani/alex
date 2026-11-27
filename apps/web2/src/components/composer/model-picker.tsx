@@ -37,7 +37,14 @@ export const levelText = (info: ModelInfo, level: ThinkingLevel | null) =>
       : level;
 
 /** The model and thinking level, picked from a searchable list grouped by provider; ←/→ change the level. */
-export function ModelPicker(props: { models: ModelChoice; class?: string }) {
+export function ModelPicker(props: {
+  models: ModelChoice;
+  /** The name before the choice, like "Model: Claude Opus 5.5 high". */
+  name?: string;
+  placeholder?: string;
+  side?: "top" | "bottom";
+  class?: string;
+}) {
   const [open, setOpen] = createSignal(false);
   const [highlight, setHighlight] = createSignal<string | null>(null);
   const [query, setQuery] = createSignal("");
@@ -83,9 +90,10 @@ export function ModelPicker(props: { models: ModelChoice; class?: string }) {
   };
   const label = () => {
     const info = current();
-    if (!info) return "Model: Choose a model";
+    const name = props.name ?? "Model";
+    if (!info) return `${name}: ${props.placeholder ?? "Choose a model"}`;
     const level = levelText(info, props.models.thinking());
-    return `Model: ${info.name}${level ? ` ${level}` : ""}`;
+    return `${name}: ${info.name}${level ? ` ${level}` : ""}`;
   };
 
   return (
@@ -111,7 +119,10 @@ export function ModelPicker(props: { models: ModelChoice; class?: string }) {
           props.class,
         ]}
       >
-        <Show when={current()} fallback={<span>Choose a model</span>}>
+        <Show
+          when={current()}
+          fallback={<span>{props.placeholder ?? "Choose a model"}</span>}
+        >
           {(info) => (
             <>
               <span class="truncate">{info().name}</span>
@@ -127,7 +138,11 @@ export function ModelPicker(props: { models: ModelChoice; class?: string }) {
         </Show>
         <ChevronsUpDown size={12} strokeWidth={2} class="shrink-0" />
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" class="flex w-80 flex-col p-0">
+      <PopoverContent
+        side={props.side ?? "top"}
+        align="end"
+        class="flex w-80 flex-col p-0"
+      >
         <PopoverTitle class="sr-only">Model</PopoverTitle>
         <Show
           when={(props.models.models()?.length ?? 1) > 0}
