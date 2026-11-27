@@ -9,19 +9,22 @@
   "workspaces": [
     "apps/backend",
     "apps/web",
+    "apps/web2",
     "packages/*"
   ],
   "scripts": {
     "voice:try": "npm run voice:try -w @alex/backend --",
-    "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces",
+    "build": "npm run build -w @alex/web --if-present",
+    "typecheck": "npm run typecheck -w @alex/app -w @alex/backend -w @alex/web",
     "lint": "oxlint --ignore-path .gitignore",
     "format": "npm run lint -- --fix && oxfmt --write",
     "format:check": "oxfmt --check && npm run lint",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test -w @alex/backend -w @alex/web",
     "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend",
-    "owner-link": "npm exec -w @alex/backend -- tsx --env-file-if-exists=.env scripts/owner-link.ts"
+    "owner-link": "npm exec -w @alex/backend -- tsx --env-file-if-exists=.env scripts/owner-link.ts",
+    "web2": "npm run -w @alex/web2",
+    "web2:check": "npm run typecheck -w @alex/web2 && npm run test -w @alex/web2 && npm run build -w @alex/web2"
   },
   "devDependencies": {
     "eslint-plugin-solid": "0.20.0",

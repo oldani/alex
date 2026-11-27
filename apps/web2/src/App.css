@@ -1,1 +1,145 @@
+@layer ui-sdk;
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  --color-background: #0a0f1d;
+  --color-foreground: #e8edff;
+  --color-card: #10172a;
+  --color-card-foreground: #e8edff;
+  --color-popover: #10172a;
+  --color-popover-foreground: #e8edff;
+  --color-primary: #3a68e8;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #161e35;
+  --color-secondary-foreground: #e8edff;
+  --color-muted: #161e35;
+  --color-muted-foreground: #8391b9;
+  --color-accent: #151c30;
+  --color-accent-foreground: #e8edff;
+  --color-destructive: #ff8a9a;
+  --color-border: #161e35;
+  --color-input: #566394;
+  --color-ring: #5b8cff;
+  --color-sidebar: #0c1222;
+  --color-sidebar-foreground: #e8edff;
+  --color-sidebar-primary: #3a68e8;
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: #161d32;
+  --color-sidebar-accent-foreground: #e8edff;
+  --color-sidebar-border: #161e35;
+  --color-sidebar-ring: #5b8cff;
+  --color-chart-1: #5b8cff;
+  --color-chart-2: #8aadff;
+  --color-chart-3: #6ee7a8;
+  --color-chart-4: #ffb86b;
+  --color-chart-5: #ff8a9a;
+  --color-subtle-foreground: #aeb8d8;
+  --color-faint: #3d4870;
+  --color-link: #8aadff;
+  --color-selection: #172341;
+  --color-attention: #ffb86b;
+  --color-attention-muted: #2e292c;
+  --color-added: #6ee7a8;
+  --color-added-muted: #0f1b22;
+  --color-removed: #ff8a9a;
+  --color-removed-muted: #191521;
+  --color-modified: #ffb86b;
+  --color-code: #080c18;
+  --color-overlay: rgba(3, 5, 12, 0.66);
+  --color-floating-ring: rgba(255, 255, 255, 0.08);
+  --color-syntax-keyword: #8aadff;
+  --color-syntax-string: #9fdcb8;
+  --color-syntax-variable: #ffc58f;
+  --color-syntax-comment: #6c7aa3;
+
+  --radius: 0.25rem;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-swap: cubic-bezier(0.2, 0, 0, 1);
+
+  --animate-pulse: pulse 2s ease-in-out infinite;
+  --animate-spin: spin 1s linear infinite;
+}
+
+@utility transition-hover {
+  transition-property: background-color, color;
+  transition-duration: 150ms;
+  transition-timing-function: ease;
+}
+
+@utility transition-press {
+  transition-property: scale, background-color, color;
+  transition-duration: 160ms, 150ms, 150ms;
+  transition-timing-function: var(--ease-out), ease, ease;
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility ps-safe {
+  padding-inline-start: env(safe-area-inset-left);
+}
+@utility pe-safe {
+  padding-inline-end: env(safe-area-inset-right);
+}
+
+/* Truncates from the start, for paths: pair it with <bdi> around the text. */
+@utility truncate-start {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+  }
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background-color: var(--color-selection);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="tooltip-content"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="dialog-backdrop"],
+  [data-slot="alert-dialog-backdrop"],
+  [data-slot="toast"] {
+    transition-property: opacity !important;
+    transition-duration: 200ms !important;
+    transition-timing-function: ease !important;
+    scale: none !important;
+    translate: none !important;
+  }
+}

@@ -12,14 +12,18 @@ from the repository root.
 | `npm start`                      | Runs the backend under its supervisor and serves the built web app |
 | `npm run owner-link -- [origin]` | Creates a one-time link for `origin`, the public URL, or loopback  |
 | `npm test`                       | Runs the backend and web tests                                     |
-| `npm run typecheck`              | Type-checks all workspaces                                         |
+| `npm run typecheck`              | Type-checks the app, backend, and web workspaces                   |
+| `npm run web2 -- dev`            | Runs web2, the Solid interface, on `127.0.0.1:3001`                |
+| `npm run web2:check`             | Type-checks, tests, and builds web2                                |
 | `npm run lint`                   | Lints JS and TypeScript with Oxlint                                |
 | `npm run format`                 | Applies safe lint fixes and formats with Oxfmt                     |
 | `npm run format:check`           | Checks formatting and lint                                         |
 
-The root configs also cover `apps/web2`, the standalone Solid prototype,
-and apply Solid's v2 lint rules to its source. Its pnpm install and build
-are separate from Alex's npm workspaces. Oxlint checks backend plugin import
+`apps/web2` (`@alex/web2`) is an npm workspace, but `build`, `typecheck`, and
+`test` leave it out, so a web2 problem never blocks an update or
+`apply_changes`. Alex doesn't serve it: run it with `npm run web2 -- dev` and
+check it with `npm run web2:check`. The root configs cover its source and apply
+Solid's v2 lint rules to it. Oxlint checks backend plugin import
 boundaries and the React app's hooks and JSX accessibility. Oxfmt formats
 CSS, JSON, and Markdown; Oxlint does not lint those formats. Both tools skip
 vendored and generated sources.

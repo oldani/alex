@@ -1,59 +1,45 @@
-## Solid `with-tailwindcss` template
+# web2
 
-This is `basic` plus [Tailwind CSS](https://tailwindcss.com) v4 — same routes, same demo, same tests; the pages are restyled with utility classes and `src/App.css` shrinks to one line. The diff against `basic` is the documentation of what Tailwind changes.
+A second Alex interface, built in Solid 2 with ui-sdk and Pierre, styled to
+[`DESIGN.md`](../../DESIGN.md) (Reef). It is growing toward feature parity
+with `apps/web`. Alex keeps serving `apps/web`; web2 runs on its own server
+and talks to the same backend over Chord.
 
-**Deployment contract** (inherited from `basic`): zero server dependencies — `vite build` emits a purely static site; deploy `dist/client` anywhere. No server, no `start` script: Node hosts that run `npm start` after building (Firebase App Hosting, most buildpacks) need either the platform's static product or the SSR flip — see `basic`'s README.
+Read [`AGENTS.md`](AGENTS.md) (the Solid 2 primer) before you change code.
 
-## How Tailwind fits this stack
+## Commands
 
-- The `tailwindcss()` Vite plugin (from `@tailwindcss/vite`, registered in `vite.config.ts`) scans your source files for class names and generates exactly that CSS. There is no `tailwind.config.js` — v4 is configured in CSS, and the default setup needs none.
-- `src/App.css` is the stylesheet: `@import 'tailwindcss';` pulls in the preflight reset and the generated utilities. It stays imported by `src/App.tsx`, so it flows into the prerendered document shell exactly like any app CSS — nothing about the turnkey setup changes.
-- Element defaults are reset by preflight, so styling lives in `class` attributes (see the restyled pages under `src/routes`); site-wide element rules can be added back in `src/App.css` with `@layer base`.
-- If a class name doesn't apply, it usually wasn't seen by the scanner: class names must appear as complete strings in source (no runtime string-building).
+Run them from the repository root:
 
-Everything else — file-system routing, data loading, testing, the one-boolean `ssr: true` flip — is `basic`; see its README.
+| Command                               | What it does                                       |
+| ------------------------------------- | -------------------------------------------------- |
+| `npm run web2 -- dev`                 | Dev server on `http://127.0.0.1:3001`              |
+| `npm run web2 -- dev --mode fixtures` | The same, against fixture data, with no backend    |
+| `npm run web2 -- build`               | Type-checks and builds `dist/client`               |
+| `npm run web2 -- preview`             | Serves the build on port 3001, with the same proxy |
+| `npm run web2:check`                  | Type-check, tests and build                        |
 
-## Usage
+`npm run build`, `npm run typecheck` and `npm test` at the root leave web2
+out, so a web2 problem never blocks an Alex update.
 
-Those templates dependencies are maintained via [pnpm](https://pnpm.io) via `pnpm up -Lri`.
+## Layout
 
-This is the reason you see a `pnpm-lock.yaml`. That being said, any package manager will work. This file can be safely be removed once you clone a template.
+- `src/components/ui/`: Reef's design-system layer, one styled wrapper per
+  ui-sdk component. UI only: it imports nothing from `data/`, `state/`,
+  `lib/chord/` or another component group.
+- `src/components/<group>/`: app components that change together for one
+  part of the screen.
+- `src/data/`: the `AppData` seam, over Chord or over fixtures.
+- `src/state/`: screen state and the memos derived from it.
+- `src/lib/chord/`: the connection and the Chord primitives.
 
-```bash
-$ npm install # or pnpm install or yarn install
-```
+Nothing is persisted in the browser. The only exception is a
+`sessionStorage` flag that keeps the contract-mismatch reload from looping.
 
-### Learn more on the [Solid Website](https://solidjs.com) and come chat with us on our [Discord](https://discord.com/invite/solidjs)
+## Not yet
 
-## Available Scripts
+These need backend work first, so nothing for them is built:
 
-Use the repository root for lint and formatting. Run `npm ci` there,
-then `npm run lint -- apps/web2/src` for just the Solid app. The shared config
-applies the Solid v2 lint preset to this app's source.
-
-In the project directory, you can run:
-
-### `npm run dev`
-
-Runs the app in the development mode.<br>
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
-
-The page will reload if you make edits.<br>
-
-### `npm run build`
-
-Builds the static production site to `dist/client`, routes code-split, CSS pruned to the classes actually used.
-
-### `npm run serve`
-
-Serves the production build locally.
-
-### `npm test`
-
-Runs the test suite.
-
-## Deployment
-
-Deploy the `dist/client` folder to any static host provider (netlify, surge, now, etc.)
-
-## This project was created with the [Solid CLI](https://github.com/solidjs-community/solid-cli)
+- `+/−` line counts on changes
+- ahead/behind, with push and pull
+- voice mode (dictation over `/voice`)

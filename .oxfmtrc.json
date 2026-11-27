@@ -10,6 +10,7 @@
   "useTabs": false,
   "sortPackageJson": false,
   "ignorePatterns": [
+    ".agents/**",
     "**/package-lock.json",
     "**/pnpm-lock.yaml",
     "apps/web/src/components/ui/**",
