@@ -32,7 +32,7 @@ type Screen = {
   panelOpen: boolean;
   /** The phone drawer that's open: opening one closes the other. */
   drawer: "sidebar" | "panel" | null;
-  dialog: "settings" | "add-project" | null;
+  dialog: "settings" | "add-project" | "branches" | null;
   /** Opened from the keyboard: it doesn't animate. */
   dialogInstant: boolean;
   settingsSection: SettingsSection;
@@ -208,6 +208,14 @@ export function createAppState(
       openAddProject(options: { instant?: boolean } = {}) {
         setScreen((s) => {
           s.dialog = "add-project";
+          s.dialogInstant = !!options.instant;
+          s.drawer = null;
+        });
+      },
+      /** The open conversation's branch tree. */
+      openBranches(options: { instant?: boolean } = {}) {
+        setScreen((s) => {
+          s.dialog = "branches";
           s.dialogInstant = !!options.instant;
           s.drawer = null;
         });

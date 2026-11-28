@@ -1,12 +1,15 @@
 import { GitCompare, Menu, PanelLeft, PanelRight } from "@lucide/solid";
-import { Show, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { children, Show, useContext } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
 import { AppStateContext } from "@/state/app-state";
 import { LayoutContext } from "./layout-context";
 
-export function TopBar(props: { title: string }) {
+/** `children` replace the title, such as an open conversation's header. */
+export function TopBar(props: { title: string; children?: JSX.Element }) {
   const state = useContext(AppStateContext);
   const layout = useContext(LayoutContext);
+  const header = children(() => props.children);
   const changes = () => state.checkout.changes()?.length ?? 0;
   return (
     <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">
@@ -20,10 +23,19 @@ export function TopBar(props: { title: string }) {
           <Menu />
         </Show>
       </IconButton>
-      <span class="hidden min-w-0 truncate px-1 text-sm text-subtle-foreground md:inline">
-        {props.title}
-      </span>
-      <span class="flex-1" />
+      <Show
+        when={header()}
+        fallback={
+          <>
+            <span class="hidden min-w-0 truncate px-1 text-sm text-subtle-foreground md:inline">
+              {props.title}
+            </span>
+            <span class="flex-1" />
+          </>
+        }
+      >
+        {header()}
+      </Show>
       <span class="relative inline-flex">
         <IconButton
           id="toggle-panel"

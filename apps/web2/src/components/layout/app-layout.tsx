@@ -2,6 +2,8 @@ import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
+import { BranchTreeDialog } from "@/components/conversation/branch-tree-dialog";
+import { ConversationHeader } from "@/components/conversation/conversation-header";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { ConversationSidebar } from "@/components/sidebar/conversation-sidebar";
 import {
@@ -164,7 +166,11 @@ export function AppLayout(props: { children?: JSX.Element }) {
             </Show>
             <Resizable controller={resizer} class="flex min-w-0 flex-1">
               <ResizablePanel id="main" class="flex min-w-0 flex-col">
-                <TopBar title={title()} />
+                <TopBar title={title()}>
+                  <Show when={conversationId()}>
+                    <ConversationHeader />
+                  </Show>
+                </TopBar>
                 <main class="flex min-h-0 flex-1 flex-col">
                   {props.children}
                 </main>
@@ -211,6 +217,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
           </div>
           <AddProjectDialog />
           <SettingsDialog />
+          <BranchTreeDialog />
           <ConnectionBanner />
           <ToastRegion toaster={state.toaster} />
         </ConversationContext>

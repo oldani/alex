@@ -1,0 +1,223 @@
+import {
+  Archive,
+  ArchiveRestore,
+  Ellipsis,
+  GitBranch,
+  ListTree,
+  Pencil,
+} from "@lucide/solid";
+import { createSignal, Show, useContext } from "solid-js";
+import { Button, buttonClass } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { Input } from "@/components/ui/input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { AppStateContext } from "@/state/app-state";
+import { ConversationContext } from "@/state/conversation";
+import { CopyButton } from "./copy-button";
+
+function Title() {
+  const conversation = useContext(ConversationContext);
+  const [editing, setEditing] = createSignal(false);
+  const [title, setTitle] = createSignal("");
+  const current = () =>
+    conversation.row()?.title ?? conversation.chat.meta()?.title ?? "";
+  let done = false;
+  const commit = () => {
+    if (done) return;
+    done = true;
+    const next = title().trim();
+    if (next && next !== current()) void conversation.rename(next);
+    setEditing(false);
+  };
+  return (
+    <Show
+      when={editing()}
+      fallback={
+        <button
+          type="button"
+          title="Rename conversation"
+          onClick={() => {
+            done = false;
+            setTitle(current());
+            setEditing(true);
+          }}
+          class="min-w-0 cursor-default truncate rounded-xl px-1 text-sm text-subtle-foreground outline-none transition-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 max-md:hidden"
+        >
+          {current()}
+        </button>
+      }
+    >
+      <Input
+        aria-label="Conversation title"
+        ref={(element: HTMLInputElement) =>
+          queueMicrotask(() => {
+            element.focus();
+            element.select();
+          })
+        }
+        maxlength={160}
+        value={title()}
+        onValueChange={(value: string) => setTitle(value)}
+        onBlur={commit}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            done = true;
+            setEditing(false);
+          }
+        }}
+        class="h-7 max-w-80 min-w-24"
+      />
+    </Show>
+  );
+}
+
+/** The conversation's worktree: its git branch, or why it's gone, with its path and a way to manage it. */
+function WorktreeChip() {
+  const state = useContext(AppStateContext);
+  const conversation = useContext(ConversationContext);
+  return (
+    <Show when={conversation.worktree()}>
+      {(worktree) => {
+        const gone = () =>
+          worktree().state === "removed"
+            ? "Worktree removed"
+            : worktree().missing
+              ? "Worktree folder not found"
+              : "";
+        return (
+          <Popover>
+            <PopoverTrigger
+              aria-label={
+                gone()
+                  ? `${gone()}, git branch ${worktree().branch}`
+                  : `Worktree on git branch ${worktree().branch}`
+              }
+              class={[
+                buttonClass({
+                  variant: "ghost",
+                  size: "sm",
+                  iconSide: "start",
+                }),
+                "max-w-48 min-w-0 shrink font-normal text-muted-foreground",
+              ]}
+            >
+              <GitBranch size={16} strokeWidth={2} absoluteStrokeWidth />
+              <span class="truncate font-mono text-xs">
+                {gone() || worktree().branch}
+              </span>
+            </PopoverTrigger>
+            <PopoverContent align="start" class="flex w-80 flex-col gap-2 p-4">
+              <PopoverTitle class="text-base leading-none font-medium">
+                {gone() || "This conversation works in its own worktree"}
+              </PopoverTitle>
+              <p class="text-xs text-muted-foreground">
+                Git branch{" "}
+                <span class="font-mono text-subtle-foreground">
+                  {worktree().branch}
+                </span>
+                , from{" "}
+                <span class="font-mono text-subtle-foreground">
+                  {worktree().base}
+                </span>
+              </p>
+              <p class="flex items-center gap-1 font-mono text-xs break-all text-subtle-foreground">
+                <span class="min-w-0 flex-1">{worktree().displayPath}</span>
+                <Show when={!gone()}>
+                  <CopyButton text={worktree().path} label="Copy path" />
+                </Show>
+              </p>
+              <Button
+                size="sm"
+                class="self-start"
+                onClick={() => state.dialogs.openSettings("worktrees")}
+              >
+                Manage worktrees
+              </Button>
+            </PopoverContent>
+          </Popover>
+        );
+      }}
+    </Show>
+  );
+}
+
+/** The top bar on `/c/:id`: the title (press to rename), the worktree, and the conversation's actions. */
+export function ConversationHeader() {
+  const state = useContext(AppStateContext);
+  const conversation = useContext(ConversationContext);
+  let title: HTMLDivElement | undefined;
+  const branches = () => conversation.chat.branches()?.branches.length ?? 1;
+  return (
+    <>
+      <div
+        ref={(element) => (title = element)}
+        class="flex min-w-0 flex-1 items-center gap-1"
+      >
+        <Title />
+        <WorktreeChip />
+      </div>
+      <span class="relative inline-flex">
+        <IconButton
+          label={branches() >= 2 ? `Branches, ${branches()}` : "Branches"}
+          onClick={() => state.dialogs.openBranches()}
+        >
+          <ListTree />
+        </IconButton>
+        <Show when={branches() >= 2}>
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs leading-none text-primary-foreground tabular-nums"
+          >
+            {branches() > 99 ? "99+" : branches()}
+          </span>
+        </Show>
+      </span>
+      <Menu
+        onAction={(value) => {
+          if (value === "rename")
+            title?.querySelector<HTMLButtonElement>("button")?.click();
+          if (value === "settle")
+            void conversation.setSettled(!conversation.settled());
+        }}
+      >
+        <IconButton
+          label="More actions"
+          as={(props) => <MenuTrigger {...props} />}
+        >
+          <Ellipsis />
+        </IconButton>
+        <MenuContent align="end">
+          <MenuItem value="rename">
+            <Pencil class="text-muted-foreground" />
+            Rename
+          </MenuItem>
+          <MenuItem value="settle">
+            <Show
+              when={conversation.settled()}
+              fallback={
+                <>
+                  <Archive class="text-muted-foreground" />
+                  Settle
+                </>
+              }
+            >
+              <ArchiveRestore class="text-muted-foreground" />
+              Reopen
+            </Show>
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </>
+  );
+}

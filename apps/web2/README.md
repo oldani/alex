@@ -94,6 +94,10 @@ Rules that are easy to break:
   devices: a newer draft replaces it unless it has unsaved typing.
 - The model picker changes the conversation's model with `Chat.configure`.
 - The composer shows no context, cost or usage limits.
+- The top bar holds the conversation's header: its title (press to rename),
+  its worktree (branch, path, Manage worktrees), Branches, which lists every
+  branch's messages and continues from the one picked, and a menu with
+  Rename and Settle or Reopen.
 
 Nothing is persisted in the browser. The only exception is a
 `sessionStorage` flag that keeps the contract-mismatch reload from looping.
