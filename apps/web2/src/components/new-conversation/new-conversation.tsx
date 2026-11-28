@@ -1,5 +1,5 @@
 import type { CreateInput } from "@plugins/conversations/contract";
-import { createMemo, onSettled, Show, useContext } from "solid-js";
+import { createMemo, flush, onSettled, Show, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { createStart, WORKTREE_CODES } from "@/data/start";
 import { uuidv7 } from "@/lib/ids";
@@ -83,6 +83,8 @@ export function NewConversation() {
       s.worktreeBase = undefined;
     });
     state.setErrors(() => ({ send: "", worktree: "" }));
+    // Show the cleared box now: the start's transaction would hold these writes until it settles.
+    flush();
     const result = await start(input);
     if (result.ok) {
       if (p) void data.projects.touch(p.id).catch(() => {});
@@ -90,7 +92,8 @@ export function NewConversation() {
       return { ok: true as const };
     }
     setStore((s) => {
-      if (!s.draft) s.draft = text;
+      // Keep what was typed meanwhile, after the refused text.
+      s.draft = s.draft.trim() ? `${text}\n\n${s.draft}` : text;
       if (worktree) {
         s.checkout = "worktree";
         s.worktreeBase = worktree.base;

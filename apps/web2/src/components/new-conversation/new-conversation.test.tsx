@@ -104,19 +104,31 @@ describe("the new-conversation screen", () => {
     expect(sendButton()).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("a refused start puts the text back with the server's message", async () => {
+  test("a refused start puts the text back, before anything typed since, with the server's message", async () => {
     const { fx } = renderApp();
-    fx.answer("starts.create", () => {
-      throw new PluginError("project_missing", "The project folder is gone.");
-    });
+    let refuse!: () => void;
+    fx.answer(
+      "starts.create",
+      () =>
+        new Promise((_, reject) => {
+          refuse = () =>
+            reject(
+              new PluginError("project_missing", "The project folder is gone."),
+            );
+        }),
+    );
     const user = userEvent.setup();
     await screen.findByRole("button", { name: /^Model: Claude Opus 5.5/ });
     await user.click(message());
     await user.keyboard("Fix the build{Enter}");
+    await waitFor(() => expect(fx.calls("starts.create")).toHaveLength(1));
+    expect(message().value).toBe("");
+    await user.keyboard("And the tests");
+    refuse();
     expect(
       await screen.findByText("The project folder is gone."),
     ).toBeInTheDocument();
-    expect(message().value).toBe("Fix the build");
+    expect(message().value).toBe("Fix the build\n\nAnd the tests");
   });
 
   test("a lost answer is asked again with the same IDs once the connection is back", async () => {
