@@ -5,6 +5,7 @@ import type {
   Stage,
   WorkingChange,
 } from "@plugins/files/contract";
+import type { TargetInput } from "@plugins/reviews/contract";
 import { createContext } from "solid-js";
 import type { ViewStackController } from "@/components/ui/view-stack";
 import type { CheckoutFiles } from "@/data/checkout";
@@ -34,6 +35,8 @@ export type Panel = {
     commit(hash: string): Promise<CommitDetail>;
   };
   toast(message: string): void;
+  /** Starts a review of this folder in the right column; absent where none can start (a preview, a review). */
+  review?: ((target: TargetInput) => void) | undefined;
 };
 
 export const PanelContext = createContext<Panel>();

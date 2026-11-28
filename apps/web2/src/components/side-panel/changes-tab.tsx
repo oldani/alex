@@ -1,4 +1,4 @@
-import { Check, Minus, Plus, Undo2 } from "@lucide/solid";
+import { Check, Minus, Plus, ScanSearch, Undo2 } from "@lucide/solid";
 import type { WorkingChange } from "@plugins/files/contract";
 import { createMemo, For, Show, useContext } from "solid-js";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -156,6 +156,17 @@ export function ChangesTab() {
             onOpenChange={setSection("unstaged")}
             actions={
               <>
+                <Show when={panel.review}>
+                  {(review) => (
+                    <IconButton
+                      label="Review uncommitted changes"
+                      size="xs"
+                      onClick={() => review()({ kind: "uncommitted" })}
+                    >
+                      <ScanSearch />
+                    </IconButton>
+                  )}
+                </Show>
                 <Show when={discardable().length > 0}>
                   <IconButton
                     label={`Discard all${shown()} changes`}

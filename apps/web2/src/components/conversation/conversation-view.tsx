@@ -9,6 +9,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { textOf } from "@/state/transcript";
+import { LayoutContext } from "@/components/layout/layout-context";
+import { ReviewBar } from "@/components/reviews/review-bar";
+import { parseReviewArgs, reviewCommand } from "@/state/review-form";
 import { Transcript } from "./transcript";
 
 function Queue() {
@@ -84,6 +87,7 @@ function Switching() {
 /** `/c/:id`: the transcript and its composer. */
 export function ConversationView() {
   const state = useContext(AppStateContext);
+  const layout = useContext(LayoutContext);
   const conversation = useContext(ConversationContext);
   const chat = conversation.chat;
   return (
@@ -116,6 +120,9 @@ export function ConversationView() {
       </Match>
       <Match when={true}>
         <div class="flex min-h-0 flex-1 flex-col">
+          <Show when={conversation.review()}>
+            {(review) => <ReviewBar review={review()} />}
+          </Show>
           <Transcript />
           <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pb-safe md:px-6">
             <Switching />
@@ -128,7 +135,15 @@ export function ConversationView() {
                   : "Reply to Alex"
               }
               send={(text, mode) => {
-                conversation.send(text, mode);
+                // `/review` opens a new review in the right column, filled in from its arguments.
+                const args = reviewCommand(text);
+                if (args !== undefined && conversation.review() === null) {
+                  conversation.setText("");
+                  layout.showAside({
+                    kind: "reviews",
+                    request: { ...parseReviewArgs(args), at: Date.now() },
+                  });
+                } else conversation.send(text, mode);
                 return Promise.resolve({ ok: true as const });
               }}
               disabledReason={conversation.disabledReason()}

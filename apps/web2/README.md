@@ -99,6 +99,17 @@ Rules that are easy to break:
   Markdown rendered here), with Open beside the conversation and Open in a
   new tab. The header's Artifacts button lists them in the right column,
   where one opens with a version picker.
+- Reviews are a view in the right column, not a menu or a dialog: the
+  header's Reviews button lists the conversation's reviews, and New review
+  stacks the form over them (what to review, instructions, model, Report
+  back when done). Its pickers (base branch, commit, range) stack over the
+  form and keep what was chosen. `/review <args>` in the composer and the
+  Changes panel's Review buttons (uncommitted changes, a commit) open the
+  form filled in. A refused start keeps the form as it was, with the
+  reason; a lost answer is sent again with the same IDs. The review opens
+  once it starts, with a bar naming its target, a link back, and Report
+  back. Its first message folds the prompt behind Show prompt, and a
+  report shows as a card in the reviewed conversation.
 - The top bar holds the conversation's header: its title (press to rename),
   its worktree (branch, path, Manage worktrees), Branches, which lists every
   branch's messages and continues from the one picked, and a menu with

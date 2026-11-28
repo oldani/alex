@@ -46,9 +46,17 @@ type Composed = {
 
 /** What lives in page memory per conversation: unsent messages and the composer text. */
 export function createConversationMemory() {
+  /** The model of the last review this page started: the next one starts with it. */
+  const [lastReviewModel, setLastReviewModel] = createRoot(() =>
+    createSignal<
+      { model: ModelSelection; thinking: ThinkingLevel } | undefined
+    >(undefined, { ownedWrite: true }),
+  );
   const outboxes = new Map<string, Outbox>();
   const composed = new Map<string, Composed>();
   return {
+    lastReviewModel,
+    setLastReviewModel,
     outbox(id: string) {
       let outbox = outboxes.get(id);
       // Their own roots: they outlive whichever computation asked first.
@@ -104,6 +112,9 @@ export function createConversationState(options: {
   const chat = data.chat.useConversation(id);
   const row = data.conversations.useRow(id);
   const artifacts = data.artifacts.useArtifacts(id);
+  /** The review this conversation is, if it is one. */
+  const review = data.reviews.useReview(id);
+  const reviews = data.reviews.useReviews(id);
   const [error, setError] = createSignal("", { ownedWrite: true });
 
   const outbox = createMemo(() => {
@@ -275,9 +286,15 @@ export function createConversationState(options: {
     },
   };
 
-  const worktree = createMemo(() =>
-    data.worktrees.worktrees()?.find((w) => w.id === id()),
-  );
+  /** Its own worktree, or the one it works in: a review shares the reviewed conversation's. */
+  const worktree = createMemo(() => {
+    const all = data.worktrees.worktrees();
+    const parent = review()?.parent;
+    return (
+      all?.find((w) => w.id === id()) ??
+      (parent ? all?.find((w) => w.id === parent) : undefined)
+    );
+  });
   const project = createMemo(() => {
     const projectId = chat.meta()?.projectId;
     return projectId
@@ -354,6 +371,8 @@ export function createConversationState(options: {
     chat,
     row,
     artifacts,
+    review,
+    reviews,
     items,
     queue,
     running,

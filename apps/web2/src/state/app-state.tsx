@@ -6,6 +6,7 @@ import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
 import { createClock } from "@/lib/time";
 import { createConversationMemory } from "./conversation";
+import type { ReviewRequest } from "./review-form";
 import { createNewConversationDraft } from "./new-conversation-draft";
 
 export type PanelTab = "files" | "changes";
@@ -14,7 +15,8 @@ export type Aside =
   | { kind: "files" }
   /** `call`: the tool call to show; none lists them all. */
   | { kind: "activity"; call?: string }
-  | { kind: "reviews" }
+  /** `request`: a new review to start, filled in (from `/review`, or a Review button); `at` tells two apart. */
+  | { kind: "reviews"; request?: ReviewRequest & { at: number } }
   /** The list, or artifact `id` at `version` (the latest when absent, following new ones). */
   | { kind: "artifacts"; id?: string; version?: number };
 export type SettingsSection =

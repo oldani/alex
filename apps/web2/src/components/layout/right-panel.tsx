@@ -1,6 +1,7 @@
 import { Match, Switch, useContext } from "solid-js";
 import { ActivityPanel } from "@/components/activity/activity-panel";
 import { ArtifactsPanel } from "@/components/artifacts/artifacts-panel";
+import { ReviewsPanel } from "@/components/reviews/reviews-panel";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import { AppStateContext } from "@/state/app-state";
 
@@ -15,6 +16,10 @@ export function RightPanel(props: { conversationId: string | undefined }) {
     const value = aside();
     return value?.kind === "activity" ? value.call : undefined;
   };
+  const reviews = () => {
+    const value = aside();
+    return value?.kind === "reviews" ? value : undefined;
+  };
   const artifact = () => {
     const value = aside();
     return value?.kind === "artifacts" ? value : undefined;
@@ -23,6 +28,9 @@ export function RightPanel(props: { conversationId: string | undefined }) {
     <Switch fallback={<SidePanel conversationId={props.conversationId} />}>
       <Match when={aside()?.kind === "activity"}>
         <ActivityPanel call={activityCall()} />
+      </Match>
+      <Match when={reviews()}>
+        <ReviewsPanel request={reviews()?.request} />
       </Match>
       <Match when={artifact()}>
         <ArtifactsPanel id={artifact()?.id} version={artifact()?.version} />

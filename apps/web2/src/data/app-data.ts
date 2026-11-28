@@ -7,6 +7,7 @@ import { chordConversations, type ConversationsData } from "./conversations";
 import { chordDevices, type DevicesData } from "./devices";
 import { chordProviders, type ProvidersData } from "./models";
 import { chordProjects, type ProjectsData } from "./projects";
+import { chordReviews, type ReviewsData } from "./reviews";
 import { chordSettings, type SettingsData } from "./settings";
 import { chordStarts, type StartsData } from "./start";
 import { chordWorktrees, type WorktreesData } from "./worktrees";
@@ -18,6 +19,7 @@ export type AppData = {
   conversations: ConversationsData;
   chat: ChatData;
   artifacts: ArtifactsData;
+  reviews: ReviewsData;
   starts: StartsData;
   providers: ProvidersData;
   settings: SettingsData;
@@ -37,6 +39,7 @@ export function createChordData(): AppData {
     conversations: chordConversations(chord),
     chat: chordChat(chord),
     artifacts: chordArtifacts(chord),
+    reviews: chordReviews(chord),
     starts: chordStarts(chord),
     providers: chordProviders(chord),
     settings: chordSettings(chord),

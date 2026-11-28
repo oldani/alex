@@ -1,4 +1,5 @@
-import { ChevronRight, GitBranchPlus, Pencil } from "@lucide/solid";
+import { ChevronRight, GitBranchPlus, Pencil, ScanSearch } from "@lucide/solid";
+import { useNavigate } from "@solidjs/router";
 import { createSignal, For, Show } from "solid-js";
 import {
   Collapsible,
@@ -6,6 +7,8 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { IconButton } from "@/components/ui/icon-button";
+import type { UserContent } from "@/data/conversation-view";
+import { splitReport, splitReviewPrompt } from "@/state/review-form";
 import { SHOWN_IMAGES } from "@/state/tool-info";
 import { textOf, type UserItem } from "@/state/transcript";
 import { CopyButton } from "./copy-button";
@@ -22,31 +25,16 @@ export function UserMessage(props: {
     typeof props.item.content === "string"
       ? [{ type: "text" as const, text: props.item.content }]
       : props.item.content;
+  const allText = () => parts().every((part) => part.type === "text");
   return (
     <div class="group/message flex flex-col items-end gap-1">
       <div class="max-w-4/5 rounded-3xl bg-secondary px-3.5 py-2.5 text-base whitespace-pre-wrap text-secondary-foreground md:text-sm">
-        <For each={parts()}>
-          {(part) => (
-            <Show
-              when={part.type === "image" && part}
-              fallback={<span>{part.type === "text" ? part.text : ""}</span>}
-            >
-              {(image) => (
-                <Show
-                  when={SHOWN_IMAGES.has(image().mimeType)}
-                  fallback={<span>Image preview unavailable</span>}
-                >
-                  <img
-                    src={`data:${image().mimeType};base64,${image().data}`}
-                    alt="Attachment"
-                    loading="lazy"
-                    class="my-1 max-h-64 max-w-full rounded-2xl object-contain"
-                  />
-                </Show>
-              )}
-            </Show>
-          )}
-        </For>
+        <Show
+          when={allText() && folded(textOf(props.item.content))}
+          fallback={<Parts parts={parts()} />}
+        >
+          {(fold) => <Folded fold={fold()} />}
+        </Show>
       </div>
       <div class="flex h-6 items-center gap-2">
         <Show when={props.item.outgoing}>
@@ -76,6 +64,115 @@ export function UserMessage(props: {
         </span>
       </div>
     </div>
+  );
+}
+
+function Parts(props: { parts: Exclude<UserContent, string> }) {
+  return (
+    <For each={props.parts}>
+      {(part) => (
+        <Show
+          when={part.type === "image" && part}
+          fallback={<span>{part.type === "text" ? part.text : ""}</span>}
+        >
+          {(image) => (
+            <Show
+              when={SHOWN_IMAGES.has(image().mimeType)}
+              fallback={<span>Image preview unavailable</span>}
+            >
+              <img
+                src={`data:${image().mimeType};base64,${image().data}`}
+                alt="Attachment"
+                loading="lazy"
+                class="my-1 max-h-64 max-w-full rounded-2xl object-contain"
+              />
+            </Show>
+          )}
+        </Show>
+      )}
+    </For>
+  );
+}
+
+type Fold =
+  | { kind: "report"; report: NonNullable<ReturnType<typeof splitReport>> }
+  | {
+      kind: "prompt";
+      text: string;
+      prompt: NonNullable<ReturnType<typeof splitReviewPrompt>>;
+    };
+
+/** A message whose text has a part that folds: a review's report, or a review's first message. */
+function folded(text: string): Fold | undefined {
+  const report = splitReport(text);
+  if (report) return { kind: "report", report };
+  const prompt = splitReviewPrompt(text);
+  return prompt ? { kind: "prompt", text, prompt } : undefined;
+}
+
+function Folded(props: { fold: Fold }) {
+  const navigate = useNavigate();
+  return (
+    <Show
+      when={props.fold.kind === "report" && props.fold.report}
+      fallback={
+        <Show when={props.fold.kind === "prompt" && props.fold}>
+          {(fold) => (
+            <span class="flex flex-col gap-2">
+              <span>{fold().prompt.heading}</span>
+              <Show when={fold().prompt.instructions}>
+                <span>{fold().prompt.instructions}</span>
+              </Show>
+              <Collapsible>
+                <CollapsibleTrigger class="group flex h-7 cursor-default items-center gap-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30">
+                  <ChevronRight
+                    size={12}
+                    class="transition-[rotate] duration-200 ease-out group-data-open:rotate-90"
+                  />
+                  Show prompt
+                </CollapsibleTrigger>
+                <CollapsiblePanel>
+                  <span class="block text-xs text-muted-foreground">
+                    {fold().text}
+                  </span>
+                </CollapsiblePanel>
+              </Collapsible>
+            </span>
+          )}
+        </Show>
+      }
+    >
+      {(report) => (
+        <span class="flex flex-col gap-2 whitespace-normal">
+          <Show when={report().before}>
+            <span class="whitespace-pre-wrap">{report().before}</span>
+          </Show>
+          <span class="flex flex-col gap-2 rounded-2xl bg-background px-3 py-2.5">
+            <span class="flex items-center gap-1.5 text-xs font-medium text-subtle-foreground">
+              <ScanSearch />
+              Review report
+            </span>
+            <Markdown text={report().report} class="text-sm" />
+            <a
+              href={`/c/${report().conversation}`}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                navigate(`/c/${report().conversation}`);
+              }}
+              class="self-start text-xs text-link underline decoration-link/40 underline-offset-2 hover:decoration-current"
+            >
+              Open the review
+            </a>
+          </span>
+          <Show when={report().after}>
+            <span class="text-xs whitespace-pre-wrap text-muted-foreground">
+              {report().after}
+            </span>
+          </Show>
+        </span>
+      )}
+    </Show>
   );
 }
 

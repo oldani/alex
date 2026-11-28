@@ -8,7 +8,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
 import type { Stage } from "@plugins/files/contract";
 import { targetKey, type CheckoutTarget } from "@/data/checkout";
+import type { TargetInput } from "@plugins/reviews/contract";
 import { AppStateContext, type PanelTab } from "@/state/app-state";
+import { ConversationContext } from "@/state/conversation";
 import { ChangesTab } from "./changes-tab";
 import { CommitView } from "./commit-view";
 import { DiffView } from "./diff-view";
@@ -88,6 +90,7 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
 
 function CheckoutPanel(props: { target: CheckoutTarget }) {
   const state = useContext(AppStateContext);
+  const conversation = useContext(ConversationContext);
   const layout = useContext(LayoutContext);
   const files = state.data.checkout.useFiles(() => props.target);
   const key = () => targetKey(props.target);
@@ -114,6 +117,15 @@ function CheckoutPanel(props: { target: CheckoutTarget }) {
         cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
     },
     toast: (message: string) => state.toaster(message, { duration: 3000 }),
+    get review() {
+      return "conversation" in props.target && conversation.review() === null
+        ? (target: TargetInput) =>
+            layout.showAside({
+              kind: "reviews",
+              request: { target, instructions: "", at: Date.now() },
+            })
+        : undefined;
+    },
   };
   const changes = () => files.changes()?.length ?? 0;
   return (

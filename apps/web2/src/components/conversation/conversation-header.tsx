@@ -5,6 +5,7 @@ import {
   GitBranch,
   ListTree,
   Pencil,
+  ScanSearch,
   Shapes,
 } from "@lucide/solid";
 import { createSignal, Show, useContext } from "solid-js";
@@ -173,6 +174,7 @@ export function ConversationHeader() {
   let title: HTMLDivElement | undefined;
   const layout = useContext(LayoutContext);
   const branches = () => conversation.chat.branches()?.branches.length ?? 1;
+  const reviews = () => conversation.reviews()?.length ?? 0;
   const artifacts = () =>
     conversation.artifacts.list()?.filter((a) => !a.deleted).length ?? 0;
   return (
@@ -184,6 +186,19 @@ export function ConversationHeader() {
         <Title />
         <WorktreeChip />
       </div>
+      <Show when={conversation.review() === null}>
+        <span class="relative inline-flex">
+          <IconButton
+            label={reviews() ? `Reviews, ${reviews()}` : "Reviews"}
+            onClick={() => layout.showAside({ kind: "reviews" })}
+          >
+            <ScanSearch />
+          </IconButton>
+          <Show when={reviews()}>
+            <Count value={reviews()} />
+          </Show>
+        </span>
+      </Show>
       <Show when={artifacts()}>
         <span class="relative inline-flex">
           <IconButton
