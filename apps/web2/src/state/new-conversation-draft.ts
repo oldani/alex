@@ -1,3 +1,4 @@
+import type { ReviewComment } from "@plugins/chat/contract";
 import type { CreateInput } from "@plugins/conversations/contract";
 import type { Project } from "@plugins/projects/contract";
 import { createMemo, createSignal, createStore, flush } from "solid-js";
@@ -11,6 +12,8 @@ import {
   gitBranchControl,
   type GitBranchControl,
 } from "./git-branch-control";
+import type { createPreviewComments } from "./comment-store";
+import { commentsMessage } from "./comments";
 import { createDraftModelChoice, selectionOf } from "./model-choice";
 
 export type Checkout = "current" | "worktree";
@@ -22,6 +25,8 @@ export type Checkout = "current" | "worktree";
 export type Submission = {
   input: CreateInput;
   text: string;
+  /** The preview's comments it carries: removed once it starts, only while unchanged. */
+  comments: readonly ReviewComment[];
   projectId: string | null;
   checkout: Checkout;
   /** What the toast says once it starts, as the composer showed it when it was sent. */
@@ -46,6 +51,8 @@ export function createNewConversationDraft(options: {
   selectProject: (id: string | null) => void;
   /** The project's checkout, unwatched: the composer reads its branch. */
   checkout: CheckoutFiles;
+  /** Comments on the project's checkout: the first message carries them. */
+  previews: ReturnType<typeof createPreviewComments>;
 }) {
   const { data, toaster, project, checkout } = options;
   const [draft, setDraft] = createStore<Draft>({
@@ -124,7 +131,8 @@ export function createNewConversationDraft(options: {
     const model = models.model();
     const thinking = models.thinking();
     if (!model || !thinking) return undefined;
-    const content = text.trim();
+    const comments = p ? options.previews.of(p.id).comments() : [];
+    const content = commentsMessage(text.trim(), comments);
     const previous = uncertain();
     if (
       previous &&
@@ -139,6 +147,7 @@ export function createNewConversationDraft(options: {
     const on = repo ? branchLabel(repo.branch, repo.head) : "";
     return {
       text,
+      comments,
       projectId: p?.id ?? null,
       checkout: worktree ? "worktree" : "current",
       where: !p
@@ -220,8 +229,10 @@ export function createNewConversationDraft(options: {
       flush();
       const result = await start(sent.input);
       if (result.ok) {
-        if (sent.projectId)
+        if (sent.projectId) {
           void data.projects.touch(sent.projectId).catch(() => {});
+          options.previews.removeSent(sent.projectId, sent.comments);
+        }
         toaster(sent.where, { duration: 3000 });
         return { ok: true as const };
       }

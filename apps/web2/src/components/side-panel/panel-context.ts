@@ -7,6 +7,7 @@ import type {
 } from "@plugins/files/contract";
 import type { TargetInput } from "@plugins/reviews/contract";
 import { createContext } from "solid-js";
+import type { CommentStore } from "@/state/comment-store";
 import type { ViewStackController } from "@/components/ui/view-stack";
 import type { CheckoutFiles } from "@/data/checkout";
 
@@ -35,6 +36,8 @@ export type Panel = {
     commit(hash: string): Promise<CommitDetail>;
   };
   toast(message: string): void;
+  /** Comments on this folder's lines: the conversation's, or the previewed project's. */
+  comments?: CommentStore | undefined;
   /** Starts a review of this folder in the right column; absent where none can start (a preview, a review). */
   review?: ((target: TargetInput) => void) | undefined;
 };

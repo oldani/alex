@@ -14,7 +14,12 @@ import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import { errorText } from "@/lib/errors";
 import { uuidv7 } from "@/lib/ids";
+import {
+  createConversationComments,
+  createPreviewComments,
+} from "./comment-store";
 import { createCompletions } from "./completions";
+import { commentsMessage, MAX_MESSAGE, outdatedComments } from "./comments";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import {
   clampThinking,
@@ -73,8 +78,11 @@ export function createConversationMemory() {
     >(undefined, { ownedWrite: true }),
   );
   const outboxes = new Map<string, Outbox>();
+  const previews = createPreviewComments();
   const composed = new Map<string, Composed>();
   return {
+    /** Comments on a project's checkout, before a conversation starts there. */
+    previews,
     lastReviewModel,
     setLastReviewModel,
     outbox(id: string) {
@@ -128,6 +136,12 @@ export function createConversationState(options: {
   /** The review this conversation is, if it is one. */
   const review = data.reviews.useReview(id);
   const reviews = data.reviews.useReviews(id);
+  const comments = createConversationComments(chat);
+  /** The conversation's own folder, unwatched: comments are checked against it before they're sent. */
+  const folder = data.checkout.useFiles(() => {
+    const value = id();
+    return value ? { conversation: value, watch: false } : undefined;
+  });
   const completions = createCompletions(data, () => {
     const value = id();
     return value ? { conversation: value } : undefined;
@@ -209,6 +223,13 @@ export function createConversationState(options: {
       })),
     ]),
   );
+  /** The comments the next message carries: not those a message on its way already carries. */
+  const tray = createMemo(() => {
+    const inFlight = new Set(
+      pending().flatMap((m) => m.comments?.map((c) => c.id) ?? []),
+    );
+    return comments.comments().filter((c) => !inFlight.has(c.id));
+  });
   /** Inputs queued behind the run that this page doesn't show as outgoing messages already. */
   const queue = createMemo(() => {
     const mine = new Set(
@@ -375,6 +396,22 @@ export function createConversationState(options: {
     return "";
   });
 
+  /** Queues `content`: it shows at once and goes out whenever the conversation is connected. */
+  function send(
+    content: string,
+    mode: SendMode,
+    extra?: Pick<Outgoing, "typed" | "comments">,
+  ) {
+    const box = outbox();
+    const entry = composed();
+    if (!box || !entry) return;
+    setError("");
+    box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
+    // The worker clears its draft with the send: there's nothing left to save.
+    entry.sync = { ...entry.sync, base: "" };
+    entry.set("");
+  }
+
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
     setError("");
     try {
@@ -393,6 +430,7 @@ export function createConversationState(options: {
     review,
     reviews,
     completions,
+    comments,
     items,
     queue,
     running,
@@ -408,20 +446,28 @@ export function createConversationState(options: {
     text,
     setText,
     refreshCheckout: () => checkout.refresh().catch(() => {}),
-    /** Queues `content`: it shows at once and goes out whenever the conversation is connected. */
-    send(
-      content: string,
-      mode: SendMode,
-      extra?: Pick<Outgoing, "typed" | "comments">,
-    ) {
-      const box = outbox();
-      const entry = composed();
-      if (!box || !entry) return;
-      setError("");
-      box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
-      // The worker clears its draft with the send: there's nothing left to save.
-      entry.sync = { ...entry.sync, base: "" };
-      entry.set("");
+    send,
+    tray,
+    /** Sends what the owner typed with the tray's comments after it, in a `<review-comments>` block. */
+    async sendWithComments(typed: string, mode: SendMode) {
+      const carried = tray();
+      if (!carried.length) return send(typed, mode);
+      const outdated = await outdatedComments(folder, carried);
+      const message = commentsMessage(typed, carried, outdated);
+      const over = message.length - MAX_MESSAGE;
+      if (over > 0) {
+        setError(
+          `This message is ${over.toLocaleString()} characters too long. Remove some comments or shorten them.`,
+        );
+        return;
+      }
+      send(message, mode, {
+        typed,
+        comments: carried.map(({ id: commentId, text }) => ({
+          id: commentId,
+          text,
+        })),
+      });
     },
     stop: () => {
       const entry = composed();

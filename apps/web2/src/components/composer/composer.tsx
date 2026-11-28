@@ -41,6 +41,8 @@ export type ComposerProps = {
   onStop?: () => void;
   /** `/` commands and `@` files, completed at the caret. */
   completions?: Completions | undefined;
+  /** Send works on a blank message: something else carries it, like review comments. */
+  sendableBlank?: boolean;
   /** Above the box, such as the queued messages. */
   above?: JSX.Element;
   class?: string;
@@ -53,7 +55,7 @@ export type ComposerProps = {
 export function Composer(props: ComposerProps) {
   let textarea: HTMLTextAreaElement | undefined;
   const [sending, setSending] = createSignal(false);
-  const blank = () => !props.draft.trim();
+  const blank = () => !props.draft.trim() && !props.sendableBlank;
   const blocked = () => blank() || !!props.disabledReason || sending();
   const send = async (mode: "steer" | "followUp" = "steer") => {
     if (blocked()) return;

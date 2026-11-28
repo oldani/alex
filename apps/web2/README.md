@@ -117,6 +117,16 @@ Rules that are easy to break:
   once it starts, with a bar naming its target, a link back, and Report
   back. Its first message folds the prompt behind Show prompt, and a
   report shows as a card in the reviewed conversation.
+- Review comments: in the panel's file and diff views, a gutter press or a
+  finished line selection opens a comment under the lines (Comment, Cite
+  without a note, Cancel). A conversation's comments live in its worker and
+  follow the owner between devices; a project preview's live in page memory
+  until the first message carries them. The composer lists the comments the
+  next message carries (pressing one opens it where it was made), and
+  sending puts them in a `<review-comments>` block after the typed text,
+  written exactly as apps/web writes it. The transcript folds that block
+  into a card. A comment follows its lines when lines above change, and is
+  sent as outdated once they're gone.
 - The top bar holds the conversation's header: its title (press to rename),
   its worktree (branch, path, Manage worktrees), Branches, which lists every
   branch's messages and continues from the one picked, and a menu with

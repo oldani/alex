@@ -1,4 +1,10 @@
-import { ChevronRight, GitBranchPlus, Pencil, ScanSearch } from "@lucide/solid";
+import {
+  ChevronRight,
+  GitBranchPlus,
+  MessageSquare,
+  Pencil,
+  ScanSearch,
+} from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
 import { createSignal, For, Show } from "solid-js";
 import {
@@ -8,6 +14,7 @@ import {
 } from "@/components/ui/collapsible";
 import { IconButton } from "@/components/ui/icon-button";
 import type { UserContent } from "@/data/conversation-view";
+import { splitComments } from "@/state/comments";
 import { splitReport, splitReviewPrompt } from "@/state/review-form";
 import { SHOWN_IMAGES } from "@/state/tool-info";
 import { textOf, type UserItem } from "@/state/transcript";
@@ -95,6 +102,7 @@ function Parts(props: { parts: Exclude<UserContent, string> }) {
 }
 
 type Fold =
+  | { kind: "comments"; split: NonNullable<ReturnType<typeof splitComments>> }
   | { kind: "report"; report: NonNullable<ReturnType<typeof splitReport>> }
   | {
       kind: "prompt";
@@ -104,14 +112,70 @@ type Fold =
 
 /** A message whose text has a part that folds: a review's report, or a review's first message. */
 function folded(text: string): Fold | undefined {
+  // An owner's message never holds a report or a review prompt, so comments come first.
+  const split = splitComments(text);
+  if (split) return { kind: "comments", split };
   const report = splitReport(text);
   if (report) return { kind: "report", report };
   const prompt = splitReviewPrompt(text);
   return prompt ? { kind: "prompt", text, prompt } : undefined;
 }
 
+function CommentsCard(props: {
+  split: NonNullable<ReturnType<typeof splitComments>>;
+}) {
+  return (
+    <span class="flex flex-col gap-2 whitespace-normal">
+      <Show when={props.split.before}>
+        <span class="whitespace-pre-wrap">{props.split.before}</span>
+      </Show>
+      <span class="flex flex-col gap-2 rounded-2xl bg-background px-3 py-2.5">
+        <span class="flex items-center gap-1.5 text-xs font-medium text-subtle-foreground">
+          <MessageSquare />
+          Comments · {props.split.comments.length}
+        </span>
+        <ol class="flex flex-col gap-3">
+          <For each={props.split.comments}>
+            {(comment) => (
+              <li class="flex min-w-0 flex-col gap-1">
+                <span class="text-xs">
+                  <span class="font-mono">{comment.location}</span>{" "}
+                  <span class="text-muted-foreground">({comment.place})</span>
+                </span>
+                <pre class="max-h-40 overflow-auto rounded-xl bg-code p-2 font-mono text-xs text-subtle-foreground">
+                  {comment.quote}
+                </pre>
+                <Show when={comment.note}>
+                  <span class="text-sm whitespace-pre-wrap">
+                    {comment.note}
+                  </span>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ol>
+      </span>
+    </span>
+  );
+}
+
 function Folded(props: { fold: Fold }) {
   const navigate = useNavigate();
+  return (
+    <Show
+      when={props.fold.kind === "comments" && props.fold.split}
+      fallback={<FoldedReview fold={props.fold} navigate={navigate} />}
+    >
+      {(split) => <CommentsCard split={split()} />}
+    </Show>
+  );
+}
+
+function FoldedReview(props: {
+  fold: Fold;
+  navigate: ReturnType<typeof useNavigate>;
+}) {
+  const navigate = (path: string) => props.navigate(path);
   return (
     <Show
       when={props.fold.kind === "report" && props.fold.report}

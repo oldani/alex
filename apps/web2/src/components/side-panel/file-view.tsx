@@ -4,6 +4,8 @@ import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import { CodeFile } from "@/components/pierre/code-file";
 import { Button } from "@/components/ui/button";
 import { ViewPage } from "@/components/ui/view-stack";
+import { AppStateContext } from "@/state/app-state";
+import { createCommentSurface } from "./comment-surface";
 import { fileName, PanelContext } from "./panel-context";
 import { Note, sideNote } from "./diff-view";
 
@@ -11,6 +13,21 @@ import { Note, sideNote } from "./diff-view";
 export function FileView(props: { path: string }) {
   const panel = useContext(PanelContext);
   const side = createMemo(() => panel.query.read(props.path));
+  const state = useContext(AppStateContext);
+  const surface = createCommentSurface({
+    store: () => panel.comments,
+    place: () => ({
+      path: props.path,
+      view: "file",
+      stage: null,
+      commit: null,
+    }),
+    texts: () => {
+      const value = side();
+      return { new: value.kind === "text" ? value.text : undefined };
+    },
+    now: () => state.now(),
+  });
   const changed = () =>
     panel.files.changes()?.some((c) => c.path === props.path) ?? false;
   return (
@@ -44,11 +61,15 @@ export function FileView(props: { path: string }) {
             </Match>
             <Match when={side().kind === "text" && side()}>
               {(text) => (
-                <CodeFile
-                  name={fileName(props.path)}
-                  contents={(text() as { text: string }).text}
-                  label={props.path}
-                />
+                <>
+                  <surface.Above />
+                  <CodeFile
+                    name={fileName(props.path)}
+                    contents={(text() as { text: string }).text}
+                    label={props.path}
+                    lines={surface.lines()}
+                  />
+                </>
               )}
             </Match>
             <Match when={true}>

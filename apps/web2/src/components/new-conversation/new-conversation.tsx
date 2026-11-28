@@ -1,6 +1,9 @@
 import { createMemo, onSettled, Show, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { AppStateContext } from "@/state/app-state";
+import { CommentTray } from "@/components/composer/comment-tray";
+import { LayoutContext } from "@/components/layout/layout-context";
+import { commentView, onUncommitted } from "@/state/comments";
 import { createCompletions } from "@/state/completions";
 import { branchLabel } from "@/state/git-branch-control";
 import { CheckoutPicker } from "./checkout-picker";
@@ -28,6 +31,13 @@ export function NewConversation() {
       : "";
 
   const project = () => state.project();
+  const layout = useContext(LayoutContext);
+  /** The previewed checkout's comments: the first message carries them. */
+  const previews = createMemo(() => {
+    const p = project();
+    return p && !p.missing ? state.memory.previews.of(p.id) : undefined;
+  });
+  const carried = () => previews()?.comments() ?? [];
   const completions = createCompletions(data, () => {
     const p = project();
     if (p === undefined) return undefined;
@@ -76,6 +86,25 @@ export function NewConversation() {
           error={draft.sendError()}
           models={draft.models}
           completions={completions}
+          sendableBlank={carried().length > 0}
+          above={
+            <CommentTray
+              comments={carried()}
+              onRemove={(id) => previews()?.remove(id)}
+              onOpen={(comment) => {
+                const p = project();
+                if (!p) return;
+                state.panel.reveal(`project:${p.id}`, commentView(comment));
+                layout.showAside({ kind: "files" });
+              }}
+              note={
+                draft.worktreeMode() &&
+                onUncommitted(carried(), state.checkout.changes() ?? [])
+                  ? `Some comments are on uncommitted changes. The new worktree starts from ${draft.worktreeBase()} and won't have them.`
+                  : undefined
+              }
+            />
+          }
           onFocus={() => {
             if (project()) void state.checkout.refresh().catch(() => {});
           }}

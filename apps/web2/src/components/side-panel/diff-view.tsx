@@ -7,6 +7,8 @@ import { CodeDiff } from "@/components/pierre/code-diff";
 import { IconButton } from "@/components/ui/icon-button";
 import { ViewPage } from "@/components/ui/view-stack";
 import { errorText } from "@/lib/errors";
+import { AppStateContext } from "@/state/app-state";
+import { createCommentSurface } from "./comment-surface";
 import {
   fileName,
   PanelContext,
@@ -62,6 +64,24 @@ export function DiffView(props: {
         : null;
     if (old?.contents === next?.contents) return { note: "No changes." };
     return { diff: parseDiffFromFile(old, next) };
+  });
+  const state = useContext(AppStateContext);
+  const surface = createCommentSurface({
+    store: () => panel.comments,
+    place: () => ({
+      path: props.path,
+      view: "diff",
+      stage: props.stage ?? null,
+      commit: props.commit ?? null,
+    }),
+    texts: () => {
+      const value = answer();
+      return {
+        old: value.old.kind === "text" ? value.old.text : undefined,
+        new: value.new.kind === "text" ? value.new.text : undefined,
+      };
+    },
+    now: () => state.now(),
   });
   const change = () =>
     panel.files.changes()?.find((c) => c.path === props.path);
@@ -144,7 +164,14 @@ export function DiffView(props: {
             fallback={<Note>{parsed().note ?? ""}</Note>}
           >
             {(diff) => (
-              <CodeDiff fileDiff={diff()} label={`Changes to ${props.path}`} />
+              <>
+                <surface.Above />
+                <CodeDiff
+                  fileDiff={diff()}
+                  label={`Changes to ${props.path}`}
+                  lines={surface.lines()}
+                />
+              </>
             )}
           </Show>
         </ReadBoundary>

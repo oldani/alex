@@ -12,6 +12,8 @@ import { textOf } from "@/state/transcript";
 import { LayoutContext } from "@/components/layout/layout-context";
 import { ReviewBar } from "@/components/reviews/review-bar";
 import { parseReviewArgs, reviewCommand } from "@/state/review-form";
+import { CommentTray } from "@/components/composer/comment-tray";
+import { commentView } from "@/state/comments";
 import { Transcript } from "./transcript";
 
 function Queue() {
@@ -129,10 +131,13 @@ export function ConversationView() {
             <Composer
               draft={conversation.text()}
               onDraftChange={(text) => conversation.setText(text)}
+              sendableBlank={conversation.tray().length > 0}
               placeholder={
-                conversation.running()
-                  ? "Steer Alex, or press ⌥↵ to queue a follow-up"
-                  : "Reply to Alex"
+                conversation.tray().length
+                  ? "Add a note to your comments (optional)"
+                  : conversation.running()
+                    ? "Steer Alex, or press ⌥↵ to queue a follow-up"
+                    : "Reply to Alex"
               }
               send={(text, mode) => {
                 // `/review` opens a new review in the right column, filled in from its arguments.
@@ -149,7 +154,7 @@ export function ConversationView() {
                     kind: "reviews",
                     request: { ...parseReviewArgs(args), at: Date.now() },
                   });
-                } else conversation.send(text, mode);
+                } else void conversation.sendWithComments(text, mode);
                 return Promise.resolve({ ok: true as const });
               }}
               disabledReason={conversation.disabledReason()}
@@ -159,7 +164,24 @@ export function ConversationView() {
               onFocus={() => conversation.refreshCheckout()}
               running={conversation.running()}
               onStop={() => void conversation.stop()}
-              above={<Queue />}
+              above={
+                <>
+                  <Queue />
+                  <CommentTray
+                    comments={conversation.tray()}
+                    onRemove={(id) => conversation.comments.remove(id)}
+                    onOpen={(comment) => {
+                      const id = conversation.id();
+                      if (!id) return;
+                      state.panel.reveal(
+                        `conversation:${id}`,
+                        commentView(comment),
+                      );
+                      layout.showAside({ kind: "files" });
+                    }}
+                  />
+                </>
+              }
               completions={conversation.completions}
               ref={(api) => state.composer.register(api)}
             />

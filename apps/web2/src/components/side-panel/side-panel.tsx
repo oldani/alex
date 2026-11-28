@@ -88,13 +88,23 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
   );
 }
 
+const REVEAL_FRESH_MS = 2000;
+
 function CheckoutPanel(props: { target: CheckoutTarget }) {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
   const layout = useContext(LayoutContext);
   const files = state.data.checkout.useFiles(() => props.target);
   const key = () => targetKey(props.target);
-  const stack = createViewStack<PanelView>();
+  // A reveal for this folder (a comment opened from the composer) opens over the list; a stale one doesn't.
+  const stack = createViewStack<PanelView>(() => {
+    const reveal = state.panel.revealed();
+    return reveal &&
+      reveal.key === key() &&
+      Date.now() - reveal.at < REVEAL_FRESH_MS
+      ? { view: reveal.view, opener: "[role=tab][aria-selected=true]" }
+      : undefined;
+  });
   const cached = createCache();
   const at = (...parts: unknown[]) =>
     [key(), files.revision() ?? 0, ...parts].join(":");
@@ -117,6 +127,11 @@ function CheckoutPanel(props: { target: CheckoutTarget }) {
         cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
     },
     toast: (message: string) => state.toaster(message, { duration: 3000 }),
+    get comments() {
+      return "conversation" in props.target
+        ? conversation.comments
+        : state.memory.previews.of(props.target.project);
+    },
     get review() {
       return "conversation" in props.target && conversation.review() === null
         ? (target: TargetInput) =>

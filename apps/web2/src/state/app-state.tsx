@@ -1,6 +1,7 @@
 import type { CatalogRow } from "@plugins/conversations/contract";
 import type { Project } from "@plugins/projects/contract";
 import { createContext, createMemo, createStore } from "solid-js";
+import type { PanelView } from "@/components/side-panel/panel-context";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
@@ -41,6 +42,8 @@ type Screen = {
   settingsSection: SettingsSection;
   tab: PanelTab;
   aside: Aside;
+  /** A file or diff to open in the panel of folder `key`, like a comment where it was made. */
+  reveal: { key: string; view: PanelView; at: number } | undefined;
   sections: Record<Section, boolean>;
   /** Open folders in the file tree, per checkout. */
   expanded: Record<string, string[]>;
@@ -107,6 +110,7 @@ export function createAppState(
     settingsSection: "general",
     tab: "changes",
     aside: { kind: "files" },
+    reveal: undefined,
     sections: {
       working: true,
       settled: false,
@@ -128,12 +132,15 @@ export function createAppState(
     const p = project();
     return p && !p.missing ? { project: p.id, watch: false } : undefined;
   });
+  /** Unsent messages, composer texts and preview comments, for the page's life. */
+  const memory = createConversationMemory();
   const draft = createNewConversationDraft({
     data,
     toaster,
     project,
     selectProject,
     checkout,
+    previews: memory.previews,
   });
 
   const rows = createMemo((): SidebarRow[] => {
@@ -173,8 +180,7 @@ export function createAppState(
     data,
     toaster,
     now,
-    /** Unsent messages and composer texts per conversation, for the page's life. */
-    memory: createConversationMemory(),
+    memory,
     groups,
     project,
     selectProject,
@@ -247,6 +253,13 @@ export function createAppState(
         setScreen((s) => {
           s.aside = aside;
         }),
+      /** Opens `view` in the panel of folder `key` (`targetKey`). */
+      reveal: (key: string, view: PanelView) =>
+        setScreen((s) => {
+          s.reveal = { key, view, at: Date.now() };
+          s.aside = { kind: "files" };
+        }),
+      revealed: () => screen.reveal,
       expanded: (key: string) => screen.expanded[key] ?? [],
       setExpanded: (key: string, folders: string[]) =>
         setScreen((s) => {
