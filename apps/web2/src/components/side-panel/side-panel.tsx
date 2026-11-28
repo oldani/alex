@@ -7,6 +7,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
 import type { Stage } from "@plugins/files/contract";
+import { targetKey, type CheckoutTarget } from "@/data/checkout";
 import { AppStateContext, type PanelTab } from "@/state/app-state";
 import { ChangesTab } from "./changes-tab";
 import { CommitView } from "./commit-view";
@@ -15,39 +16,43 @@ import { FilesTab } from "./files-tab";
 import { FileView } from "./file-view";
 import { createCache, PanelContext, type PanelView } from "./panel-context";
 
-/** Files and changes for the selected project's checkout, or the conversation's project on /c/:id. */
+/**
+ * Files and changes. On `/` it previews the selected project's checkout; on `/c/:id` it shows the conversation's own
+ * folder, which may be a worktree: never the project's checkout in its place.
+ */
 export function SidePanel(props: { conversationId: string | undefined }) {
   const state = useContext(AppStateContext);
   const row = state.data.conversations.useRow(() => props.conversationId);
-  const project = createMemo(() => {
-    if (!props.conversationId) return state.project() ?? undefined;
-    const id = row()?.projectId;
-    return id
-      ? state.data.projects.projects()?.find((p) => p.id === id)
-      : undefined;
+  /** The folder to show; `undefined` while that isn't known yet, `null` when there is none. */
+  const target = createMemo((): CheckoutTarget | null | undefined => {
+    const conversation = props.conversationId;
+    if (conversation) {
+      const value = row();
+      if (value === undefined) return undefined;
+      return value?.projectId ? { conversation, watch: true } : null;
+    }
+    const p = state.project();
+    if (p === undefined) return undefined;
+    return p && !p.missing ? { project: p.id, watch: true } : null;
   });
-  const usable = () => {
-    const p = project();
-    return p && !p.missing ? p : undefined;
-  };
   return (
-    <Show
-      when={usable()}
-      keyed
-      fallback={
-        <>
-          <PanelHeader />
-          <EmptyState
-            class="flex-1"
-            icon={<CircleDashed />}
-            title="No project"
-            description="Files and changes appear here once this conversation has a project."
-          />
-        </>
-      }
-    >
-      {(p) => <ProjectPanel project={p.id} />}
-    </Show>
+    <Switch>
+      <Match when={target()} keyed>
+        {(value) => <CheckoutPanel target={value} />}
+      </Match>
+      <Match when={target() === null}>
+        <PanelHeader />
+        <EmptyState
+          class="flex-1"
+          icon={<CircleDashed />}
+          title="No project"
+          description="Files and changes appear here once this conversation has a project."
+        />
+      </Match>
+      <Match when={true}>
+        <PanelHeader />
+      </Match>
+    </Switch>
   );
 }
 
@@ -81,20 +86,18 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
   );
 }
 
-function ProjectPanel(props: { project: string }) {
+function CheckoutPanel(props: { target: CheckoutTarget }) {
   const state = useContext(AppStateContext);
   const layout = useContext(LayoutContext);
-  const files = state.data.checkout.useFiles(() => ({
-    project: props.project,
-    watch: true,
-  }));
+  const files = state.data.checkout.useFiles(() => props.target);
+  const key = () => targetKey(props.target);
   const stack = createViewStack<PanelView>();
   const cached = createCache();
   const at = (...parts: unknown[]) =>
-    [props.project, files.revision() ?? 0, ...parts].join(":");
+    [key(), files.revision() ?? 0, ...parts].join(":");
   const panel = {
-    get project() {
-      return props.project;
+    get key() {
+      return key();
     },
     files,
     stack,
@@ -108,7 +111,7 @@ function ProjectPanel(props: { project: string }) {
         ),
       // A commit never changes: no revision in its key.
       commit: (hash: string) =>
-        cached(`${props.project}:commit:${hash}`, () => files.commit(hash)),
+        cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
     },
     toast: (message: string) => state.toaster(message, { duration: 3000 }),
   };
@@ -120,12 +123,10 @@ function ProjectPanel(props: { project: string }) {
         class="flex-1"
         root={
           <Tabs
-            value={state.store.ui.tab}
-            onValueChange={(value) =>
-              state.setStore((s) => {
-                if (value) s.ui.tab = value as PanelTab;
-              })
-            }
+            value={state.panel.tab()}
+            onValueChange={(value) => {
+              if (value) state.panel.setTab(value as PanelTab);
+            }}
             class="flex min-h-0 flex-1 flex-col"
           >
             <PanelHeader tabs changes={changes()} />

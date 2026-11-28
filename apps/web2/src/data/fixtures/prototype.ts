@@ -480,15 +480,43 @@ export function prototypeFixtures(now = Date.now()): Fixtures {
       defaultThinking: "high",
     },
     checkouts: {
-      alex: alexCheckout(now),
-      sofi: cleanCheckout("main", [
+      "project:alex": alexCheckout(now),
+      // ChatMeta works in its own worktree: other files and changes than the project's checkout.
+      [`conversation:${chatMeta.id}`]: {
+        ...cleanCheckout(`alex/${chatMeta.id.replaceAll("-", "").slice(-8)}`, [
+          "apps/backend/plugins/chat/meta.ts",
+          "docs/storage.md",
+        ]),
+        changes: [
+          {
+            path: "apps/backend/plugins/chat/meta.ts",
+            status: "modified",
+            staged: null,
+            unstaged: "modified",
+          },
+        ],
+        head: {
+          "apps/backend/plugins/chat/meta.ts": "export const version = 3;\n",
+        },
+        index: {
+          "apps/backend/plugins/chat/meta.ts": "export const version = 3;\n",
+        },
+        disk: {
+          "apps/backend/plugins/chat/meta.ts": "export const version = 4;\n",
+        },
+      },
+      "project:sofi": cleanCheckout("main", [
         "README.md",
         "package.json",
         "src/api.ts",
         "src/app.tsx",
       ]),
-      pi: cleanCheckout("main", ["LICENSE", "package.json", "apps/p2/main.ts"]),
-      rex: cleanCheckout("main", [
+      "project:pi": cleanCheckout("main", [
+        "LICENSE",
+        "package.json",
+        "apps/p2/main.ts",
+      ]),
+      "project:rex": cleanCheckout("main", [
         "Cargo.toml",
         "README.md",
         "src/main.rs",

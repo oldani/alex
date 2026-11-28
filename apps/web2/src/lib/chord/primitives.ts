@@ -25,22 +25,29 @@ export function canonicalJson(value: unknown): string {
 
 type Source<T> = Watchable<T> | NativeWatchable<T>;
 
-/** An accessor over `source`'s value, following each change until `source` changes or the owner is disposed. */
+/**
+ * An accessor over `source`'s value, following each change until `source` changes or the owner is disposed. A value
+ * belongs to the source that published it: after a switch the accessor reads `undefined` until the new source has a
+ * value, and a late callback from the old source changes nothing.
+ */
 export function createLive<T>(
   source: () => Source<T> | undefined,
 ): () => T | undefined {
-  const [value, setValue] = createSignal<{ v: T } | undefined>(undefined, {
-    ownedWrite: true,
-  });
-  createEffect(source, (watchable) => {
-    if (!watchable) {
-      setValue(undefined);
-      return;
-    }
+  const [value, setValue] = createSignal<{ from: Source<T>; v: T } | undefined>(
+    undefined,
+    { ownedWrite: true },
+  );
+  const current = createMemo(source);
+  createEffect(current, (watchable) => {
+    setValue(undefined);
+    if (!watchable) return;
     const abort = new AbortController();
+    const publish = (v: T) => {
+      if (!abort.signal.aborted) setValue({ from: watchable, v });
+    };
     const read = () => {
       try {
-        setValue({ v: watchable.value });
+        publish(watchable.value);
       } catch {
         // A member its variant lacks, or a reference not bound yet: no value.
       }
@@ -50,7 +57,7 @@ export function createLive<T>(
       (watch) => {
         if (abort.signal.aborted) return;
         watch.start(async (call) => {
-          if (call.kind === "value") setValue({ v: call.value as T });
+          if (call.kind === "value") publish(call.value as T);
         });
         read();
       },
@@ -58,7 +65,10 @@ export function createLive<T>(
     );
     return () => abort.abort();
   });
-  return () => value()?.v;
+  return () => {
+    const published = value();
+    return published && published.from === current() ? published.v : undefined;
+  };
 }
 
 /**

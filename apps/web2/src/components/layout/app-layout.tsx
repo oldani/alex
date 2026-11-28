@@ -44,30 +44,24 @@ export function AppLayout(props: { children?: JSX.Element }) {
         replace: location.pathname === "/",
       }),
   });
-  const { store, setStore } = state;
-  const closeDrawers = () =>
-    setStore((s) => {
-      s.ui.drawer = null;
-    });
+  const closeDrawers = () => state.layout.setDrawer(null);
   const isPhone = createMediaQuery(PHONE_QUERY, closeDrawers);
+  const drawer = () => state.layout.drawer();
 
   const layout: Layout = {
     isPhone,
     sidebarOpen: () =>
-      isPhone() ? store.ui.drawer === "sidebar" : store.ui.sidebarOpen,
+      isPhone() ? drawer() === "sidebar" : state.layout.sidebarOpen(),
     panelOpen: () =>
-      isPhone() ? store.ui.drawer === "panel" : store.ui.panelOpen,
-    toggleSidebar: () =>
-      setStore((s) => {
-        if (isPhone())
-          s.ui.drawer = s.ui.drawer === "sidebar" ? null : "sidebar";
-        else s.ui.sidebarOpen = !s.ui.sidebarOpen;
-      }),
-    togglePanel: () =>
-      setStore((s) => {
-        if (isPhone()) s.ui.drawer = s.ui.drawer === "panel" ? null : "panel";
-        else s.ui.panelOpen = !s.ui.panelOpen;
-      }),
+      isPhone() ? drawer() === "panel" : state.layout.panelOpen(),
+    toggleSidebar: () => {
+      if (!isPhone()) return state.layout.toggleSidebar();
+      state.layout.setDrawer(drawer() === "sidebar" ? null : "sidebar");
+    },
+    togglePanel: () => {
+      if (!isPhone()) return state.layout.togglePanel();
+      state.layout.setDrawer(drawer() === "panel" ? null : "panel");
+    },
     closeSidebarOnPhone: () => {
       if (isPhone()) closeDrawers();
     },
@@ -80,19 +74,27 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const title = () =>
     conversationId() ? (row()?.title ?? "") : "New conversation";
   const resizer = createResizableController();
-  useShortcut("mod+,", () => state.openSettings("general", { instant: true }), {
-    description: "Open Settings",
-    allowInInput: true,
-  });
-  useShortcut("mod+shift+n", () => state.openAddProject({ instant: true }), {
-    description: "Add project",
-    allowInInput: true,
-  });
+  useShortcut(
+    "mod+,",
+    () => state.dialogs.openSettings("general", { instant: true }),
+    {
+      description: "Open Settings",
+      allowInInput: true,
+    },
+  );
+  useShortcut(
+    "mod+shift+n",
+    () => state.dialogs.openAddProject({ instant: true }),
+    {
+      description: "Add project",
+      allowInInput: true,
+    },
+  );
 
-  const drawerOpen = (which: "sidebar" | "panel") => (open: boolean) =>
-    setStore((s) => {
-      s.ui.drawer = open ? which : s.ui.drawer === which ? null : s.ui.drawer;
-    });
+  const drawerOpen = (which: "sidebar" | "panel") => (open: boolean) => {
+    if (open) state.layout.setDrawer(which);
+    else if (drawer() === which) state.layout.setDrawer(null);
+  };
 
   return (
     <LayoutContext value={layout}>
@@ -103,7 +105,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
             fallback={
               <Drawer
                 side="start"
-                open={store.ui.drawer === "sidebar"}
+                open={drawer() === "sidebar"}
                 onOpenChange={drawerOpen("sidebar")}
               >
                 <DrawerContent class="h-full w-72" finalFocus="#toggle-sidebar">
@@ -118,7 +120,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
               </Drawer>
             }
           >
-            <Show when={store.ui.sidebarOpen}>
+            <Show when={state.layout.sidebarOpen()}>
               <aside
                 aria-label="Conversations"
                 class="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
@@ -132,7 +134,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
               <TopBar title={title()} />
               <main class="flex min-h-0 flex-1 flex-col">{props.children}</main>
             </ResizablePanel>
-            <Show when={!isPhone() && store.ui.panelOpen}>
+            <Show when={!isPhone() && state.layout.panelOpen()}>
               <ResizableHandle
                 aria-label="Resize files and changes"
                 onDblClick={() => resizer.resize("panel", PANEL_SIZE)}
@@ -156,7 +158,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
           <Show when={isPhone()}>
             <Drawer
               side="bottom"
-              open={store.ui.drawer === "panel"}
+              open={drawer() === "panel"}
               onOpenChange={drawerOpen("panel")}
             >
               <DrawerContent class="h-7/8 w-full" finalFocus="#toggle-panel">

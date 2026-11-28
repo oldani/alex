@@ -43,11 +43,11 @@ export function AddProjectDialog() {
   let added = false;
   return (
     <Dialog
-      open={state.store.ui.dialog === "add-project"}
-      instant={state.store.ui.dialogInstant}
+      open={state.dialogs.current() === "add-project"}
+      instant={state.dialogs.instant()}
       onOpenChange={(open) => {
         if (open) return;
-        state.closeDialog();
+        state.dialogs.close();
       }}
       onOpenChangeComplete={(open) => {
         if (open) return;
@@ -73,7 +73,7 @@ export function AddProjectDialog() {
         <Browser
           onAdded={() => {
             added = true;
-            state.closeDialog();
+            state.dialogs.close();
           }}
         />
       </DialogContent>

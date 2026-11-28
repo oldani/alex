@@ -1,10 +1,10 @@
-import { createMemo, For, Loading, Show, useContext } from "solid-js";
+import { createMemo, For, Show, useContext } from "solid-js";
+import { ReadBoundary } from "./read-boundary";
 import { UnstyledButton } from "@/components/ui/button";
 import { SectionLabel } from "@/components/ui/section-label";
 import { ViewPage } from "@/components/ui/view-stack";
 import { age } from "@/lib/time";
 import { AppStateContext } from "@/state/app-state";
-import { Note } from "./diff-view";
 import {
   fileName,
   folderOf,
@@ -26,7 +26,7 @@ export function CommitView(props: { hash: string; short: string }) {
         data-view-scroll
         class="min-h-0 flex-1 overflow-auto overscroll-contain"
       >
-        <Loading fallback={<Note>Loading…</Note>}>
+        <ReadBoundary>
           <div class="border-b border-border px-3.5 py-3">
             <h3 class="text-sm font-semibold">{subject()}</h3>
             <p class="mt-1 text-xs text-subtle-foreground">
@@ -92,7 +92,7 @@ export function CommitView(props: { hash: string; short: string }) {
               </p>
             </Show>
           </div>
-        </Loading>
+        </ReadBoundary>
       </div>
     </ViewPage>
   );

@@ -56,6 +56,20 @@ prototype's data.
 - `src/state/`: screen state and the memos derived from it.
 - `src/lib/chord/`: the connection and the Chord primitives.
 
+Rules that are easy to break:
+
+- Files and changes reads one folder, named by an explicit target: the
+  selected project's checkout on `/` (`ProjectFiles`), and the conversation's
+  own folder on `/c/:id` (`ConversationFiles`), which may be a worktree. Never
+  show or write the project's checkout in a conversation's place. Holding
+  `ConversationFiles` wakes the conversation's worker, like opening it does.
+- A new conversation's submission (its text, project, worktree and IDs) stays
+  apart from the editable draft. A refused one comes back ahead of anything
+  typed since; one that got no answer keeps its IDs, so sending it again
+  answers the same conversation.
+- Screen state changes through named operations on `AppState` (`layout`,
+  `dialogs`, `panel`, `sections`, `draft`); there is no shared raw setter.
+
 Nothing is persisted in the browser. The only exception is a
 `sessionStorage` flag that keeps the contract-mismatch reload from looping.
 

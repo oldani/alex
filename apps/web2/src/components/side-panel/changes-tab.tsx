@@ -59,13 +59,16 @@ export function ChangesTab() {
     const repo = panel.files.repo();
     return repo ? branchLabel(repo.branch, repo.head) : "";
   };
-  const sections = () => state.store.ui.sections;
   const setSection =
     (name: "staged" | "unstaged" | "commits") => (open: boolean) =>
-      state.setStore((s) => {
-        s.ui.sections[name] = open;
-      });
+      state.sections.setOpen(name, open);
   const all = (list: readonly WorkingChange[]) => list.map((c) => c.path);
+  /** The server lists at most 1,000 changes: list actions then cover only what's shown, and say so. */
+  const capped = () => panel.files.truncated() === true;
+  const shown = () => (capped() ? " shown" : "");
+  const discardable = createMemo(() =>
+    unstaged().filter((c) => c.status !== "conflicted"),
+  );
   const run = (work: Promise<unknown>) =>
     work.catch((error: unknown) => panel.toast(errorText(error)));
 
@@ -113,6 +116,7 @@ export function ChangesTab() {
         <CommitBox
           staged={panel.files.staged() ?? 0}
           total={changes().length}
+          capped={capped()}
           createCommit={(input) => panel.files.createCommit(input)}
           onCommitted={(short, subject) =>
             panel.toast(`Committed ${short} · ${subject}`)
@@ -120,15 +124,20 @@ export function ChangesTab() {
         />
       </Show>
       <div class="flex flex-col gap-1 px-1">
+        <Show when={capped()}>
+          <p class="px-2 py-1 text-xs text-muted-foreground">
+            Showing the first 1,000 changes.
+          </p>
+        </Show>
         <Show when={staged().length > 0}>
           <ChangeSection
             title="Staged"
             count={staged().length}
-            open={sections().staged}
+            open={state.sections.open("staged")}
             onOpenChange={setSection("staged")}
             actions={
               <IconButton
-                label="Unstage all"
+                label={`Unstage all${shown()}`}
                 size="xs"
                 onClick={() => run(panel.files.unstage(all(staged())))}
               >
@@ -143,34 +152,34 @@ export function ChangesTab() {
           <ChangeSection
             title="Changes"
             count={unstaged().length}
-            open={sections().unstaged}
+            open={state.sections.open("unstaged")}
             onOpenChange={setSection("unstaged")}
             actions={
               <>
-                <IconButton
-                  label="Discard all changes"
-                  size="xs"
-                  onClick={() => {
-                    const paths = all(
-                      unstaged().filter((c) => c.status !== "conflicted"),
-                    );
-                    return run(
-                      panel.files
-                        .discard(paths)
-                        .then(() =>
-                          panel.toast(
-                            paths.length === 1 && paths[0]
-                              ? `Discarded changes to ${fileName(paths[0])}`
-                              : `Discarded ${paths.length} changes`,
+                <Show when={discardable().length > 0}>
+                  <IconButton
+                    label={`Discard all${shown()} changes`}
+                    size="xs"
+                    onClick={() => {
+                      const paths = all(discardable());
+                      return run(
+                        panel.files
+                          .discard(paths)
+                          .then(() =>
+                            panel.toast(
+                              paths.length === 1 && paths[0]
+                                ? `Discarded changes to ${fileName(paths[0])}`
+                                : `Discarded ${paths.length} changes`,
+                            ),
                           ),
-                        ),
-                    );
-                  }}
-                >
-                  <Undo2 />
-                </IconButton>
+                      );
+                    }}
+                  >
+                    <Undo2 />
+                  </IconButton>
+                </Show>
                 <IconButton
-                  label="Stage all"
+                  label={`Stage all${shown()}`}
                   size="xs"
                   onClick={() => run(panel.files.stage(all(unstaged())))}
                 >
@@ -185,7 +194,7 @@ export function ChangesTab() {
         <ChangeSection
           title="Commits"
           count=""
-          open={sections().commits}
+          open={state.sections.open("commits")}
           onOpenChange={setSection("commits")}
         >
           <CommitTimeline />

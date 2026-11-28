@@ -31,8 +31,21 @@ export type ConnectionEvent =
   /** `/owner/session` answered 401. */
   | { type: "unauthorized" };
 
-/** What the driver does after a step: open a socket, or arm the retry timer for `retryAt`. */
-export type Effect = { kind: "connect" } | { kind: "wait"; until: number };
+/** A socket not open after this long is given up: browsers have no handshake timeout. */
+export const CONNECT_TIMEOUT_MS = 20_000;
+/** Chord pings a link silent for 15 s: an open socket silent longer than this is presumed dead. */
+export const STALE_MS = 25_000;
+/** After a wake, messages held while the page slept get this long to arrive before the socket is judged. */
+export const WAKE_GRACE_MS = 1000;
+
+/**
+ * What the driver does after a step: open a socket, arm the retry timer for `until`, or check whether an open socket
+ * went silent while the page slept.
+ */
+export type Effect =
+  | { kind: "connect" }
+  | { kind: "wait"; until: number }
+  | { kind: "check-stale" };
 
 export const initialMachine: Machine = {
   connection: { kind: "connecting" },
@@ -76,6 +89,8 @@ export function step(
     }
     case "retry":
     case "wake":
+      if (event.type === "wake" && connection.kind === "connected")
+        return { machine, effect: { kind: "check-stale" } };
       if (connection.kind !== "reconnecting") return { machine };
       return {
         machine: { ...machine, connection: { kind: "connecting" } },
@@ -100,8 +115,9 @@ export function reloadForMismatch() {
 export type ChordHost = ReturnType<typeof createHost>;
 
 /**
- * The page's one `/chord` socket, owned by the current reactive owner: reconnects with backoff, retries at once on
- * `online`, `visibilitychange` and `focus`, and sends a signed-out device to `/signin`.
+ * The page's one `/chord` socket, owned by the current reactive owner: one attempt at a time, given up when its handshake
+ * stalls; reconnects with backoff, retries at once on `online`, `visibilitychange` and `focus`, replaces a socket that
+ * went silent while the page slept, and sends a signed-out device to `/signin`. Cleanup stops every timer and socket.
  */
 export function createConnection() {
   const host = createHost({
@@ -117,57 +133,121 @@ export function createConnection() {
     ownedWrite: true,
   });
   let current = initialMachine;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let socket: WebSocket | undefined;
+  /** The one socket attempt; everything an older one reports is ignored. */
+  let attempt:
+    | {
+        socket: WebSocket;
+        lastMessage: number;
+        ended: boolean;
+        timers: Set<ReturnType<typeof setTimeout>>;
+      }
+    | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let session: AbortController | undefined;
   let stopped = false;
 
   const dispatch = (event: ConnectionEvent) => {
+    if (stopped) return;
     const next = step(current, event);
     current = next.machine;
     setMachine(current);
-    if (next.effect?.kind === "connect") open();
-    if (next.effect?.kind === "wait") {
-      clearTimeout(timer);
-      timer = setTimeout(
+    const effect = next.effect;
+    if (effect?.kind === "connect") open();
+    if (effect?.kind === "check-stale") checkStale();
+    if (effect?.kind === "wait") {
+      clearTimeout(retry);
+      retry = setTimeout(
         () => dispatch({ type: "retry", at: Date.now() }),
-        Math.max(0, next.effect.until - Date.now()),
+        Math.max(0, effect.until - Date.now()),
       );
       void checkSession();
     }
   };
 
+  /** Ends the current attempt once: its timers stop, its socket closes, and the machine hears it closed. */
+  const end = (ended: NonNullable<typeof attempt>) => {
+    if (ended.ended) return;
+    ended.ended = true;
+    for (const timer of ended.timers) clearTimeout(timer);
+    ended.socket.close();
+    if (attempt === ended) dispatch({ type: "closed", at: Date.now() });
+  };
+
+  const later = (
+    owner: NonNullable<typeof attempt>,
+    ms: number,
+    fn: () => void,
+  ) => {
+    const timer = setTimeout(() => {
+      owner.timers.delete(timer);
+      if (!owner.ended && attempt === owner) fn();
+    }, ms);
+    owner.timers.add(timer);
+  };
+
+  function checkStale() {
+    const open = attempt;
+    if (!open) return;
+    later(
+      open,
+      Math.max(WAKE_GRACE_MS, open.lastMessage + STALE_MS + 1 - Date.now()),
+      () => {
+        if (Date.now() - open.lastMessage > STALE_MS) end(open);
+      },
+    );
+  }
+
+  /** Asks whether the device is still signed in; an answer for an older attempt is ignored. */
   async function checkSession() {
+    session?.abort();
+    const mine = new AbortController();
+    session = mine;
     try {
       const response = await fetch("/owner/session", {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.any([mine.signal, AbortSignal.timeout(5000)]),
       });
+      if (mine.signal.aborted || session !== mine || stopped) return;
       if (response.status !== 401) return;
       dispatch({ type: "unauthorized" });
-      clearTimeout(timer);
+      clearTimeout(retry);
       location.replace("/signin");
     } catch {
-      // A network failure is retried, not a sign-out.
+      // A network failure or a superseded check: retried, not a sign-out.
     }
   }
 
   function open() {
     if (stopped) return;
-    const next = new WebSocket(
+    const previous = attempt;
+    attempt = undefined;
+    if (previous) end(previous);
+    session?.abort();
+    const socket = new WebSocket(
       new URL("/chord", location.origin.replace(/^http/, "ws")),
     );
-    socket = next;
-    let closed = false;
-    next.addEventListener("open", () => {
-      if (socket === next) dispatch({ type: "opened", at: Date.now() });
+    const mine = {
+      socket,
+      lastMessage: Date.now(),
+      ended: false,
+      timers: new Set<ReturnType<typeof setTimeout>>(),
+    };
+    attempt = mine;
+    let opened = false;
+    later(mine, CONNECT_TIMEOUT_MS, () => {
+      if (!opened) end(mine);
     });
-    next.addEventListener("close", () => {
-      if (closed) return;
-      closed = true;
-      if (socket === next && !stopped)
-        dispatch({ type: "closed", at: Date.now() });
+    socket.addEventListener("open", () => {
+      if (attempt !== mine || mine.ended) return;
+      opened = true;
+      mine.lastMessage = Date.now();
+      dispatch({ type: "opened", at: Date.now() });
     });
+    socket.addEventListener("message", () => {
+      mine.lastMessage = Date.now();
+    });
+    socket.addEventListener("close", () => end(mine));
     host.connect(
-      webSocketLink(next),
+      webSocketLink(socket),
       { principal: { kind: "server" } },
       BACKGROUND_CONTEXT,
     );
@@ -189,12 +269,14 @@ export function createConnection() {
       open();
     });
     return () => {
-      stopped = true;
-      clearTimeout(timer);
       window.removeEventListener("online", wake);
       window.removeEventListener("focus", wake);
       document.removeEventListener("visibilitychange", wake);
-      socket?.close();
+      clearTimeout(retry);
+      session?.abort();
+      const last = attempt;
+      stopped = true;
+      if (last) end(last);
     };
   });
 

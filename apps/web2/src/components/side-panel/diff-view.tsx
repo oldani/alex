@@ -1,7 +1,8 @@
 import { Minus, Plus, Undo2 } from "@lucide/solid";
+import { ReadBoundary } from "./read-boundary";
 import { parseDiffFromFile } from "@pierre/diffs";
 import type { Side, Stage } from "@plugins/files/contract";
-import { createMemo, Loading, Show, useContext } from "solid-js";
+import { createMemo, Show, useContext } from "solid-js";
 import { CodeDiff } from "@/components/pierre/code-diff";
 import { IconButton } from "@/components/ui/icon-button";
 import { ViewPage } from "@/components/ui/view-stack";
@@ -137,7 +138,7 @@ export function DiffView(props: {
             : "Not staged"}
       </div>
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain bg-code">
-        <Loading fallback={<Note>Loading…</Note>}>
+        <ReadBoundary>
           <Show
             when={parsed().diff}
             fallback={<Note>{parsed().note ?? ""}</Note>}
@@ -146,7 +147,7 @@ export function DiffView(props: {
               <CodeDiff fileDiff={diff()} label={`Changes to ${props.path}`} />
             )}
           </Show>
-        </Loading>
+        </ReadBoundary>
       </div>
     </ViewPage>
   );

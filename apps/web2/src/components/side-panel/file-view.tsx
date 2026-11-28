@@ -1,5 +1,6 @@
 import { ChevronRight } from "@lucide/solid";
-import { createMemo, Loading, Match, Show, Switch, useContext } from "solid-js";
+import { ReadBoundary } from "./read-boundary";
+import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import { CodeFile } from "@/components/pierre/code-file";
 import { Button } from "@/components/ui/button";
 import { ViewPage } from "@/components/ui/view-stack";
@@ -36,7 +37,7 @@ export function FileView(props: { path: string }) {
         </div>
       </Show>
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain bg-code">
-        <Loading fallback={<Note>Loading…</Note>}>
+        <ReadBoundary>
           <Switch>
             <Match when={side().kind === "missing"}>
               <Note>This file no longer exists.</Note>
@@ -54,7 +55,7 @@ export function FileView(props: { path: string }) {
               <Note>{sideNote(side())}</Note>
             </Match>
           </Switch>
-        </Loading>
+        </ReadBoundary>
       </div>
     </ViewPage>
   );

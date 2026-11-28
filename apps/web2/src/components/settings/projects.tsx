@@ -74,7 +74,7 @@ export function ProjectsSettings() {
         </For>
       </ul>
       <div class="pt-3">
-        <Button size="sm" onClick={() => state.openAddProject()}>
+        <Button size="sm" onClick={() => state.dialogs.openAddProject()}>
           Add project
         </Button>
       </div>

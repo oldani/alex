@@ -46,7 +46,7 @@ describe("the connection machine", () => {
     });
   });
 
-  test("a wake retries at once, and only while reconnecting", () => {
+  test("a wake retries at once while reconnecting, and checks a connected socket for silence", () => {
     const { machine, effects } = run([
       { type: "opened", at: 0 },
       { type: "wake", at: 1 },
@@ -55,7 +55,7 @@ describe("the connection machine", () => {
     ]);
     expect(effects).toEqual([
       undefined,
-      undefined,
+      { kind: "check-stale" },
       { kind: "wait", until: 2 + RETRY_INITIAL_MS },
       { kind: "connect" },
     ]);

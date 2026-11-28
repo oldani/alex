@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { For } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
 import { present } from "@/test/present";
+import { fixtureId, prototypeFixtures } from "@/data/fixtures/prototype";
 import { renderApp } from "@/test/render-app";
 
 vi.mock("@/components/pierre/code-diff", () => ({
@@ -80,7 +81,7 @@ describe("the side panel", () => {
   test("with nothing staged it commits all on Cmd+Enter, and Back returns to the commit row", async () => {
     const { fx } = renderApp({
       fixtures: (f) => {
-        for (const change of f.checkouts.alex?.changes ?? []) {
+        for (const change of f.checkouts["project:alex"]?.changes ?? []) {
           change.unstaged ??=
             change.staged === "added" ? "untracked" : change.staged;
           change.staged = null;
@@ -117,5 +118,67 @@ describe("the side panel", () => {
         }),
       ).toHaveFocus(),
     );
+  });
+
+  test("a conversation's panel shows and writes its own folder, not the project's checkout", async () => {
+    const chatMeta = fixtureId(2);
+    const { fx } = renderApp({ path: `/c/${chatMeta}` });
+    const user = userEvent.setup();
+    const row = await within(panel()).findByRole("button", {
+      name: "meta.ts, not staged",
+    });
+    expect(
+      within(panel()).queryByRole("button", { name: /^index\.css/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(row);
+    await user.click(
+      await within(panel()).findByRole("button", { name: "Stage" }),
+    );
+    await within(panel()).findByRole("button", { name: "meta.ts, staged" });
+    const worktree = fx.state.checkouts[`conversation:${chatMeta}`];
+    expect(worktree?.changes[0]?.staged).toBe("modified");
+    // The project's checkout is untouched.
+    expect(
+      fx.state.checkouts["project:alex"]?.changes.map((c) => [
+        c.path,
+        c.staged,
+      ]),
+    ).toEqual(
+      prototypeFixtures().checkouts["project:alex"]?.changes.map((c) => [
+        c.path,
+        c.staged,
+      ]),
+    );
+  });
+
+  test("a failed read offers Try again, and Back still works", async () => {
+    const { fx } = renderApp();
+    const user = userEvent.setup();
+    fx.answer("checkout.diff", () => {
+      throw new Error("The diff couldn't be read.");
+    });
+    await user.click(
+      await within(panel()).findByRole("button", {
+        name: "architecture.md, not staged",
+      }),
+    );
+    expect(
+      await within(panel()).findByText("The diff couldn't be read."),
+    ).toBeInTheDocument();
+
+    fx.answer("checkout.diff", undefined);
+    await user.click(
+      within(panel()).getByRole("button", { name: "Try again" }),
+    );
+    expect(
+      await within(panel()).findByLabelText("Changes to docs/architecture.md"),
+    ).toBeInTheDocument();
+    await user.click(within(panel()).getByRole("button", { name: "Back" }));
+    expect(
+      await within(panel()).findByRole("button", {
+        name: "architecture.md, not staged",
+      }),
+    ).toBeInTheDocument();
   });
 });

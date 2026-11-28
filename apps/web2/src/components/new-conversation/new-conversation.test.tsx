@@ -165,4 +165,30 @@ describe("the new-conversation screen", () => {
     expect(second[0].id).toBe(first[0].id);
     expect(second[0].requestId).toBe(first[0].requestId);
   });
+
+  test("a start that gets no answer comes back, and sending it again reuses its IDs", async () => {
+    const { fx } = renderApp();
+    fx.answer("starts.create", () => {
+      throw new Error("Connection lost");
+    });
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: /^Model: Claude Opus 5.5/ });
+    await user.click(message());
+    await user.keyboard("Ship it{Enter}");
+    expect(
+      await screen.findByText("Alex didn't answer. Send again to retry."),
+    ).toBeInTheDocument();
+    expect(message().value).toBe("Ship it");
+
+    fx.answer("starts.create", undefined);
+    await user.keyboard("{Enter}");
+    await screen.findByText("Started in alex · main");
+    const calls = fx.calls("starts.create") as [
+      { id: string; requestId: string },
+    ][];
+    const first = calls[0]?.[0];
+    const last = calls.at(-1)?.[0];
+    expect(last?.id).toBe(first?.id);
+    expect(last?.requestId).toBe(first?.requestId);
+  });
 });

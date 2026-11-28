@@ -99,7 +99,7 @@ export function GeneralSettings() {
         { key: "defaultModel", value: model },
         { key: "defaultThinking", value: level ?? null },
       ]),
-    openProviders: () => state.openSettings("providers"),
+    openProviders: () => state.dialogs.openSettings("providers"),
   };
   return (
     <>

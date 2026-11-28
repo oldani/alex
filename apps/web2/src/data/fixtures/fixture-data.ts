@@ -5,7 +5,12 @@ import type { LoginState } from "@plugins/providers/contract";
 import { createMemo, createStore, snapshot } from "solid-js";
 import type { Connection } from "@/lib/chord/connection";
 import type { AppData } from "../app-data";
-import type { CheckoutData, ProjectFilesData } from "../checkout";
+import {
+  targetKey,
+  type CheckoutData,
+  type CheckoutFiles,
+  type CheckoutTarget,
+} from "../checkout";
 import { listing, prototypeFixtures, type Fixtures } from "./prototype";
 
 export type FixtureState = Fixtures & {
@@ -68,14 +73,30 @@ export function createFixtureData(
     new PluginError("project_not_found", `${what} not found`);
 
   const checkout: CheckoutData = {
-    useFiles(params): ProjectFilesData {
+    useFiles(target): CheckoutFiles {
+      /**
+       * The fixture folder a target reads, as the server resolves it: a conversation with a worktree has its own, and
+       * one in its project's folder reads that folder.
+       */
+      const resolve = (value: CheckoutTarget, from: FixtureState) => {
+        const key = targetKey(value);
+        if (from.checkouts[key] || "project" in value) return key;
+        const row = from.rows.find((r) => r.id === value.conversation);
+        return row?.projectId ? `project:${row.projectId}` : key;
+      };
       const current = createMemo(() => {
-        const value = params();
-        return value ? state.checkouts[value.project] : undefined;
+        const value = target();
+        return value ? state.checkouts[resolve(value, state)] : undefined;
       });
       const project = () => {
-        const value = params();
+        const value = target();
         if (!value) throw notFound("Checkout");
+        return resolve(value, server());
+      };
+      const projectId = () => {
+        const value = target();
+        if (!value || !("project" in value))
+          throw new Error("A conversation's folder stays on its branch.");
         return value.project;
       };
       const edit = (change: (c: Fixtures["checkouts"][string]) => void) =>
@@ -206,7 +227,7 @@ export function createFixtureData(
           },
         ),
         switchBranch: method(own("switchBranch"), (name: string) => {
-          const branches = server().branches[project()];
+          const branches = server().branches[projectId()];
           if (branches?.elsewhere.includes(name))
             throw new PluginError(
               "checkout_failed",
@@ -215,7 +236,7 @@ export function createFixtureData(
           update((s) => {
             const c = s.checkouts[project()];
             if (c?.repo) c.repo.branch = name;
-            const b = s.branches[project()];
+            const b = s.branches[projectId()];
             if (b) b.current = name;
           });
         }),

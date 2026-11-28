@@ -1,5 +1,12 @@
 import type { ModelInfo } from "@plugins/providers/contract";
-import { createMemo, createSignal, For, Show, useContext } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  Show,
+  until,
+  useContext,
+} from "solid-js";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -29,16 +36,37 @@ export function ProviderDetail(props: { id: string }) {
     setError("");
     return work.catch((failure: unknown) => setError(errorText(failure)));
   };
-  const toggle = (info: ModelInfo, enabled: boolean) => {
+  /**
+   * A model toggle in flight: it shows at once, and the provider's other toggles wait until the server's list reflects
+   * it, since each write replaces the whole list.
+   */
+  const [pending, setPending] = createSignal<{ id: string; on: boolean }>();
+  const isEnabled = (info: ModelInfo) => {
+    const change = pending();
+    return change?.id === info.id ? change.on : info.enabled;
+  };
+  const toggle = async (info: ModelInfo, on: boolean) => {
+    if (pending()) return;
     const ids = models()
-      .filter((m) => (m.id === info.id ? enabled : m.enabled))
+      .filter((m) => (m.id === info.id ? on : m.enabled))
       .map((m) => m.id);
-    return run(
-      providers.setEnabledModels(
-        props.id,
+    const provider = props.id;
+    setPending({ id: info.id, on });
+    setError("");
+    try {
+      await providers.setEnabledModels(
+        provider,
         ids.length === models().length ? null : ids,
-      ),
-    );
+      );
+      await until(
+        () => models().find((m) => m.id === info.id)?.enabled === on,
+        { timeout: 5000 },
+      ).catch(() => {});
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setPending(undefined);
+    }
   };
   return (
     <ViewPage title={provider()?.name ?? props.id} mono={false}>
@@ -117,7 +145,8 @@ export function ProviderDetail(props: { id: string }) {
                       <SettingRow label={model().name}>
                         <Switch
                           aria-label={`Enable ${model().name}`}
-                          checked={model().enabled}
+                          checked={isEnabled(model())}
+                          disabled={!!pending()}
                           onCheckedChange={(checked) =>
                             toggle(model(), checked)
                           }

@@ -7,7 +7,7 @@ import type {
 } from "@plugins/files/contract";
 import { createContext } from "solid-js";
 import type { ViewStackController } from "@/components/ui/view-stack";
-import type { ProjectFilesData } from "@/data/checkout";
+import type { CheckoutFiles } from "@/data/checkout";
 
 export type PanelView =
   | { kind: "file"; path: string }
@@ -15,8 +15,9 @@ export type PanelView =
   | { kind: "commit"; hash: string; short: string };
 
 export type Panel = {
-  project: string;
-  files: ProjectFilesData;
+  /** The checkout's key, as `targetKey` writes it: the cache and the tree's open folders are kept by it. */
+  key: string;
+  files: CheckoutFiles;
   stack: ViewStackController<PanelView>;
   /**
    * Reads keyed by `[project, revision, query]`, kept in a small LRU so revisits answer at once. Called in a memo, they

@@ -34,11 +34,11 @@ export function SettingsDialog() {
   const state = useContext(AppStateContext);
   const layout = useContext(LayoutContext);
   const stack = createViewStack<SettingsView>();
-  const close = () => state.closeDialog();
+  const close = () => state.dialogs.close();
   return (
     <Dialog
-      open={state.store.ui.dialog === "settings"}
-      instant={state.store.ui.dialogInstant}
+      open={state.dialogs.current() === "settings"}
+      instant={state.dialogs.instant()}
       onOpenChange={(open, details) => {
         if (open) return;
         if (details.reason === "escape-key" && stack.depth() > 0) {
@@ -62,13 +62,11 @@ export function SettingsDialog() {
       >
         <Tabs
           orientation="vertical"
-          value={state.store.ui.settingsSection}
+          value={state.dialogs.section()}
           onValueChange={(value) => {
             if (!value) return;
             stack.clear();
-            state.setStore((s) => {
-              s.ui.settingsSection = value as SettingsSection;
-            });
+            state.dialogs.showSection(value as SettingsSection);
           }}
           class="flex min-h-0 flex-1 max-md:flex-col"
         >

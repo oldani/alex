@@ -39,7 +39,10 @@ export function ConversationSidebar() {
         <BrandMark />
         <span class="ms-1.5 text-base font-semibold">alex</span>
         <span class="flex-1" />
-        <IconButton label="Add project" onClick={() => state.openAddProject()}>
+        <IconButton
+          label="Add project"
+          onClick={() => state.dialogs.openAddProject()}
+        >
           <FolderPlus />
         </IconButton>
         <IconButton
@@ -48,7 +51,7 @@ export function ConversationSidebar() {
             state.newConversation();
             navigate(location.pathname === "/" ? `/${location.search}` : "/");
             layout.closeSidebarOnPhone();
-            state.focusComposer();
+            state.composer.focus();
           }}
         >
           <SquarePen />
@@ -81,12 +84,8 @@ export function ConversationSidebar() {
         <Section
           label="Working"
           count={state.groups().working.length}
-          open={state.store.ui.sections.working}
-          onOpenChange={(value) =>
-            state.setStore((s) => {
-              s.ui.sections.working = value;
-            })
-          }
+          open={state.sections.open("working")}
+          onOpenChange={(value) => state.sections.setOpen("working", value)}
         >
           <Rows
             rows={state.groups().working}
@@ -98,12 +97,8 @@ export function ConversationSidebar() {
         <Section
           label="Settled"
           count={state.groups().settled.length}
-          open={state.store.ui.sections.settled}
-          onOpenChange={(value) =>
-            state.setStore((s) => {
-              s.ui.sections.settled = value;
-            })
-          }
+          open={state.sections.open("settled")}
+          onOpenChange={(value) => state.sections.setOpen("settled", value)}
         >
           <Rows
             rows={state.groups().settled}
@@ -119,7 +114,7 @@ export function ConversationSidebar() {
         <Button
           variant="ghost"
           iconSide="start"
-          onClick={() => state.openSettings()}
+          onClick={() => state.dialogs.openSettings()}
           id="open-settings"
         >
           <Settings />

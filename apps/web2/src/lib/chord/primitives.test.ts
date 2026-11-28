@@ -67,4 +67,29 @@ describe("createLive()", () => {
     expect(read()).toEqual({ a: 1 });
     dispose();
   });
+
+  test("forgets the old value when its source switches to one without a value yet", async () => {
+    const loaded = constant({ a: 1 });
+    // Bound later: no value, and its watch never starts.
+    const delayed = {
+      get value(): { a: number } {
+        throw new Error("not bound");
+      },
+      watch: () => new Promise<never>(() => {}),
+    } as unknown as typeof loaded;
+    const [which, setWhich] = createSignal<"loaded" | "delayed">("loaded");
+    let read!: () => { a: number } | undefined;
+    const dispose = createRoot((dispose) => {
+      read = createLive(() => (which() === "loaded" ? loaded : delayed));
+      return dispose;
+    });
+    flush();
+    await Promise.resolve();
+    flush();
+    expect(read()).toEqual({ a: 1 });
+    setWhich("delayed");
+    flush();
+    expect(read()).toBeUndefined();
+    dispose();
+  });
 });

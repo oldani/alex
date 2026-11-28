@@ -1,8 +1,8 @@
 import type { GitStatusEntry } from "@pierre/trees";
-import { createMemo, Loading, Show, useContext } from "solid-js";
+import { ReadBoundary } from "./read-boundary";
+import { createMemo, Show, useContext } from "solid-js";
 import { FileTree, type FileTreeApi } from "@/components/pierre/file-tree";
 import { AppStateContext } from "@/state/app-state";
-import { Note } from "./diff-view";
 import { PanelContext } from "./panel-context";
 
 const treeStatus = {
@@ -27,7 +27,7 @@ export function FilesTab() {
   let tree: FileTreeApi | undefined;
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <Loading fallback={<Note>Loading files…</Note>}>
+      <ReadBoundary loading="Loading files…">
         <Show when={listing().truncated}>
           <p class="px-3 py-2 text-xs text-muted-foreground">
             Showing the first 50,000 files.
@@ -36,11 +36,9 @@ export function FilesTab() {
         <FileTree
           paths={listing().paths}
           gitStatus={gitStatus()}
-          expanded={state.store.ui.expanded[panel.project] ?? []}
+          expanded={state.panel.expanded(panel.key)}
           onExpandedChange={(expanded) =>
-            state.setStore((s) => {
-              s.ui.expanded[panel.project] = expanded;
-            })
+            state.panel.setExpanded(panel.key, expanded)
           }
           onOpen={(path) =>
             panel.stack.open({ kind: "file", path }, () =>
@@ -50,7 +48,7 @@ export function FilesTab() {
           label="Files"
           ref={(api) => (tree = api)}
         />
-      </Loading>
+      </ReadBoundary>
     </div>
   );
 }

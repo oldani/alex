@@ -60,5 +60,16 @@ describe("the branch picker", () => {
       ).toBeInTheDocument(),
     );
     expect(fx.calls("checkout.switchBranch")).toHaveLength(0);
+
+    // The base belongs to that project: another project's worktree starts from its own branch.
+    await user.click(
+      screen.getByRole("button", { name: "Project: alex. Change project" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitemradio", { name: /^sofi/ }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Base branch: main" }),
+    ).toBeInTheDocument();
   });
 });

@@ -10,6 +10,8 @@ import { shortHash } from "@/state/git-branch-control";
 export function CommitBox(props: {
   staged: number;
   total: number;
+  /** The list stops at the server's cap: the total is a lower bound. */
+  capped?: boolean;
   createCommit: (input: {
     message: string;
     all: boolean;
@@ -20,6 +22,8 @@ export function CommitBox(props: {
   const [error, setError] = createSignal("");
   const [running, setRunning] = createSignal(false);
   const all = () => props.staged === 0;
+  const total = () =>
+    props.capped ? `${props.total.toLocaleString()}+` : String(props.total);
   const commit = async () => {
     const text = message();
     if (!text.trim() || running()) return;
@@ -60,8 +64,8 @@ export function CommitBox(props: {
       <div class="flex items-center gap-2">
         <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {all()
-            ? `Nothing staged · commits all ${props.total}`
-            : `${props.staged} of ${props.total} files staged`}
+            ? `Nothing staged · commits all ${total()}`
+            : `${props.staged} of ${total()} files staged`}
         </span>
         <Button
           variant="primary"

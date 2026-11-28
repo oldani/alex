@@ -43,17 +43,27 @@ export const refused = (error: unknown) =>
 /** Tries after a lost answer, before giving up and saying why. */
 export const GIVE_UP = 6;
 
+/** How long a start waits for the page to reconnect before it gives the message back. */
+export const RECONNECT_WAIT_MS = 60_000;
+
 export type StartResult =
   | { ok: true; conversationId: string }
-  | { ok: false; message: string; code: string | undefined };
+  /** The server refused it for good. */
+  | { ok: false; refused: true; message: string; code: string | undefined }
+  /**
+   * No answer came: the conversation may exist. Sending it again with the same `id` and `requestId` answers the same
+   * conversation, never a second one.
+   */
+  | { ok: false; refused: false; message: string; code: string | undefined };
 
 /**
  * Starts a conversation. A lost answer is asked again with the same `id` and `requestId` once the page is connected,
- * and answers the same conversation; a refusal resolves with the server's message.
+ * up to GIVE_UP tries and waiting at most RECONNECT_WAIT_MS for the connection; then it resolves as uncertain.
  */
 export function createStart(
   starts: StartsData,
   connected: () => boolean,
+  wait = RECONNECT_WAIT_MS,
 ): (input: CreateInput) => Promise<StartResult> {
   return action(function* (input: CreateInput) {
     for (let attempt = 1; ; attempt++) {
@@ -61,14 +71,32 @@ export function createStart(
         const answer: { conversationId: string } = yield starts.create(input);
         return { ok: true, conversationId: answer.conversationId } as const;
       } catch (error) {
-        if (refused(error) || attempt >= GIVE_UP)
+        const code = error instanceof PluginError ? error.code : undefined;
+        if (refused(error))
           return {
             ok: false,
+            refused: true,
             message: errorText(error),
-            code: error instanceof PluginError ? error.code : undefined,
+            code,
+          } as const;
+        if (attempt >= GIVE_UP)
+          return {
+            ok: false,
+            refused: false,
+            message: "Alex didn't answer. Send again to retry.",
+            code,
           } as const;
       }
-      yield until(connected);
+      try {
+        yield until(connected, { timeout: wait });
+      } catch {
+        return {
+          ok: false,
+          refused: false,
+          message: "Alex is unreachable. Send again once it's back.",
+          code: undefined,
+        } as const;
+      }
     }
   });
 }
