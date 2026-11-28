@@ -9,7 +9,7 @@ import { chordSettings, type SettingsData } from "./settings";
 import { chordStarts, type StartsData } from "./start";
 import { chordWorktrees, type WorktreesData } from "./worktrees";
 
-/** Everything components read from the server: over Chord, or over fixtures in tests and `--mode fixtures`. */
+/** Everything components read from the server, over the page's one Chord connection. */
 export type AppData = {
   connection: () => Connection;
   projects: ProjectsData;

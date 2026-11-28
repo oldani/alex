@@ -11,13 +11,12 @@ Read [`AGENTS.md`](AGENTS.md) (the Solid 2 primer) before you change code.
 
 Run them from the repository root:
 
-| Command                               | What it does                                       |
-| ------------------------------------- | -------------------------------------------------- |
-| `npm run web2 -- dev`                 | Dev server on `http://127.0.0.1:3001`              |
-| `npm run web2 -- dev --mode fixtures` | The same, against fixture data, with no backend    |
-| `npm run web2 -- build`               | Type-checks and builds `dist/client`               |
-| `npm run web2 -- preview`             | Serves the build on port 3001, with the same proxy |
-| `npm run web2:check`                  | Type-check, tests and build                        |
+| Command                   | What it does                                       |
+| ------------------------- | -------------------------------------------------- |
+| `npm run web2 -- dev`     | Dev server on `http://127.0.0.1:3001`              |
+| `npm run web2 -- build`   | Type-checks and builds `dist/client`               |
+| `npm run web2 -- preview` | Serves the build on port 3001, with the same proxy |
+| `npm run web2:check`      | Type-check, tests and build                        |
 
 `npm run build`, `npm run typecheck` and `npm test` at the root leave web2
 out, so a web2 problem never blocks an Alex update.
@@ -42,9 +41,6 @@ socket upgrades, because the backend refuses requests from other origins,
 and it adds no `X-Forwarded-*` headers, which the backend refuses on
 loopback unless a relay vouches for them.
 
-`npm run web2 -- dev --mode fixtures` runs with no backend, on the
-prototype's data.
-
 ## Layout
 
 - `src/components/ui/`: Reef's design-system layer, one styled wrapper per
@@ -52,7 +48,8 @@ prototype's data.
   `lib/chord/` or another component group.
 - `src/components/<group>/`: app components that change together for one
   part of the screen.
-- `src/data/`: the `AppData` seam, over Chord or over fixtures.
+- `src/data/`: the `AppData` seam, over Chord. There is no offline or fixture mode: web2 always
+  runs against a backend.
 - `src/state/`: screen state and the memos derived from it.
 - `src/lib/chord/`: the connection and the Chord primitives.
 
