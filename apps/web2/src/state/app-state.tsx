@@ -44,6 +44,8 @@ type Screen = {
   aside: Aside;
   /** A file or diff to open in the panel of folder `key`, like a comment where it was made. */
   reveal: { key: string; view: PanelView; at: number } | undefined;
+  /** A search hit to show: the conversation, its branch and the entry. */
+  hit: { conversation: string; branch: number; entry: number } | undefined;
   sections: Record<Section, boolean>;
   /** Open folders in the file tree, per checkout. */
   expanded: Record<string, string[]>;
@@ -111,6 +113,7 @@ export function createAppState(
     tab: "changes",
     aside: { kind: "files" },
     reveal: undefined,
+    hit: undefined,
     sections: {
       working: true,
       settled: false,
@@ -260,10 +263,22 @@ export function createAppState(
           s.aside = { kind: "files" };
         }),
       revealed: () => screen.reveal,
+
       expanded: (key: string) => screen.expanded[key] ?? [],
       setExpanded: (key: string, folders: string[]) =>
         setScreen((s) => {
           s.expanded[key] = folders;
+        }),
+    },
+    search: {
+      hit: () => screen.hit,
+      show: (hit: { conversation: string; branch: number; entry: number }) =>
+        setScreen((s) => {
+          s.hit = hit;
+        }),
+      done: () =>
+        setScreen((s) => {
+          s.hit = undefined;
         }),
     },
     sections: {

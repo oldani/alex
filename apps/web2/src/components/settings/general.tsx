@@ -30,6 +30,7 @@ import {
   sameModel,
   type ModelChoice,
 } from "@/state/model-choice";
+import { DeleteSettled } from "./delete-settled";
 import { ErrorLine, SettingGroup, SettingRow } from "./row";
 
 const same = (a: unknown, b: unknown) =>
@@ -205,6 +206,9 @@ export function GeneralSettings() {
             }
           />
         </SettingRow>
+      </SettingGroup>
+      <SettingGroup title="Conversations">
+        <DeleteSettled />
       </SettingGroup>
     </>
   );

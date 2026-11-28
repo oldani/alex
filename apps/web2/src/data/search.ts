@@ -5,6 +5,8 @@ import { context, owner, ready, type Chord } from "./chord";
 export type SearchData = {
   /** Conversations whose title or project matches `query`; recent ones for an empty query. */
   conversations(query: string, signal?: AbortSignal): Promise<SearchResults>;
+  /** Conversations and messages matching `query`, best message matches first. */
+  everything(query: string, signal?: AbortSignal): Promise<SearchResults>;
 };
 
 export function chordSearch(chord: Chord): SearchData {
@@ -15,5 +17,7 @@ export function chordSearch(chord: Chord): SearchData {
         { query, mode: "conversations" },
         context(signal),
       ),
+    everything: async (query, signal) =>
+      owner(await ready(held.ref)).search({ query }, context(signal)),
   };
 }

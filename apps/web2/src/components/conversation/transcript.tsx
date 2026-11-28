@@ -278,6 +278,73 @@ export function Transcript() {
         queueMicrotask(() => void conversation.markRead(id, newest));
     },
   );
+  const state = useContext(AppStateContext);
+  const [highlight, setHighlight] = createSignal<number | null>(null, {
+    ownedWrite: true,
+  });
+  // A search hit: switch to its branch, load the history around it, then scroll to it. Each step once per hit.
+  let switched: object | undefined;
+  let loading: object | undefined;
+  createEffect(
+    () => {
+      const hit = state.search.hit();
+      return {
+        hit:
+          hit && hit.conversation === conversation.id()
+            ? { branch: hit.branch, entry: hit.entry, key: hit }
+            : undefined,
+        view: conversation.chat.view(),
+        items: conversation.items(),
+      };
+    },
+    ({ hit, view, items }) => {
+      if (!hit || !view) return;
+      if (view.branch !== hit.branch) {
+        if (switched === hit.key) return;
+        switched = hit.key;
+        queueMicrotask(
+          () => void conversation.selectBranch(String(hit.branch)),
+        );
+        return;
+      }
+      const shown = items.some(
+        (item) => "entryId" in item && item.entryId === hit.entry,
+      );
+      if (!shown) {
+        if (loading === hit.key) return;
+        loading = hit.key;
+        queueMicrotask(() => {
+          conversation.chat.loadAround(hit.entry).then(
+            () => {
+              // Loaded and still not there (a hidden entry): stop looking.
+              if (
+                !conversation
+                  .items()
+                  .some(
+                    (item) => "entryId" in item && item.entryId === hit.entry,
+                  )
+              )
+                state.search.done();
+            },
+            () => state.search.done(),
+          );
+        });
+        return;
+      }
+      const show = () =>
+        viewport()
+          ?.querySelector(`[data-entry="${hit.entry}"]`)
+          ?.scrollIntoView({ block: "center" });
+      requestAnimationFrame(() => {
+        show();
+        // Cards and frames above it size themselves after they mount: show it again once they have.
+        setTimeout(show, 300);
+        setHighlight(hit.entry);
+        state.search.done();
+        setTimeout(() => setHighlight(null), 2000);
+      });
+    },
+  );
   const live = () => conversation.chat.view()?.docs["pi.live"];
   const failure = () => live()?.runFailure;
   const retry = () => live()?.generation?.retry;
@@ -306,7 +373,21 @@ export function Transcript() {
           </Show>
           <For each={items()} keyed={(item) => item.key}>
             {(item) => (
-              <div class={item().kind === "user" ? "mt-4 first:mt-0" : ""}>
+              <div
+                data-entry={
+                  "entryId" in item()
+                    ? (item() as { entryId?: number }).entryId
+                    : undefined
+                }
+                class={[
+                  "-mx-2 rounded-2xl px-2 transition-[background-color] duration-150 ease",
+                  item().kind === "user" && "mt-4 first:mt-0",
+                  highlight() !== null &&
+                    "entryId" in item() &&
+                    (item() as { entryId?: number }).entryId === highlight() &&
+                    "bg-selection",
+                ]}
+              >
                 <Row item={item()} />
               </div>
             )}

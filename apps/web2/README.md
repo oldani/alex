@@ -139,8 +139,12 @@ Nothing is persisted in the browser. The only exception is a
 
 `state/commands.ts` holds every app-wide command once: the layout registers
 its keys with ui-sdk's shortcuts, and the command palette (⌘K) lists it.
-The palette also searches conversations by title and project on the server
-(recent ones when empty), and starts a new conversation in a project. Ctrl
+The palette also searches the server: conversations by title and project
+(recent ones when empty), and messages, whose snippets mark the match as
+text. A message opens its conversation at the hit: on its branch, with the
+history around it loaded if it was far back, scrolled to it and briefly
+highlighted. The palette also starts a new conversation in a project.
+Settings › General deletes every settled conversation, after asking. Ctrl
 replaces ⌘ off Apple platforms. Shortcuts pause while a dialog is open.
 
 | Action                            | Keys    |
