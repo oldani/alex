@@ -1,17 +1,12 @@
 import type { ReviewComment } from "@plugins/chat/contract";
 import type { CreateInput } from "@plugins/conversations/contract";
 import type { Project } from "@plugins/projects/contract";
-import { createMemo, createSignal, createStore, flush } from "solid-js";
-import type { Toaster } from "@/components/ui/toast";
+import { createMemo, createSignal, createStore, flush, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
 import { createStart, WORKTREE_CODES } from "@/data/start";
 import { shortId, uuidv7 } from "@/lib/ids";
-import {
-  branchLabel,
-  gitBranchControl,
-  type GitBranchControl,
-} from "./git-branch-control";
+import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import type { createPreviewComments } from "./comment-store";
 import { commentsMessage } from "./comments";
 import { createDraftModelChoice, selectionOf } from "./model-choice";
@@ -29,8 +24,6 @@ export type Submission = {
   comments: readonly ReviewComment[];
   projectId: string | null;
   checkout: Checkout;
-  /** What the toast says once it starts, as the composer showed it when it was sent. */
-  where: string;
 };
 
 type Draft = {
@@ -46,15 +39,16 @@ type Draft = {
 /** The new conversation the composer on `/` is writing: its text, where it starts, its model, and sending it. */
 export function createNewConversationDraft(options: {
   data: AppData;
-  toaster: Toaster;
   project: () => Project | null | undefined;
   selectProject: (id: string | null) => void;
   /** The project's checkout, unwatched: the composer reads its branch. */
   checkout: CheckoutFiles;
   /** Comments on the project's checkout: the first message carries them. */
   previews: ReturnType<typeof createPreviewComments>;
+  /** Where the page is, and going somewhere: sending opens the new conversation at once. */
+  route: { at: () => string; go: (path: string) => void };
 }) {
-  const { data, toaster, project, checkout } = options;
+  const { data, project, checkout } = options;
   const [draft, setDraft] = createStore<Draft>({
     text: "",
     nextId: uuidv7(),
@@ -63,6 +57,8 @@ export function createNewConversationDraft(options: {
     sendError: "",
     worktreeError: "",
   });
+  /** The submission being started: its page shows it until the conversation exists. */
+  const [starting, setStarting] = createSignal<Submission>();
   /** A submission that got no answer: sending the same text there again reuses its IDs. */
   const [uncertain, setUncertain] = createSignal<Submission>();
   const models = createDraftModelChoice(data);
@@ -143,20 +139,11 @@ export function createNewConversationDraft(options: {
     const worktree = worktreeMode()
       ? { base: base(), branch: branch() }
       : undefined;
-    const repo = checkout.repo();
-    const on = repo ? branchLabel(repo.branch, repo.head) : "";
     return {
       text,
       comments,
       projectId: p?.id ?? null,
       checkout: worktree ? "worktree" : "current",
-      where: !p
-        ? "Started in a scratch folder"
-        : worktree
-          ? `Started in ${p.name} · new worktree from ${worktree.base}`
-          : on
-            ? `Started in ${p.name} · ${on}`
-            : `Started in ${p.name}`,
       input: {
         id: draft.nextId,
         projectId: p?.id ?? null,
@@ -214,7 +201,11 @@ export function createNewConversationDraft(options: {
     worktreeBranch: branch,
     branchControl,
     disabledReason,
-    /** Sends `text` as a new conversation. The box clears at once; a submission that doesn't start comes back. */
+    starting,
+    /**
+     * Sends `text` as a new conversation and opens it at once. A submission that doesn't start comes back to the
+     * composer on `/`, if the owner is still on its page.
+     */
     async submit(text: string) {
       const sent = submission(text);
       if (!sent) return { ok: false as const, message: "Choose a model." };
@@ -225,19 +216,27 @@ export function createNewConversationDraft(options: {
         d.sendError = "";
         d.worktreeError = "";
       });
-      // Show the cleared box now: the start's transaction would hold these writes until it settles.
+      setStarting(sent);
+      // Show the cleared box and the new page now: the start's transaction would hold these writes until it settles.
       flush();
+      const page = `/c/${sent.input.id}`;
+      options.route.go(page);
+      // Start once the page is open: begun alongside the navigation, the start would hold it until it answers.
+      await until(() => options.route.at() === page, { timeout: 2000 }).catch(
+        () => {},
+      );
       const result = await start(sent.input);
+      setStarting(undefined);
       if (result.ok) {
         if (sent.projectId) {
           void data.projects.touch(sent.projectId).catch(() => {});
           options.previews.removeSent(sent.projectId, sent.comments);
         }
-        toaster(sent.where, { duration: 3000 });
         return { ok: true as const };
       }
       if (!result.refused) setUncertain(sent);
       recover(sent, result.message, result.code);
+      if (options.route.at() === page) options.selectProject(sent.projectId);
       return { ok: false as const, message: result.message };
     },
     /** Starts over: a new ID, the current checkout, and the model from settings. */

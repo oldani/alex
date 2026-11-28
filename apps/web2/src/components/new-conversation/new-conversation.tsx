@@ -1,3 +1,4 @@
+import { usePreloadRoute } from "@solidjs/router";
 import { createMemo, onSettled, Show, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { AppStateContext } from "@/state/app-state";
@@ -16,6 +17,10 @@ export function NewConversation() {
   const { data, draft } = state;
   const menu = createProjectMenu();
 
+  // Sending opens the conversation at once: have its page's code ready before then.
+  const preload = usePreloadRoute();
+  // Any conversation's path warms the same page.
+  onSettled(() => preload("/c/new"));
   onSettled(() => {
     if (!state.firstLoad()) return;
     const timer = setTimeout(() => state.endFirstLoad(), 500);

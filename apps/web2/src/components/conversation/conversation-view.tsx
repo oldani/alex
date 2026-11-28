@@ -1,4 +1,6 @@
 import { CircleAlert, MessageSquareOff, X } from "@lucide/solid";
+import { useParams } from "@solidjs/router";
+import type { UserContent } from "@/data/conversation-view";
 import { For, Match, Show, Switch, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +16,7 @@ import { ReviewBar } from "@/components/reviews/review-bar";
 import { parseReviewArgs, reviewCommand } from "@/state/review-form";
 import { CommentTray } from "@/components/composer/comment-tray";
 import { commentView } from "@/state/comments";
+import { UserMessage } from "./messages";
 import { Transcript } from "./transcript";
 
 function Queue() {
@@ -86,14 +89,47 @@ function Switching() {
   );
 }
 
+/** A conversation this page is starting: its first message, sending, until the conversation exists. */
+function Starting(props: { content: UserContent }) {
+  return (
+    <div class="flex min-h-0 flex-1 flex-col">
+      <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-2 px-4 pt-6 md:px-6">
+        <UserMessage
+          item={{
+            kind: "user",
+            key: "starting",
+            content: props.content,
+            outgoing: "sending",
+          }}
+        />
+        <p
+          role="status"
+          class="flex h-7 items-center gap-2 px-2 text-sm text-muted-foreground"
+        >
+          <Spinner />
+          Starting the conversation…
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** `/c/:id`: the transcript and its composer. */
 export function ConversationView() {
   const state = useContext(AppStateContext);
   const layout = useContext(LayoutContext);
   const conversation = useContext(ConversationContext);
   const chat = conversation.chat;
+  const params = useParams<{ id: string }>();
+  const starting = () => {
+    const sent = state.draft.starting();
+    return sent && sent.input.id === params.id ? sent : undefined;
+  };
   return (
     <Switch>
+      <Match when={starting()}>
+        {(sent) => <Starting content={sent().input.content} />}
+      </Match>
       <Match when={conversation.row() === null || chat.status() === "ended"}>
         <EmptyState
           class="flex-1"

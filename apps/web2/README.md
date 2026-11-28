@@ -78,6 +78,13 @@ Rules that are easy to break:
 
 `/c/:id` shows the current branch's transcript and the composer.
 
+- Sending a new conversation's first message opens it at once, as apps/web
+  does: its page shows the message as sending until the conversation
+  exists, and holds nothing for it until then (it has no worker yet). The
+  page's code is preloaded on `/`, so the jump never waits on the network.
+  A start that's refused, or gets no answer, brings the owner back to `/`
+  with the text, while they're still on its page.
+
 - The transcript follows new messages while the reader is at the end
   (`ScrollArea` with `stickToEnd`) and loads earlier history as it scrolls
   up, keeping the reader's place. There is no Load earlier button.
@@ -110,8 +117,7 @@ Rules that are easy to break:
   header's Reviews button lists the conversation's reviews, and New review
   stacks the form over them (what to review, instructions, model, Report
   back when done). Its pickers (base branch, commit, range) stack over the
-  form and keep what was chosen. `/review <args>` in the composer and the
-  Changes panel's Review buttons (uncommitted changes, a commit) open the
+  form and keep what was chosen. `/review <args>` in the composer opens the
   form filled in. A refused start keeps the form as it was, with the
   reason; a lost answer is sent again with the same IDs. The review opens
   once it starts, with a bar naming its target, a link back, and Report

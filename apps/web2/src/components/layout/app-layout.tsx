@@ -42,16 +42,24 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const state = createAppState(data, createToaster(), {
-    get: () => {
-      const value = search.project;
-      return typeof value === "string" ? value : undefined;
+  const state = createAppState(
+    data,
+    createToaster(),
+    {
+      get: () => {
+        const value = search.project;
+        return typeof value === "string" ? value : undefined;
+      },
+      set: (value) =>
+        navigate(`/?project=${encodeURIComponent(value ?? "none")}`, {
+          replace: location.pathname === "/",
+        }),
     },
-    set: (value) =>
-      navigate(`/?project=${encodeURIComponent(value ?? "none")}`, {
-        replace: location.pathname === "/",
-      }),
-  });
+    {
+      at: () => location.pathname,
+      go: (path) => navigate(path),
+    },
+  );
   const closeDrawers = () => state.layout.setDrawer(null);
   const isPhone = createMediaQuery(PHONE_QUERY, closeDrawers);
   const drawer = () => state.layout.drawer();
@@ -96,15 +104,23 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const conversationId = createMemo(
     () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1],
   );
+  /** The conversation this page is starting: it has no worker to hold until its create answers. */
+  const starting = () => {
+    const sent = state.draft.starting();
+    return sent && sent.input.id === conversationId() ? sent : undefined;
+  };
   const conversation = createConversationState({
     data,
     memory: state.memory,
     toaster: state.toaster,
-    id: conversationId,
+    id: () => (starting() ? undefined : conversationId()),
   });
   const title = () =>
     conversationId()
-      ? (conversation.row()?.title ?? conversation.chat.meta()?.title ?? "")
+      ? (starting()?.text.split("\n")[0] ??
+        conversation.row()?.title ??
+        conversation.chat.meta()?.title ??
+        "")
       : "New conversation";
   const resizer = createResizableController();
   const commands = createCommands({
@@ -168,7 +184,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
             <Resizable controller={resizer} class="flex min-w-0 flex-1">
               <ResizablePanel id="main" class="flex min-w-0 flex-col">
                 <TopBar title={title()}>
-                  <Show when={conversationId()}>
+                  <Show when={conversationId() && !starting()}>
                     <ConversationHeader />
                   </Show>
                 </TopBar>
@@ -192,7 +208,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
                     aria-label="Files and changes"
                     class="flex min-h-0 flex-1 flex-col"
                   >
-                    <RightPanel conversationId={conversationId()} />
+                    <RightPanel conversationId={conversation.id()} />
                   </aside>
                 </ResizablePanel>
               </Show>
@@ -210,7 +226,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
                     aria-label="Files and changes"
                     class="flex min-h-0 flex-1 flex-col"
                   >
-                    <RightPanel conversationId={conversationId()} />
+                    <RightPanel conversationId={conversation.id()} />
                   </aside>
                 </DrawerContent>
               </Drawer>

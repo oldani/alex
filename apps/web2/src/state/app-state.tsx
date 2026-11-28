@@ -102,6 +102,8 @@ export function createAppState(
   data: AppData,
   toaster: Toaster,
   param: ProjectParam,
+  /** Where the page is, and going somewhere else. */
+  route: { at: () => string; go: (path: string) => void },
 ) {
   const [screen, setScreen] = createStore<Screen>({
     sidebarOpen: true,
@@ -139,11 +141,11 @@ export function createAppState(
   const memory = createConversationMemory();
   const draft = createNewConversationDraft({
     data,
-    toaster,
     project,
     selectProject,
     checkout,
     previews: memory.previews,
+    route,
   });
 
   const rows = createMemo((): SidebarRow[] => {
