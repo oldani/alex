@@ -3,7 +3,7 @@ import { Projects } from "@plugins/projects/contract";
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, test } from "vitest";
 import type { ChordHost } from "./connection";
-import { contract, live } from "./primitives";
+import { contract, createLive } from "./primitives";
 
 function fakeHost() {
   const holds: { params: unknown; released: boolean }[] = [];
@@ -54,11 +54,11 @@ describe("contract()", () => {
   });
 });
 
-describe("live()", () => {
+describe("createLive()", () => {
   test("follows a constant watchable", async () => {
     let read!: () => { a: number } | undefined;
     const dispose = createRoot((dispose) => {
-      read = live(() => constant({ a: 1 }));
+      read = createLive(() => constant({ a: 1 }));
       return dispose;
     });
     flush();

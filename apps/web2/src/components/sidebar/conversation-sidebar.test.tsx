@@ -1,6 +1,7 @@
 import { screen, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { present } from "@/test/present";
 import { renderApp } from "@/test/render-app";
 
 const observers: {
@@ -30,8 +31,11 @@ const sidebar = () =>
   screen.getByRole("complementary", { name: "Conversations" });
 const section = (name: string) => {
   const label = within(sidebar()).getByText(name);
-  return (label.closest("section") ??
-    label.closest("[data-slot=collapsible]"))!;
+  return present(
+    label.closest<HTMLElement>("section") ??
+      label.closest<HTMLElement>("[data-slot=collapsible]"),
+    `${name} section`,
+  );
 };
 
 describe("the sidebar", () => {
@@ -50,7 +54,10 @@ describe("the sidebar", () => {
       within(section("Settled")).queryByText("Fix composer focus after send"),
     ).not.toBeInTheDocument();
 
-    const sofi = fx.state.rows.find((r) => r.title.startsWith("Set up"))!;
+    const sofi = present(
+      fx.state.rows.find((r) => r.title.startsWith("Set up")),
+      "TestFlight row",
+    );
     fx.update((s) => {
       s.statuses[sofi.id] = { running: true, working: true };
     });
@@ -73,12 +80,12 @@ describe("the sidebar", () => {
     settled.click();
     flush();
     await within(sidebar()).findByText("Fix composer focus after send");
-    const sentinel = observers.at(-1)!;
+    const sentinel = present(observers.at(-1), "sentinel observer");
     sentinel.callback(
       [
         {
           isIntersecting: true,
-          target: sentinel.target!,
+          target: present(sentinel.target, "sentinel"),
         } as IntersectionObserverEntry,
       ],
       {} as IntersectionObserver,

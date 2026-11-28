@@ -336,11 +336,15 @@ const cleanCheckout = (branch: string, paths: string[]): CheckoutFixture => ({
 /** The prototype's data, retyped as the contracts' types. */
 export function prototypeFixtures(now = Date.now()): Fixtures {
   sequence = 0;
+  const testFlight = row(now, "sofi", "Set up and run Sofi for TestFlight", 4);
+  const chatMeta = row(now, "alex", "Migrate ChatMeta to version 4", 12);
+  const resources = row(now, "alex", "Split resources panel into tabs", 3);
+  const fauxGate = row(now, "pi", "Port faux provider gate to 1.6.1", 9);
   const rows = [
-    row(now, "sofi", "Set up and run Sofi for TestFlight", 4),
-    row(now, "alex", "Migrate ChatMeta to version 4", 12),
-    row(now, "alex", "Split resources panel into tabs", 3),
-    row(now, "pi", "Port faux provider gate to 1.6.1", 9),
+    testFlight,
+    chatMeta,
+    resources,
+    fauxGate,
     row(now, "alex", "Fix composer focus after send", 120, {
       settled: true,
       unread: false,
@@ -400,8 +404,8 @@ export function prototypeFixtures(now = Date.now()): Fixtures {
     rows: rows.toSorted((a, b) => b.updatedAt - a.updatedAt),
     older,
     statuses: {
-      [rows[2]!.id]: working,
-      [rows[3]!.id]: working,
+      [resources.id]: working,
+      [fauxGate.id]: working,
     },
     models: [
       model(
@@ -545,11 +549,11 @@ export function prototypeFixtures(now = Date.now()): Fixtures {
     },
     worktrees: [
       {
-        id: rows[1]!.id,
+        id: chatMeta.id,
         projectId: "alex",
-        path: `${HOME}/.alex/worktrees/${rows[1]!.id}`,
-        displayPath: `~/.alex/worktrees/${rows[1]!.id.slice(-8)}`,
-        branch: `alex/${rows[1]!.id.replaceAll("-", "").slice(-8)}`,
+        path: `${HOME}/.alex/worktrees/${chatMeta.id}`,
+        displayPath: `~/.alex/worktrees/${chatMeta.id.slice(-8)}`,
+        branch: `alex/${chatMeta.id.replaceAll("-", "").slice(-8)}`,
         base: "main",
         state: "ready",
         missing: false,

@@ -1,4 +1,10 @@
-import type { Stage, WorkingChange } from "@plugins/files/contract";
+import type {
+  CommitDetail,
+  FileDiff,
+  Side,
+  Stage,
+  WorkingChange,
+} from "@plugins/files/contract";
 import { createContext } from "solid-js";
 import type { ViewStackController } from "@/components/ui/view-stack";
 import type { ProjectFilesData } from "@/data/checkout";
@@ -12,8 +18,20 @@ export type Panel = {
   project: string;
   files: ProjectFilesData;
   stack: ViewStackController<PanelView>;
-  /** Answers by `[project, revision, query]`, kept for revisits: an LRU of recent reads. */
-  cached<T>(query: string, load: () => Promise<T>): Promise<T>;
+  /**
+   * Reads keyed by `[project, revision, query]`, kept in a small LRU so revisits answer at once. Called in a memo, they
+   * track the revision: a refresh reads again.
+   */
+  query: {
+    files(): Promise<{ paths: string[]; truncated: boolean }>;
+    read(path: string): Promise<Side>;
+    diff(input: {
+      path: string;
+      stage?: Stage;
+      commit?: string;
+    }): Promise<FileDiff>;
+    commit(hash: string): Promise<CommitDetail>;
+  };
   toast(message: string): void;
 };
 

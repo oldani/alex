@@ -9,12 +9,7 @@ import { Note, sideNote } from "./diff-view";
 /** One file as it is on disk. A changed file links to its changes. */
 export function FileView(props: { path: string }) {
   const panel = useContext(PanelContext);
-  const side = createMemo(() =>
-    panel.cached(
-      `${panel.project}:${panel.files.revision() ?? 0}:read:${props.path}`,
-      () => panel.files.read(props.path),
-    ),
-  );
+  const side = createMemo(() => panel.query.read(props.path));
   const changed = () =>
     panel.files.changes()?.some((c) => c.path === props.path) ?? false;
   return (

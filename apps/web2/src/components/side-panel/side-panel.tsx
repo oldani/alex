@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
+import type { Stage } from "@plugins/files/contract";
 import { AppStateContext, type PanelTab } from "@/state/app-state";
 import { ChangesTab } from "./changes-tab";
 import { CommitView } from "./commit-view";
@@ -17,7 +18,7 @@ import { createCache, PanelContext, type PanelView } from "./panel-context";
 /** Files and changes for the selected project's checkout, or the conversation's project on /c/:id. */
 export function SidePanel(props: { conversationId: string | undefined }) {
   const state = useContext(AppStateContext);
-  const row = state.data.conversations.row(() => props.conversationId);
+  const row = state.data.conversations.useRow(() => props.conversationId);
   const project = createMemo(() => {
     if (!props.conversationId) return state.project() ?? undefined;
     const id = row()?.projectId;
@@ -83,18 +84,32 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
 function ProjectPanel(props: { project: string }) {
   const state = useContext(AppStateContext);
   const layout = useContext(LayoutContext);
-  const files = state.data.checkout.files(() => ({
+  const files = state.data.checkout.useFiles(() => ({
     project: props.project,
     watch: true,
   }));
   const stack = createViewStack<PanelView>();
+  const cached = createCache();
+  const at = (...parts: unknown[]) =>
+    [props.project, files.revision() ?? 0, ...parts].join(":");
   const panel = {
     get project() {
       return props.project;
     },
     files,
     stack,
-    cached: createCache(),
+    query: {
+      files: () => cached(at("files"), () => files.files()),
+      read: (path: string) => cached(at("read", path), () => files.read(path)),
+      diff: (input: { path: string; stage?: Stage; commit?: string }) =>
+        cached(
+          at("diff", input.path, input.stage ?? "", input.commit ?? ""),
+          () => files.diff(input),
+        ),
+      // A commit never changes: no revision in its key.
+      commit: (hash: string) =>
+        cached(`${props.project}:commit:${hash}`, () => files.commit(hash)),
+    },
     toast: (message: string) => state.toaster(message, { duration: 3000 }),
   };
   const changes = () => files.changes()?.length ?? 0;

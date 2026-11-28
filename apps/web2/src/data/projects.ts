@@ -4,7 +4,7 @@ import type {
   ProjectBranches,
 } from "@plugins/projects/contract";
 import { Projects } from "@plugins/projects/contract";
-import { contract, live } from "@/lib/chord/primitives";
+import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
 
 export type ProjectsData = {
@@ -24,7 +24,7 @@ export function chordProjects(chord: Chord): ProjectsData {
   const held = contract(chord, Projects, () => ({}));
   const ref = () => ready(held.ref);
   return {
-    projects: live(() => held.ref()?.projects),
+    projects: createLive(() => held.ref()?.projects),
     add: async (path) => (await ref()).add({ path }, context()),
     rename: async (id, name) => (await ref()).rename({ id, name }, context()),
     remove: async (id) => (await ref()).remove({ id }, context()),

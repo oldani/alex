@@ -26,7 +26,7 @@ export function canonicalJson(value: unknown): string {
 type Source<T> = Watchable<T> | NativeWatchable<T>;
 
 /** An accessor over `source`'s value, following each change until `source` changes or the owner is disposed. */
-export function live<T>(
+export function createLive<T>(
   source: () => Source<T> | undefined,
 ): () => T | undefined {
   const [value, setValue] = createSignal<{ v: T } | undefined>(undefined, {
@@ -83,7 +83,7 @@ export function contract<C extends Contract>(
     onCleanup(() => held.release());
     return held;
   });
-  const state = live<RefState>(() => ref()?.state);
+  const state = createLive<RefState>(() => ref()?.state);
   createEffect(state, (value) => {
     if (
       value?.kind === "failed" &&

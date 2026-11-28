@@ -159,8 +159,8 @@ export function ChangesTab() {
                         .discard(paths)
                         .then(() =>
                           panel.toast(
-                            paths.length === 1
-                              ? `Discarded changes to ${fileName(paths[0]!)}`
+                            paths.length === 1 && paths[0]
+                              ? `Discarded changes to ${fileName(paths[0])}`
                               : `Discarded ${paths.length} changes`,
                           ),
                         ),

@@ -76,7 +76,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const conversationId = createMemo(
     () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1],
   );
-  const row = data.conversations.row(conversationId);
+  const row = data.conversations.useRow(conversationId);
   const title = () =>
     conversationId() ? (row()?.title ?? "") : "New conversation";
   const resizer = createResizableController();

@@ -127,7 +127,7 @@ export function createAppState(
     chosenProject(param.get(), data.projects.projects()),
   );
   /** The project's checkout, without watching: the composer reads its branch. */
-  const checkout: ProjectFilesData = data.checkout.files(() => {
+  const checkout: ProjectFilesData = data.checkout.useFiles(() => {
     const p = project();
     return p && !p.missing ? { project: p.id, watch: false } : undefined;
   });

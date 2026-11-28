@@ -13,7 +13,7 @@ const statusText = {
 export default function ConversationPage() {
   const params = useParams<{ id: string }>();
   const data = useContext(AppDataContext);
-  const row = data.conversations.row(() => params.id);
+  const row = data.conversations.useRow(() => params.id);
   const group = () => {
     const value = row();
     return value

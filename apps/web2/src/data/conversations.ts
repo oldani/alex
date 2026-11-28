@@ -6,7 +6,7 @@ import {
 import type { ConversationWorkerStatus } from "@plugins/status/contract";
 import { ConversationStatus } from "@plugins/status/contract";
 import { uuidv7 } from "@/lib/ids";
-import { contract, live } from "@/lib/chord/primitives";
+import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
 
 export type ConversationList = {
@@ -22,7 +22,7 @@ export type ConversationsData = {
     | Readonly<Record<string, ConversationWorkerStatus>>
     | undefined;
   /** One row, whether or not the sidebar loaded it; `null` once it's gone. Call it in a component. */
-  row(id: () => string | undefined): () => CatalogRow | null | undefined;
+  useRow(id: () => string | undefined): () => CatalogRow | null | undefined;
 };
 
 export function chordConversations(chord: Chord): ConversationsData {
@@ -33,18 +33,18 @@ export function chordConversations(chord: Chord): ConversationsData {
   }));
   const status = contract(chord, ConversationStatus, () => ({}));
   return {
-    list: live(() => list.ref()?.list),
+    list: createLive(() => list.ref()?.list),
     loadOlder: async () => (await ready(list.ref)).loadOlder(context()),
-    statuses: live(() => {
+    statuses: createLive(() => {
       const ref = status.ref();
       return ref && owner(ref).statuses;
     }),
-    row(id) {
+    useRow(id) {
       const held = contract(chord, ConversationRow, () => {
         const value = id();
         return value ? { id: value } : undefined;
       });
-      return live(() => held.ref()?.row);
+      return createLive(() => held.ref()?.row);
     },
   };
 }

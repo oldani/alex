@@ -22,7 +22,7 @@ import { SettingsStackContext } from "./settings-view";
 export function SignIn(props: { provider: string; login: string }) {
   const state = useContext(AppStateContext);
   const stack = useContext(SettingsStackContext);
-  const login = state.data.providers.login(() => props.login);
+  const login = state.data.providers.useLogin(() => props.login);
   const name = () =>
     state.data.providers.statuses()?.find((p) => p.id === props.provider)
       ?.name ?? props.provider;

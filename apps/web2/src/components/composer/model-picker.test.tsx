@@ -25,7 +25,7 @@ test("arrows pick a model and its level, Enter uses both, and reopening starts f
     }),
   ).toBeInTheDocument();
   await waitFor(() => expect(fx.calls("settings.set")).toHaveLength(1));
-  expect(fx.calls("settings.set")[0]![0]).toEqual({
+  expect(fx.calls("settings.set")[0]?.[0]).toEqual({
     key: "thinkingByModel",
     value: [
       { provider: "anthropic", modelId: "claude-sonnet-5", thinking: "medium" },

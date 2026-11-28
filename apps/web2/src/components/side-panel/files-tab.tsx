@@ -17,11 +17,7 @@ const treeStatus = {
 export function FilesTab() {
   const panel = useContext(PanelContext);
   const state = useContext(AppStateContext);
-  const listing = createMemo(() =>
-    panel.cached(`${panel.project}:${panel.files.revision() ?? 0}:files`, () =>
-      panel.files.files(),
-    ),
-  );
+  const listing = createMemo(() => panel.query.files());
   const gitStatus = createMemo((): GitStatusEntry[] =>
     (panel.files.changes() ?? []).map((change) => ({
       path: change.path,

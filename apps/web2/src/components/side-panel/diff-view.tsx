@@ -41,15 +41,11 @@ export function DiffView(props: {
 }) {
   const panel = useContext(PanelContext);
   const answer = createMemo(() =>
-    panel.cached(
-      `${panel.project}:${panel.files.revision() ?? 0}:diff:${props.path}:${props.stage ?? ""}:${props.commit ?? ""}`,
-      () =>
-        panel.files.diff({
-          path: props.path,
-          ...(props.stage ? { stage: props.stage } : {}),
-          ...(props.commit ? { commit: props.commit } : {}),
-        }),
-    ),
+    panel.query.diff({
+      path: props.path,
+      ...(props.stage ? { stage: props.stage } : {}),
+      ...(props.commit ? { commit: props.commit } : {}),
+    }),
   );
   const parsed = createMemo(() => {
     const value = answer();

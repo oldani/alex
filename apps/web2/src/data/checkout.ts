@@ -8,7 +8,7 @@ import type {
   WorkingChange,
 } from "@plugins/files/contract";
 import { ProjectFiles } from "@plugins/files/contract";
-import { contract, live } from "@/lib/chord/primitives";
+import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
 
 export type CheckoutParams = { project: string; watch: boolean };
@@ -46,20 +46,20 @@ export type ProjectFilesData = {
 
 export type CheckoutData = {
   /** A project's checkout while `params()` is defined. Call it in a component. */
-  files(params: () => CheckoutParams | undefined): ProjectFilesData;
+  useFiles(params: () => CheckoutParams | undefined): ProjectFilesData;
 };
 
 export function chordCheckout(chord: Chord): CheckoutData {
   return {
-    files(params) {
+    useFiles(params) {
       const held = contract(chord, ProjectFiles, params);
       const ref = () => ready(held.ref);
       return {
-        repo: live(() => held.ref()?.repo),
-        revision: live(() => held.ref()?.revision),
-        changes: live(() => held.ref()?.changes),
-        staged: live(() => held.ref()?.staged),
-        truncated: live(() => held.ref()?.truncated),
+        repo: createLive(() => held.ref()?.repo),
+        revision: createLive(() => held.ref()?.revision),
+        changes: createLive(() => held.ref()?.changes),
+        staged: createLive(() => held.ref()?.staged),
+        truncated: createLive(() => held.ref()?.truncated),
         files: async (signal) => (await ref()).files({}, context(signal)),
         read: async (path, signal) =>
           (await ref()).read({ path }, context(signal)),

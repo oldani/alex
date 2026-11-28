@@ -4,7 +4,7 @@ import type {
   ProviderStatus,
 } from "@plugins/providers/contract";
 import { Login, Providers } from "@plugins/providers/contract";
-import { contract, live } from "@/lib/chord/primitives";
+import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
 
 export type LoginData = {
@@ -26,15 +26,15 @@ export type ProvidersData = {
   ): Promise<unknown>;
   refreshModels(): Promise<{ failed: string[] }>;
   /** Sign-in `id`, followed while it's defined. Call it in a component. */
-  login(id: () => string | undefined): LoginData;
+  useLogin(id: () => string | undefined): LoginData;
 };
 
 export function chordProviders(chord: Chord): ProvidersData {
   const held = contract(chord, Providers, () => ({}));
   const ref = () => ready(held.ref);
   return {
-    models: live(() => held.ref()?.models),
-    statuses: live(() => held.ref()?.statuses),
+    models: createLive(() => held.ref()?.models),
+    statuses: createLive(() => held.ref()?.statuses),
     setApiKey: async (provider, key) =>
       (await ref()).setApiKey({ provider, key }, context()),
     logout: async (provider) => (await ref()).logout({ provider }, context()),
@@ -46,13 +46,13 @@ export function chordProviders(chord: Chord): ProvidersData {
         context(),
       ),
     refreshModels: async () => (await ref()).refreshModels(context()),
-    login(id) {
+    useLogin(id) {
       const login = contract(chord, Login, () => {
         const value = id();
         return value ? { id: value } : undefined;
       });
       return {
-        value: live(() => login.ref()?.value),
+        value: createLive(() => login.ref()?.value),
         answer: async (step, value) =>
           (await ready(login.ref)).answer({ step, value }, context()),
         cancel: async () => (await ready(login.ref)).cancel(context()),

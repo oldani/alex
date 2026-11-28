@@ -1,6 +1,6 @@
 import type { Static } from "@alex/app/v1";
 import { Device, Devices } from "@plugins/devices/contract";
-import { contract, live } from "@/lib/chord/primitives";
+import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
 
 export type DeviceInfo = Static<typeof Device>;
@@ -21,9 +21,9 @@ export function chordDevices(chord: Chord): DevicesData {
   const held = contract(chord, Devices, () => ({}));
   const ref = () => ready(held.ref);
   return {
-    devices: live(() => held.ref()?.devices),
-    current: live(() => held.ref()?.current),
-    localOnly: live(() => held.ref()?.localOnly),
+    devices: createLive(() => held.ref()?.devices),
+    current: createLive(() => held.ref()?.current),
+    localOnly: createLive(() => held.ref()?.localOnly),
     addLink: async (origin) => (await ref()).addLink({ origin }, context()),
     rename: async (id, label) => (await ref()).rename({ id, label }, context()),
     signOut: async (id) => (await ref()).signOut({ id }, context()),

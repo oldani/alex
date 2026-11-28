@@ -68,7 +68,7 @@ export function createFixtureData(
     new PluginError("project_not_found", `${what} not found`);
 
   const checkout: CheckoutData = {
-    files(params): ProjectFilesData {
+    useFiles(params): ProjectFilesData {
       const current = createMemo(() => {
         const value = params();
         return value ? state.checkouts[value.project] : undefined;
@@ -103,7 +103,8 @@ export function createFixtureData(
         diff: method(
           own("diff"),
           (input: { path: string; commit?: string; stage?: Stage }) => {
-            const c = server().checkouts[project()]!;
+            const c = server().checkouts[project()];
+            if (!c) throw notFound("Checkout");
             const [from, to] =
               input.stage === "staged"
                 ? [c.head, c.index]
@@ -177,15 +178,14 @@ export function createFixtureData(
               40,
             );
             edit((c) => {
-              if (input.all)
-                for (const path in c.disk) c.index[path] = c.disk[path]!;
-              for (const path in c.index) c.head[path] = c.index[path]!;
+              if (input.all) Object.assign(c.index, c.disk);
+              Object.assign(c.head, c.index);
               c.changes = input.all
                 ? []
                 : c.changes
                     .filter((change) => change.unstaged !== null)
                     .map((change) => ({ ...change, staged: null }));
-              const subject = input.message.split("\n")[0]!;
+              const [subject = ""] = input.message.split("\n");
               c.commits.unshift({
                 hash,
                 short: hash.slice(0, 7),
@@ -301,7 +301,7 @@ export function createFixtureData(
         }),
       ),
       statuses: () => state.statuses,
-      row: (id) => () => {
+      useRow: (id) => () => {
         const value = id();
         return value === undefined
           ? undefined
@@ -319,7 +319,7 @@ export function createFixtureData(
                 : "New conversation";
             const row: CatalogRow = {
               id: input.id,
-              title: title.split("\n")[0]!.slice(0, 80),
+              title: (title.split("\n")[0] ?? "").slice(0, 80),
               titleSource: "auto",
               settled: false,
               model: input.model,
@@ -385,7 +385,7 @@ export function createFixtureData(
       refreshModels: method("providers.refreshModels", () => ({
         failed: [] as string[],
       })),
-      login: (id) => ({
+      useLogin: (id) => ({
         value: () => {
           const value = id();
           return value ? state.logins[value] : undefined;

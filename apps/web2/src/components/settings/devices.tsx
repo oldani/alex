@@ -202,14 +202,12 @@ export function DeviceDetail(props: { id: string }) {
                   size="sm"
                   variant="ghost"
                   class="text-destructive"
-                  onClick={async () => {
-                    try {
-                      await devices.signOut(props.id);
-                      stack.back();
-                    } catch (failure) {
-                      setError(errorText(failure));
-                    }
-                  }}
+                  onClick={() =>
+                    devices.signOut(props.id).then(
+                      () => stack.back(),
+                      (failure: unknown) => setError(errorText(failure)),
+                    )
+                  }
                 >
                   {`Sign out ${d().label}`}
                 </Button>

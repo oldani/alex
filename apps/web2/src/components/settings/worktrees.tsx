@@ -1,7 +1,14 @@
 import { GitFork } from "@lucide/solid";
 import { PluginError } from "@earendil-works/chord";
 import type { Worktree, WorktreeStatus } from "@plugins/worktrees/contract";
-import { createMemo, createSignal, For, Show, useContext } from "solid-js";
+import {
+  createMemo,
+  createSignal,
+  For,
+  onSettled,
+  Show,
+  useContext,
+} from "solid-js";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -101,12 +108,12 @@ function RemoveWorktree(props: { worktree: Worktree; onClose: () => void }) {
   const [deleteBranch, setDeleteBranch] = createSignal<boolean>();
   const [error, setError] = createSignal("");
   const [changed, setChanged] = createSignal(false);
-  const load = () =>
-    state.data.worktrees.status(props.worktree.id).then(
+  onSettled(() => {
+    void state.data.worktrees.status(props.worktree.id).then(
       (value) => setStatus(value),
       (failure: unknown) => setError(errorText(failure)),
     );
-  void load();
+  });
   const deleting = () => deleteBranch() ?? status()?.uniqueCommits === 0;
   const moved = () => {
     const value = status();

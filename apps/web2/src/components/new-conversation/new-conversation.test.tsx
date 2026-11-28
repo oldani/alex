@@ -6,6 +6,7 @@ import { createAgent } from "@ui-sdk/solid/agent";
 import userEvent from "@testing-library/user-event";
 import { flush } from "solid-js";
 import { describe, expect, test } from "vitest";
+import { present } from "@/test/present";
 import { renderApp } from "@/test/render-app";
 
 const agent = createAgent();
@@ -46,7 +47,10 @@ describe("the new-conversation screen", () => {
           );
 
         // "Commit message" in the side panel holds the word too: name the composer's box by its ref.
-        const box = components.find((entry) => entry.label === "Message")!;
+        const box = present(
+          components.find((entry) => entry.label === "Message"),
+          "Message box",
+        );
         const result = await agent.act({
           steps: [
             { ref: box.ref, action: "setValue", args: ["Add a dark theme"] },
@@ -83,7 +87,7 @@ describe("the new-conversation screen", () => {
     expect(fx.calls("starts.create")).toHaveLength(0);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(fx.calls("starts.create")).toHaveLength(1));
-    expect(fx.calls("starts.create")[0]![0]).toMatchObject({
+    expect(fx.calls("starts.create")[0]?.[0]).toMatchObject({
       content: "First line\nsecond line",
     });
   });

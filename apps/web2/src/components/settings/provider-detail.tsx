@@ -25,19 +25,15 @@ export function ProviderDetail(props: { id: string }) {
   const [key, setKey] = createSignal("");
   const [error, setError] = createSignal("");
   const [note, setNote] = createSignal("");
-  const run = async (work: () => Promise<unknown>) => {
+  const run = (work: Promise<unknown>) => {
     setError("");
-    try {
-      await work();
-    } catch (failure) {
-      setError(errorText(failure));
-    }
+    return work.catch((failure: unknown) => setError(errorText(failure)));
   };
   const toggle = (info: ModelInfo, enabled: boolean) => {
     const ids = models()
       .filter((m) => (m.id === info.id ? enabled : m.enabled))
       .map((m) => m.id);
-    return run(() =>
+    return run(
       providers.setEnabledModels(
         props.id,
         ids.length === models().length ? null : ids,
@@ -62,10 +58,11 @@ export function ProviderDetail(props: { id: string }) {
                       event.preventDefault();
                       const value = key().trim();
                       if (!value) return;
-                      void run(async () => {
-                        await providers.setApiKey(props.id, value);
-                        setKey("");
-                      });
+                      void run(
+                        providers
+                          .setApiKey(props.id, value)
+                          .then(() => setKey("")),
+                      );
                     }}
                   >
                     <Field class="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -91,16 +88,18 @@ export function ProviderDetail(props: { id: string }) {
                     <SettingRow label={method().name}>
                       <Button
                         size="sm"
-                        onClick={() =>
-                          run(async () => {
-                            const { id } = await providers.startLogin(props.id);
-                            stack.open({
-                              kind: "sign-in",
-                              provider: props.id,
-                              login: id,
-                            });
-                          })
-                        }
+                        onClick={() => {
+                          const provider = props.id;
+                          return run(
+                            providers.startLogin(provider).then(({ id }) =>
+                              stack.open({
+                                kind: "sign-in",
+                                provider,
+                                login: id,
+                              }),
+                            ),
+                          );
+                        }}
                       >
                         {`Sign in with ${method().name}`}
                       </Button>
@@ -131,17 +130,20 @@ export function ProviderDetail(props: { id: string }) {
               <div class="flex flex-wrap items-center gap-2 pt-4">
                 <Button
                   size="sm"
-                  onClick={() =>
-                    run(async () => {
-                      setNote("");
-                      const { failed } = await providers.refreshModels();
-                      setNote(
-                        failed.length
-                          ? `Couldn’t refresh ${failed.join(", ")}. Showing the models Alex already has.`
-                          : "Models are up to date.",
-                      );
-                    })
-                  }
+                  onClick={() => {
+                    setNote("");
+                    return run(
+                      providers
+                        .refreshModels()
+                        .then(({ failed }) =>
+                          setNote(
+                            failed.length
+                              ? `Couldn’t refresh ${failed.join(", ")}. Showing the models Alex already has.`
+                              : "Models are up to date.",
+                          ),
+                        ),
+                    );
+                  }}
                 >
                   Refresh models
                 </Button>
@@ -150,7 +152,7 @@ export function ProviderDetail(props: { id: string }) {
                     size="sm"
                     variant="ghost"
                     class="text-destructive"
-                    onClick={() => run(() => providers.logout(props.id))}
+                    onClick={() => run(providers.logout(props.id))}
                   >
                     Sign out
                   </Button>

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { For } from "solid-js";
 import { describe, expect, test, vi } from "vitest";
+import { present } from "@/test/present";
 import { renderApp } from "@/test/render-app";
 
 vi.mock("@/components/pierre/code-diff", () => ({
@@ -21,10 +22,13 @@ vi.mock("@/components/pierre/file-tree", () => ({
 const panel = () =>
   screen.getByRole("complementary", { name: "Files and changes" });
 const section = (title: string) =>
-  within(panel())
-    .getAllByText(title)
-    .map((label) => label.closest<HTMLElement>("[data-slot=collapsible]"))
-    .find(Boolean)!;
+  present(
+    within(panel())
+      .getAllByText(title)
+      .map((label) => label.closest<HTMLElement>("[data-slot=collapsible]"))
+      .find(Boolean),
+    `${title} section`,
+  );
 
 describe("the side panel", () => {
   test("a partly staged file shows in both lists, and its diff stages and goes back", async () => {
@@ -60,9 +64,12 @@ describe("the side panel", () => {
     const { fx } = renderApp();
     await within(panel()).findByRole("button", { name: "Stage all" });
     const user = userEvent.setup();
-    const row = within(section("Changes"))
-      .getByRole("button", { name: "architecture.md, not staged" })
-      .closest("li")!;
+    const row = present(
+      within(section("Changes"))
+        .getByRole("button", { name: "architecture.md, not staged" })
+        .closest("li"),
+      "architecture.md row",
+    );
     await user.click(
       within(row).getByRole("button", { name: "Discard changes" }),
     );
@@ -73,7 +80,7 @@ describe("the side panel", () => {
   test("with nothing staged it commits all on Cmd+Enter, and Back returns to the commit row", async () => {
     const { fx } = renderApp({
       fixtures: (f) => {
-        for (const change of f.checkouts.alex!.changes) {
+        for (const change of f.checkouts.alex?.changes ?? []) {
           change.unstaged ??=
             change.staged === "added" ? "untracked" : change.staged;
           change.staged = null;

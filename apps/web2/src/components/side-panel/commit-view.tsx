@@ -17,11 +17,7 @@ import {
 export function CommitView(props: { hash: string; short: string }) {
   const panel = useContext(PanelContext);
   const state = useContext(AppStateContext);
-  const detail = createMemo(() =>
-    panel.cached(`${panel.project}:commit:${props.hash}`, () =>
-      panel.files.commit(props.hash),
-    ),
-  );
+  const detail = createMemo(() => panel.query.commit(props.hash));
   const subject = () => detail().message.split("\n")[0] ?? "";
   const body = () => detail().message.split("\n").slice(1).join("\n").trim();
   return (

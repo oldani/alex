@@ -104,9 +104,7 @@ export function ModelPicker(props: {
           setDrafts({});
           setQuery("");
           const now = current();
-          setHighlight(
-            now ? keyOf(now) : ((listed()[0] && keyOf(listed()[0]!)) ?? null),
-          );
+          setHighlight(now ? keyOf(now) : (listed().map(keyOf)[0] ?? null));
         }
         setOpen(next);
       }}

@@ -2,6 +2,7 @@ import { PluginError } from "@earendil-works/chord";
 import { screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
+import { present } from "@/test/present";
 import { renderApp } from "@/test/render-app";
 
 async function openSettings(section?: string) {
@@ -47,10 +48,10 @@ describe("Settings", () => {
     const losses = { changes: 3, ignored: 1, uniqueCommits: 2 };
     fx.answer("worktrees.status", () => ({
       ...losses,
-      head: fx.state.worktrees[0]!.branch,
+      head: fx.state.worktrees[0]?.branch ?? null,
     }));
     const { user, dialog } = await openSettings("Worktrees");
-    const branch = fx.state.worktrees[0]!.branch;
+    const branch = present(fx.state.worktrees[0], "worktree").branch;
 
     await user.click(
       within(dialog).getByRole("button", { name: `Remove ${branch}` }),
@@ -82,7 +83,7 @@ describe("Settings", () => {
       expect(fx.calls("worktrees.remove")).toEqual([
         [
           {
-            id: fx.calls("worktrees.status")[1]![0],
+            id: fx.calls("worktrees.status")[1]?.[0],
             deleteBranch: false,
             confirmed: losses,
           },
