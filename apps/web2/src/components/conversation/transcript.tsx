@@ -29,6 +29,7 @@ import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { ARTIFACT_WRITES, writtenArtifacts } from "@/state/tool-info";
 import type { RenderItem } from "@/state/transcript";
+import { LoadedResources } from "./loaded-resources";
 import { AssistantText, Marker, Thinking, UserMessage } from "./messages";
 
 const failureLabels: Record<RunFailure["reason"], string> = {
@@ -300,7 +301,7 @@ export function Transcript() {
         class="min-h-0 flex-1 overflow-auto overscroll-contain"
       >
         <ScrollAreaContent class="mx-auto flex w-full max-w-3xl flex-col gap-2 px-4 pt-6 pb-4 md:px-6">
-          <Show when={earlier()}>
+          <Show when={earlier()} fallback={<LoadedResources />}>
             <Earlier viewport={viewport} />
           </Show>
           <For each={items()} keyed={(item) => item.key}>

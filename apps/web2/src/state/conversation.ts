@@ -9,12 +9,12 @@ import {
   createRoot,
   createSignal,
   until,
-  type Signal,
 } from "solid-js";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import { errorText } from "@/lib/errors";
 import { uuidv7 } from "@/lib/ids";
+import { createCompletions } from "./completions";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import {
   clampThinking,
@@ -39,10 +39,30 @@ const SAVE_AFTER_MS = 500;
 
 /** Each conversation's composer text and its sync with the server's draft, kept for the page's life. */
 type Composed = {
-  text: Signal<string>;
+  text: () => string;
+  set(value: string | ((typed: string) => string)): void;
+  /** The text as last set, read where tracking it would loop (adopting a server draft). */
+  current(): string;
   /** The newest server revision seen or written, and the text last saved or adopted: typing differs from it. */
   sync: { acknowledged: number; base: string };
 };
+
+function composedText(): Composed {
+  const [text, setText] = createRoot(() =>
+    createSignal("", { ownedWrite: true }),
+  );
+  // Signal reads lag writes until the next flush: this copy is always the latest.
+  let current = "";
+  return {
+    text,
+    set(value) {
+      current = typeof value === "function" ? value(current) : value;
+      setText(current);
+    },
+    current: () => current,
+    sync: { acknowledged: 0, base: "" },
+  };
+}
 
 /** What lives in page memory per conversation: unsent messages and the composer text. */
 export function createConversationMemory() {
@@ -66,14 +86,7 @@ export function createConversationMemory() {
     },
     composed(id: string) {
       let entry = composed.get(id);
-      if (!entry)
-        composed.set(
-          id,
-          (entry = {
-            text: createRoot(() => createSignal("", { ownedWrite: true })),
-            sync: { acknowledged: 0, base: "" },
-          }),
-        );
+      if (!entry) composed.set(id, (entry = composedText()));
       return entry;
     },
   };
@@ -115,6 +128,10 @@ export function createConversationState(options: {
   /** The review this conversation is, if it is one. */
   const review = data.reviews.useReview(id);
   const reviews = data.reviews.useReviews(id);
+  const completions = createCompletions(data, () => {
+    const value = id();
+    return value ? { conversation: value } : undefined;
+  });
   const [error, setError] = createSignal("", { ownedWrite: true });
 
   const outbox = createMemo(() => {
@@ -125,8 +142,8 @@ export function createConversationState(options: {
     const value = id();
     return value ? memory.composed(value) : undefined;
   });
-  const text = () => composed()?.text[0]() ?? "";
-  const setText = (value: string) => composed()?.text[1](value);
+  const text = () => composed()?.text() ?? "";
+  const setText = (value: string) => composed()?.set(value);
 
   const live = () =>
     chat.status() === "live" && data.connection().kind === "connected";
@@ -150,7 +167,9 @@ export function createConversationState(options: {
                     : {}),
                 }),
               restore: (message, reason) => {
-                setText(restoreText([message.typed ?? message.text], text()));
+                composed()?.set((typed) =>
+                  restoreText([message.typed ?? message.text], typed),
+                );
                 setError(errorText(reason));
               },
             }
@@ -200,12 +219,12 @@ export function createConversationState(options: {
 
   // The composer and the server's draft: another device's typing fills the composer unless it has unsaved edits.
   createEffect(
-    () => ({ entry: composed(), server: chat.draft(), typed: text() }),
-    ({ entry, server, typed }) => {
+    () => ({ entry: composed(), server: chat.draft() }),
+    ({ entry, server }) => {
       if (!entry || !server) return;
-      const result = receiveDraft(entry.sync, server, typed);
+      const result = receiveDraft(entry.sync, server, entry.current());
       entry.sync = result.sync;
-      if (result.adopt !== undefined) entry.text[1](result.adopt);
+      if (result.adopt !== undefined) entry.set(result.adopt);
     },
   );
   createEffect(
@@ -373,6 +392,7 @@ export function createConversationState(options: {
     artifacts,
     review,
     reviews,
+    completions,
     items,
     queue,
     running,
@@ -401,12 +421,12 @@ export function createConversationState(options: {
       box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
       // The worker clears its draft with the send: there's nothing left to save.
       entry.sync = { ...entry.sync, base: "" };
-      entry.text[1]("");
+      entry.set("");
     },
     stop: () => {
       const entry = composed();
       const restore = (texts: readonly string[]) => {
-        if (texts.length) entry?.text[1]((typed) => restoreText(texts, typed));
+        if (texts.length) entry?.set((typed) => restoreText(texts, typed));
       };
       restore((outbox()?.takeUnsent() ?? []).map((m) => m.typed ?? m.text));
       return run(async () => restore((await chat.stop()).restored));
@@ -418,7 +438,7 @@ export function createConversationState(options: {
       const target = composed();
       return run(async () => {
         const result = await chat.navigate(entry);
-        if (result.text !== null) target?.text[1](result.text);
+        if (result.text !== null) target?.set(result.text);
         return result;
       });
     },

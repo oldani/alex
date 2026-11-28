@@ -137,7 +137,13 @@ export function ConversationView() {
               send={(text, mode) => {
                 // `/review` opens a new review in the right column, filled in from its arguments.
                 const args = reviewCommand(text);
-                if (args !== undefined && conversation.review() === null) {
+                if (text.trim() === "/tree") {
+                  conversation.setText("");
+                  state.dialogs.openBranches();
+                } else if (
+                  args !== undefined &&
+                  conversation.review() === null
+                ) {
                   conversation.setText("");
                   layout.showAside({
                     kind: "reviews",
@@ -154,6 +160,7 @@ export function ConversationView() {
               running={conversation.running()}
               onStop={() => void conversation.stop()}
               above={<Queue />}
+              completions={conversation.completions}
               ref={(api) => state.composer.register(api)}
             />
           </div>

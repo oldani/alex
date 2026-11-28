@@ -5,7 +5,13 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/textarea";
 import type { GitBranchControl } from "@/state/git-branch-control";
 import type { ModelChoice } from "@/state/model-choice";
+import {
+  textFieldAdapter,
+  type TextEditorAdapter,
+} from "@/components/ui/trigger-menu";
+import type { Completions } from "@/state/completions";
 import { BranchPicker } from "./branch-picker";
+import { CompletionMenu } from "./completion-menu";
 import { ModelPicker } from "./model-picker";
 
 export type ComposerProps = {
@@ -33,6 +39,8 @@ export type ComposerProps = {
   /** A run goes on: Send steers it, and Stop (or Esc) ends it. */
   running?: boolean;
   onStop?: () => void;
+  /** `/` commands and `@` files, completed at the caret. */
+  completions?: Completions | undefined;
   /** Above the box, such as the queued messages. */
   above?: JSX.Element;
   class?: string;
@@ -56,7 +64,11 @@ export function Composer(props: ComposerProps) {
       setSending(false);
     }
   };
-  onSettled(() => props.ref?.({ focus: () => textarea?.focus() }));
+  const [editor, setEditor] = createSignal<TextEditorAdapter>();
+  onSettled(() => {
+    props.ref?.({ focus: () => textarea?.focus() });
+    if (textarea) setEditor(textFieldAdapter(textarea));
+  });
   return (
     <div class={["flex flex-col", props.class]}>
       {props.above}
@@ -81,9 +93,11 @@ export function Composer(props: ComposerProps) {
           placeholder={props.placeholder}
           onFocus={() => {
             props.onFocus?.();
+            props.completions?.refresh();
           }}
           onKeyDown={(event: KeyboardEvent) => {
-            if (event.isComposing) return;
+            // The completion menu took it: Enter chose an item, Esc closed the menu.
+            if (event.isComposing || event.defaultPrevented) return;
             if (event.key === "Escape" && props.running && props.onStop) {
               event.preventDefault();
               props.onStop();
@@ -96,6 +110,18 @@ export function Composer(props: ComposerProps) {
           }}
           class="max-h-64 min-h-24 p-4 pb-1.5 leading-6"
         />
+        <Show when={props.completions}>
+          {(completions) => (
+            <Show when={editor()}>
+              {(adapter) => (
+                <CompletionMenu
+                  completions={completions()}
+                  editor={adapter()}
+                />
+              )}
+            </Show>
+          )}
+        </Show>
         <div class="flex items-center gap-1 border-t border-border p-1.25">
           <span class="flex-1" />
           <ModelPicker models={props.models} class="min-w-0" />

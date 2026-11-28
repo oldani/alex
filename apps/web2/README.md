@@ -90,6 +90,13 @@ Rules that are easy to break:
   Stop (or Esc in the composer) ends the run and puts unsent and queued
   messages back in the composer. Queued messages show above the composer
   and can be withdrawn.
+- `/` at the start of a message completes Alex's commands (`/tree`,
+  `/review`), prompt templates and skills; `@` completes the folder's files
+  and folders (a folder keeps the menu open for what's inside). Both use
+  ui-sdk's Trigger Menu on the composer's own textarea, on the
+  new-conversation screen too, and the message stays plain text.
+- Above the start of its history, the transcript says what the conversation
+  loads: context files, skills and prompts.
 - The composer's text follows the conversation's server draft between
   devices: a newer draft replaces it unless it has unsaved typing.
 - The model picker changes the conversation's model with `Chat.configure`.

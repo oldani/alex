@@ -1,6 +1,7 @@
 import { createMemo, onSettled, Show, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { AppStateContext } from "@/state/app-state";
+import { createCompletions } from "@/state/completions";
 import { branchLabel } from "@/state/git-branch-control";
 import { CheckoutPicker } from "./checkout-picker";
 import { Hero } from "./hero";
@@ -27,6 +28,11 @@ export function NewConversation() {
       : "";
 
   const project = () => state.project();
+  const completions = createCompletions(data, () => {
+    const p = project();
+    if (p === undefined) return undefined;
+    return p && !p.missing ? { project: p.id } : {};
+  });
   const branch = () => {
     const repo = state.checkout.repo();
     return repo ? branchLabel(repo.branch, repo.head) : "";
@@ -69,6 +75,7 @@ export function NewConversation() {
           disabledReason={draft.disabledReason()}
           error={draft.sendError()}
           models={draft.models}
+          completions={completions}
           onFocus={() => {
             if (project()) void state.checkout.refresh().catch(() => {});
           }}
