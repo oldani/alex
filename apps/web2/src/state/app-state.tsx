@@ -35,7 +35,7 @@ type Screen = {
   panelOpen: boolean;
   /** The phone drawer that's open: opening one closes the other. */
   drawer: "sidebar" | "panel" | null;
-  dialog: "settings" | "add-project" | "branches" | null;
+  dialog: "settings" | "add-project" | "branches" | "palette" | null;
   /** Opened from the keyboard: it doesn't animate. */
   dialogInstant: boolean;
   settingsSection: SettingsSection;
@@ -211,6 +211,13 @@ export function createAppState(
       openAddProject(options: { instant?: boolean } = {}) {
         setScreen((s) => {
           s.dialog = "add-project";
+          s.dialogInstant = !!options.instant;
+          s.drawer = null;
+        });
+      },
+      openPalette(options: { instant?: boolean } = {}) {
+        setScreen((s) => {
+          s.dialog = "palette";
           s.dialogInstant = !!options.instant;
           s.drawer = null;
         });

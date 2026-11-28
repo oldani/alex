@@ -61,6 +61,7 @@ export function Composer(props: ComposerProps) {
     <div class={["flex flex-col", props.class]}>
       {props.above}
       <div
+        data-composer-box=""
         class={[
           "flex flex-col rounded-4xl border border-input bg-card text-card-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
           props.boxClass,

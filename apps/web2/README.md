@@ -118,6 +118,31 @@ Rules that are easy to break:
 Nothing is persisted in the browser. The only exception is a
 `sessionStorage` flag that keeps the contract-mismatch reload from looping.
 
+## Commands and keys
+
+`state/commands.ts` holds every app-wide command once: the layout registers
+its keys with ui-sdk's shortcuts, and the command palette (⌘K) lists it.
+The palette also searches conversations by title and project on the server
+(recent ones when empty), and starts a new conversation in a project. Ctrl
+replaces ⌘ off Apple platforms. Shortcuts pause while a dialog is open.
+
+| Action                            | Keys    |
+| --------------------------------- | ------- |
+| New conversation                  | ⌘⇧O, ⌘N |
+| Command palette                   | ⌘K      |
+| Toggle sidebar                    | ⌘B      |
+| Focus the composer                | ⌘L      |
+| Previous, next conversation       | ⌥↑, ⌥↓  |
+| Open waiting conversation 1–9     | ⌘1 … ⌘9 |
+| Choose a project (on `/`)         | ⌘⇧P     |
+| Choose a model and thinking       | ⌘⇧M     |
+| Expand or collapse thinking       | ⌘⇧H     |
+| Show activity                     | ⌘⇧A     |
+| Settle or reopen the conversation | ⌘⇧↵     |
+| Add project                       | ⌘⇧N     |
+| Settings                          | ⌘,      |
+| Stop the run (in the composer)    | Esc     |
+
 ## Not yet
 
 These need backend work first, so nothing for them is built:

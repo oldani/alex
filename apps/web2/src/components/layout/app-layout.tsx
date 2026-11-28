@@ -4,6 +4,7 @@ import { createMemo, Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
 import { BranchTreeDialog } from "@/components/conversation/branch-tree-dialog";
 import { ConversationHeader } from "@/components/conversation/conversation-header";
+import { CommandPalette } from "@/components/palette/command-palette";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { ConversationSidebar } from "@/components/sidebar/conversation-sidebar";
 import {
@@ -27,6 +28,7 @@ import {
   ConversationContext,
   createConversationState,
 } from "@/state/conversation";
+import { createCommands } from "@/state/commands";
 import { RightPanel } from "./right-panel";
 import { ConnectionBanner } from "./connection-banner";
 import { LayoutContext, type Layout } from "./layout-context";
@@ -105,22 +107,21 @@ export function AppLayout(props: { children?: JSX.Element }) {
       ? (conversation.row()?.title ?? conversation.chat.meta()?.title ?? "")
       : "New conversation";
   const resizer = createResizableController();
-  useShortcut(
-    "mod+,",
-    () => state.dialogs.openSettings("general", { instant: true }),
-    {
-      description: "Open Settings",
-      allowInInput: true,
-    },
-  );
-  useShortcut(
-    "mod+shift+n",
-    () => state.dialogs.openAddProject({ instant: true }),
-    {
-      description: "Add project",
-      allowInInput: true,
-    },
-  );
+  const commands = createCommands({
+    state,
+    layout,
+    conversation,
+    open: conversationId,
+    go: (path) => navigate(path),
+  });
+  for (const command of commands)
+    for (const keys of [command.keys, command.alsoKeys])
+      if (keys)
+        useShortcut(keys, () => command.run(), {
+          description: command.label,
+          allowInInput: true,
+          when: () => command.enabled(),
+        });
 
   const drawerOpen = (which: "sidebar" | "panel") => (open: boolean) => {
     if (open) state.layout.setDrawer(which);
@@ -218,6 +219,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
           <AddProjectDialog />
           <SettingsDialog />
           <BranchTreeDialog />
+          <CommandPalette commands={commands} />
           <ConnectionBanner />
           <ToastRegion toaster={state.toaster} />
         </ConversationContext>
