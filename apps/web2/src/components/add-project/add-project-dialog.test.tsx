@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { renderApp } from "@/test/render-app";
 
-const pathField = () =>
-  screen.getByRole("combobox", { name: "Folder path" }) as HTMLInputElement;
+const filterField = () =>
+  screen.getByRole("combobox", { name: /^Find a folder in / });
 
 async function open() {
   const user = userEvent.setup();
   const opener = await screen.findByRole("button", { name: "Add project" });
   await user.click(opener);
-  await waitFor(() => expect(pathField()).toHaveFocus());
+  await waitFor(() => expect(filterField()).toHaveFocus());
   return { user, opener };
 }
 
@@ -22,8 +22,18 @@ describe("Add project", () => {
       await screen.findByRole("option", { name: /Documents/ }),
     ).toBeInTheDocument();
     await user.keyboard("Doc{Enter}");
-    await waitFor(() => expect(pathField().value).toBe("~/Documents/"));
+    await waitFor(() =>
+      expect(filterField()).toHaveAccessibleName(
+        "Find a folder in ~/Documents",
+      ),
+    );
+    // A slash moves into that folder, and the rest filters it.
     await user.keyboard("repos/sofi");
+    await waitFor(() =>
+      expect(filterField()).toHaveAccessibleName(
+        "Find a folder in ~/Documents/repos",
+      ),
+    );
     await screen.findByRole("option", { name: /sofi/ });
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(
@@ -38,7 +48,7 @@ describe("Add project", () => {
     );
     await waitFor(() =>
       expect(
-        screen.queryByRole("combobox", { name: "Folder path" }),
+        screen.queryByRole("combobox", { name: /^Find a folder in / }),
       ).not.toBeInTheDocument(),
     );
     expect(history.get()).toBe("/?project=sofi");
@@ -49,9 +59,12 @@ describe("Add project", () => {
     );
   });
 
-  test("Esc closes it and returns focus to the opener", async () => {
+  test("Esc clears the filter, then closes and returns focus to the opener", async () => {
     renderApp();
     const { user, opener } = await open();
+    await user.keyboard("co{Escape}");
+    await waitFor(() => expect(filterField()).toHaveValue(""));
+    expect(opener).not.toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(opener).toHaveFocus());
   });

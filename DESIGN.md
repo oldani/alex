@@ -882,7 +882,7 @@ Pickers open as menus from their trigger, with a check icon on the current
 value. The model picker (`w-80`) has a search field, models grouped by
 provider, each with its thinking level as text and a bar meter, and a footer
 of key hints (↑↓ Model · ←→ Thinking · ↵ Use both). Add project is a dialog
-that browses folders: a back button, a `mono` path field starting at `~/`, an
+that browses folders: a back button, the folder as a `mono` breadcrumb starting at `~/` with a filter field after it, an
 Add `⌘↵` button, a Directories list with Git badges, and a key hint footer.
 Settings is a dialog with section navigation on the left (full screen on
 phones).

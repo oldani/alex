@@ -23,7 +23,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import {
-  createDialogController,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -40,13 +39,11 @@ const existsDetails = compile(ProjectExistsDetails);
 /** Add project: browse local folders from `~/` and add one. */
 export function AddProjectDialog() {
   const state = useContext(AppStateContext);
-  const dialog = createDialogController();
   let opener: HTMLElement | null = null;
   let added = false;
   return (
     <Dialog
       open={state.store.ui.dialog === "add-project"}
-      controller={dialog}
       instant={state.store.ui.dialogInstant}
       onOpenChange={(open) => {
         if (open) return;
@@ -74,7 +71,6 @@ export function AddProjectDialog() {
           Choose a local folder for your project.
         </DialogDescription>
         <Browser
-          onEscape={(event) => dialog.close({ reason: "escape-key", event })}
           onAdded={() => {
             added = true;
             state.closeDialog();
@@ -85,45 +81,55 @@ export function AddProjectDialog() {
   );
 }
 
-function Browser(props: {
-  onAdded: () => void;
-  onEscape: (event: KeyboardEvent) => void;
-}) {
+function Browser(props: { onAdded: () => void }) {
   const state = useContext(AppStateContext);
   const { data } = state;
-  const [input, setInput] = createSignal("~/");
+  /** The folder shown, as the backend reads it (`~` or absolute) and as the breadcrumb writes it. */
+  const [folder, setFolder] = createSignal({ path: "~", display: "~" });
+  const [filter, setFilter] = createSignal("");
   const command = createCommandController();
   const [error, setError] = createSignal<{
     message: string;
     projectId?: string;
   }>();
-  const parts = createMemo(() => splitPath(input()));
   const listing = createMemo(() => {
     const abort = new AbortController();
     onCleanup(() => abort.abort());
-    return data.projects.directories(parts().dir, abort.signal);
+    return data.projects.directories(folder().path, abort.signal);
   });
-  const shown = createMemo(() =>
-    visibleEntries(listing().entries, parts().query),
-  );
-  const edit = (value: string) => {
-    setInput(value);
+  const shown = createMemo(() => visibleEntries(listing().entries, filter()));
+  const go = (path: string, home: string, rest = "") => {
+    const display = folderInput(path, home).replace(/\/$/, "") || "/";
+    setFolder({ path: display === "~" ? "~" : path, display });
+    setFilter(rest);
     setError(undefined);
   };
   const enter = (name: string) => {
     const at = listing();
-    edit(folderInput(`${at.path}/${name}`, at.home));
+    go(`${at.path}/${name}`, at.home);
   };
   const up = () => {
+    if (folder().path === "~") return;
     const at = listing();
-    if (parts().query) return edit(folderInput(at.path, at.home));
-    if (at.parent) edit(folderInput(at.parent, at.home));
+    if (at.parent) go(at.parent, at.home);
+  };
+  /** Typing or pasting a `/` moves to that folder: relative to the one shown, or from `~` or `/`. */
+  const type = (value: string) => {
+    setError(undefined);
+    if (!value.includes("/")) return setFilter(value);
+    const at = listing();
+    const target = /^[~/]/.test(value)
+      ? value
+      : `${folderInput(at.path, at.home)}${value}`;
+    const { dir, query } = splitPath(target);
+    const absolute = dir.startsWith("~") ? at.home + dir.slice(1) : dir;
+    go(absolute, at.home, query);
   };
   const add = async (shownOnly: boolean) => {
     const at = listing();
     const match = shownOnly
       ? undefined
-      : at.entries.find((entry) => entry.name === parts().query);
+      : at.entries.find((entry) => entry.name === filter());
     const path = match?.path ?? at.path;
     try {
       const project = await data.projects.add(path);
@@ -152,13 +158,12 @@ function Browser(props: {
       setError({ message: errorText(failure) });
     }
   };
-  const atHome = () => parts().dir === "~" && !parts().query;
 
   return (
     <Command
       controller={command}
-      query={input()}
-      onQueryChange={(value) => edit(value)}
+      query={filter()}
+      onQueryChange={(value) => type(value)}
       onAction={(name) => enter(name)}
       filter={false}
       class="flex min-h-0 flex-1 flex-col"
@@ -167,27 +172,22 @@ function Browser(props: {
         <IconButton
           label="Go up one folder"
           size="sm"
-          disabled={atHome()}
+          disabled={folder().path === "~"}
           onClick={() => up()}
         >
           <ArrowLeft />
         </IconButton>
+        <span class="max-w-1/2 min-w-0 shrink truncate-start ps-1 font-mono text-sm text-subtle-foreground">
+          <bdi>{folder().display === "/" ? "/" : `${folder().display}/`}</bdi>
+        </span>
         <CommandInput
-          aria-label="Folder path"
+          aria-label={`Find a folder in ${folder().display}`}
           autocomplete="off"
           spellcheck={false}
           autocapitalize="off"
-          class="h-8 min-w-0 flex-1 px-1 font-mono"
+          class="h-8 min-w-0 flex-1 ps-0 font-mono"
           onKeyDown={(event: KeyboardEvent) => {
-            const field = event.currentTarget as HTMLInputElement;
-            if (event.key === "Escape") {
-              // The path is never empty: Esc closes the dialog instead of clearing it.
-              event.preventDefault();
-              props.onEscape(event);
-            } else if (
-              event.key === "Enter" &&
-              (event.metaKey || event.ctrlKey)
-            ) {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
               void add(true);
             } else if (event.key === "Tab" && !event.shiftKey) {
@@ -195,13 +195,7 @@ function Browser(props: {
               if (!name) return;
               event.preventDefault();
               enter(name);
-            } else if (
-              event.key === "Backspace" &&
-              !parts().query &&
-              field.selectionStart === field.value.length &&
-              field.selectionEnd === field.value.length &&
-              input() !== "~/"
-            ) {
+            } else if (event.key === "Backspace" && !filter()) {
               event.preventDefault();
               up();
             }
