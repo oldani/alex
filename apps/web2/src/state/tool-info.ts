@@ -7,6 +7,10 @@ import {
   opt,
   str,
 } from "@earendil-works/pi-schema";
+import {
+  artifactDetails,
+  type ArtifactDetails,
+} from "@plugins/artifacts/contract";
 import type { Diagnostic } from "@/data/conversation-view";
 import { toolProgress, type NestedCall, type ToolItem } from "./transcript";
 
@@ -170,3 +174,24 @@ export const SHOWN_IMAGES = new Set([
   "image/webp",
   "image/bmp",
 ]);
+
+export type ArtifactRef = ArtifactDetails["artifact"];
+const artifactCheck = compile(artifactDetails);
+/** The artifact version a tool result's `details` name, if any. */
+export const artifactOf = (value: unknown): ArtifactRef | undefined =>
+  artifactCheck.check(value) ? value.artifact : undefined;
+
+/** The versions a call wrote: its own (an artifact tool), or its script's (codemode), skipping deletes. */
+export function writtenArtifacts(item: ToolItem): ArtifactRef[] {
+  if (ARTIFACT_WRITES.has(item.call.name)) {
+    if (item.result?.isError) return [];
+    const artifact = artifactOf(item.result?.details ?? item.slot?.details);
+    return artifact && !artifact.deleted ? [artifact] : [];
+  }
+  return (item.nested ?? []).flatMap((call) => {
+    const artifact = ARTIFACT_WRITES.has(call.name)
+      ? artifactOf(call.details)
+      : undefined;
+    return artifact && !artifact.deleted ? [artifact] : [];
+  });
+}

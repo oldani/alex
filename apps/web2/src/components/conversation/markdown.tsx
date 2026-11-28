@@ -249,7 +249,7 @@ function Node(props: { node: Nodes }): JSX.Element {
 }
 
 /** The agent's text as Markdown with GFM: built from its syntax tree, never from HTML. */
-export function Markdown(props: { text: string; class?: string }) {
+export function Markdown(props: { text: string; class?: string | undefined }) {
   const tree = createMemo(() => parseMarkdown(props.text));
   return (
     <div class={["min-w-0 break-words", props.class]}>

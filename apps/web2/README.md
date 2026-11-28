@@ -35,8 +35,8 @@ proxies the backend's endpoints, so the browser sees one origin:
    `/owner#…` on web2's origin and the proxy forwards it. The owner cookie is
    scoped to the host, so it works on web2's port too.
 
-The proxy sends `/chord` (a WebSocket), `/owner` and `/signin` to the
-backend. It rewrites `Origin` to the backend's own, on requests and on
+The proxy sends `/chord` (a WebSocket), `/owner`, `/signin` and
+`/artifact-frame` to the backend. It rewrites `Origin` to the backend's own, on requests and on
 socket upgrades, because the backend refuses requests from other origins,
 and it adds no `X-Forwarded-*` headers, which the backend refuses on
 loopback unless a relay vouches for them.
@@ -94,6 +94,11 @@ Rules that are easy to break:
   devices: a newer draft replaces it unless it has unsaved typing.
 - The model picker changes the conversation's model with `Chat.configure`.
 - The composer shows no context, cost or usage limits.
+- Artifacts aren't tool lines: the version a call wrote shows as a card
+  (HTML in a sandboxed frame served by the backend's `/artifact-frame`,
+  Markdown rendered here), with Open beside the conversation and Open in a
+  new tab. The header's Artifacts button lists them in the right column,
+  where one opens with a version picker.
 - The top bar holds the conversation's header: its title (press to rename),
   its worktree (branch, path, Manage worktrees), Branches, which lists every
   branch's messages and continues from the one picked, and a menu with

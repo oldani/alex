@@ -5,6 +5,7 @@ import {
   GitBranch,
   ListTree,
   Pencil,
+  Shapes,
 } from "@lucide/solid";
 import { createSignal, Show, useContext } from "solid-js";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { LayoutContext } from "@/components/layout/layout-context";
 import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { CopyButton } from "./copy-button";
@@ -152,12 +154,27 @@ function WorktreeChip() {
   );
 }
 
+/** A count on an icon button's corner, like the phone's change count. */
+function Count(props: { value: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      class="pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs leading-none text-primary-foreground tabular-nums"
+    >
+      {props.value > 99 ? "99+" : props.value}
+    </span>
+  );
+}
+
 /** The top bar on `/c/:id`: the title (press to rename), the worktree, and the conversation's actions. */
 export function ConversationHeader() {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
   let title: HTMLDivElement | undefined;
+  const layout = useContext(LayoutContext);
   const branches = () => conversation.chat.branches()?.branches.length ?? 1;
+  const artifacts = () =>
+    conversation.artifacts.list()?.filter((a) => !a.deleted).length ?? 0;
   return (
     <>
       <div
@@ -167,6 +184,17 @@ export function ConversationHeader() {
         <Title />
         <WorktreeChip />
       </div>
+      <Show when={artifacts()}>
+        <span class="relative inline-flex">
+          <IconButton
+            label={`Artifacts, ${artifacts()}`}
+            onClick={() => layout.showAside({ kind: "artifacts" })}
+          >
+            <Shapes />
+          </IconButton>
+          <Count value={artifacts()} />
+        </span>
+      </Show>
       <span class="relative inline-flex">
         <IconButton
           label={branches() >= 2 ? `Branches, ${branches()}` : "Branches"}
@@ -175,12 +203,7 @@ export function ConversationHeader() {
           <ListTree />
         </IconButton>
         <Show when={branches() >= 2}>
-          <span
-            aria-hidden="true"
-            class="pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs leading-none text-primary-foreground tabular-nums"
-          >
-            {branches() > 99 ? "99+" : branches()}
-          </span>
+          <Count value={branches()} />
         </Show>
       </span>
       <Menu

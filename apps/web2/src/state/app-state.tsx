@@ -15,7 +15,8 @@ export type Aside =
   /** `call`: the tool call to show; none lists them all. */
   | { kind: "activity"; call?: string }
   | { kind: "reviews" }
-  | { kind: "artifact"; id: string; version?: number };
+  /** The list, or artifact `id` at `version` (the latest when absent, following new ones). */
+  | { kind: "artifacts"; id?: string; version?: number };
 export type SettingsSection =
   | "general"
   | "providers"

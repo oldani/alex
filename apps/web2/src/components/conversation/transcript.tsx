@@ -11,6 +11,7 @@ import {
   useContext,
 } from "solid-js";
 import { ToolRow } from "@/components/activity/tool-row";
+import { ArtifactCard } from "@/components/artifacts/artifact-card";
 import { LayoutContext } from "@/components/layout/layout-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,7 @@ import type { RunFailure } from "@/data/conversation-view";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
+import { ARTIFACT_WRITES, writtenArtifacts } from "@/state/tool-info";
 import type { RenderItem } from "@/state/transcript";
 import { AssistantText, Marker, Thinking, UserMessage } from "./messages";
 
@@ -191,12 +193,27 @@ function Row(props: { item: RenderItem }) {
       <Match when={item().kind === "tool" && item()}>
         {(tool) => {
           const value = () => tool() as Extract<RenderItem, { kind: "tool" }>;
+          const written = createMemo(() => writtenArtifacts(value()));
+          // An artifact tool shows the version it wrote; a script shows its line and each version it wrote.
           return (
-            <ToolRow
-              item={value()}
-              selected={activeCall() === value().call.id}
-              onOpen={(call) => layout.showAside({ kind: "activity", call })}
-            />
+            <>
+              <Show
+                when={
+                  !ARTIFACT_WRITES.has(value().call.name) || !written().length
+                }
+              >
+                <ToolRow
+                  item={value()}
+                  selected={activeCall() === value().call.id}
+                  onOpen={(call) =>
+                    layout.showAside({ kind: "activity", call })
+                  }
+                />
+              </Show>
+              <For each={written()} keyed={(a) => `${a.id}:${a.version}`}>
+                {(artifact) => <ArtifactCard artifact={artifact()} />}
+              </For>
+            </>
           );
         }}
       </Match>

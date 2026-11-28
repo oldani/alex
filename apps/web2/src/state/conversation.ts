@@ -103,6 +103,7 @@ export function createConversationState(options: {
   const { data, memory, toaster, id } = options;
   const chat = data.chat.useConversation(id);
   const row = data.conversations.useRow(id);
+  const artifacts = data.artifacts.useArtifacts(id);
   const [error, setError] = createSignal("", { ownedWrite: true });
 
   const outbox = createMemo(() => {
@@ -352,6 +353,7 @@ export function createConversationState(options: {
     id,
     chat,
     row,
+    artifacts,
     items,
     queue,
     running,

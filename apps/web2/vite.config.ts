@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
     "/chord": { ...forward, ws: true },
     "/owner": forward,
     "/signin": forward,
+    // HTML artifacts: the backend serves each version sandboxed, under its own CSP.
+    "/artifact-frame": forward,
   };
   return {
     plugins: [
