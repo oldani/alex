@@ -4,7 +4,6 @@ import { createMemo, Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { ConversationSidebar } from "@/components/sidebar/conversation-sidebar";
-import { SidePanel } from "@/components/side-panel/side-panel";
 import {
   Drawer,
   DrawerContent,
@@ -21,7 +20,12 @@ import { createResizableController } from "@ui-sdk/solid/resizable";
 import { useShortcut } from "@ui-sdk/solid/shortcuts";
 import { AppDataContext } from "@/data/app-data";
 import { createMediaQuery, PHONE_QUERY } from "@/lib/media";
-import { AppStateContext, createAppState } from "@/state/app-state";
+import { AppStateContext, createAppState, type Aside } from "@/state/app-state";
+import {
+  ConversationContext,
+  createConversationState,
+} from "@/state/conversation";
+import { RightPanel } from "./right-panel";
 import { ConnectionBanner } from "./connection-banner";
 import { LayoutContext, type Layout } from "./layout-context";
 import { TopBar } from "./top-bar";
@@ -47,6 +51,17 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const closeDrawers = () => state.layout.setDrawer(null);
   const isPhone = createMediaQuery(PHONE_QUERY, closeDrawers);
   const drawer = () => state.layout.drawer();
+  const panelShown = () =>
+    isPhone() ? drawer() === "panel" : state.layout.panelOpen();
+  const openPanel = () => {
+    if (isPhone()) state.layout.setDrawer("panel");
+    else if (!state.layout.panelOpen()) state.layout.togglePanel();
+  };
+  const closePanel = () => {
+    if (isPhone()) {
+      if (drawer() === "panel") state.layout.setDrawer(null);
+    } else if (state.layout.panelOpen()) state.layout.togglePanel();
+  };
 
   const layout: Layout = {
     isPhone,
@@ -59,9 +74,16 @@ export function AppLayout(props: { children?: JSX.Element }) {
       state.layout.setDrawer(drawer() === "sidebar" ? null : "sidebar");
     },
     togglePanel: () => {
+      if (panelShown() && state.panel.aside().kind !== "files")
+        return state.panel.setAside({ kind: "files" });
       if (!isPhone()) return state.layout.togglePanel();
       state.layout.setDrawer(drawer() === "panel" ? null : "panel");
     },
+    showAside: (aside: Aside) => {
+      state.panel.setAside(aside);
+      openPanel();
+    },
+    closePanel,
     closeSidebarOnPhone: () => {
       if (isPhone()) closeDrawers();
     },
@@ -70,9 +92,16 @@ export function AppLayout(props: { children?: JSX.Element }) {
   const conversationId = createMemo(
     () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1],
   );
-  const row = data.conversations.useRow(conversationId);
+  const conversation = createConversationState({
+    data,
+    memory: state.memory,
+    toaster: state.toaster,
+    id: conversationId,
+  });
   const title = () =>
-    conversationId() ? (row()?.title ?? "") : "New conversation";
+    conversationId()
+      ? (conversation.row()?.title ?? conversation.chat.meta()?.title ?? "")
+      : "New conversation";
   const resizer = createResizableController();
   useShortcut(
     "mod+,",
@@ -99,85 +128,92 @@ export function AppLayout(props: { children?: JSX.Element }) {
   return (
     <LayoutContext value={layout}>
       <AppStateContext value={state}>
-        <div class="flex h-dvh overflow-hidden bg-background text-foreground">
-          <Show
-            when={!isPhone()}
-            fallback={
-              <Drawer
-                side="start"
-                open={drawer() === "sidebar"}
-                onOpenChange={drawerOpen("sidebar")}
-              >
-                <DrawerContent class="h-full w-72" finalFocus="#toggle-sidebar">
-                  <DrawerTitle class="sr-only">Conversations</DrawerTitle>
+        <ConversationContext value={conversation}>
+          <div class="flex h-dvh overflow-hidden bg-background text-foreground">
+            <Show
+              when={!isPhone()}
+              fallback={
+                <Drawer
+                  side="start"
+                  open={drawer() === "sidebar"}
+                  onOpenChange={drawerOpen("sidebar")}
+                >
+                  <DrawerContent
+                    class="h-full w-72"
+                    finalFocus="#toggle-sidebar"
+                  >
+                    <DrawerTitle class="sr-only">Conversations</DrawerTitle>
+                    <aside
+                      aria-label="Conversations"
+                      class="flex min-h-0 flex-1 flex-col"
+                    >
+                      <ConversationSidebar />
+                    </aside>
+                  </DrawerContent>
+                </Drawer>
+              }
+            >
+              <Show when={state.layout.sidebarOpen()}>
+                <aside
+                  aria-label="Conversations"
+                  class="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+                >
+                  <ConversationSidebar />
+                </aside>
+              </Show>
+            </Show>
+            <Resizable controller={resizer} class="flex min-w-0 flex-1">
+              <ResizablePanel id="main" class="flex min-w-0 flex-col">
+                <TopBar title={title()} />
+                <main class="flex min-h-0 flex-1 flex-col">
+                  {props.children}
+                </main>
+              </ResizablePanel>
+              <Show when={!isPhone() && state.layout.panelOpen()}>
+                <ResizableHandle
+                  aria-label="Resize files and changes"
+                  onDblClick={() => resizer.resize("panel", PANEL_SIZE)}
+                />
+                <ResizablePanel
+                  id="panel"
+                  defaultSize={PANEL_SIZE}
+                  minSize="18rem"
+                  maxSize="56rem"
+                  class="flex min-w-0 flex-col bg-sidebar text-sidebar-foreground"
+                >
                   <aside
-                    aria-label="Conversations"
+                    aria-label="Files and changes"
                     class="flex min-h-0 flex-1 flex-col"
                   >
-                    <ConversationSidebar />
+                    <RightPanel conversationId={conversationId()} />
+                  </aside>
+                </ResizablePanel>
+              </Show>
+            </Resizable>
+            <Show when={isPhone()}>
+              <Drawer
+                side="bottom"
+                open={drawer() === "panel"}
+                onOpenChange={drawerOpen("panel")}
+              >
+                <DrawerContent class="h-7/8 w-full" finalFocus="#toggle-panel">
+                  <DrawerHandle aria-label="Resize files and changes" />
+                  <DrawerTitle class="sr-only">Files and changes</DrawerTitle>
+                  <aside
+                    aria-label="Files and changes"
+                    class="flex min-h-0 flex-1 flex-col"
+                  >
+                    <RightPanel conversationId={conversationId()} />
                   </aside>
                 </DrawerContent>
               </Drawer>
-            }
-          >
-            <Show when={state.layout.sidebarOpen()}>
-              <aside
-                aria-label="Conversations"
-                class="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
-              >
-                <ConversationSidebar />
-              </aside>
             </Show>
-          </Show>
-          <Resizable controller={resizer} class="flex min-w-0 flex-1">
-            <ResizablePanel id="main" class="flex min-w-0 flex-col">
-              <TopBar title={title()} />
-              <main class="flex min-h-0 flex-1 flex-col">{props.children}</main>
-            </ResizablePanel>
-            <Show when={!isPhone() && state.layout.panelOpen()}>
-              <ResizableHandle
-                aria-label="Resize files and changes"
-                onDblClick={() => resizer.resize("panel", PANEL_SIZE)}
-              />
-              <ResizablePanel
-                id="panel"
-                defaultSize={PANEL_SIZE}
-                minSize="18rem"
-                maxSize="56rem"
-                class="flex min-w-0 flex-col bg-sidebar text-sidebar-foreground"
-              >
-                <aside
-                  aria-label="Files and changes"
-                  class="flex min-h-0 flex-1 flex-col"
-                >
-                  <SidePanel conversationId={conversationId()} />
-                </aside>
-              </ResizablePanel>
-            </Show>
-          </Resizable>
-          <Show when={isPhone()}>
-            <Drawer
-              side="bottom"
-              open={drawer() === "panel"}
-              onOpenChange={drawerOpen("panel")}
-            >
-              <DrawerContent class="h-7/8 w-full" finalFocus="#toggle-panel">
-                <DrawerHandle aria-label="Resize files and changes" />
-                <DrawerTitle class="sr-only">Files and changes</DrawerTitle>
-                <aside
-                  aria-label="Files and changes"
-                  class="flex min-h-0 flex-1 flex-col"
-                >
-                  <SidePanel conversationId={conversationId()} />
-                </aside>
-              </DrawerContent>
-            </Drawer>
-          </Show>
-        </div>
-        <AddProjectDialog />
-        <SettingsDialog />
-        <ConnectionBanner />
-        <ToastRegion toaster={state.toaster} />
+          </div>
+          <AddProjectDialog />
+          <SettingsDialog />
+          <ConnectionBanner />
+          <ToastRegion toaster={state.toaster} />
+        </ConversationContext>
       </AppStateContext>
     </LayoutContext>
   );

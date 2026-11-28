@@ -1,0 +1,149 @@
+import { CircleAlert, MessageSquareOff, X } from "@lucide/solid";
+import { For, Match, Show, Switch, useContext } from "solid-js";
+import { Composer } from "@/components/composer/composer";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { IconButton } from "@/components/ui/icon-button";
+import { Spinner } from "@/components/ui/spinner";
+import { AppStateContext } from "@/state/app-state";
+import { ConversationContext } from "@/state/conversation";
+import { textOf } from "@/state/transcript";
+import { Transcript } from "./transcript";
+
+function Queue() {
+  const conversation = useContext(ConversationContext);
+  return (
+    <Show when={conversation.queue().length}>
+      <ul
+        aria-label="Queued messages"
+        class="mb-2 flex max-h-36 flex-col gap-px overflow-auto overscroll-contain"
+      >
+        <For each={conversation.queue()} keyed={(item) => item.id}>
+          {(item) => (
+            <li class="flex h-8 min-w-0 items-center gap-2 ps-2">
+              <Badge>{item().mode === "steer" ? "Steer" : "Follow-up"}</Badge>
+              <span class="min-w-0 flex-1 truncate text-sm text-subtle-foreground">
+                {textOf(item().content)}
+              </span>
+              <IconButton
+                label="Withdraw queued message"
+                size="sm"
+                onClick={() => void conversation.withdraw(String(item().id))}
+              >
+                <X />
+              </IconButton>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
+  );
+}
+
+/** A branch switch whose transcript can't load yet: the messages shown are the previous branch's. */
+function Switching() {
+  const conversation = useContext(ConversationContext);
+  return (
+    <Show when={conversation.chat.switching()}>
+      {(switching) => (
+        <Show
+          when={switching().error}
+          fallback={
+            <p
+              role="status"
+              class="mb-2 flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <Spinner />
+              Opening the branch…
+            </p>
+          }
+        >
+          <p
+            role="alert"
+            class="mb-2 flex items-center gap-2 rounded-2xl bg-removed-muted px-3 py-1.5 text-xs text-foreground"
+          >
+            <span class="min-w-0 flex-1">
+              Couldn't open the branch; these are the previous branch's
+              messages. {switching().error}
+            </span>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => conversation.chat.retry()}
+            >
+              Try again
+            </Button>
+          </p>
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+/** `/c/:id`: the transcript and its composer. */
+export function ConversationView() {
+  const state = useContext(AppStateContext);
+  const conversation = useContext(ConversationContext);
+  const chat = conversation.chat;
+  return (
+    <Switch>
+      <Match when={conversation.row() === null || chat.status() === "ended"}>
+        <EmptyState
+          class="flex-1"
+          icon={<MessageSquareOff />}
+          title="Conversation not found"
+          description="It was deleted, or the link is wrong."
+        />
+      </Match>
+      <Match when={chat.status() === "failed" && !chat.meta()}>
+        <EmptyState
+          class="flex-1"
+          icon={<CircleAlert />}
+          title="This conversation didn't open"
+          description={chat.error()}
+        >
+          <Button class="mt-3" onClick={() => void conversation.retryWorker()}>
+            Retry
+          </Button>
+        </EmptyState>
+      </Match>
+      <Match when={!chat.meta()}>
+        <div role="status" class="flex flex-1 items-center justify-center">
+          <Spinner />
+          <span class="sr-only">Opening the conversation…</span>
+        </div>
+      </Match>
+      <Match when={true}>
+        <div class="flex min-h-0 flex-1 flex-col">
+          <Transcript />
+          <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pb-safe md:px-6">
+            <Switching />
+            <Composer
+              draft={conversation.text()}
+              onDraftChange={(text) => conversation.setText(text)}
+              placeholder={
+                conversation.running()
+                  ? "Steer Alex, or press ⌥↵ to queue a follow-up"
+                  : "Reply to Alex"
+              }
+              send={(text, mode) => {
+                conversation.send(text, mode);
+                return Promise.resolve({ ok: true as const });
+              }}
+              disabledReason={conversation.disabledReason()}
+              error={conversation.error()}
+              models={conversation.models}
+              branch={conversation.branch()}
+              onFocus={() => conversation.refreshCheckout()}
+              running={conversation.running()}
+              onStop={() => void conversation.stop()}
+              above={<Queue />}
+              ref={(api) => state.composer.register(api)}
+            />
+          </div>
+        </div>
+      </Match>
+    </Switch>
+  );
+}

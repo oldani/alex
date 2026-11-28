@@ -66,6 +66,34 @@ Rules that are easy to break:
   answers the same conversation.
 - Screen state changes through named operations on `AppState` (`layout`,
   `dialogs`, `panel`, `sections`, `draft`); there is no shared raw setter.
+- The layout holds `Chat` for the conversation on `/c/:id` only, once, and
+  shares it through `ConversationContext`: the transcript and the right
+  column read the same hold. A draft never holds it.
+- Messages go through the conversation's outbox (`state/outbox.ts`), kept
+  for the page's life per conversation: they show at once, go out in order
+  whenever the conversation is connected, and a lost answer is sent again
+  with the same request ID. A refused one goes back to the composer.
+
+## The conversation
+
+`/c/:id` shows the current branch's transcript and the composer.
+
+- The transcript follows new messages while the reader is at the end
+  (`ScrollArea` with `stickToEnd`) and loads earlier history as it scrolls
+  up, keeping the reader's place. There is no Load earlier button.
+- Text is Markdown, rendered from its syntax tree (mdast), never as HTML.
+- Each tool call is one line. Pressing it opens **Activity** in the right
+  column on that call, with everything about it; Back lists every call of
+  the conversation. The right column shows Files and changes otherwise, and
+  the top bar's toggle returns to them.
+- Enter sends, or steers a running turn; Alt+Enter queues a follow-up.
+  Stop (or Esc in the composer) ends the run and puts unsent and queued
+  messages back in the composer. Queued messages show above the composer
+  and can be withdrawn.
+- The composer's text follows the conversation's server draft between
+  devices: a newer draft replaces it unless it has unsaved typing.
+- The model picker changes the conversation's model with `Chat.configure`.
+- The composer shows no context, cost or usage limits.
 
 Nothing is persisted in the browser. The only exception is a
 `sessionStorage` flag that keeps the contract-mismatch reload from looping.

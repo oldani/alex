@@ -1,0 +1,24 @@
+import { Match, Switch, useContext } from "solid-js";
+import { ActivityPanel } from "@/components/activity/activity-panel";
+import { SidePanel } from "@/components/side-panel/side-panel";
+import { AppStateContext } from "@/state/app-state";
+
+/**
+ * The right column: files and changes, or one of the open conversation's views. A conversation's view falls back to
+ * files and changes on `/`, where there is no conversation.
+ */
+export function RightPanel(props: { conversationId: string | undefined }) {
+  const state = useContext(AppStateContext);
+  const aside = () => (props.conversationId ? state.panel.aside() : undefined);
+  const activityCall = () => {
+    const value = aside();
+    return value?.kind === "activity" ? value.call : undefined;
+  };
+  return (
+    <Switch fallback={<SidePanel conversationId={props.conversationId} />}>
+      <Match when={aside()?.kind === "activity"}>
+        <ActivityPanel call={activityCall()} />
+      </Match>
+    </Switch>
+  );
+}

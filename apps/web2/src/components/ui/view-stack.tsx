@@ -28,11 +28,16 @@ export type ViewStackController<V> = {
   clear(): void;
 };
 
-export function createViewStack<V>(): ViewStackController<V> & {
+/**
+ * `initial`: a view to show over the list, followed as it changes (a new one replaces the stack); Back focuses its
+ * `opener` in the list.
+ */
+export function createViewStack<V>(
+  initial?: () => { view: V; opener: string } | undefined,
+): ViewStackController<V> & {
   attach(element: HTMLElement): void;
   settled(): void;
 } {
-  const [entries, setEntries] = createSignal<readonly Entry<V>[]>([]);
   let container: HTMLElement | undefined;
   let pending: Entry<V> | undefined;
   const scroller = () =>
@@ -58,6 +63,12 @@ export function createViewStack<V>(): ViewStackController<V> & {
       return !!target;
     };
   };
+  const [entries, setEntries] = createSignal<readonly Entry<V>[]>(() => {
+    const start = initial?.();
+    return start
+      ? [{ view: start.view, scroll: 0, restore: focuser(start.opener) }]
+      : [];
+  });
   return {
     top: () => entries().at(-1)?.view,
     depth: () => entries().length,

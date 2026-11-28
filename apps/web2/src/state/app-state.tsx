@@ -5,9 +5,17 @@ import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
 import { createClock } from "@/lib/time";
+import { createConversationMemory } from "./conversation";
 import { createNewConversationDraft } from "./new-conversation-draft";
 
 export type PanelTab = "files" | "changes";
+/** What the right column shows: files and changes, a conversation's activity, its reviews, or an artifact. */
+export type Aside =
+  | { kind: "files" }
+  /** `call`: the tool call to show; none lists them all. */
+  | { kind: "activity"; call?: string }
+  | { kind: "reviews" }
+  | { kind: "artifact"; id: string; version?: number };
 export type SettingsSection =
   | "general"
   | "providers"
@@ -29,6 +37,7 @@ type Screen = {
   dialogInstant: boolean;
   settingsSection: SettingsSection;
   tab: PanelTab;
+  aside: Aside;
   sections: Record<Section, boolean>;
   /** Open folders in the file tree, per checkout. */
   expanded: Record<string, string[]>;
@@ -94,6 +103,7 @@ export function createAppState(
     dialogInstant: false,
     settingsSection: "general",
     tab: "changes",
+    aside: { kind: "files" },
     sections: {
       working: true,
       settled: false,
@@ -160,6 +170,8 @@ export function createAppState(
     data,
     toaster,
     now,
+    /** Unsent messages and composer texts per conversation, for the page's life. */
+    memory: createConversationMemory(),
     groups,
     project,
     selectProject,
@@ -211,6 +223,11 @@ export function createAppState(
       setTab: (tab: PanelTab) =>
         setScreen((s) => {
           s.tab = tab;
+        }),
+      aside: () => screen.aside,
+      setAside: (aside: Aside) =>
+        setScreen((s) => {
+          s.aside = aside;
         }),
       expanded: (key: string) => screen.expanded[key] ?? [],
       setExpanded: (key: string, folders: string[]) =>

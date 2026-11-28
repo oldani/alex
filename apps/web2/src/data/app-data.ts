@@ -1,5 +1,6 @@
 import { createContext } from "solid-js";
 import { createConnection, type Connection } from "@/lib/chord/connection";
+import { chordChat, type ChatData } from "./chat";
 import { chordCheckout, type CheckoutData } from "./checkout";
 import { chordConversations, type ConversationsData } from "./conversations";
 import { chordDevices, type DevicesData } from "./devices";
@@ -14,6 +15,7 @@ export type AppData = {
   connection: () => Connection;
   projects: ProjectsData;
   conversations: ConversationsData;
+  chat: ChatData;
   starts: StartsData;
   providers: ProvidersData;
   settings: SettingsData;
@@ -31,6 +33,7 @@ export function createChordData(): AppData {
     connection: chord.connection,
     projects: chordProjects(chord),
     conversations: chordConversations(chord),
+    chat: chordChat(chord),
     starts: chordStarts(chord),
     providers: chordProviders(chord),
     settings: chordSettings(chord),

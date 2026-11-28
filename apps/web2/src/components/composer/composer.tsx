@@ -1,4 +1,4 @@
-import { ArrowUp } from "@lucide/solid";
+import { ArrowUp, Square } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
@@ -15,6 +15,8 @@ export type ComposerProps = {
   /** Resolves once the message is accepted; a refusal resolves with its message. */
   send: (
     text: string,
+    /** While a run goes on: steer it (Enter), or queue a follow-up (Alt+Enter). */
+    mode: "steer" | "followUp",
   ) => Promise<{ ok: true } | { ok: false; message: string }>;
   /** "" when Send is allowed. */
   disabledReason: string;
@@ -28,6 +30,11 @@ export type ComposerProps = {
   /** Runs when the message box gains focus, to read the checkout's git state again. */
   onFocus?: () => void;
   ref?: (api: { focus(): void }) => void;
+  /** A run goes on: Send steers it, and Stop (or Esc) ends it. */
+  running?: boolean;
+  onStop?: () => void;
+  /** Above the box, such as the queued messages. */
+  above?: JSX.Element;
   class?: string;
   /** Classes for the box and the row under it, such as first-load motion. */
   boxClass?: JSX.ClassValue;
@@ -40,11 +47,11 @@ export function Composer(props: ComposerProps) {
   const [sending, setSending] = createSignal(false);
   const blank = () => !props.draft.trim();
   const blocked = () => blank() || !!props.disabledReason || sending();
-  const send = async () => {
+  const send = async (mode: "steer" | "followUp" = "steer") => {
     if (blocked()) return;
     setSending(true);
     try {
-      await props.send(props.draft);
+      await props.send(props.draft, mode);
     } finally {
       setSending(false);
     }
@@ -52,6 +59,7 @@ export function Composer(props: ComposerProps) {
   onSettled(() => props.ref?.({ focus: () => textarea?.focus() }));
   return (
     <div class={["flex flex-col", props.class]}>
+      {props.above}
       <div
         class={[
           "flex flex-col rounded-4xl border border-input bg-card text-card-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
@@ -70,26 +78,48 @@ export function Composer(props: ComposerProps) {
           value={props.draft}
           onValueChange={(value) => props.onDraftChange(value)}
           placeholder={props.placeholder}
-          onFocus={() => props.onFocus?.()}
+          onFocus={() => {
+            props.onFocus?.();
+          }}
           onKeyDown={(event: KeyboardEvent) => {
-            if (event.key !== "Enter" || event.shiftKey || event.isComposing)
+            if (event.isComposing) return;
+            if (event.key === "Escape" && props.running && props.onStop) {
+              event.preventDefault();
+              props.onStop();
               return;
+            }
+            if (event.key !== "Enter" || event.shiftKey) return;
             if (window.matchMedia("(pointer: coarse)").matches) return;
             event.preventDefault();
-            void send();
+            void send(event.altKey ? "followUp" : "steer");
           }}
           class="max-h-64 min-h-24 p-4 pb-1.5 leading-6"
         />
         <div class="flex items-center gap-1 border-t border-border p-1.25">
           <span class="flex-1" />
           <ModelPicker models={props.models} class="min-w-0" />
+          <Show when={props.running && props.onStop}>
+            {(stop) => (
+              <IconButton
+                label="Stop"
+                hint="Stop · Esc"
+                side="top"
+                onClick={() => stop()()}
+                class="rounded-xl"
+              >
+                <Square />
+              </IconButton>
+            )}
+          </Show>
           <IconButton
-            label="Send"
+            label={props.running ? "Steer" : "Send"}
             hint={props.disabledReason || undefined}
             side="top"
             focusableWhenDisabled
             disabled={blocked()}
-            onClick={() => void send()}
+            onClick={(event: MouseEvent) =>
+              void send(event.altKey ? "followUp" : "steer")
+            }
             class="rounded-xl bg-primary text-primary-foreground hover:not-disabled:not-data-disabled:bg-primary/90 hover:not-disabled:not-data-disabled:text-primary-foreground"
           >
             <ArrowUp />
