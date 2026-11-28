@@ -8,7 +8,6 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
 import type { Stage } from "@plugins/files/contract";
 import { targetKey, type CheckoutTarget } from "@/data/checkout";
-import type { TargetInput } from "@plugins/reviews/contract";
 import { AppStateContext, type PanelTab } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { ChangesTab } from "./changes-tab";
@@ -131,15 +130,6 @@ function CheckoutPanel(props: { target: CheckoutTarget }) {
       return "conversation" in props.target
         ? conversation.comments
         : state.memory.previews.of(props.target.project);
-    },
-    get review() {
-      return "conversation" in props.target && conversation.review() === null
-        ? (target: TargetInput) =>
-            layout.showAside({
-              kind: "reviews",
-              request: { target, instructions: "", at: Date.now() },
-            })
-        : undefined;
     },
   };
   const changes = () => files.changes()?.length ?? 0;

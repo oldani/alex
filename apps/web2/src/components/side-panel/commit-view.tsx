@@ -1,8 +1,6 @@
 import { createMemo, For, Show, useContext } from "solid-js";
 import { ReadBoundary } from "./read-boundary";
-import { ScanSearch } from "@lucide/solid";
 import { UnstyledButton } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { SectionLabel } from "@/components/ui/section-label";
 import { ViewPage } from "@/components/ui/view-stack";
 import { age } from "@/lib/time";
@@ -23,22 +21,7 @@ export function CommitView(props: { hash: string; short: string }) {
   const subject = () => detail().message.split("\n")[0] ?? "";
   const body = () => detail().message.split("\n").slice(1).join("\n").trim();
   return (
-    <ViewPage
-      title={`Commit ${props.short}`}
-      actions={
-        <Show when={panel.review}>
-          {(review) => (
-            <IconButton
-              label="Review this commit"
-              size="sm"
-              onClick={() => review()({ kind: "commit", ref: props.hash })}
-            >
-              <ScanSearch />
-            </IconButton>
-          )}
-        </Show>
-      }
-    >
+    <ViewPage title={`Commit ${props.short}`}>
       <div
         data-view-scroll
         class="min-h-0 flex-1 overflow-auto overscroll-contain"

@@ -5,7 +5,6 @@ import type {
   Stage,
   WorkingChange,
 } from "@plugins/files/contract";
-import type { TargetInput } from "@plugins/reviews/contract";
 import { createContext } from "solid-js";
 import type { CommentStore } from "@/state/comment-store";
 import type { ViewStackController } from "@/components/ui/view-stack";
@@ -38,8 +37,6 @@ export type Panel = {
   toast(message: string): void;
   /** Comments on this folder's lines: the conversation's, or the previewed project's. */
   comments?: CommentStore | undefined;
-  /** Starts a review of this folder in the right column; absent where none can start (a preview, a review). */
-  review?: ((target: TargetInput) => void) | undefined;
 };
 
 export const PanelContext = createContext<Panel>();
