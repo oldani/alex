@@ -96,10 +96,11 @@ Rules that are easy to break:
   column on that call, with everything about it; Back lists every call of
   the conversation.
 - The right column shows one view at a time: Files and changes, Activity,
-  Reviews or Artifacts. The top bar's Files and changes button (top right)
-  always opens Files and changes, from any other view, and closes them when
-  they're shown; Reviews and Artifacts toggle the same way, and each button
-  shows as pressed while its view is open. Closing the column, from any
+  Reviews or Artifacts. The top bar has separate Files and Changes icon
+  buttons (top right), each opening its tab from any view or closing the
+  column when that tab is already shown. The Changes button carries the
+  change count on phones. Reviews and Artifacts toggle the same way, and
+  each button shows as pressed while its view is open. Closing the column, from any
   view, makes Files and changes the view it opens on next.
 - Enter sends, or steers a running turn; Alt+Enter queues a follow-up.
   Stop (or Esc in the composer) ends the run and puts unsent and queued

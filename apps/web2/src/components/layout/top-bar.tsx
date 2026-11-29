@@ -1,8 +1,8 @@
-import { GitCompare, Menu, PanelLeft } from "@lucide/solid";
+import { Files, GitCompare, Menu, PanelLeft } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { children, Show, useContext } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
-import { AppStateContext } from "@/state/app-state";
+import { AppStateContext, type PanelTab } from "@/state/app-state";
 import { LayoutContext } from "./layout-context";
 
 /** `children` replace the title, such as an open conversation's header. */
@@ -11,6 +11,13 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
   const layout = useContext(LayoutContext);
   const header = children(() => props.children);
   const changes = () => state.checkout.changes()?.length ?? 0;
+  const showing = (tab: PanelTab) =>
+    layout.showing("files") && state.panel.tab() === tab;
+  const toggle = (tab: PanelTab) => {
+    if (showing(tab)) return layout.closePanel();
+    state.panel.setTab(tab);
+    layout.showAside({ kind: "files" });
+  };
   return (
     <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">
       <IconButton
@@ -36,13 +43,22 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
       >
         {header()}
       </Show>
+      <IconButton
+        id="toggle-panel"
+        label="Files"
+        aria-pressed={showing("files") ? "true" : "false"}
+        class="aria-pressed:bg-accent aria-pressed:text-foreground"
+        onClick={() => toggle("files")}
+      >
+        <Files />
+      </IconButton>
       <span class="relative inline-flex">
         <IconButton
-          id="toggle-panel"
-          label="Files and changes"
-          aria-pressed={layout.showing("files") ? "true" : "false"}
+          id="toggle-changes"
+          label="Changes"
+          aria-pressed={showing("changes") ? "true" : "false"}
           class="aria-pressed:bg-accent aria-pressed:text-foreground"
-          onClick={() => layout.togglePanel()}
+          onClick={() => toggle("changes")}
         >
           <GitCompare />
         </IconButton>
