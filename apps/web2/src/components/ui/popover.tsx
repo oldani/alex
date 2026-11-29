@@ -10,6 +10,10 @@ import { omit, useContext, type ComponentProps } from "solid-js";
 import { createInstant, InstantContext } from "./popup";
 import { floating, merged, popupMotion } from "./styles";
 
+export {
+  createPopoverController,
+  type PopoverController,
+} from "@ui-sdk/solid/popover";
 export { PopoverClose, PopoverDescription, PopoverTitle, PopoverTrigger };
 
 /** On phones a popover is a bottom sheet (`presentation="auto"`). */

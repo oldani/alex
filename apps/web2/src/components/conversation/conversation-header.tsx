@@ -24,13 +24,24 @@ import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { CopyButton } from "./copy-button";
 
-function Title() {
+/** The title; press it, or Rename, to edit it in place. Enter saves, Esc cancels, leaving saves. */
+function Title(props: {
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+}) {
   const conversation = useContext(ConversationContext);
-  const [editing, setEditing] = createSignal(false);
-  const [title, setTitle] = createSignal("");
   const current = () =>
     conversation.row()?.title ?? conversation.chat.meta()?.title ?? "";
+  // Starts from the title each time editing begins.
+  const [title, setTitle] = createSignal(() =>
+    props.editing ? current() : "",
+  );
   let done = false;
+  const editing = () => props.editing;
+  const setEditing = (value: boolean) => {
+    if (value) done = false;
+    props.onEditingChange(value);
+  };
   const commit = () => {
     if (done) return;
     done = true;
@@ -45,11 +56,7 @@ function Title() {
         <button
           type="button"
           title="Rename conversation"
-          onClick={() => {
-            done = false;
-            setTitle(current());
-            setEditing(true);
-          }}
+          onClick={() => setEditing(true)}
           class="min-w-0 cursor-default truncate rounded-xl px-1 text-sm text-subtle-foreground outline-none transition-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 max-md:hidden"
         >
           {current()}
@@ -171,7 +178,7 @@ function Count(props: { value: number }) {
 export function ConversationHeader() {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
-  let title: HTMLDivElement | undefined;
+  const [renaming, setRenaming] = createSignal(false);
   const layout = useContext(LayoutContext);
   const branches = () => conversation.chat.branches()?.branches.length ?? 1;
   const reviews = () => conversation.reviews()?.length ?? 0;
@@ -179,11 +186,8 @@ export function ConversationHeader() {
     conversation.artifacts.list()?.filter((a) => !a.deleted).length ?? 0;
   return (
     <>
-      <div
-        ref={(element) => (title = element)}
-        class="flex min-w-0 flex-1 items-center gap-1"
-      >
-        <Title />
+      <div class="flex min-w-0 flex-1 items-center gap-1">
+        <Title editing={renaming()} onEditingChange={setRenaming} />
         <WorktreeChip />
       </div>
       <Show when={conversation.review() === null}>
@@ -223,8 +227,7 @@ export function ConversationHeader() {
       </span>
       <Menu
         onAction={(value) => {
-          if (value === "rename")
-            title?.querySelector<HTMLButtonElement>("button")?.click();
+          if (value === "rename") setRenaming(true);
           if (value === "settle")
             void conversation.setSettled(!conversation.settled());
         }}

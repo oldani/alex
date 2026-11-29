@@ -2,6 +2,7 @@ import type { CatalogRow } from "@plugins/conversations/contract";
 import type { Project } from "@plugins/projects/contract";
 import { createContext, createMemo, createStore } from "solid-js";
 import type { PanelView } from "@/components/side-panel/panel-context";
+import type { ComposerApi } from "@/components/composer/composer";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
@@ -16,8 +17,14 @@ export type Aside =
   | { kind: "files" }
   /** `call`: the tool call to show; none lists them all. */
   | { kind: "activity"; call?: string }
-  /** `request`: a new review to start, filled in (from `/review`, or a Review button); `at` tells two apart. */
-  | { kind: "reviews"; request?: ReviewRequest & { at: number } }
+  /**
+   * `request`: a new review to start, filled in from `/review` in `conversation`, and only there; `at` tells two
+   * apart.
+   */
+  | {
+      kind: "reviews";
+      request?: ReviewRequest & { conversation: string; at: number };
+    }
   /** The list, or artifact `id` at `version` (the latest when absent, following new ones). */
   | { kind: "artifacts"; id?: string; version?: number };
 export type SettingsSection =
@@ -168,7 +175,8 @@ export function createAppState(
     return result;
   });
 
-  let composer: { focus(): void } | undefined;
+  let composer: ComposerApi | undefined;
+  let projects: ((event?: Event) => void) | undefined;
   const openSettings = (
     section: SettingsSection = "general",
     options: { instant?: boolean } = {},
@@ -296,10 +304,19 @@ export function createAppState(
         s.firstLoad = false;
       }),
     composer: {
-      register(api: { focus(): void } | undefined) {
+      register(api: ComposerApi | undefined) {
         composer = api;
       },
       focus: () => queueMicrotask(() => composer?.focus()),
+      /** `event`: what opened it, such as a shortcut's key, so a keyboard open doesn't animate. */
+      openModels: (event?: Event) => composer?.openModels(event),
+    },
+    /** The new-conversation screen's project picker, while that screen is shown. */
+    projectPicker: {
+      register(open: ((event?: Event) => void) | undefined) {
+        projects = open;
+      },
+      open: (event?: Event) => projects?.(event),
     },
     /** A fresh new conversation: the draft starts over. */
     newConversation: () => draft.reset(),

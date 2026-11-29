@@ -11,13 +11,11 @@ export type AppCommand = {
   /** More keys for the same command, like a browser-safe alternative. */
   alsoKeys?: string;
   enabled: () => boolean;
-  run: () => void;
+  /** `event`: the key that ran it, if a shortcut did. */
+  run: (event?: Event) => void;
   /** Listed in the palette. */
   palette: boolean;
 };
-
-const click = (selector: string) =>
-  document.querySelector<HTMLElement>(selector)?.click();
 
 /**
  * Every app-wide command. The layout registers their keys; the palette lists them. Keys run while a field has focus
@@ -50,7 +48,7 @@ export function createCommands(options: {
     id: string,
     label: string,
     keys: string | null,
-    run: () => void,
+    run: (event?: Event) => void,
     enabled: () => boolean = () => true,
     extra: Partial<AppCommand> = {},
   ): AppCommand => ({ id, label, keys, run, enabled, palette: true, ...extra });
@@ -82,11 +80,11 @@ export function createCommands(options: {
       "project",
       "Choose a project",
       "mod+shift+p",
-      () => click("#project-trigger"),
+      (event) => state.projectPicker.open(event),
       () => !inConversation(),
     ),
-    command("model", "Choose a model and thinking", "mod+shift+m", () =>
-      click("[data-composer-box] [data-slot=popover-trigger]"),
+    command("model", "Choose a model and thinking", "mod+shift+m", (event) =>
+      state.composer.openModels(event),
     ),
     command("thinking", "Expand or collapse thinking", "mod+shift+h", () => {
       const values = state.data.settings.values();

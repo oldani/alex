@@ -171,9 +171,8 @@ export function chordChat(chord: Chord): ChatData {
       const loadAround = async (entry: number) => {
         const held = cache();
         const ref = branchRef();
-        const latest = raw();
         const conversation = id();
-        if (!held || !ref || !latest || !conversation) return;
+        if (!held || !ref || !conversation) return;
         const [earlier, later] = await Promise.all([
           ref.entries(
             { max: String(entry), order: "descending", limit: AROUND },
@@ -186,9 +185,17 @@ export function chordChat(chord: Chord): ChatData {
         ]);
         if (!entriesValidator.check(earlier) || !entriesValidator.check(later))
           throw new Error(INVALID);
+        // The newest view of the same hold, read now: what arrived while this loaded (a run, the queue) stays.
+        const latest = raw();
+        if (
+          cache() !== held ||
+          id() !== conversation ||
+          !viewValidator.check(latest)
+        )
+          return;
+        const view = latest as ConversationView;
         const entries = [...[...earlier.items].reverse(), ...later.items];
         const oldest = entries[0];
-        const view = latest as ConversationView;
         if (oldest) {
           // The view's own `before` belongs to its window: without an earlier page, this one starts the conversation.
           const { before: _before, ...rest } = view;
@@ -198,7 +205,7 @@ export function chordChat(chord: Chord): ChatData {
             ...(earlier.next ? { before: (oldest.id - 1) as never } : {}),
           });
         }
-        if (cache() === held) publish(conversation, held, held.merge(view));
+        publish(conversation, held, held.merge(view));
       };
       return {
         status: () => chat.state()?.kind,

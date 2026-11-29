@@ -18,6 +18,7 @@ import {
   PopoverContent,
   PopoverTitle,
   PopoverTrigger,
+  type PopoverController,
 } from "@/components/ui/popover";
 import {
   sameModel,
@@ -44,6 +45,8 @@ export function ModelPicker(props: {
   placeholder?: string;
   side?: "top" | "bottom";
   class?: string;
+  /** Opens it from elsewhere, like a shortcut. */
+  controller?: PopoverController | undefined;
 }) {
   const [open, setOpen] = createSignal(false);
   const [highlight, setHighlight] = createSignal<string | null>(null);
@@ -98,6 +101,7 @@ export function ModelPicker(props: {
 
   return (
     <Popover
+      {...(props.controller ? { controller: props.controller } : {})}
       open={open()}
       onOpenChange={(next) => {
         if (next) {

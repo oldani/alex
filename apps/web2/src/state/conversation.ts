@@ -1,3 +1,4 @@
+import type { ChatMeta } from "@alex/app/v1";
 import type { ChatDraft } from "@plugins/chat/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import {
@@ -41,6 +42,8 @@ import {
 } from "./transcript";
 
 const SAVE_AFTER_MS = 500;
+/** How long a model choice stays shown waiting for the conversation's own meta to echo it. */
+const ECHO_MS = 5000;
 
 /** Each conversation's composer text and its sync with the server's draft, kept for the page's life. */
 type Composed = {
@@ -146,7 +149,16 @@ export function createConversationState(options: {
     const value = id();
     return value ? { conversation: value } : undefined;
   });
-  const [error, setError] = createSignal("", { ownedWrite: true });
+  // An error belongs to the conversation it happened in: another one's late refusal never shows here.
+  const [failure, setFailure] = createSignal<
+    { conversation: string; text: string } | undefined
+  >(undefined, { ownedWrite: true });
+  const error = () => {
+    const value = failure();
+    return value && value.conversation === id() ? value.text : "";
+  };
+  const failIn = (conversation: string | undefined, text: string) =>
+    setFailure(conversation ? { conversation, text } : undefined);
 
   const outbox = createMemo(() => {
     const value = id();
@@ -162,9 +174,14 @@ export function createConversationState(options: {
   const live = () =>
     chat.status() === "live" && data.connection().kind === "connected";
   createEffect(
-    () => ({ box: outbox(), on: live() }),
-    ({ box, on }) => {
-      if (!box) return;
+    () => ({
+      box: outbox(),
+      entry: composed(),
+      conversation: id(),
+      on: live(),
+    }),
+    ({ box, entry, conversation, on }) => {
+      if (!box || !entry) return;
       box.connect(
         on
           ? {
@@ -180,11 +197,12 @@ export function createConversationState(options: {
                     ? { comments: message.comments.map((c) => ({ ...c })) }
                     : {}),
                 }),
+              // Back into the composer that sent it, wherever the owner is now.
               restore: (message, reason) => {
-                composed()?.set((typed) =>
+                entry.set((typed) =>
                   restoreText([message.typed ?? message.text], typed),
                 );
-                setError(errorText(reason));
+                failIn(conversation, errorText(reason));
               },
             }
           : undefined,
@@ -262,25 +280,28 @@ export function createConversationState(options: {
   );
 
   const [chosen, setChosen] = createOptimistic<
-    { model: ModelSelection; thinking: ThinkingLevel } | undefined
+    | { conversation: string; model: ModelSelection; thinking: ThinkingLevel }
+    | undefined
   >(undefined);
   const configure = action(function* (
     model: ModelSelection,
     thinking: ThinkingLevel,
   ) {
-    setChosen({ model, thinking });
+    const conversation = id();
+    if (!conversation) return;
+    setChosen({ conversation, model, thinking });
     try {
-      yield chat.configure({ model, thinking });
-      // Keep the choice shown until the conversation's own meta says it.
-      yield until(() => {
-        const meta = chat.meta();
-        return (
-          !!meta &&
-          meta.model.provider === model.provider &&
-          meta.model.modelId === model.modelId &&
-          meta.thinking === thinking
-        );
-      }).catch(() => {});
+      const meta: ChatMeta = yield chat.configure({ model, thinking });
+      const said = (value: ChatMeta | undefined) =>
+        !!value &&
+        value.model.provider === model.provider &&
+        value.model.modelId === model.modelId &&
+        value.thinking === thinking;
+      // The answer says the change landed; keep showing it until the watched meta says so too, briefly.
+      if (said(meta))
+        yield until(() => id() !== conversation || said(chat.meta()), {
+          timeout: ECHO_MS,
+        }).catch(() => {});
     } catch (reason) {
       toaster(`Couldn't change the model. ${errorText(reason)}`, {
         duration: 5000,
@@ -289,7 +310,7 @@ export function createConversationState(options: {
   });
   const requested = () => {
     const pick = chosen();
-    if (pick) return pick;
+    if (pick && pick.conversation === id()) return pick;
     const meta = chat.meta();
     return meta ? { model: meta.model, thinking: meta.thinking } : undefined;
   };
@@ -397,27 +418,47 @@ export function createConversationState(options: {
   });
 
   /** Queues `content`: it shows at once and goes out whenever the conversation is connected. */
-  function send(
-    content: string,
-    mode: SendMode,
-    extra?: Pick<Outgoing, "typed" | "comments">,
-  ) {
+  /** The conversation on screen's outbox and composer: a send goes where it was typed, even after an await. */
+  const origin = () => {
+    const conversation = id();
     const box = outbox();
     const entry = composed();
-    if (!box || !entry) return;
-    setError("");
-    box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
+    return conversation && box && entry
+      ? { conversation, box, entry }
+      : undefined;
+  };
+
+  /**
+   * Queues `content` in `from`'s outbox: it shows at once and goes out whenever that conversation is connected. The
+   * composer clears only while it still holds `typed`, what was sent: typing since then stays.
+   */
+  function enqueue(
+    from: NonNullable<ReturnType<typeof origin>>,
+    content: string,
+    mode: SendMode,
+    typed: string,
+    extra?: Pick<Outgoing, "typed" | "comments">,
+  ) {
+    failIn(from.conversation, "");
+    from.box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
+    if (from.entry.current() !== typed) return;
     // The worker clears its draft with the send: there's nothing left to save.
-    entry.sync = { ...entry.sync, base: "" };
-    entry.set("");
+    from.entry.sync = { ...from.entry.sync, base: "" };
+    from.entry.set("");
+  }
+
+  function send(content: string, mode: SendMode) {
+    const from = origin();
+    if (from) enqueue(from, content, mode, content);
   }
 
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
-    setError("");
+    const conversation = id();
+    failIn(conversation, "");
     try {
       return await work();
     } catch (reason) {
-      setError(errorText(reason));
+      failIn(conversation, errorText(reason));
       return undefined;
     }
   }
@@ -442,7 +483,7 @@ export function createConversationState(options: {
     branch,
     disabledReason,
     error: () => error() || chat.transcriptError(),
-    clearError: () => setError(""),
+    clearError: () => setFailure(undefined),
     text,
     setText,
     refreshCheckout: () => checkout.refresh().catch(() => {}),
@@ -450,18 +491,22 @@ export function createConversationState(options: {
     tray,
     /** Sends what the owner typed with the tray's comments after it, in a `<review-comments>` block. */
     async sendWithComments(typed: string, mode: SendMode) {
+      const from = origin();
+      if (!from) return;
       const carried = tray();
-      if (!carried.length) return send(typed, mode);
+      if (!carried.length) return enqueue(from, typed, mode, typed);
+      // A folder read after a switch is refused, and its comments count as current: they still carry their quotes.
       const outdated = await outdatedComments(folder, carried);
       const message = commentsMessage(typed, carried, outdated);
       const over = message.length - MAX_MESSAGE;
       if (over > 0) {
-        setError(
+        failIn(
+          from.conversation,
           `This message is ${over.toLocaleString()} characters too long. Remove some comments or shorten them.`,
         );
         return;
       }
-      send(message, mode, {
+      enqueue(from, message, mode, typed, {
         typed,
         comments: carried.map(({ id: commentId, text }) => ({
           id: commentId,

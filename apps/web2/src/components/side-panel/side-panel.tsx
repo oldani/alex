@@ -19,15 +19,22 @@ import { createCache, PanelContext, type PanelView } from "./panel-context";
 
 /**
  * Files and changes. On `/` it previews the selected project's checkout; on `/c/:id` it shows the conversation's own
- * folder, which may be a worktree: never the project's checkout in its place.
+ * folder, which may be a worktree: never the project's checkout in its place. A conversation still starting has no
+ * folder yet, so it shows none: nothing is read or written until it exists.
  */
-export function SidePanel(props: { conversationId: string | undefined }) {
+export function SidePanel(props: {
+  conversationId: string | undefined;
+  starting?: boolean;
+}) {
   const state = useContext(AppStateContext);
-  const row = state.data.conversations.useRow(() => props.conversationId);
+  const row = state.data.conversations.useRow(() =>
+    props.starting ? undefined : props.conversationId,
+  );
   /** The folder to show; `undefined` while that isn't known yet, `null` when there is none. */
   const target = createMemo((): CheckoutTarget | null | undefined => {
     const conversation = props.conversationId;
     if (conversation) {
+      if (props.starting) return undefined;
       const value = row();
       if (value === undefined) return undefined;
       return value?.projectId ? { conversation, watch: true } : null;
@@ -48,6 +55,15 @@ export function SidePanel(props: { conversationId: string | undefined }) {
           icon={<CircleDashed />}
           title="No project"
           description="Files and changes appear here once this conversation has a project."
+        />
+      </Match>
+      <Match when={props.starting}>
+        <PanelHeader />
+        <EmptyState
+          class="flex-1"
+          icon={<CircleDashed />}
+          title="Starting the conversation"
+          description="Its files and changes appear here once it has started."
         />
       </Match>
       <Match when={true}>

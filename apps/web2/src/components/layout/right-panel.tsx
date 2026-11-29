@@ -7,11 +7,17 @@ import { AppStateContext } from "@/state/app-state";
 
 /**
  * The right column: files and changes, or one of the open conversation's views. A conversation's view falls back to
- * files and changes on `/`, where there is no conversation.
+ * files and changes on `/`, where there is no conversation, and while the routed conversation is still starting.
  */
-export function RightPanel(props: { conversationId: string | undefined }) {
+export function RightPanel(props: {
+  /** The routed conversation. */
+  conversationId: string | undefined;
+  /** It's being created: it has no folder to show yet. */
+  starting: boolean;
+}) {
   const state = useContext(AppStateContext);
-  const aside = () => (props.conversationId ? state.panel.aside() : undefined);
+  const aside = () =>
+    props.conversationId && !props.starting ? state.panel.aside() : undefined;
   const activityCall = () => {
     const value = aside();
     return value?.kind === "activity" ? value.call : undefined;
@@ -20,17 +26,31 @@ export function RightPanel(props: { conversationId: string | undefined }) {
     const value = aside();
     return value?.kind === "reviews" ? value : undefined;
   };
+  /** A `/review` prefill, only in the conversation it was typed in. */
+  const request = () => {
+    const value = reviews()?.request;
+    return value && value.conversation === props.conversationId
+      ? value
+      : undefined;
+  };
   const artifact = () => {
     const value = aside();
     return value?.kind === "artifacts" ? value : undefined;
   };
   return (
-    <Switch fallback={<SidePanel conversationId={props.conversationId} />}>
+    <Switch
+      fallback={
+        <SidePanel
+          conversationId={props.conversationId}
+          starting={props.starting}
+        />
+      }
+    >
       <Match when={aside()?.kind === "activity"}>
         <ActivityPanel call={activityCall()} />
       </Match>
       <Match when={reviews()}>
-        <ReviewsPanel request={reviews()?.request} />
+        <ReviewsPanel request={request()} />
       </Match>
       <Match when={artifact()}>
         <ArtifactsPanel id={artifact()?.id} version={artifact()?.version} />

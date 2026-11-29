@@ -106,8 +106,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
   );
   /** The conversation this page is starting: it has no worker to hold until its create answers. */
   const starting = () => {
-    const sent = state.draft.starting();
-    return sent && sent.input.id === conversationId() ? sent : undefined;
+    return state.draft.starting(conversationId());
   };
   const conversation = createConversationState({
     data,
@@ -133,7 +132,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
   for (const command of commands)
     for (const keys of [command.keys, command.alsoKeys])
       if (keys)
-        useShortcut(keys, () => command.run(), {
+        useShortcut(keys, (event) => command.run(event), {
           description: command.label,
           allowInInput: true,
           when: () => command.enabled(),
@@ -208,7 +207,10 @@ export function AppLayout(props: { children?: JSX.Element }) {
                     aria-label="Files and changes"
                     class="flex min-h-0 flex-1 flex-col"
                   >
-                    <RightPanel conversationId={conversation.id()} />
+                    <RightPanel
+                      conversationId={conversationId()}
+                      starting={!!starting()}
+                    />
                   </aside>
                 </ResizablePanel>
               </Show>
@@ -226,7 +228,10 @@ export function AppLayout(props: { children?: JSX.Element }) {
                     aria-label="Files and changes"
                     class="flex min-h-0 flex-1 flex-col"
                   >
-                    <RightPanel conversationId={conversation.id()} />
+                    <RightPanel
+                      conversationId={conversationId()}
+                      starting={!!starting()}
+                    />
                   </aside>
                 </DrawerContent>
               </Drawer>

@@ -122,8 +122,7 @@ export function ConversationView() {
   const chat = conversation.chat;
   const params = useParams<{ id: string }>();
   const starting = () => {
-    const sent = state.draft.starting();
-    return sent && sent.input.id === params.id ? sent : undefined;
+    return state.draft.starting(params.id);
   };
   return (
     <Switch>
@@ -185,12 +184,22 @@ export function ConversationView() {
                   args !== undefined &&
                   conversation.review() === null
                 ) {
+                  const source = conversation.id();
                   conversation.setText("");
-                  layout.showAside({
-                    kind: "reviews",
-                    request: { ...parseReviewArgs(args), at: Date.now() },
-                  });
-                } else void conversation.sendWithComments(text, mode);
+                  if (source)
+                    layout.showAside({
+                      kind: "reviews",
+                      request: {
+                        ...parseReviewArgs(args),
+                        conversation: source,
+                        at: Date.now(),
+                      },
+                    });
+                } else
+                  // Send stays busy while the comments are checked: no second send meanwhile.
+                  return conversation
+                    .sendWithComments(text, mode)
+                    .then(() => ({ ok: true as const }));
                 return Promise.resolve({ ok: true as const });
               }}
               disabledReason={conversation.disabledReason()}

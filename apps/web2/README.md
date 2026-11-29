@@ -83,7 +83,10 @@ Rules that are easy to break:
   exists, and holds nothing for it until then (it has no worker yet). The
   page's code is preloaded on `/`, so the jump never waits on the network.
   A start that's refused, or gets no answer, brings the owner back to `/`
-  with the text, while they're still on its page.
+  with the text, only while they're still on its page. Starts are tracked
+  by conversation, so several can be under way. While one starts, the
+  right column shows no checkout: nothing is read or written until the
+  conversation's own folder exists.
 
 - The transcript follows new messages while the reader is at the end
   (`ScrollArea` with `stickToEnd`) and loads earlier history as it scrolls
@@ -101,9 +104,15 @@ Rules that are easy to break:
   `/review`), prompt templates and skills; `@` completes the folder's files
   and folders (a folder keeps the menu open for what's inside). Both use
   ui-sdk's Trigger Menu on the composer's own textarea, on the
-  new-conversation screen too, and the message stays plain text.
+  new-conversation screen too, and the message stays plain text. On a
+  touch-first device Return inserts a newline even while suggestions are
+  open; a tap picks one.
 - Above the start of its history, the transcript says what the conversation
   loads: context files, skills and prompts.
+- A message goes to the conversation it was typed in, even when the owner
+  switches while its review comments are checked; a refused one comes back
+  to that conversation's composer, and its error shows only there. The
+  composer clears only while it still holds what was sent.
 - The composer's text follows the conversation's server draft between
   devices: a newer draft replaces it unless it has unsaved typing.
 - The model picker changes the conversation's model with `Chat.configure`.
@@ -118,7 +127,8 @@ Rules that are easy to break:
   stacks the form over them (what to review, instructions, model, Report
   back when done). Its pickers (base branch, commit, range) stack over the
   form and keep what was chosen. `/review <args>` in the composer opens the
-  form filled in. A refused start keeps the form as it was, with the
+  form filled in, in that conversation only: another conversation's
+  Reviews view never gets it. A refused start keeps the form as it was, with the
   reason; a lost answer is sent again with the same IDs. The review opens
   once it starts, with a bar naming its target, a link back, and Report
   back. Its first message folds the prompt behind Show prompt, and a

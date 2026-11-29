@@ -57,8 +57,8 @@ export function createNewConversationDraft(options: {
     sendError: "",
     worktreeError: "",
   });
-  /** The submission being started: its page shows it until the conversation exists. */
-  const [starting, setStarting] = createSignal<Submission>();
+  /** The submissions being started, by conversation: each page shows its own until the conversation exists. */
+  const [starts, setStarts] = createSignal<readonly Submission[]>([]);
   /** A submission that got no answer: sending the same text there again reuses its IDs. */
   const [uncertain, setUncertain] = createSignal<Submission>();
   const models = createDraftModelChoice(data);
@@ -175,8 +175,6 @@ export function createNewConversationDraft(options: {
         d.base = { project: sent.projectId, name: sent.input.worktree.base };
       }
     });
-    if (untouched && (project()?.id ?? null) !== sent.projectId)
-      options.selectProject(sent.projectId);
   }
 
   return {
@@ -201,7 +199,9 @@ export function createNewConversationDraft(options: {
     worktreeBranch: branch,
     branchControl,
     disabledReason,
-    starting,
+    /** The submission starting conversation `id`, while it starts. */
+    starting: (id: string | undefined) =>
+      starts().find((sent) => sent.input.id === id),
     /**
      * Sends `text` as a new conversation and opens it at once. A submission that doesn't start comes back to the
      * composer on `/`, if the owner is still on its page.
@@ -216,7 +216,7 @@ export function createNewConversationDraft(options: {
         d.sendError = "";
         d.worktreeError = "";
       });
-      setStarting(sent);
+      setStarts((list) => [...list, sent]);
       // Show the cleared box and the new page now: the start's transaction would hold these writes until it settles.
       flush();
       const page = `/c/${sent.input.id}`;
@@ -226,7 +226,7 @@ export function createNewConversationDraft(options: {
         () => {},
       );
       const result = await start(sent.input);
-      setStarting(undefined);
+      setStarts((list) => list.filter((other) => other !== sent));
       if (result.ok) {
         if (sent.projectId) {
           void data.projects.touch(sent.projectId).catch(() => {});
@@ -236,6 +236,7 @@ export function createNewConversationDraft(options: {
       }
       if (!result.refused) setUncertain(sent);
       recover(sent, result.message, result.code);
+      // Back to the composer, with its project, only from the failed start's own page.
       if (options.route.at() === page) options.selectProject(sent.projectId);
       return { ok: false as const, message: result.message };
     },

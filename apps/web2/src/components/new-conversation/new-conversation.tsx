@@ -22,6 +22,13 @@ export function NewConversation() {
   // Any conversation's path warms the same page.
   onSettled(() => preload("/c/new"));
   onSettled(() => {
+    state.projectPicker.register(
+      (event) =>
+        void menu.setOpen(true, event ? { event, reason: "shortcut" } : {}),
+    );
+    return () => state.projectPicker.register(undefined);
+  });
+  onSettled(() => {
     if (!state.firstLoad()) return;
     const timer = setTimeout(() => state.endFirstLoad(), 500);
     return () => clearTimeout(timer);

@@ -2,6 +2,7 @@ import { ArrowUp, Square } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
+import { createPopoverController } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import type { GitBranchControl } from "@/state/git-branch-control";
 import type { ModelChoice } from "@/state/model-choice";
@@ -35,7 +36,7 @@ export type ComposerProps = {
   branch?: GitBranchControl | undefined;
   /** Runs when the message box gains focus, to read the checkout's git state again. */
   onFocus?: () => void;
-  ref?: (api: { focus(): void }) => void;
+  ref?: (api: ComposerApi) => void;
   /** A run goes on: Send steers it, and Stop (or Esc) ends it. */
   running?: boolean;
   onStop?: () => void;
@@ -49,6 +50,13 @@ export type ComposerProps = {
   /** Classes for the box and the row under it, such as first-load motion. */
   boxClass?: JSX.ClassValue;
   footerClass?: JSX.ClassValue;
+};
+
+/** What the page can do to its composer from elsewhere, like a shortcut. */
+export type ComposerApi = {
+  focus(): void;
+  /** `event`: what opened it, such as a shortcut's key, so a keyboard open doesn't animate. */
+  openModels(event?: Event): void;
 };
 
 /** The message box, its footer and the row under it. It knows nothing about drafts versus conversations. */
@@ -67,9 +75,31 @@ export function Composer(props: ComposerProps) {
     }
   };
   const [editor, setEditor] = createSignal<TextEditorAdapter>();
+  const modelPicker = createPopoverController();
   onSettled(() => {
-    props.ref?.({ focus: () => textarea?.focus() });
+    props.ref?.({
+      focus: () => textarea?.focus(),
+      openModels: (event) =>
+        void modelPicker.setOpen(
+          true,
+          event ? { event, reason: "shortcut" } : {},
+        ),
+    });
     if (textarea) setEditor(textFieldAdapter(textarea));
+    // On touch-first devices Return is a newline, suggestions open or not (a tap picks one). The completion menu
+    // listens before the textarea does, so stop Return first, at the window, and let the browser insert the line.
+    const coarse = window.matchMedia("(pointer: coarse)");
+    const newline = (event: KeyboardEvent) => {
+      if (
+        event.target === textarea &&
+        event.key === "Enter" &&
+        !event.isComposing &&
+        coarse.matches
+      )
+        event.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", newline, true);
+    return () => window.removeEventListener("keydown", newline, true);
   });
   return (
     <div class={["flex flex-col", props.class]}>
@@ -126,7 +156,11 @@ export function Composer(props: ComposerProps) {
         </Show>
         <div class="flex items-center gap-1 border-t border-border p-1.25">
           <span class="flex-1" />
-          <ModelPicker models={props.models} class="min-w-0" />
+          <ModelPicker
+            models={props.models}
+            controller={modelPicker}
+            class="min-w-0"
+          />
           <Show when={props.running && props.onStop}>
             {(stop) => (
               <IconButton
