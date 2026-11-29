@@ -99,7 +99,7 @@ Rules that are easy to break:
   Reviews or Artifacts. The top bar has separate Files and Changes icon
   buttons (top right), each opening its tab from any view or closing the
   column when that tab is already shown. The Changes button carries the
-  change count on phones. Reviews and Artifacts toggle the same way, and
+  change count on desktop and phones. Reviews and Artifacts toggle the same way, and
   each button shows as pressed while its view is open. Closing the column, from any
   view, makes Files and changes the view it opens on next.
 - Enter sends, or steers a running turn; Alt+Enter queues a follow-up.

@@ -62,7 +62,7 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
         >
           <GitCompare />
         </IconButton>
-        <Show when={layout.isPhone() && changes() > 0}>
+        <Show when={changes() > 0}>
           <span
             aria-hidden="true"
             class="pointer-events-none absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-xs leading-none text-primary-foreground tabular-nums"
