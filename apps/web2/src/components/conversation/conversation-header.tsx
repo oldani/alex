@@ -1,18 +1,8 @@
-import {
-  Archive,
-  ArchiveRestore,
-  Ellipsis,
-  GitBranch,
-  ListTree,
-  Pencil,
-  ScanSearch,
-  Shapes,
-} from "@lucide/solid";
+import { GitBranch, ListTree, ScanSearch, Shapes } from "@lucide/solid";
 import { createSignal, Show, useContext } from "solid-js";
 import { Button, buttonClass } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import {
   Popover,
   PopoverContent,
@@ -194,7 +184,9 @@ export function ConversationHeader() {
         <span class="relative inline-flex">
           <IconButton
             label={reviews() ? `Reviews, ${reviews()}` : "Reviews"}
-            onClick={() => layout.showAside({ kind: "reviews" })}
+            aria-pressed={layout.showing("reviews") ? "true" : "false"}
+            class="aria-pressed:bg-accent aria-pressed:text-foreground"
+            onClick={() => layout.toggleAside({ kind: "reviews" })}
           >
             <ScanSearch />
           </IconButton>
@@ -207,7 +199,9 @@ export function ConversationHeader() {
         <span class="relative inline-flex">
           <IconButton
             label={`Artifacts, ${artifacts()}`}
-            onClick={() => layout.showAside({ kind: "artifacts" })}
+            aria-pressed={layout.showing("artifacts") ? "true" : "false"}
+            class="aria-pressed:bg-accent aria-pressed:text-foreground"
+            onClick={() => layout.toggleAside({ kind: "artifacts" })}
           >
             <Shapes />
           </IconButton>
@@ -225,40 +219,6 @@ export function ConversationHeader() {
           <Count value={branches()} />
         </Show>
       </span>
-      <Menu
-        onAction={(value) => {
-          if (value === "rename") setRenaming(true);
-          if (value === "settle")
-            void conversation.setSettled(!conversation.settled());
-        }}
-      >
-        <IconButton
-          label="More actions"
-          as={(props) => <MenuTrigger {...props} />}
-        >
-          <Ellipsis />
-        </IconButton>
-        <MenuContent align="end">
-          <MenuItem value="rename">
-            <Pencil class="text-muted-foreground" />
-            Rename
-          </MenuItem>
-          <MenuItem value="settle">
-            <Show
-              when={conversation.settled()}
-              fallback={
-                <>
-                  <Archive class="text-muted-foreground" />
-                  Settle
-                </>
-              }
-            >
-              <ArchiveRestore class="text-muted-foreground" />
-              Reopen
-            </Show>
-          </MenuItem>
-        </MenuContent>
-      </Menu>
     </>
   );
 }

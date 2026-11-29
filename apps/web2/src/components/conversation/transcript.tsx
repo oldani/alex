@@ -45,18 +45,23 @@ const failureLabels: Record<RunFailure["reason"], string> = {
   nothing_to_answer: "Nothing to answer",
 };
 
+/** How far above the view earlier history starts loading, in pixels. */
+const EARLIER_MARGIN = 400;
+
 /** Loads earlier history while it scrolls into view, keeping the reader where they were. */
 function Earlier(props: { viewport: () => HTMLElement | undefined }) {
   const conversation = useContext(ConversationContext);
   const [failed, setFailed] = createSignal("");
   let sentinel: HTMLDivElement | undefined;
   let loading = false;
+  // Near the top, as the observer's margin sees it: one rule for both, or the observer fires and the loop
+  // finds nothing to do, and nothing fires again while the sentinel stays inside the margin.
   const inView = () => {
     const root = props.viewport();
     if (!root || !sentinel?.isConnected) return false;
     return (
       sentinel.getBoundingClientRect().bottom >=
-      root.getBoundingClientRect().top
+      root.getBoundingClientRect().top - EARLIER_MARGIN
     );
   };
   async function load() {
@@ -86,10 +91,18 @@ function Earlier(props: { viewport: () => HTMLElement | undefined }) {
         if (entries.some((entry) => entry.isIntersecting) && !failed())
           void load();
       },
-      { root, rootMargin: "400px 0px 0px 0px" },
+      { root, rootMargin: `${EARLIER_MARGIN}px 0px 0px 0px` },
     );
     observer.observe(sentinel);
-    return () => observer.disconnect();
+    // The observer reports crossings only: scrolling within the margin after a load needs its own check.
+    const scrolled = () => {
+      if (!failed() && inView()) void load();
+    };
+    root.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("scroll", scrolled);
+    };
   });
   return (
     <div

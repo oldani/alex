@@ -124,7 +124,7 @@ export function createAppState(
     reveal: undefined,
     hit: undefined,
     sections: {
-      working: true,
+      working: false,
       settled: false,
       staged: true,
       unstaged: true,

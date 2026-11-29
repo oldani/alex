@@ -81,34 +81,37 @@ export function ConversationSidebar() {
             empty="Nothing is waiting on you."
           />
         </section>
-        <Section
-          label="Working"
-          count={state.groups().working.length}
-          open={state.sections.open("working")}
-          onOpenChange={(value) => state.sections.setOpen("working", value)}
-        >
-          <Rows
-            rows={state.groups().working}
-            selected={selected()}
-            onOpen={open}
-            empty="Nothing running right now."
-          />
-        </Section>
-        <Section
-          label="Settled"
-          count={state.groups().settled.length}
-          open={state.sections.open("settled")}
-          onOpenChange={(value) => state.sections.setOpen("settled", value)}
-        >
-          <Rows
-            rows={state.groups().settled}
-            selected={selected()}
-            onOpen={open}
-          />
-          <Show when={list()?.moreAfter}>
-            <LoadOlder load={() => state.data.conversations.loadOlder()} />
-          </Show>
-        </Section>
+        {/* Working and Settled sit at the bottom, closed until opened: Needs you is what matters first. */}
+        <div class="mt-auto flex flex-col gap-3">
+          <Section
+            label="Working"
+            count={state.groups().working.length}
+            open={state.sections.open("working")}
+            onOpenChange={(value) => state.sections.setOpen("working", value)}
+          >
+            <Rows
+              rows={state.groups().working}
+              selected={selected()}
+              onOpen={open}
+              empty="Nothing running right now."
+            />
+          </Section>
+          <Section
+            label="Settled"
+            count={state.groups().settled.length}
+            open={state.sections.open("settled")}
+            onOpenChange={(value) => state.sections.setOpen("settled", value)}
+          >
+            <Rows
+              rows={state.groups().settled}
+              selected={selected()}
+              onOpen={open}
+            />
+            <Show when={list()?.moreAfter}>
+              <LoadOlder load={() => state.data.conversations.loadOlder()} />
+            </Show>
+          </Section>
+        </div>
       </div>
       <div class="shrink-0 border-t border-sidebar-border px-3 py-2.5 pb-safe">
         <Button

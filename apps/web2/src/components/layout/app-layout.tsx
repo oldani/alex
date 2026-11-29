@@ -69,11 +69,16 @@ export function AppLayout(props: { children?: JSX.Element }) {
     if (isPhone()) state.layout.setDrawer("panel");
     else if (!state.layout.panelOpen()) state.layout.togglePanel();
   };
+  /** Closes the right column; it opens on files and changes next time, whatever it showed. */
   const closePanel = () => {
     if (isPhone()) {
       if (drawer() === "panel") state.layout.setDrawer(null);
     } else if (state.layout.panelOpen()) state.layout.togglePanel();
+    state.panel.setAside({ kind: "files" });
   };
+  /** What the right column shows: a conversation's views only on its page, once it exists. */
+  const shownKind = () =>
+    conversationId() && !starting() ? state.panel.aside().kind : "files";
 
   const layout: Layout = {
     isPhone,
@@ -86,10 +91,15 @@ export function AppLayout(props: { children?: JSX.Element }) {
       state.layout.setDrawer(drawer() === "sidebar" ? null : "sidebar");
     },
     togglePanel: () => {
-      if (panelShown() && state.panel.aside().kind !== "files")
-        return state.panel.setAside({ kind: "files" });
-      if (!isPhone()) return state.layout.togglePanel();
-      state.layout.setDrawer(drawer() === "panel" ? null : "panel");
+      if (panelShown() && shownKind() === "files") return closePanel();
+      state.panel.setAside({ kind: "files" });
+      openPanel();
+    },
+    showing: (kind: Aside["kind"]) => panelShown() && shownKind() === kind,
+    toggleAside: (aside: Aside) => {
+      if (panelShown() && shownKind() === aside.kind) return closePanel();
+      state.panel.setAside(aside);
+      openPanel();
     },
     showAside: (aside: Aside) => {
       state.panel.setAside(aside);

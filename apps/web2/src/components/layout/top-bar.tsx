@@ -1,4 +1,4 @@
-import { GitCompare, Menu, PanelLeft, PanelRight } from "@lucide/solid";
+import { GitCompare, Menu, PanelLeft } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { children, Show, useContext } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
@@ -40,12 +40,11 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
         <IconButton
           id="toggle-panel"
           label="Files and changes"
-          aria-pressed={layout.panelOpen() ? "true" : "false"}
+          aria-pressed={layout.showing("files") ? "true" : "false"}
+          class="aria-pressed:bg-accent aria-pressed:text-foreground"
           onClick={() => layout.togglePanel()}
         >
-          <Show when={layout.isPhone()} fallback={<PanelRight />}>
-            <GitCompare />
-          </Show>
+          <GitCompare />
         </IconButton>
         <Show when={layout.isPhone() && changes() > 0}>
           <span

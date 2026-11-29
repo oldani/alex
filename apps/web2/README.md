@@ -94,8 +94,13 @@ Rules that are easy to break:
 - Text is Markdown, rendered from its syntax tree (mdast), never as HTML.
 - Each tool call is one line. Pressing it opens **Activity** in the right
   column on that call, with everything about it; Back lists every call of
-  the conversation. The right column shows Files and changes otherwise, and
-  the top bar's toggle returns to them.
+  the conversation.
+- The right column shows one view at a time: Files and changes, Activity,
+  Reviews or Artifacts. The top bar's Files and changes button (top right)
+  always opens Files and changes, from any other view, and closes them when
+  they're shown; Reviews and Artifacts toggle the same way, and each button
+  shows as pressed while its view is open. Closing the column, from any
+  view, makes Files and changes the view it opens on next.
 - Enter sends, or steers a running turn; Alt+Enter queues a follow-up.
   Stop (or Esc in the composer) ends the run and puts unsent and queued
   messages back in the composer. Queued messages show above the composer
@@ -145,8 +150,13 @@ Rules that are easy to break:
   sent as outdated once they're gone.
 - The top bar holds the conversation's header: its title (press to rename),
   its worktree (branch, path, Manage worktrees), Branches, which lists every
-  branch's messages and continues from the one picked, and a menu with
-  Rename and Settle or Reopen.
+  branch's messages and continues from the one picked, Reviews and
+  Artifacts.
+- The sidebar lists Needs you first; Working and Settled sit at its
+  bottom, closed until opened. Each row's Settle (or Reopen) shows on
+  hover and keyboard focus, and always on touch, on the title's line.
+- Earlier history loads as the transcript nears its top, whether it's
+  scrolled there or jumped there.
 
 Nothing is persisted in the browser. The only exception is a
 `sessionStorage` flag that keeps the contract-mismatch reload from looping.

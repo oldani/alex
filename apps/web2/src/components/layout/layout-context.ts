@@ -7,8 +7,12 @@ export type Layout = {
   sidebarOpen(): boolean;
   panelOpen(): boolean;
   toggleSidebar(): void;
-  /** Toggles files and changes; with another view open, shows files and changes instead. */
+  /** Shows files and changes, or closes them when they're what the right column shows. */
   togglePanel(): void;
+  /** Whether the right column is open on a view of this kind. */
+  showing(kind: Aside["kind"]): boolean;
+  /** Shows `aside`, or closes the right column when it already shows that kind. */
+  toggleAside(aside: Aside): void;
   /** Opens the right column (the bottom drawer on phones) on `aside`. */
   showAside(aside: Aside): void;
   closePanel(): void;
