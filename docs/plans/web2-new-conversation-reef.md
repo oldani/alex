@@ -798,20 +798,23 @@ the copy passed in differs.
   - A separator, then "No project" (a radio) and "Add project…", which
     returns focus to the trigger afterward.
 - **Model picker** (`composer/`): a Popover (`side="top" align="end"`,
-  `w-80`) around a Command with a controlled `value` (the highlight) and
-  `query`.
+  `w-80`) around a Listbox (manual activation) with no search field. Focus
+  sits on the highlighted row.
   - **Items:** enabled models, plus the current one, grouped by provider.
   - **Rows:** a check column, the name, the draft level (`text-xs
     capitalize`), and a meter: one `w-1` bar per level, from `h-1.5` up.
     Bars at or below the level are `bg-muted-foreground` (`bg-foreground` on
     the highlighted row); the rest are `bg-faint`. The bars are
     `aria-hidden` spans that pick a level on press.
-  - **Keys:** ←/→ in `CommandInput` change the highlighted model's draft
-    level, for models that think, without wrapping. `preventDefault` them.
-    Enter commits the model and its level.
+  - **Keys:** ↑/↓ move the highlight. ←/→ change the highlighted model's
+    draft level, for models that think, without wrapping. `preventDefault`
+    them. Enter or a click commits the model and its level, and focus goes
+    back to the message box (`returnFocus`); Esc returns it to the trigger.
   - **Each open:** drafts reset, and the current model is highlighted.
   - **Hints** (`md` and up): `↑↓` Model · `←→` Thinking · `↵` Use both.
-  - **Empty:** "No models found. Try another search."
+  - **Phone** (the popover presents as a sheet): a tap highlights a model.
+    Below the list, a segmented control sets its level (or "answers without
+    thinking"), and a full-width button with the model and level commits.
   - **No provider:** "Connect a provider in Settings.", with a button that
     opens Settings › Providers.
 

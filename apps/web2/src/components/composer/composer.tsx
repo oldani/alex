@@ -188,6 +188,7 @@ export function Composer(props: ComposerProps) {
           <ModelPicker
             models={props.models}
             controller={modelPicker}
+            returnFocus={() => textarea}
             class="min-w-0"
           />
           <IconButton

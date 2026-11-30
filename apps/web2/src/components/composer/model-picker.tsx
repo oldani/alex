@@ -4,14 +4,11 @@ import type { ThinkingLevel } from "@plugins/settings/contract";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Button, buttonClass } from "@/components/ui/button";
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
+  Listbox,
+  ListboxGroup,
+  ListboxGroupLabel,
+  ListboxItem,
+} from "@/components/ui/listbox";
 import { Kbd } from "@/components/ui/kbd";
 import {
   Popover,
@@ -20,6 +17,10 @@ import {
   PopoverTrigger,
   type PopoverController,
 } from "@/components/ui/popover";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import {
   sameModel,
   selectionOf,
@@ -37,7 +38,10 @@ export const levelText = (info: ModelInfo, level: ThinkingLevel | null) =>
       ? "No thinking"
       : level;
 
-/** The model and thinking level, picked from a searchable list grouped by provider; ←/→ change the level. */
+/**
+ * The model and thinking level, picked from a list grouped by provider: ↑/↓ move, ←/→ change the level, ↵ uses both.
+ * On a phone it's a bottom sheet: tap a model, tap a level below, then press the button.
+ */
 export function ModelPicker(props: {
   models: ModelChoice;
   /** The name before the choice, like "Model: Claude Opus 5.5 high". */
@@ -47,10 +51,13 @@ export function ModelPicker(props: {
   class?: string;
   /** Opens it from elsewhere, like a shortcut. */
   controller?: PopoverController | undefined;
+  /** Where focus goes once a model is chosen, like the message box; the trigger without it. */
+  returnFocus?: () => HTMLElement | undefined;
 }) {
   const [open, setOpen] = createSignal(false);
   const [highlight, setHighlight] = createSignal<string | null>(null);
-  const [query, setQuery] = createSignal("");
+  // Set by choosing, so focus goes back where the caller says; Esc and outside presses return it to the trigger.
+  let committed = false;
   const [drafts, setDrafts] = createSignal<Record<string, ThinkingLevel>>({});
 
   const current = () => props.models.model();
@@ -75,13 +82,15 @@ export function ModelPicker(props: {
   };
   const find = (key: string | null) =>
     listed().find((info) => keyOf(info) === key);
-  const commit = (key: string) => {
+  /** `focusBack` false in the sheet, so the phone's keyboard doesn't rise. */
+  const commit = (key: string, focusBack = true) => {
     const info = find(key);
     if (!info) return;
     props.models.choose(
       selectionOf(info),
       thinks(info) ? levelOf(info) : undefined,
     );
+    committed = focusBack;
     setOpen(false);
   };
   const step = (direction: 1 | -1) => {
@@ -99,14 +108,19 @@ export function ModelPicker(props: {
     return `${name}: ${info.name}${level ? ` ${level}` : ""}`;
   };
 
+  // On a phone the popover is a bottom sheet: a tap picks a model, the levels sit below, and a button uses both.
+  const inSheet = (event: Event) =>
+    !!(event.currentTarget as HTMLElement).closest("[data-presentation=sheet]");
+  const picked = () => find(highlight());
+
   return (
     <Popover
       {...(props.controller ? { controller: props.controller } : {})}
       open={open()}
       onOpenChange={(next) => {
         if (next) {
+          committed = false;
           setDrafts({});
-          setQuery("");
           const now = current();
           setHighlight(now ? keyOf(now) : (listed().map(keyOf)[0] ?? null));
         }
@@ -143,7 +157,8 @@ export function ModelPicker(props: {
       <PopoverContent
         side={props.side ?? "top"}
         align="end"
-        class="flex w-80 flex-col p-0"
+        finalFocus={() => (committed ? props.returnFocus?.() : null)}
+        class="group/picker flex w-80 flex-col p-0"
       >
         <PopoverTitle class="sr-only">Model</PopoverTitle>
         <Show
@@ -167,84 +182,87 @@ export function ModelPicker(props: {
             </div>
           }
         >
-          <Command
-            value={highlight()}
-            onValueChange={(value) => setHighlight(value)}
-            query={query()}
-            onQueryChange={(value) => setQuery(value)}
-            onAction={(value) => commit(value)}
-            filter="contains"
+          <Listbox
+            aria-label="Model"
+            activation="manual"
             loop={false}
-          >
-            <CommandInput
-              aria-label="Find a model"
-              placeholder="Find a model"
-              class="border-b border-border"
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
-                  return;
+            value={(() => {
+              const now = current();
+              return now ? keyOf(now) : null;
+            })()}
+            onHighlight={(value) => setHighlight(value)}
+            onKeyDown={(event: KeyboardEvent) => {
+              if (event.key === "Enter") {
                 event.preventDefault();
-                step(event.key === "ArrowRight" ? 1 : -1);
-              }}
-            />
-            <CommandEmpty>No models found. Try another search.</CommandEmpty>
-            <CommandList class="max-h-72">
-              <For each={groups()} keyed={(group) => group.name}>
-                {(group) => (
-                  <CommandGroup>
-                    <CommandGroupLabel>{group().name}</CommandGroupLabel>
-                    <For each={group().models} keyed={keyOf}>
-                      {(info) => (
-                        <CommandItem
-                          value={keyOf(info())}
-                          label={info().name}
-                          keywords={[info().providerName, info().id]}
-                          class="group/model"
-                        >
-                          <span class="flex size-4 shrink-0 items-center justify-center">
-                            <Show
-                              when={(() => {
-                                const now = current();
-                                return now && keyOf(now) === keyOf(info());
-                              })()}
-                            >
-                              <Check strokeWidth={2} />
-                            </Show>
-                          </span>
-                          <span class="min-w-0 flex-1 truncate">
-                            {info().name}
-                          </span>
+                const key = highlight();
+                if (key) commit(key);
+                return;
+              }
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+                return;
+              event.preventDefault();
+              step(event.key === "ArrowRight" ? 1 : -1);
+            }}
+            class="max-h-72 overflow-auto overscroll-contain p-1 outline-none group-data-[presentation=sheet]/picker:max-h-[60dvh]"
+          >
+            <For each={groups()} keyed={(group) => group.name}>
+              {(group) => (
+                <ListboxGroup>
+                  <ListboxGroupLabel>{group().name}</ListboxGroupLabel>
+                  <For each={group().models} keyed={keyOf}>
+                    {(info) => (
+                      <ListboxItem
+                        value={keyOf(info())}
+                        label={info().name}
+                        onClick={(event: MouseEvent) => {
+                          if (inSheet(event)) setHighlight(keyOf(info()));
+                          else commit(keyOf(info()));
+                        }}
+                        class="group/model"
+                      >
+                        <span class="flex size-4 shrink-0 items-center justify-center">
                           <Show
-                            when={thinks(info())}
-                            fallback={
-                              <span class="text-xs text-muted-foreground">
-                                No thinking
-                              </span>
-                            }
+                            when={(() => {
+                              const now = current();
+                              return now && keyOf(now) === keyOf(info());
+                            })()}
                           >
-                            <span class="text-xs text-muted-foreground capitalize">
-                              {levelText(info(), levelOf(info()))}
-                            </span>
-                            <Meter
-                              levels={info().thinkingLevels}
-                              level={levelOf(info())}
-                              onPick={(level) =>
-                                setDrafts((all) => ({
-                                  ...all,
-                                  [keyOf(info())]: level,
-                                }))
-                              }
-                            />
+                            <Check strokeWidth={2} />
                           </Show>
-                        </CommandItem>
-                      )}
-                    </For>
-                  </CommandGroup>
-                )}
-              </For>
-            </CommandList>
-          </Command>
-          <div class="hidden items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground md:flex">
+                        </span>
+                        <span class="min-w-0 flex-1 truncate">
+                          {info().name}
+                        </span>
+                        <Show
+                          when={thinks(info())}
+                          fallback={
+                            <span class="text-xs text-muted-foreground">
+                              No thinking
+                            </span>
+                          }
+                        >
+                          <span class="text-xs text-muted-foreground capitalize">
+                            {levelText(info(), levelOf(info()))}
+                          </span>
+                          <Meter
+                            levels={info().thinkingLevels}
+                            level={levelOf(info())}
+                            onPick={(level) =>
+                              setDrafts((all) => ({
+                                ...all,
+                                [keyOf(info())]: level,
+                              }))
+                            }
+                          />
+                        </Show>
+                      </ListboxItem>
+                    )}
+                  </For>
+                </ListboxGroup>
+              )}
+            </For>
+          </Listbox>
+          <div class="hidden items-center gap-3 border-t border-border px-3 py-2 text-xs text-muted-foreground md:flex group-data-[presentation=sheet]/picker:hidden">
             <span class="flex items-center gap-1">
               <Kbd>↑↓</Kbd> Model
             </span>
@@ -255,6 +273,57 @@ export function ModelPicker(props: {
               <Kbd>↵</Kbd> Use both
             </span>
           </div>
+          <Show when={picked()}>
+            {(info) => (
+              <div class="hidden flex-col gap-3 border-t border-border p-4 group-data-[presentation=sheet]/picker:flex">
+                <Show
+                  when={thinks(info())}
+                  fallback={
+                    <p class="py-1.5 text-center text-xs text-muted-foreground">
+                      {info().name} answers without thinking
+                    </p>
+                  }
+                >
+                  <SegmentedControl
+                    aria-label={`Thinking for ${info().name}`}
+                    value={levelOf(info())}
+                    onValueChange={(value) => {
+                      const level = info().thinkingLevels.find(
+                        (each) => each === value,
+                      );
+                      if (level)
+                        setDrafts((all) => ({
+                          ...all,
+                          [keyOf(info())]: level,
+                        }));
+                    }}
+                    class="w-full"
+                  >
+                    <For each={info().thinkingLevels}>
+                      {(level) => (
+                        <SegmentedControlItem
+                          value={level}
+                          class="flex-1 capitalize"
+                        >
+                          {level}
+                        </SegmentedControlItem>
+                      )}
+                    </For>
+                  </SegmentedControl>
+                </Show>
+                <Button
+                  size="lg"
+                  class="w-full"
+                  onClick={() => commit(keyOf(info()), false)}
+                >
+                  {info().name}
+                  <Show when={levelText(info(), levelOf(info()))}>
+                    {(text) => <span class="capitalize">· {text()}</span>}
+                  </Show>
+                </Button>
+              </div>
+            )}
+          </Show>
         </Show>
       </PopoverContent>
     </Popover>
