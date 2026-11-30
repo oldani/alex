@@ -12,6 +12,7 @@ import { omit, type ComponentProps } from "solid-js";
 import { floating, groupLabel, menuItem, merged, popupMotion } from "./styles";
 
 export {
+  createTriggerMenuController,
   textFieldAdapter,
   type TextEditorAdapter,
   type TriggerDefinition,

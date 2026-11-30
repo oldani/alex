@@ -110,9 +110,14 @@ Rules that are easy to break:
   and can be withdrawn.
 - `/` at the start of a message completes Alex's commands (`/tree`,
   `/review`), prompt templates and skills; `@` completes the folder's files
-  and folders (a folder keeps the menu open for what's inside). Both use
+  and folders (choosing a folder lists what's inside it). Both use
   ui-sdk's Trigger Menu on the composer's own textarea, on the
-  new-conversation screen too, and the message stays plain text. On a
+  new-conversation screen too, and the message stays plain text. Files
+  are the menu's own rendered items rather than a trigger
+  loader, which waits 150 ms and empties the list on every level change:
+  searches wait 60 ms, earlier and cached results stay listed while a newer
+  search runs, and entering a folder cancels the menu's close so it never
+  blinks. On a
   touch-first device Return inserts a newline even while suggestions are
   open; a tap picks one.
 - Above the start of its history, the transcript says what the conversation

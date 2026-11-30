@@ -1,7 +1,16 @@
 import { File, Folder, Sparkles, SquareSlash, Terminal } from "@lucide/solid";
 import type { FileSuggestion } from "@plugins/projects/contract";
-import { For, Match, Show, Switch } from "solid-js";
 import {
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
+import {
+  createTriggerMenuController,
   TriggerMenu,
   TriggerMenuContent,
   TriggerMenuEmpty,
@@ -19,92 +28,148 @@ import {
 
 type Row =
   | { value: string; label: string; slash: SlashItem }
-  | { value: string; label: string; file: FileSuggestion; after?: "continue" };
+  | { value: string; label: string; file: FileSuggestion };
+
+/** Wait this long after typing before asking for files, so each keystroke doesn't cost a request. */
+const DEBOUNCE_MS = 60;
 
 /**
  * `/` at the start of the message lists commands, templates and skills; `@` lists the folder's files. Choosing one
- * writes it into the text, as pi does: the message stays plain text.
+ * writes it into the text, as pi does: the message stays plain text. Choosing a folder lists what's inside it.
+ *
+ * Files come from outside the menu, rendered as its items, rather than from a trigger's loader:
+ * the loader waits 150 ms and empties the list whenever the level changes. Here earlier files stay listed while a
+ * newer search runs, a query searched before shows its last results at once, and entering a folder keeps the
+ * menu open instead of closing and reopening it. The menu's `status` option isn't passed: its parts read it only
+ * when the menu's own state changes, so a search that ends without changing the list would stay "Searching…".
  */
 export function CompletionMenu(props: {
   completions: Completions;
   editor: TextEditorAdapter;
 }) {
-  // What each listed value stands for: the list hands back values and labels only.
-  const rows = new Map<string, Row>();
-  const listed = (list: Row[]) => {
-    for (const row of list) rows.set(row.value, row);
-    return list.map((row) => ({
-      value: row.value,
-      label: row.label,
-      ...("after" in row && row.after ? { after: row.after } : {}),
-    }));
+  const menu = createTriggerMenuController();
+  // The open match. It stays after the menu closes, so the list doesn't empty while it animates out.
+  const [match, setMatch] = createSignal<{ trigger: string; query: string }>();
+  const [files, setFiles] = createSignal<{
+    for?: string;
+    items: FileSuggestion[];
+  }>({ items: [] });
+  // The last results for each query: shown at once when it comes back, while a fresh search runs.
+  const seen = new Map<string, FileSuggestion[]>();
+  // The folder just chosen, until the menu has reopened on it.
+  let entering = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let asking: { query: string; controller: AbortController } | undefined;
+  const stopAsking = () => {
+    clearTimeout(timer);
+    asking?.controller.abort();
+    asking = undefined;
   };
-  const triggers = (): TriggerDefinition<string>[] => [
+  onCleanup(stopAsking);
+  const search = (query: string, wait = DEBOUNCE_MS) => {
+    if (asking?.query === query) return;
+    stopAsking();
+    const known = seen.get(query);
+    if (known) setFiles({ for: query, items: known });
+    const controller = new AbortController();
+    asking = { query, controller };
+    const done = (items: FileSuggestion[]) => {
+      if (controller.signal.aborted) return;
+      asking = undefined;
+      seen.set(query, items);
+      setFiles({ for: query, items });
+    };
+    timer = setTimeout(() => {
+      props.completions
+        .files(query, controller.signal)
+        .then(done, () => done([]));
+    }, wait);
+  };
+  const follow = () => {
+    const at = menu.getMatch();
+    if (!at) return;
+    setMatch({ trigger: at.trigger, query: at.query });
+    if (at.trigger === "@") search(at.query);
+  };
+  const searching = () => {
+    const at = match();
+    return at?.trigger === "@" && files().for !== at.query;
+  };
+  const rows = createMemo((): Row[] => {
+    const at = match();
+    if (at?.trigger === "/")
+      return props.completions.slash(at.query).map((slash) => ({
+        value: `/${slash.name}`,
+        label: slash.name,
+        slash,
+      }));
+    if (at?.trigger === "@")
+      return files().items.map((file) => ({
+        value: `@${file.path}`,
+        label: file.path,
+        file,
+      }));
+    return [];
+  });
+  const triggers: TriggerDefinition<string>[] = [
     {
       char: "/",
-      boundary: "start" as const,
+      boundary: "start",
       spaces: false,
-      items: (query: string) =>
-        Promise.resolve(
-          listed(
-            props.completions.slash(query).map((slash) => ({
-              value: `/${slash.name}`,
-              label: slash.name,
-              slash,
-            })),
-          ),
-        ),
+      filter: false,
       insert: (item) => `/${item.label} `,
     },
     {
       char: "@",
-      boundary: "word" as const,
+      boundary: "word",
       // A path: anything but whitespace and quotes, so folders and dots keep the match going.
       pattern: /[^\s"']/u,
       maxLength: 400,
-      items: async (query: string, options: { signal: AbortSignal }) =>
-        listed(
-          (await props.completions.files(query, options.signal)).map(
-            (file): Row => ({
-              value: `@${file.path}`,
-              label: file.path,
-              file,
-              ...(file.kind === "directory"
-                ? { after: "continue" as const }
-                : {}),
-            }),
-          ),
-        ),
+      filter: false,
       insert: (item) => {
-        const row = rows.get(item.value);
-        return row && "file" in row
-          ? fileReference(row.file)
-          : `@${item.label} `;
+        const row = rows().find((each) => each.value === item.value);
+        if (!row || !("file" in row)) return `@${item.label} `;
+        const reference = fileReference(row.file);
+        // A quoted folder can't be matched again, so it ends the menu like a file.
+        if (row.file.kind === "directory" && !reference.includes('"')) {
+          // The menu ends the match once this is written: keep it open, and match the folder in the next microtask.
+          entering = true;
+          search(reference.slice(1), 0);
+          queueMicrotask(() => {
+            entering = false;
+            void menu.open({ trigger: "@" });
+            if (!menu.getMatch()) menu.close();
+          });
+        }
+        return reference;
       },
     },
   ];
   return (
-    <TriggerMenu editor={props.editor} triggers={triggers()}>
+    <TriggerMenu
+      editor={props.editor}
+      triggers={triggers}
+      controller={menu}
+      onQueryChange={follow}
+      onOpenChange={(open: boolean, details: { cancel(): void }) => {
+        if (open) follow();
+        else if (entering) details.cancel();
+      }}
+    >
       <TriggerMenuContent side="top" align="start">
         <TriggerMenuStatus class="sr-only" />
         <TriggerMenuEmpty>
           {(state) =>
-            state.loading
+            searching() && !rows().length
               ? "Searching…"
-              : state.empty
+              : state.empty && !searching()
                 ? "Nothing matches."
                 : null
           }
         </TriggerMenuEmpty>
         <TriggerMenuList>
-          {(state) => (
-            <For
-              each={(state.items as { value: string }[]).flatMap((item) => {
-                const row = rows.get(item.value);
-                return row ? [row] : [];
-              })}
-              keyed={(row) => row.value}
-            >
+          {() => (
+            <For each={rows()} keyed={(row) => row.value}>
               {(row) => (
                 <TriggerMenuItem value={row().value} label={row().label}>
                   <Switch>
