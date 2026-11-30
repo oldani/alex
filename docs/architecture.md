@@ -43,6 +43,9 @@ not admit the message twice. The worker stores the draft so it follows the
 owner between devices. On touch-first devices, Return inserts a newline even
 when suggestions are open; use the send button to submit. On desktop, Enter
 sends (or accepts a suggestion), and Shift+Enter inserts a newline.
+In web2, slash suggestions show the command, template, or skill name, its
+argument hint (if any), and its description on one line. Long text truncates
+rather than wrapping.
 In web2, the current streaming thinking block and running tool calls have
 shimmering labels. The shimmer stops when thinking gives way to another
 response part or the response commits, and when a tool stops running. Parked

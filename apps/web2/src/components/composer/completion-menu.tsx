@@ -207,22 +207,28 @@ export function CompletionMenu(props: {
                               <SquareSlash class="shrink-0 text-muted-foreground" />
                             </Match>
                           </Switch>
-                          <span class="flex min-w-0 flex-1 flex-col">
-                            <span class="truncate font-mono text-xs text-foreground">
-                              /{slash().name}
-                              <Show when={slash().argumentHint}>
-                                <span class="text-muted-foreground">
-                                  {" "}
-                                  {slash().argumentHint}
-                                </span>
-                              </Show>
-                            </span>
-                            <Show when={slash().description}>
-                              <span class="truncate text-xs text-muted-foreground">
-                                {slash().description}
-                              </span>
-                            </Show>
+                          <span
+                            class="max-w-3/5 shrink-0 truncate font-mono text-xs font-medium text-foreground"
+                            title={`/${slash().name}`}
+                          >
+                            /{slash().name}
                           </span>
+                          <Show when={slash().argumentHint}>
+                            <span
+                              class="max-w-1/3 shrink-0 truncate font-mono text-xs text-muted-foreground"
+                              title={slash().argumentHint}
+                            >
+                              {slash().argumentHint}
+                            </span>
+                          </Show>
+                          <Show when={slash().description}>
+                            <span
+                              class="min-w-0 truncate text-xs text-muted-foreground"
+                              title={slash().description}
+                            >
+                              {slash().description}
+                            </span>
+                          </Show>
                         </>
                       )}
                     </Match>
