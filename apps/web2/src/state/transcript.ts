@@ -61,7 +61,13 @@ export type RenderItem =
       branchable?: boolean;
       answer?: boolean;
     }
-  | { kind: "thinking"; key: string; text: string; redacted: boolean }
+  | {
+      kind: "thinking";
+      key: string;
+      text: string;
+      redacted: boolean;
+      running: boolean;
+    }
   | ToolItem
   | { kind: "marker"; key: string; label: string }
   | { kind: "error"; key: string; text: string }
@@ -165,6 +171,7 @@ export function toItems(view: BranchView | undefined): RenderItem[] {
           key,
           text: part.thinking,
           redacted: part.redacted ?? false,
+          running: !entry && index === message.content.length - 1,
         });
       else {
         const done = results.get(part.id);

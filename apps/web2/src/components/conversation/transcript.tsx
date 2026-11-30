@@ -199,6 +199,7 @@ function Row(props: { item: RenderItem }) {
             <Thinking
               text={value().text}
               redacted={value().redacted}
+              running={value().running}
               defaultOpen={state.data.settings.values()?.showThinking ?? false}
             />
           );

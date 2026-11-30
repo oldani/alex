@@ -85,6 +85,34 @@
   transition-timing-function: var(--ease-out), ease, ease;
 }
 
+@utility trace-shimmer {
+  @media (forced-colors: none) {
+    background-image: linear-gradient(
+      90deg,
+      currentColor 42%,
+      color-mix(in oklab, currentColor, white 75%) 50%,
+      currentColor 58%
+    );
+    background-size: 250% 100%;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: trace-shimmer 2s linear infinite;
+
+    &:dir(rtl) {
+      animation-direction: reverse;
+    }
+  }
+}
+
+@keyframes trace-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }

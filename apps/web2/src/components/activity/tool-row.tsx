@@ -12,7 +12,6 @@ import {
 import { dynamic } from "@solidjs/web";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { UnstyledButton } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { duration, toolInfo } from "@/state/tool-info";
 import type { ToolItem } from "@/state/transcript";
 
@@ -56,7 +55,16 @@ export function ToolRow(props: {
     >
       <span class="sr-only">{statusText[info().status]}: </span>
       <Icon class="shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span class="shrink-0 font-medium text-foreground">{info().name}</span>
+      <span
+        class={[
+          "shrink-0 font-medium",
+          info().status === "running"
+            ? "motion-safe:trace-shimmer"
+            : "text-foreground",
+        ]}
+      >
+        {info().name}
+      </span>
       <Show when={info().subject}>
         <span
           class={[
@@ -81,9 +89,6 @@ export function ToolRow(props: {
       </Show>
       <span class="flex shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground tabular-nums">
         <Switch>
-          <Match when={info().status === "running"}>
-            <Spinner />
-          </Match>
           <Match when={info().status === "waiting"}>
             <Clock aria-hidden="true" />
           </Match>
@@ -93,7 +98,9 @@ export function ToolRow(props: {
               <span class="text-destructive">{info().failedCalls} failed</span>
             </Show>
           </Match>
-          <Match when={info().durationMs !== undefined}>
+          <Match
+            when={info().status === "done" && info().durationMs !== undefined}
+          >
             {duration(info().durationMs ?? 0)}
           </Match>
         </Switch>

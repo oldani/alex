@@ -275,6 +275,7 @@ export function AssistantText(props: {
 export function Thinking(props: {
   text: string;
   redacted: boolean;
+  running: boolean;
   defaultOpen: boolean;
 }) {
   const [open, setOpen] = createSignal(() => props.defaultOpen);
@@ -283,9 +284,15 @@ export function Thinking(props: {
       <CollapsibleTrigger class="group flex h-7 cursor-default items-center gap-1.5 rounded-xl px-2 text-sm text-muted-foreground outline-none transition-hover hover:bg-accent hover:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/30">
         <ChevronRight
           size={12}
+          aria-hidden="true"
           class="transition-[rotate] duration-200 ease-out group-data-open:rotate-90"
         />
-        Thinking
+        <span class={props.running ? "motion-safe:trace-shimmer" : undefined}>
+          Thinking
+        </span>
+        <Show when={props.running}>
+          <span class="sr-only"> in progress</span>
+        </Show>
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <p class="border-s border-border ms-3.5 ps-3 py-1 text-sm whitespace-pre-wrap text-muted-foreground">

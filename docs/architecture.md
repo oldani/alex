@@ -43,8 +43,10 @@ not admit the message twice. The worker stores the draft so it follows the
 owner between devices. On touch-first devices, Return inserts a newline even
 when suggestions are open; use the send button to submit. On desktop, Enter
 sends (or accepts a suggestion), and Shift+Enter inserts a newline.
-The transcript shows a parked tool call as waiting,
-not running or finished.
+In web2, the current streaming thinking block and running tool calls have
+shimmering labels. The shimmer stops when thinking gives way to another
+response part or the response commits, and when a tool stops running. Parked
+tools show a waiting icon instead. With reduced motion, the labels stay still.
 
 `alex.branches` records the branches and which one receives the next message.
 Conversation 1 holds the shared metadata in `alex.conversation`, even when

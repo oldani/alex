@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { BranchView, Entry } from "@/data/conversation-view";
+import type {
+  AssistantMessage,
+  BranchView,
+  Entry,
+} from "@/data/conversation-view";
 import { toItems, withBranchPoints } from "./transcript";
 
 const user = (id: number, text: string): Entry => ({
@@ -74,6 +78,42 @@ describe("toItems", () => {
       result: { content: [{ text: "a.txt" }] },
     });
     expect(committed.at(-1)).toMatchObject({ kind: "text", answer: true });
+  });
+
+  it("marks only the current streaming thinking block as running", () => {
+    const thinking = {
+      type: "thinking",
+      thinking: "Checking",
+    } satisfies AssistantMessage["content"][number];
+    const text = {
+      type: "text",
+      text: "Hello",
+    } satisfies AssistantMessage["content"][number];
+    const input = user(1, "Hi");
+    const streaming = (content: AssistantMessage["content"]) =>
+      toItems(
+        view([input], {
+          generation: {
+            message: {
+              role: "assistant",
+              content,
+              stopReason: "pending",
+              timestamp: 0,
+            },
+          },
+        }),
+      ).filter((item) => item.kind === "thinking");
+    expect(streaming([thinking, thinking]).map((item) => item.running)).toEqual(
+      [false, true],
+    );
+    expect(streaming([thinking, text])[0]).toMatchObject({
+      key: "after:1:0",
+      running: false,
+    });
+    expect(toItems(view([input, answer(2, [thinking])]))[1]).toMatchObject({
+      key: "after:1:0",
+      running: false,
+    });
   });
 
   it("offers Branch from here only on answers a later message follows", () => {
