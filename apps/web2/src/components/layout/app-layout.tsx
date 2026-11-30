@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Show, useContext } from "solid-js";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
 import { BranchTreeDialog } from "@/components/conversation/branch-tree-dialog";
 import { ConversationHeader } from "@/components/conversation/conversation-header";
@@ -23,6 +23,7 @@ import { createResizableController } from "@ui-sdk/solid/resizable";
 import { useShortcut } from "@ui-sdk/solid/shortcuts";
 import { AppDataContext } from "@/data/app-data";
 import { createMediaQuery, PHONE_QUERY } from "@/lib/media";
+import { createModal } from "@/lib/modal";
 import { AppStateContext, createAppState, type Aside } from "@/state/app-state";
 import {
   ConversationContext,
@@ -103,7 +104,9 @@ export function AppLayout(props: { children?: JSX.Element }) {
     },
     showAside: (aside: Aside) => {
       state.panel.setAside(aside);
-      openPanel();
+      // Full screen on a phone covers the page instead of the drawer; on desktop it's the right column, restyled.
+      if (isPhone() && aside.kind === "artifacts" && aside.full) closeDrawers();
+      else openPanel();
     },
     closePanel,
     closeSidebarOnPhone: () => {
@@ -131,6 +134,22 @@ export function AppLayout(props: { children?: JSX.Element }) {
         conversation.chat.meta()?.title ??
         "")
       : "New conversation";
+  /** An artifact over the whole page: the right column's own element on desktop, so its frame keeps its page. */
+  const fullScreen = () => {
+    const aside = state.panel.aside();
+    return (
+      shownKind() === "artifacts" &&
+      aside.kind === "artifacts" &&
+      !!aside.full &&
+      !!aside.id
+    );
+  };
+  const [columnAside, setColumnAside] = createSignal<HTMLElement>();
+  const [phoneAside, setPhoneAside] = createSignal<HTMLElement>();
+  createModal(columnAside, () => !isPhone() && fullScreen());
+  createModal(phoneAside, () => isPhone() && fullScreen());
+  const fullClass =
+    "fixed inset-0 z-50 bg-background text-foreground pt-safe pb-safe outline-none";
   const resizer = createResizableController();
   const commands = createCommands({
     state,
@@ -214,8 +233,15 @@ export function AppLayout(props: { children?: JSX.Element }) {
                   class="flex min-w-0 flex-col bg-sidebar text-sidebar-foreground"
                 >
                   <aside
-                    aria-label="Files and changes"
-                    class="flex min-h-0 flex-1 flex-col"
+                    ref={setColumnAside}
+                    aria-label={fullScreen() ? "Artifact" : "Files and changes"}
+                    role={fullScreen() ? "dialog" : undefined}
+                    aria-modal={fullScreen() ? "true" : undefined}
+                    tabindex={fullScreen() ? -1 : undefined}
+                    class={[
+                      "flex min-h-0 flex-1 flex-col",
+                      fullScreen() && fullClass,
+                    ]}
                   >
                     <RightPanel
                       conversationId={conversationId()}
@@ -245,6 +271,21 @@ export function AppLayout(props: { children?: JSX.Element }) {
                   </aside>
                 </DrawerContent>
               </Drawer>
+              <Show when={fullScreen()}>
+                <aside
+                  ref={setPhoneAside}
+                  aria-label="Artifact"
+                  role="dialog"
+                  aria-modal="true"
+                  tabindex={-1}
+                  class={["flex min-h-0 flex-col", fullClass]}
+                >
+                  <RightPanel
+                    conversationId={conversationId()}
+                    starting={!!starting()}
+                  />
+                </aside>
+              </Show>
             </Show>
           </div>
           <AddProjectDialog />

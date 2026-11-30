@@ -25,8 +25,11 @@ export type Aside =
       kind: "reviews";
       request?: ReviewRequest & { conversation: string; at: number };
     }
-  /** The list, or artifact `id` at `version` (the latest when absent, following new ones). */
-  | { kind: "artifacts"; id?: string; version?: number };
+  /**
+   * The list, or artifact `id` at `version` (the latest when absent, following new ones). `full`: the artifact over
+   * the whole page instead of beside the conversation.
+   */
+  | { kind: "artifacts"; id?: string; version?: number; full?: true };
 export type SettingsSection =
   | "general"
   | "providers"

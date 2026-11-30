@@ -53,7 +53,11 @@ export function RightPanel(props: {
         <ReviewsPanel request={request()} />
       </Match>
       <Match when={artifact()}>
-        <ArtifactsPanel id={artifact()?.id} version={artifact()?.version} />
+        <ArtifactsPanel
+          id={artifact()?.id}
+          version={artifact()?.version}
+          full={!!artifact()?.full}
+        />
       </Match>
     </Switch>
   );

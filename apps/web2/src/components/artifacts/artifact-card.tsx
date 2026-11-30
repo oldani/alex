@@ -1,4 +1,10 @@
-import { ExternalLink, FileCode2, FileText, PanelRight } from "@lucide/solid";
+import {
+  ExternalLink,
+  FileCode2,
+  FileText,
+  Maximize2,
+  PanelRight,
+} from "@lucide/solid";
 import {
   createMemo,
   createSignal,
@@ -115,6 +121,20 @@ export function ArtifactCard(props: { artifact: ArtifactRef }) {
             }
           >
             <PanelRight />
+          </IconButton>
+          <IconButton
+            label="Full screen"
+            size="sm"
+            onClick={() =>
+              layout.showAside({
+                kind: "artifacts",
+                id: props.artifact.id,
+                version: props.artifact.version,
+                full: true,
+              })
+            }
+          >
+            <Maximize2 />
           </IconButton>
           <Show when={props.artifact.kind === "html" && conversation.id()}>
             {(id) => (

@@ -125,9 +125,12 @@ Rules that are easy to break:
 - The composer shows no context, cost or usage limits.
 - Artifacts aren't tool lines: the version a call wrote shows as a card
   (HTML in a sandboxed frame served by the backend's `/artifact-frame`,
-  Markdown rendered here), with Open beside the conversation and Open in a
-  new tab. The header's Artifacts button lists them in the right column,
-  where one opens with a version picker.
+  Markdown rendered here), with Open beside the conversation, Full screen
+  and Open in a new tab. The header's Artifacts button lists them in the
+  right column, where one opens with a version picker and Full screen. Full
+  screen covers the page as a modal; Esc or Exit full screen puts it back
+  beside the conversation. On desktop it's the right column's own element,
+  so the page in the frame keeps its state.
 - Reviews are a view in the right column, not a menu or a dialog: the
   header's Reviews button lists the conversation's reviews, and New review
   stacks the form over them (what to review, instructions, model, Report

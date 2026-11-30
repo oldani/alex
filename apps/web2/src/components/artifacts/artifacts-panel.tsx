@@ -3,6 +3,8 @@ import {
   ExternalLink,
   FileCode2,
   FileText,
+  Maximize2,
+  Minimize2,
   Shapes,
   X,
 } from "@lucide/solid";
@@ -35,6 +37,7 @@ import { ArtifactFrame } from "./artifact-frame";
 export function ArtifactsPanel(props: {
   id: string | undefined;
   version: number | undefined;
+  full: boolean;
 }) {
   const conversation = useContext(ConversationContext);
   const layout = useContext(LayoutContext);
@@ -125,13 +128,25 @@ export function ArtifactsPanel(props: {
       }
     >
       {(id) => (
-        <Viewer id={id} version={id === props.id ? props.version : undefined} />
+        <Viewer
+          id={id}
+          version={id === props.id ? props.version : undefined}
+          full={id === props.id && props.full}
+        />
       )}
     </ViewStack>
   );
 }
 
-function Viewer(props: { id: string; version: number | undefined }) {
+/**
+ * One artifact, beside the conversation or full screen. Both are the same tree, so switching keeps what the owner did
+ * in its page; Esc in full screen goes back beside the conversation.
+ */
+function Viewer(props: {
+  id: string;
+  version: number | undefined;
+  full: boolean;
+}) {
   const conversation = useContext(ConversationContext);
   const layout = useContext(LayoutContext);
   const artifact = createMemo(() =>
@@ -139,108 +154,149 @@ function Viewer(props: { id: string; version: number | undefined }) {
   );
   /** A picked version stays; without one, the latest shows and follows new ones. */
   const version = () => props.version ?? artifact()?.version;
+  const pinned = () =>
+    props.version === undefined ? {} : { version: props.version };
+  const toggleFull = () =>
+    layout.showAside({
+      kind: "artifacts",
+      id: props.id,
+      ...pinned(),
+      ...(props.full ? {} : { full: true }),
+    });
   const versions = () =>
     Array.from({ length: artifact()?.version ?? 0 }, (_, i) =>
       String((artifact()?.version ?? 0) - i),
     );
   return (
-    <ViewPage
-      mono={false}
-      title={artifact()?.title ?? "Artifact"}
-      actions={
-        <Show when={artifact() && !artifact()?.deleted && version()}>
-          <Menu>
-            <MenuTrigger
-              aria-label={`Version ${version()} of ${artifact()?.version}`}
-              class={[
-                buttonClass({ variant: "ghost", size: "sm", iconSide: "end" }),
-                "font-mono text-xs",
-              ]}
-            >
-              v{version()}
-              <ChevronDown size={12} strokeWidth={2} absoluteStrokeWidth />
-            </MenuTrigger>
-            <MenuContent align="end" class="max-h-72">
-              <MenuRadioGroup
-                value={String(version())}
-                onValueChange={(next) => {
-                  const picked = Number(next);
-                  layout.showAside({
-                    kind: "artifacts",
-                    id: props.id,
-                    ...(picked === artifact()?.version
-                      ? {}
-                      : { version: picked }),
-                  });
-                }}
-              >
-                <For each={versions()}>
-                  {(value) => (
-                    <MenuRadioItem value={value} class="font-mono text-xs">
-                      <span class="flex-1">v{value}</span>
-                      <MenuItemIndicator>✓</MenuItemIndicator>
-                    </MenuRadioItem>
-                  )}
-                </For>
-              </MenuRadioGroup>
-            </MenuContent>
-          </Menu>
-          <Show when={artifact()?.kind === "html" && conversation.id()}>
-            {(id) => (
-              <a
-                href={frameUrl(id(), props.id, version() ?? 1)}
-                target="_blank"
-                rel="noreferrer"
-                aria-label="Open in a new tab"
-                title="Open in a new tab"
-                class={buttonClass({ variant: "icon", size: "sm" })}
-              >
-                <ExternalLink size={16} strokeWidth={2} absoluteStrokeWidth />
-              </a>
-            )}
-          </Show>
-        </Show>
-      }
+    <div
+      class="contents"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !props.full || event.defaultPrevented)
+          return;
+        // Before the stack's Back and the app's shortcuts see it.
+        event.preventDefault();
+        event.stopPropagation();
+        toggleFull();
+      }}
     >
-      <Show
-        when={artifact() && !artifact()?.deleted && version()}
-        fallback={
-          <p class="p-4 text-sm text-muted-foreground">
-            {artifact() ? "This artifact was deleted." : "Artifact not found."}
-          </p>
+      <ViewPage
+        mono={false}
+        back={!props.full}
+        title={artifact()?.title ?? "Artifact"}
+        actions={
+          <Show when={artifact() && !artifact()?.deleted && version()}>
+            <Menu>
+              <MenuTrigger
+                aria-label={`Version ${version()} of ${artifact()?.version}`}
+                class={[
+                  buttonClass({
+                    variant: "ghost",
+                    size: "sm",
+                    iconSide: "end",
+                  }),
+                  "font-mono text-xs",
+                ]}
+              >
+                v{version()}
+                <ChevronDown size={12} strokeWidth={2} absoluteStrokeWidth />
+              </MenuTrigger>
+              <MenuContent align="end" class="max-h-72">
+                <MenuRadioGroup
+                  value={String(version())}
+                  onValueChange={(next) => {
+                    const picked = Number(next);
+                    layout.showAside({
+                      kind: "artifacts",
+                      id: props.id,
+                      ...(picked === artifact()?.version
+                        ? {}
+                        : { version: picked }),
+                      ...(props.full ? { full: true } : {}),
+                    });
+                  }}
+                >
+                  <For each={versions()}>
+                    {(value) => (
+                      <MenuRadioItem value={value} class="font-mono text-xs">
+                        <span class="flex-1">v{value}</span>
+                        <MenuItemIndicator>✓</MenuItemIndicator>
+                      </MenuRadioItem>
+                    )}
+                  </For>
+                </MenuRadioGroup>
+              </MenuContent>
+            </Menu>
+            {/* One button in one place for both, so focus stays on it. */}
+            <IconButton
+              label={props.full ? "Exit full screen" : "Full screen"}
+              size="sm"
+              onClick={toggleFull}
+            >
+              <Show when={props.full} fallback={<Maximize2 />}>
+                <Minimize2 />
+              </Show>
+            </IconButton>
+            <Show when={artifact()?.kind === "html" && conversation.id()}>
+              {(id) => (
+                <a
+                  href={frameUrl(id(), props.id, version() ?? 1)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open in a new tab"
+                  title="Open in a new tab"
+                  class={buttonClass({ variant: "icon", size: "sm" })}
+                >
+                  <ExternalLink size={16} strokeWidth={2} absoluteStrokeWidth />
+                </a>
+              )}
+            </Show>
+          </Show>
         }
       >
-        {(shown) => (
-          <Show
-            when={artifact()?.kind === "html" && conversation.id()}
-            fallback={
-              <div
-                data-view-scroll=""
-                class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3"
-              >
-                <MarkdownVersion
-                  id={props.id}
-                  version={shown()}
-                  class="text-sm"
-                />
-              </div>
-            }
-          >
-            {(id) => (
-              <div class="min-h-0 flex-1">
-                <ArtifactFrame
-                  conversation={id()}
-                  id={props.id}
-                  version={shown()}
-                  title={artifact()?.title ?? ""}
-                  fill
-                  onEscape={() => layout.closePanel()}
-                />
-              </div>
-            )}
-          </Show>
-        )}
-      </Show>
-    </ViewPage>
+        <Show
+          when={artifact() && !artifact()?.deleted && version()}
+          fallback={
+            <p class="p-4 text-sm text-muted-foreground">
+              {artifact()
+                ? "This artifact was deleted."
+                : "Artifact not found."}
+            </p>
+          }
+        >
+          {(shown) => (
+            <Show
+              when={artifact()?.kind === "html" && conversation.id()}
+              fallback={
+                <div
+                  data-view-scroll=""
+                  class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3"
+                >
+                  <MarkdownVersion
+                    id={props.id}
+                    version={shown()}
+                    class="text-sm"
+                  />
+                </div>
+              }
+            >
+              {(id) => (
+                <div class="min-h-0 flex-1">
+                  <ArtifactFrame
+                    conversation={id()}
+                    id={props.id}
+                    version={shown()}
+                    title={artifact()?.title ?? ""}
+                    fill
+                    onEscape={() =>
+                      props.full ? toggleFull() : layout.closePanel()
+                    }
+                  />
+                </div>
+              )}
+            </Show>
+          )}
+        </Show>
+      </ViewPage>
+    </div>
   );
 }

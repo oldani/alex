@@ -170,9 +170,13 @@ export function ViewStack<V>(props: {
   );
 }
 
-/** One stacked view: Back, its title (truncated from the start), its actions and Close, then its body. */
+/**
+ * One stacked view: Back, its title (truncated from the start), its actions and Close, then its body. `back={false}`
+ * drops Back, for a view shown on its own.
+ */
 export function ViewPage(props: {
   title: JSX.Element;
+  back?: boolean;
   /** Machine values (paths, SHAs) use mono; names don't. */
   mono?: boolean;
   actions?: JSX.Element;
@@ -190,14 +194,16 @@ export function ViewPage(props: {
       class={["flex min-h-0 flex-1 flex-col", props.class]}
     >
       <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-        <IconButton
-          label="Back"
-          size="sm"
-          data-view-back=""
-          onClick={() => stack.back()}
-        >
-          <ArrowLeft />
-        </IconButton>
+        <Show when={props.back !== false}>
+          <IconButton
+            label="Back"
+            size="sm"
+            data-view-back=""
+            onClick={() => stack.back()}
+          >
+            <ArrowLeft />
+          </IconButton>
+        </Show>
         <h2
           class={[
             "min-w-0 flex-1 truncate-start px-1 font-medium text-foreground",
