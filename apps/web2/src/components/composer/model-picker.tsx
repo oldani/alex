@@ -241,9 +241,9 @@ export function ModelPicker(props: {
                             </span>
                           }
                         >
-                          {/* The text sits on the bars' baseline, so label and meter read as one unit. */}
+                          {/* Trimmed to its cap height and baseline, so the text ends where the bars do. */}
                           <span class="flex items-end gap-2">
-                            <span class="text-xs leading-none text-muted-foreground capitalize">
+                            <span class="text-xs leading-none text-muted-foreground capitalize [text-box:trim-both_cap_alphabetic]">
                               {levelText(info(), levelOf(info()))}
                             </span>
                             <Meter
