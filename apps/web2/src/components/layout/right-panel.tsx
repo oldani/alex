@@ -1,7 +1,8 @@
-import { Match, Switch, useContext } from "solid-js";
+import { createEffect, Match, Switch, useContext } from "solid-js";
 import { ActivityPanel } from "@/components/activity/activity-panel";
 import { ArtifactsPanel } from "@/components/artifacts/artifacts-panel";
 import { ReviewsPanel } from "@/components/reviews/reviews-panel";
+import { LayoutContext } from "@/components/layout/layout-context";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import { AppStateContext } from "@/state/app-state";
 
@@ -16,12 +17,22 @@ export function RightPanel(props: {
   starting: boolean;
 }) {
   const state = useContext(AppStateContext);
+  const layout = useContext(LayoutContext);
   const aside = () =>
     props.conversationId && !props.starting ? state.panel.aside() : undefined;
   const activityCall = () => {
     const value = aside();
     return value?.kind === "activity" ? value.call : undefined;
   };
+  // A call belongs to the conversation it was opened in: elsewhere, close the panel.
+  let routed = props.conversationId;
+  createEffect(
+    () => props.conversationId,
+    (id) => {
+      if (id !== routed && activityCall()) layout.closePanel();
+      routed = id;
+    },
+  );
   const reviews = () => {
     const value = aside();
     return value?.kind === "reviews" ? value : undefined;
