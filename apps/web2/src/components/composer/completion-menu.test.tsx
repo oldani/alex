@@ -34,6 +34,7 @@ describe("CompletionMenu", () => {
     render(() => (
       <CompletionMenu
         completions={completions}
+        anchor={textarea}
         editor={textFieldAdapter(textarea)}
       />
     ));
@@ -75,6 +76,7 @@ describe("CompletionMenu", () => {
     render(() => (
       <CompletionMenu
         completions={completions}
+        anchor={textarea}
         editor={editor}
         onCommand={(item, match) => {
           ran.push(item.name);

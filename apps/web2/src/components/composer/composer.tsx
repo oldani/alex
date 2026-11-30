@@ -66,6 +66,7 @@ export type ComposerApi = {
 
 /** The message box, its footer and the row under it. It knows nothing about drafts versus conversations. */
 export function Composer(props: ComposerProps) {
+  let box: HTMLDivElement | undefined;
   let textarea: HTMLTextAreaElement | undefined;
   const [sending, setSending] = createSignal(false);
   const blank = () => !props.draft.trim() && !props.sendableBlank;
@@ -79,7 +80,10 @@ export function Composer(props: ComposerProps) {
       setSending(false);
     }
   };
-  const [editor, setEditor] = createSignal<TextEditorAdapter>();
+  const [completionTarget, setCompletionTarget] = createSignal<{
+    anchor: HTMLDivElement;
+    editor: TextEditorAdapter;
+  }>();
   // A command that takes arguments takes the rest of the message; one that doesn't leaves it in the box.
   const command = (item: SlashItem, match: { start: number; end: number }) => {
     const text = props.draft;
@@ -93,7 +97,7 @@ export function Composer(props: ComposerProps) {
           start: match.start,
           end: text.length - rest.replace(/^ /, "").length,
         };
-    editor()?.replace(range, "");
+    completionTarget()?.editor.replace(range, "");
     return true;
   };
   const modelPicker = createPopoverController();
@@ -106,7 +110,8 @@ export function Composer(props: ComposerProps) {
           event ? { event, reason: "shortcut" } : {},
         ),
     });
-    if (textarea) setEditor(textFieldAdapter(textarea));
+    if (box && textarea)
+      setCompletionTarget({ anchor: box, editor: textFieldAdapter(textarea) });
     // On touch-first devices Return is a newline, suggestions open or not (a tap picks one). The completion menu
     // listens before the textarea does, so stop Return first, at the window, and let the browser insert the line.
     const coarse = window.matchMedia("(pointer: coarse)");
@@ -126,6 +131,7 @@ export function Composer(props: ComposerProps) {
     <div class={["flex flex-col", props.class]}>
       {props.above}
       <div
+        ref={(element) => (box = element)}
         data-composer-box=""
         class={[
           "flex flex-col rounded-4xl border border-input bg-card text-card-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
@@ -165,11 +171,12 @@ export function Composer(props: ComposerProps) {
         />
         <Show when={props.completions}>
           {(completions) => (
-            <Show when={editor()}>
-              {(adapter) => (
+            <Show when={completionTarget()}>
+              {(target) => (
                 <CompletionMenu
                   completions={completions()}
-                  editor={adapter()}
+                  anchor={target().anchor}
+                  editor={target().editor}
                   onCommand={command}
                 />
               )}

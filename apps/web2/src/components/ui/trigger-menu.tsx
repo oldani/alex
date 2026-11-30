@@ -19,7 +19,7 @@ export {
 } from "@ui-sdk/solid/trigger-menu";
 export { TriggerMenu, TriggerMenuGroup, TriggerMenuList, TriggerMenuStatus };
 
-/** Opens at the caret, like a menu: the floating surface and its motion. */
+/** The floating suggestion surface and its motion. */
 export function TriggerMenuContent(
   props: ComponentProps<typeof TriggerMenuContentPart>,
 ) {
@@ -29,7 +29,7 @@ export function TriggerMenuContent(
       sideOffset={6}
       {...rest}
       class={merged(
-        `${floating} ${popupMotion} z-50 max-h-72 w-80 overflow-auto overscroll-contain rounded-3xl p-1 outline-none`,
+        `${floating} ${popupMotion} z-50 max-h-[min(18rem,var(--available-height))] overflow-auto overscroll-contain rounded-3xl p-1 outline-none`,
         props.class,
       )}
     />

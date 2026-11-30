@@ -43,7 +43,9 @@ not admit the message twice. The worker stores the draft so it follows the
 owner between devices. On touch-first devices, Return inserts a newline even
 when suggestions are open; use the send button to submit. On desktop, Enter
 sends (or accepts a suggestion), and Shift+Enter inserts a newline.
-In web2, slash suggestions show the command, template, or skill name, its
+In web2, the suggestion menu matches the width of the composer box and
+opens just above it when there is room. Suggestion rows are compact on touch
+screens. Slash suggestions show the command, template, or skill name, its
 argument hint (if any), and its description on one line. Long text truncates
 rather than wrapping.
 In web2, the current streaming thinking block and running tool calls have

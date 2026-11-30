@@ -45,6 +45,7 @@ const DEBOUNCE_MS = 60;
  */
 export function CompletionMenu(props: {
   completions: Completions;
+  anchor: HTMLElement;
   editor: TextEditorAdapter;
   /** Runs a chosen `command`, like `/tree`, instead of writing it; `false` writes it as text. `match`: its range. */
   onCommand?: (
@@ -171,7 +172,13 @@ export function CompletionMenu(props: {
         else if (entering) details.cancel();
       }}
     >
-      <TriggerMenuContent side="top" align="start">
+      <TriggerMenuContent
+        anchor={props.anchor}
+        side="top"
+        sideOffset={8}
+        align="start"
+        class="w-(--anchor-width)"
+      >
         <TriggerMenuStatus class="sr-only" />
         <TriggerMenuEmpty>
           {(state) =>
@@ -186,7 +193,11 @@ export function CompletionMenu(props: {
           {() => (
             <For each={rows()} keyed={(row) => row.value}>
               {(row) => (
-                <TriggerMenuItem value={row().value} label={row().label}>
+                <TriggerMenuItem
+                  value={row().value}
+                  label={row().label}
+                  class="pointer-coarse:min-h-9!"
+                >
                   <Switch>
                     <Match
                       when={
