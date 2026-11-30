@@ -99,7 +99,11 @@ existing checkout, and can change it, without starting a worker or creating a
 worktree. The server keeps one watcher per project for every preview of it.
 Once the conversation starts, the panels use its own folder. Files can be
 deleted from their row menu in the Files tree, not from the open file's
-header. Folders can't be deleted.
+header. Folders can't be deleted. Every tool round (and every watched edit)
+gives the folder a new revision, since a tool may change a file's text without
+changing its Git status. The panel then loads what it shows again, and an answer
+that matches the one shown is dropped, so a round that touched nothing redraws
+nothing.
 
 The Changes panel lists staged changes (HEAD to the index) in a Staged list,
 shown only while something is staged, and everything else in a Changes list.

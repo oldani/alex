@@ -4,7 +4,8 @@
  * A query names the folder revision it is for (immutable queries use a constant). An entry remembers the revision it
  * last tried, so whether to fetch is a comparison, never a separate invalidation step: a new revision makes every
  * folder query load again while it keeps showing the old value. The latest request wins; an older answer arriving
- * later is dropped.
+ * later is dropped. A refresh that answers what is already shown changes nothing, so every tool round (a new
+ * revision) re-renders only what really changed.
  */
 export type Query<T> = {
   key: string;
@@ -15,17 +16,16 @@ export type Entry = {
   value?: unknown;
   /** The last attempt failed; `value`, if any, is the answer before it. */
   error?: string;
-  loading: boolean;
 };
 type Stored = {
   entry: Entry;
+  /** The answer's rough memory: its JSON length, in UTF-16 code units. */
+  size: number;
   /** The revision of the last attempt: answered, in flight, or failed. */
   tried?: number;
-  request?: number;
-  size: number;
+  /** The request in flight, if any. */
+  request?: number | undefined;
 };
-/** Rough memory of an answer: its JSON length, in UTF-16 code units. */
-const sizeOf = (value: unknown) => JSON.stringify(value)?.length ?? 0;
 
 export class FilesCache {
   readonly #stored = new Map<string, Stored>();
@@ -56,31 +56,37 @@ export class FilesCache {
     const id = ++this.#requests;
     stored.tried = query.revision;
     stored.request = id;
-    this.#set(query.key, stored, { ...stored.entry, loading: true });
     query.request().then(
       (value) => {
         if (stored.request !== id) return;
-        this.#size += sizeOf(value) - stored.size;
-        stored.size = sizeOf(value);
-        this.#set(query.key, stored, { value, loading: false });
+        stored.request = undefined;
+        const json = JSON.stringify(value) ?? "";
+        // Compared as JSON again rather than kept as JSON, which would hold every answer twice.
+        const same =
+          "value" in stored.entry &&
+          !stored.entry.error &&
+          json.length === stored.size &&
+          json === JSON.stringify(stored.entry.value);
+        if (!same) {
+          this.#size += json.length - stored.size;
+          stored.size = json.length;
+          this.#set(query.key, stored, { value });
+        }
         this.#evict();
       },
       (error: unknown) => {
         if (stored.request !== id) return;
+        stored.request = undefined;
         this.#set(query.key, stored, {
           ...stored.entry,
           error: error instanceof Error ? error.message : String(error),
-          loading: false,
         });
       },
     );
   }
   /** The entry for `key`, moved to the most recently used end. */
   #touch(key: string): Stored {
-    const stored = this.#stored.get(key) ?? {
-      entry: { loading: false },
-      size: 0,
-    };
+    const stored = this.#stored.get(key) ?? { entry: {}, size: 0 };
     this.#stored.delete(key);
     this.#stored.set(key, stored);
     return stored;
@@ -93,7 +99,7 @@ export class FilesCache {
   #evict() {
     for (const [key, stored] of this.#stored) {
       if (this.#size <= this.#budget) return;
-      if (this.#listeners.has(key) || stored.entry.loading) continue;
+      if (this.#listeners.has(key) || stored.request !== undefined) continue;
       this.#stored.delete(key);
       this.#size -= stored.size;
     }

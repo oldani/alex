@@ -29,10 +29,29 @@ it("loads each revision once and keeps the old value while the next loads", asyn
   const second = manual("a", 2);
   cache.load(second.query);
   expect(second.calls).toHaveLength(1);
-  expect(cache.get("a")).toEqual({ value: "one", loading: true });
+  expect(cache.get("a")).toEqual({ value: "one" });
   second.calls[0]?.resolve("two");
   await settle();
-  expect(cache.get("a")).toEqual({ value: "two", loading: false });
+  expect(cache.get("a")).toEqual({ value: "two" });
+});
+
+it("keeps the shown answer, unannounced, when a new revision answers the same", async () => {
+  const cache = new FilesCache();
+  let notified = 0;
+  cache.subscribe("a", () => notified++);
+  const answer = { paths: ["x"] };
+  cache.load({ key: "a", revision: 1, request: async () => answer });
+  await settle();
+  expect(notified).toBe(1);
+  // A tool round bumps the revision without changing this file: what is shown stays, so its view doesn't re-render.
+  cache.load({
+    key: "a",
+    revision: 2,
+    request: async () => ({ paths: ["x"] }),
+  });
+  await settle();
+  expect(cache.get("a")?.value).toBe(answer);
+  expect(notified).toBe(1);
 });
 
 it("drops an older answer that arrives after a newer request", async () => {
@@ -60,14 +79,13 @@ it("keeps the last value beside a failed refresh until a retry answers", async (
   expect(cache.get("a")).toEqual({
     value: "one",
     error: "offline",
-    loading: false,
   });
   cache.load(second.query);
   expect(second.calls).toHaveLength(1);
   cache.load(second.query, true);
   second.calls[1]?.resolve("two");
   await settle();
-  expect(cache.get("a")).toEqual({ value: "two", loading: false });
+  expect(cache.get("a")).toEqual({ value: "two" });
 });
 
 it("evicts the least recently used answers nobody shows past the budget", async () => {
