@@ -60,6 +60,8 @@ Rules that are easy to break:
   own folder on `/c/:id` (`ConversationFiles`), which may be a worktree. Never
   show or write the project's checkout in a conversation's place. Holding
   `ConversationFiles` wakes the conversation's worker, like opening it does.
+- On the new-conversation screen, press the underlined project name in the
+  heading to change projects.
 - A new conversation's submission (its text, project, worktree and IDs) stays
   apart from the editable draft. A refused one comes back ahead of anything
   typed since; one that got no answer keeps its IDs, so sending it again

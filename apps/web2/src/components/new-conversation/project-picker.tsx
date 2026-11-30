@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "@lucide/solid";
+import { Check } from "@lucide/solid";
 import type { Project } from "@plugins/projects/contract";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
@@ -82,21 +82,15 @@ export function ProjectPicker(props: {
   );
 }
 
-/** The project name in the question: a trigger with the menu's chevron. */
 export function ProjectTrigger(props: { menu: ProjectMenu; name: string }) {
   return (
     <MenuTrigger
       id="project-trigger"
       controller={props.menu}
       aria-label={`Project: ${props.name}. Change project`}
-      class="group inline-flex cursor-default items-baseline gap-1 rounded-xl underline decoration-ring/60 decoration-2 underline-offset-4 outline-none transition-hover hover:text-link hover:decoration-current focus-visible:ring-3 focus-visible:ring-ring/30"
+      class="inline-flex cursor-default items-baseline rounded-xl underline decoration-ring/60 decoration-2 underline-offset-4 outline-none transition-hover hover:text-link hover:decoration-current focus-visible:ring-3 focus-visible:ring-ring/30"
     >
       {props.name}
-      <ChevronDown
-        size={20}
-        strokeWidth={2}
-        class="self-center transition-[rotate] duration-200 ease-out group-data-open:rotate-180"
-      />
     </MenuTrigger>
   );
 }
