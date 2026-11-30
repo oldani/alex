@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from "@lucide/solid";
+import { ArrowUp } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
@@ -37,7 +37,7 @@ export type ComposerProps = {
   /** Runs when the message box gains focus, to read the checkout's git state again. */
   onFocus?: () => void;
   ref?: (api: ComposerApi) => void;
-  /** A run goes on: Send steers it, and Stop (or Esc) ends it. */
+  /** A run goes on: Send steers it, and Esc ends it. */
   running?: boolean;
   onStop?: () => void;
   /** `/` commands and `@` files, completed at the caret. */
@@ -161,19 +161,6 @@ export function Composer(props: ComposerProps) {
             controller={modelPicker}
             class="min-w-0"
           />
-          <Show when={props.running && props.onStop}>
-            {(stop) => (
-              <IconButton
-                label="Stop"
-                hint="Stop · Esc"
-                side="top"
-                onClick={() => stop()()}
-                class="rounded-xl"
-              >
-                <Square />
-              </IconButton>
-            )}
-          </Show>
           <IconButton
             label={props.running ? "Steer" : "Send"}
             hint={props.disabledReason || undefined}

@@ -103,7 +103,7 @@ Rules that are easy to break:
   each button shows as pressed while its view is open. Closing the column, from any
   view, makes Files and changes the view it opens on next.
 - Enter sends, or steers a running turn; Alt+Enter queues a follow-up.
-  Stop (or Esc in the composer) ends the run and puts unsent and queued
+  Press Esc in the composer to stop the run and put unsent and queued
   messages back in the composer. Queued messages show above the composer
   and can be withdrawn.
 - `/` at the start of a message completes Alex's commands (`/tree`,
