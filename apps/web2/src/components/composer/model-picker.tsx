@@ -241,19 +241,22 @@ export function ModelPicker(props: {
                             </span>
                           }
                         >
-                          <span class="text-xs text-muted-foreground capitalize">
-                            {levelText(info(), levelOf(info()))}
+                          {/* The text sits on the bars' baseline, so label and meter read as one unit. */}
+                          <span class="flex items-end gap-2">
+                            <span class="text-xs leading-none text-muted-foreground capitalize">
+                              {levelText(info(), levelOf(info()))}
+                            </span>
+                            <Meter
+                              levels={info().thinkingLevels}
+                              level={levelOf(info())}
+                              onPick={(level) =>
+                                setDrafts((all) => ({
+                                  ...all,
+                                  [keyOf(info())]: level,
+                                }))
+                              }
+                            />
                           </span>
-                          <Meter
-                            levels={info().thinkingLevels}
-                            level={levelOf(info())}
-                            onPick={(level) =>
-                              setDrafts((all) => ({
-                                ...all,
-                                [keyOf(info())]: level,
-                              }))
-                            }
-                          />
                         </Show>
                       </ListboxItem>
                     )}
