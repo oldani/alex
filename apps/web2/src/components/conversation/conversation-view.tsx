@@ -124,6 +124,26 @@ export function ConversationView() {
   const starting = () => {
     return state.draft.starting(params.id);
   };
+  // `/tree` opens the branch picker; `/review` opens a new review in the right column, filled in from its
+  // arguments. In a review conversation `/review` is plain text.
+  const runCommand = (name: string, args: string) => {
+    if (name === "tree") {
+      state.dialogs.openBranches();
+      return true;
+    }
+    if (name !== "review" || conversation.review() !== null) return false;
+    const source = conversation.id();
+    if (source)
+      layout.showAside({
+        kind: "reviews",
+        request: {
+          ...parseReviewArgs(args),
+          conversation: source,
+          at: Date.now(),
+        },
+      });
+    return true;
+  };
   return (
     <Switch>
       <Match when={starting()}>
@@ -174,33 +194,21 @@ export function ConversationView() {
                     ? "Steer Alex, or press ⌥↵ to queue a follow-up"
                     : "Reply to Alex"
               }
+              onCommand={runCommand}
               send={(text, mode) => {
-                // `/review` opens a new review in the right column, filled in from its arguments.
                 const args = reviewCommand(text);
-                if (text.trim() === "/tree") {
+                const ran =
+                  text.trim() === "/tree"
+                    ? runCommand("tree", "")
+                    : args !== undefined && runCommand("review", args);
+                if (ran) {
                   conversation.setText("");
-                  state.dialogs.openBranches();
-                } else if (
-                  args !== undefined &&
-                  conversation.review() === null
-                ) {
-                  const source = conversation.id();
-                  conversation.setText("");
-                  if (source)
-                    layout.showAside({
-                      kind: "reviews",
-                      request: {
-                        ...parseReviewArgs(args),
-                        conversation: source,
-                        at: Date.now(),
-                      },
-                    });
-                } else
-                  // Send stays busy while the comments are checked: no second send meanwhile.
-                  return conversation
-                    .sendWithComments(text, mode)
-                    .then(() => ({ ok: true as const }));
-                return Promise.resolve({ ok: true as const });
+                  return Promise.resolve({ ok: true as const });
+                }
+                // Send stays busy while the comments are checked: no second send meanwhile.
+                return conversation
+                  .sendWithComments(text, mode)
+                  .then(() => ({ ok: true as const }));
               }}
               disabledReason={conversation.disabledReason()}
               error={conversation.error()}

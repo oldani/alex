@@ -46,6 +46,11 @@ const DEBOUNCE_MS = 60;
 export function CompletionMenu(props: {
   completions: Completions;
   editor: TextEditorAdapter;
+  /** Runs a chosen `command`, like `/tree`, instead of writing it; `false` writes it as text. `match`: its range. */
+  onCommand?: (
+    item: SlashItem,
+    match: { start: number; end: number },
+  ) => boolean;
 }) {
   const menu = createTriggerMenuController();
   // The open match. It stays after the menu closes, so the list doesn't empty while it animates out.
@@ -151,6 +156,16 @@ export function CompletionMenu(props: {
       triggers={triggers}
       controller={menu}
       onQueryChange={follow}
+      onSelect={(value: string, details) => {
+        const row = rows().find((each) => each.value === value);
+        if (
+          row &&
+          "slash" in row &&
+          row.slash.kind === "command" &&
+          props.onCommand?.(row.slash, details.match)
+        )
+          details.preventDefault();
+      }}
       onOpenChange={(open: boolean, details: { cancel(): void }) => {
         if (open) follow();
         else if (entering) details.cancel();

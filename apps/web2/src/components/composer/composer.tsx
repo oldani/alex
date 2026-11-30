@@ -10,7 +10,7 @@ import {
   textFieldAdapter,
   type TextEditorAdapter,
 } from "@/components/ui/trigger-menu";
-import type { Completions } from "@/state/completions";
+import type { Completions, SlashItem } from "@/state/completions";
 import { BranchPicker } from "./branch-picker";
 import { CompletionMenu } from "./completion-menu";
 import { ModelPicker } from "./model-picker";
@@ -42,6 +42,11 @@ export type ComposerProps = {
   onStop?: () => void;
   /** `/` commands and `@` files, completed at the caret. */
   completions?: Completions | undefined;
+  /**
+   * Runs a page command chosen from the `/` list, like `/tree`, with the text after it as `args` when it takes
+   * any. `false` leaves it in the message as text.
+   */
+  onCommand?: (name: string, args: string) => boolean;
   /** Send works on a blank message: something else carries it, like review comments. */
   sendableBlank?: boolean;
   /** Above the box, such as the queued messages. */
@@ -75,6 +80,22 @@ export function Composer(props: ComposerProps) {
     }
   };
   const [editor, setEditor] = createSignal<TextEditorAdapter>();
+  // A command that takes arguments takes the rest of the message; one that doesn't leaves it in the box.
+  const command = (item: SlashItem, match: { start: number; end: number }) => {
+    const text = props.draft;
+    // The token goes whole, even when the caret is inside it.
+    const rest = text.slice(match.end).replace(/^\S*/, "");
+    const args = item.argumentHint ? rest.trim() : "";
+    if (!props.onCommand?.(item.name, args)) return false;
+    const range = item.argumentHint
+      ? { start: 0, end: text.length }
+      : {
+          start: match.start,
+          end: text.length - rest.replace(/^ /, "").length,
+        };
+    editor()?.replace(range, "");
+    return true;
+  };
   const modelPicker = createPopoverController();
   onSettled(() => {
     props.ref?.({
@@ -149,6 +170,7 @@ export function Composer(props: ComposerProps) {
                 <CompletionMenu
                   completions={completions()}
                   editor={adapter()}
+                  onCommand={command}
                 />
               )}
             </Show>

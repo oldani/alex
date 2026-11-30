@@ -112,7 +112,9 @@ Rules that are easy to break:
   `/review`), prompt templates and skills; `@` completes the folder's files
   and folders (choosing a folder lists what's inside it). Both use
   ui-sdk's Trigger Menu on the composer's own textarea, on the
-  new-conversation screen too, and the message stays plain text. Files
+  new-conversation screen too, and the message stays plain text. Choosing
+  a command with Enter or Tab runs it at once: `/tree` leaves the rest of
+  the message in the box, and `/review` takes it as its arguments. Files
   are the menu's own rendered items rather than a trigger
   loader, which waits 150 ms and empties the list on every level change:
   searches wait 60 ms, earlier and cached results stay listed while a newer

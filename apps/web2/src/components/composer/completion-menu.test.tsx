@@ -58,4 +58,38 @@ describe("CompletionMenu", () => {
     textarea.remove();
     input.unmount();
   });
+
+  it("runs a command chosen with Tab instead of writing it", async () => {
+    const input = mount(button, {}, "<root>input</root>");
+    const ran: string[] = [];
+    const completions: Completions = {
+      slash: () => [
+        { name: "tree", description: "Pick a message", kind: "command" },
+      ],
+      files: () => Promise.resolve([]),
+      refresh() {},
+    };
+    const textarea = document.createElement("textarea");
+    document.body.append(textarea);
+    const editor = textFieldAdapter(textarea);
+    render(() => (
+      <CompletionMenu
+        completions={completions}
+        editor={editor}
+        onCommand={(item, match) => {
+          ran.push(item.name);
+          editor.replace(match, "");
+          return true;
+        }}
+      />
+    ));
+    textarea.focus();
+    await input.type("/tr");
+    await screen.findByRole("option", { name: /tree/ });
+    await input.keys("Tab");
+    expect(ran).toEqual(["tree"]);
+    expect(textarea.value).toBe("");
+    textarea.remove();
+    input.unmount();
+  });
 });
