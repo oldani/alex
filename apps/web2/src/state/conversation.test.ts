@@ -23,7 +23,11 @@ function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
       useConversation: (id: string) =>
         stub<ReturnType<AppData["chat"]["useConversation"]>>({
           status: () => "live",
-          transcriptError: () => "",
+          branch: {
+            entries: (() => undefined) as never,
+            view: () => undefined,
+            error: () => "",
+          },
           send: () => send(id),
           saveDraft: async () => null,
         }),

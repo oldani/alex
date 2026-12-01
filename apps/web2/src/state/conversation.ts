@@ -33,6 +33,7 @@ import {
 } from "./model-choice";
 import { createOutbox, type Outbox, type Outgoing } from "./outbox";
 import type { ReviewRequest } from "./review-form";
+import { createTranscriptWindow } from "./transcript-window";
 import {
   isBusy,
   placedRequests,
@@ -145,13 +146,18 @@ export function createConversationState(options: {
   id: string;
 }) {
   const { data, memory, toaster, id } = options;
-  const held = () => id;
-  const chat = data.chat.useConversation(id);
-  const row = data.conversations.useRow(held);
-  const artifacts = data.artifacts.useArtifacts(held);
+  const routed = () => id;
+  const held = data.chat.useConversation(id);
+  /** The worker's state and commands, with the current branch's transcript as the page holds it. */
+  const chat = {
+    ...held,
+    ...createTranscriptWindow(held.branch, held.branches),
+  };
+  const row = data.conversations.useRow(routed);
+  const artifacts = data.artifacts.useArtifacts(routed);
   /** The review this conversation is, if it is one. */
-  const review = data.reviews.useReview(held);
-  const reviews = data.reviews.useReviews(held);
+  const review = data.reviews.useReview(routed);
+  const reviews = data.reviews.useReviews(routed);
   const comments = createConversationComments(chat);
   /** The conversation's own folder, unwatched: comments are checked against it before they're sent. */
   const folder = data.checkout.useFiles(() => ({

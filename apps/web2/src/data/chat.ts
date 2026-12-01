@@ -1,23 +1,13 @@
 import {
-  ConversationTranscript,
-  type ConversationView,
-  type EntryLoader,
-} from "@earendil-works/pi-durable";
-import {
   Chat,
   Transcript,
   type ConfigureChange,
   type ReviewComment,
 } from "@plugins/chat/contract";
-import { createEffect, createMemo, createSignal } from "solid-js";
+import { createMemo } from "solid-js";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
-import {
-  entriesValidator,
-  viewValidator,
-  type BranchView,
-  type Gap,
-} from "./conversation-view";
+import { entriesValidator, UNREADABLE, type Entry } from "./conversation-view";
 
 export type SendInput = {
   content: string;
@@ -31,7 +21,14 @@ export type ChatData = ReturnType<typeof chordChat>;
 /** One open conversation's worker state. Holding it wakes the worker: hold it only for the conversation on screen. */
 export type Conversation = ReturnType<ChatData["useConversation"]>;
 
-const INVALID = "Alex sent a conversation this page can't read. Reload it.";
+/** A page of a branch's entries: up to `limit` from `min` or `max`, in `order`. */
+export type EntriesQuery = {
+  limit: number;
+  min?: string;
+  max?: string;
+  order?: "ascending" | "descending";
+};
+export type EntriesPage = { items: Entry[]; next?: string };
 
 export function chordChat(chord: Chord) {
   return {
@@ -51,103 +48,17 @@ export function chordChat(chord: Chord) {
         const held = transcript.ref();
         return held && owner(held);
       };
-      /** Every entry the page has of the held branch: one per hold, so two branches never mix. */
-      const cache = createMemo(() => {
+      /** The current branch's entries, read on demand and checked: a new function for each hold. */
+      const entries = createMemo(() => {
         const held = branchRef();
         if (!held) return undefined;
-        const load: EntryLoader = async (query, limit, ctx) => {
-          const page = await held.entries(
-            {
-              limit,
-              ...(query.minEntryId !== undefined
-                ? { min: String(query.minEntryId) }
-                : {}),
-              ...(query.maxEntryId !== undefined
-                ? { max: String(query.maxEntryId) }
-                : {}),
-              ...(query.order ? { order: query.order } : {}),
-            },
-            ctx,
-          );
-          if (!entriesValidator.check(page)) throw new Error(INVALID);
-          return {
-            items: page.items as never,
-            ...(page.next ? { next: { bound: page.next } } : {}),
-          };
+        return async (query: EntriesQuery, ctx = context()) => {
+          const page = await held.entries(query, ctx);
+          if (!entriesValidator.check(page)) throw new Error(UNREADABLE);
+          return page as EntriesPage;
         };
-        return new ConversationTranscript(load);
       });
-      const raw = createLive(() => branchRef()?.view);
-      /** The branch shown. During a switch it stays the previous one until the new one has a first view. */
-      const [view, setView] = createSignal<BranchView | undefined>(undefined, {
-        ownedWrite: true,
-      });
-      const [failure, setFailure] = createSignal("", { ownedWrite: true });
-      const publish = (
-        held: ConversationTranscript,
-        merged: ReturnType<ConversationTranscript["merge"]>,
-      ) =>
-        setView({
-          branch: merged.conversation.id,
-          items: merged.items as BranchView["items"],
-          docs: merged.docs as BranchView["docs"],
-          newest: held.newest,
-        });
-      createEffect(
-        () => ({ view: raw(), held: cache() }),
-        ({ view, held }) => {
-          if (!view || !held) return;
-          if (!viewValidator.check(view)) return void setFailure(INVALID);
-          setFailure("");
-          publish(held, held.merge(view as ConversationView));
-        },
-      );
-      const page = async (
-        read: (
-          held: ConversationTranscript,
-        ) => ReturnType<ConversationTranscript["loadEarlier"]>,
-      ) => {
-        const held = cache();
-        if (!held) return;
-        const merged = await read(held);
-        if (cache() === held) publish(held, merged);
-      };
       const call = async () => owner(await ready(chat.ref));
-      /** Entries loaded on each side of a search hit. */
-      const AROUND = 25;
-      const loadAround = async (entry: number) => {
-        const held = cache();
-        const ref = branchRef();
-        if (!held || !ref) return;
-        const [earlier, later] = await Promise.all([
-          ref.entries(
-            { max: String(entry), order: "descending", limit: AROUND },
-            context(),
-          ),
-          ref.entries(
-            { min: String(entry + 1), order: "ascending", limit: AROUND },
-            context(),
-          ),
-        ]);
-        if (!entriesValidator.check(earlier) || !entriesValidator.check(later))
-          throw new Error(INVALID);
-        // The newest view of the same hold, read now: what arrived while this loaded (a run, the queue) stays.
-        const latest = raw();
-        if (cache() !== held || !viewValidator.check(latest)) return;
-        const view = latest as ConversationView;
-        const entries = [...[...earlier.items].reverse(), ...later.items];
-        const oldest = entries[0];
-        if (oldest) {
-          // The view's own `before` belongs to its window: without an earlier page, this one starts the conversation.
-          const { before: _before, ...rest } = view;
-          held.merge({
-            ...rest,
-            entries: entries as never,
-            ...(earlier.next ? { before: (oldest.id - 1) as never } : {}),
-          });
-        }
-        publish(held, held.merge(view));
-      };
       return {
         /** `failed` and `ended` say why in `error`. */
         status: () => chat.state()?.kind,
@@ -161,21 +72,12 @@ export function chordChat(chord: Chord) {
         draft: createLive(() => ref()?.draft),
         comments: createLive(() => ref()?.comments),
         branches,
-        view: view as () => BranchView | undefined,
-        /** A switch underway: the branch that becomes current, and why it can't load yet. */
-        switching: () => {
-          const next = branches()?.current;
-          const now = view()?.branch;
-          if (next === undefined || now === undefined || String(now) === next)
-            return undefined;
-          return { branch: next, error: transcript.error() };
+        /** The current branch: its entries, its live view as the worker publishes it (unchecked), and why it can't load. */
+        branch: {
+          entries,
+          view: createLive(() => branchRef()?.view) as () => unknown,
+          error: transcript.error,
         },
-        /** Why the shown branch's transcript can't follow its worker now; "" while it does. */
-        transcriptError: () => failure() || (view() ? transcript.error() : ""),
-        loadEarlier: () => page((held) => held.loadEarlier(context())),
-        fillGap: (gap: Gap) => page((held) => held.fillGap(gap, context())),
-        /** Loads the entries around `entry` (a search hit far back), leaving gaps to what the page held. */
-        loadAround,
         retry: () => {
           chat.ref()?.retry();
           transcript.ref()?.retry();

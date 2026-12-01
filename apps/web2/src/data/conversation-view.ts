@@ -154,6 +154,10 @@ const view = obj({
   docs,
 });
 
+/** What the page says when Alex sends a conversation it can't read. */
+export const UNREADABLE =
+  "Alex sent a conversation this page can't read. Reload it.";
+
 /** One window of a branch's transcript, as the worker publishes it. */
 export const viewValidator = compile(view);
 export const entriesValidator = compile(
