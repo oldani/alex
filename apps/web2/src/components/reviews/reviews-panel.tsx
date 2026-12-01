@@ -73,12 +73,14 @@ export function ReviewsPanel() {
       ownedWrite: true,
     },
   );
+  const stack = createViewStack<ReviewView>();
+  // A request opens a new review over the list, alone.
   createEffect(conversation.reviewRequest.pending, (pending) => {
-    if (pending) setRequest(conversation.reviewRequest.take());
+    if (!pending) return;
+    setRequest(conversation.reviewRequest.take());
+    stack.clear();
+    stack.open("new", "[data-new-review]");
   });
-  const stack = createViewStack<ReviewView>(() =>
-    request() ? { view: "new", opener: "[data-new-review]" } : undefined,
-  );
   const form = createReviewForm(request, stack);
   const count = () => conversation.reviews()?.length ?? 0;
   return (

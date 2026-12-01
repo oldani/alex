@@ -12,6 +12,7 @@ import { createLayout } from "./layout";
 import { createNewConversationDraft } from "./new-conversation-draft";
 import { createProjectChoice, type ProjectParam } from "./project";
 import { createRegistry } from "./registry";
+import { followHistory } from "./panel-history";
 import { createRightPanel } from "./right-panel";
 import { createSidebarGroups } from "./sidebar";
 import { createUiMemory } from "./ui-memory";
@@ -25,7 +26,13 @@ export function createAppState(
   toaster: Toaster,
   param: ProjectParam,
   /** Where the page is, and going somewhere else. */
-  route: { at: () => string; go: (path: string) => void },
+  route: {
+    /** The path, without the search. */
+    at: () => string;
+    /** The path and the search, which tells one history entry from the next. */
+    entry: () => string;
+    go: (path: string) => void;
+  },
 ) {
   const choice = createProjectChoice(data, param);
   /** Unsent messages, composer texts and preview comments, for the page's life. */
@@ -59,6 +66,11 @@ export function createAppState(
     );
   });
   const ui = createUiMemory();
+  const panel = createRightPanel({
+    layout,
+    route: { conversationId, starting: () => !!starting() },
+  });
+  followHistory(panel, route.entry);
   const composer = createRegistry<ComposerApi>();
   const projectPicker = createRegistry<(event?: Event) => void>();
 
@@ -76,10 +88,7 @@ export function createAppState(
     route: { conversationId, starting },
     conversation,
     layout,
-    panel: createRightPanel({
-      layout,
-      route: { conversationId, starting: () => !!starting() },
-    }),
+    panel,
     dialogs,
     sections: ui.sections,
     tree: ui.tree,

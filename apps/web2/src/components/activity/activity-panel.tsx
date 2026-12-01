@@ -31,9 +31,17 @@ export function ActivityPanel(props: { call: string | undefined }) {
     () => new Map(tools().map((item) => [item.call.id, item] as const)),
   );
   const opener = (call: string) => `[data-call="${call}"]`;
-  const stack = createViewStack<string>(() =>
-    props.call ? { view: props.call, opener: opener(props.call) } : undefined,
-  );
+  // The call shown lives in the right column's state, so a reload or Back shows it again.
+  const stack = createViewStack<string>({
+    views: {
+      get: () => (props.call ? [props.call] : []),
+      set: (views) => {
+        const call = views.at(-1);
+        rightPanel.replace({ kind: "activity", ...(call ? { call } : {}) });
+      },
+    },
+    opener,
+  });
   const open = (call: string) => stack.open(call, opener(call));
   return (
     <ViewStack

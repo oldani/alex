@@ -45,9 +45,17 @@ export function ArtifactsPanel(props: {
     (conversation.artifacts.list() ?? []).filter((a) => !a.deleted),
   );
   const opener = (id: string) => `[data-artifact="${id}"]`;
-  const stack = createViewStack<string>(() =>
-    props.id ? { view: props.id, opener: opener(props.id) } : undefined,
-  );
+  // The artifact shown lives in the right column's state, so a reload or Back shows it again.
+  const stack = createViewStack<string>({
+    views: {
+      get: () => (props.id ? [props.id] : []),
+      set: (views) => {
+        const id = views.at(-1);
+        rightPanel.replace({ kind: "artifacts", ...(id ? { id } : {}) });
+      },
+    },
+    opener,
+  });
   return (
     <ViewStack
       stack={stack}

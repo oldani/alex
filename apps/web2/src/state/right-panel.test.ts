@@ -15,6 +15,8 @@ function setup(options: { phone?: boolean } = {}) {
         openPanel: () => setOpen(true),
         closePanel: () => setOpen(false),
         closeDrawers: () => setOpen(false),
+        columnOpen: open,
+        setColumnOpen: setOpen,
       },
       route: { conversationId, starting },
     });
@@ -50,18 +52,6 @@ describe("right panel", () => {
     setConversationId(undefined);
     flush();
     expect(panel.shownKind()).toBe("files");
-  });
-
-  it("closes Activity when the owner switches conversations", () => {
-    const { panel, open, setConversationId } = setup();
-    setConversationId("c1");
-    flush();
-    panel.show({ kind: "activity", call: "t1" });
-    flush();
-    setConversationId("c2");
-    flush();
-    expect(open()).toBe(false);
-    expect(panel.aside()).toEqual({ kind: "changes" });
   });
 
   it("puts a full-screen artifact over the page on a phone, closing the drawer", () => {

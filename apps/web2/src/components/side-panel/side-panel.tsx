@@ -109,9 +109,10 @@ function PanelHeader(props: { kind: FolderKind; changes?: number }) {
   );
 }
 
-const REVEAL_FRESH_MS = 2000;
-
-/** One folder, held once for both panels: each keeps its own stack of views while the other is shown. */
+/**
+ * One folder, held once for both panels. Each panel's stack of views lives in the right column's state, by folder:
+ * it stays while the other panel shows, and a reload or Back shows it again.
+ */
 function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
   const state = useContext(AppStateContext);
   const folder = createFolder({
@@ -124,18 +125,18 @@ function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
         ? state.conversation()?.comments
         : state.memory.previews.of(props.target.project),
   });
-  // A reveal for this folder (a comment opened from the composer) opens over its panel's list; a stale one doesn't.
-  const revealed = (kind: FolderKind) => () => {
-    const reveal = state.panel.revealed();
-    return reveal &&
-      reveal.key === folder.key &&
-      (reveal.view.kind === "file") === (kind === "files") &&
-      Date.now() - reveal.at < REVEAL_FRESH_MS
-      ? { view: reveal.view, opener: "[data-checked]" }
-      : undefined;
-  };
-  const files = createViewStack<PanelView>(revealed("files"));
-  const changes = createViewStack<PanelView>(revealed("changes"));
+  const stackOf = (kind: FolderKind) =>
+    createViewStack<PanelView>({
+      views: {
+        get: () => state.panel.views(kind, folder.key),
+        set: (views) => state.panel.setViews(kind, folder.key, views),
+      },
+      // A view this page didn't open from the list (a reload, a comment opened from the composer) goes back to the
+      // switch between the panels.
+      opener: () => "[data-checked]",
+    });
+  const files = stackOf("files");
+  const changes = stackOf("changes");
   const count = () => folder.files.changes()?.length ?? 0;
   return (
     <Switch>

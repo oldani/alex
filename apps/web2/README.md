@@ -187,8 +187,19 @@ Rules that are easy to break:
 - Earlier history loads as the transcript nears its top, whether it's
   scrolled there or jumped there.
 
-Nothing is persisted in the browser. The only exception is a
-`sessionStorage` flag that keeps the contract-mismatch reload from looping.
+The right column's state lives in the current history entry
+(`state/panel-history.ts`): whether the desktop column is open, the view it
+shows (an Activity call, an artifact's version and full screen), the folder
+panel used last, and each folder panel's stack of file, diff and commit
+views. It never adds an entry, so Back still goes to the previous page; a
+reload, Back or Forward shows what that entry showed. A phone's drawer
+always starts closed. On a new page of another conversation, Activity
+closes the column, an artifact goes back to the list, and the folder panels
+start at their lists. The entry is read as untrusted, under a version: one
+the page can't read shows the defaults.
+
+Nothing else is kept in the browser but a `sessionStorage` flag that keeps
+the contract-mismatch reload from looping.
 
 ## Commands and keys
 

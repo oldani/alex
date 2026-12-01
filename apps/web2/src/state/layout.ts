@@ -45,6 +45,12 @@ export function createLayout() {
         });
       else if (frame.drawer === "panel") setDrawer(null);
     },
+    /** The desktop column, whatever the screen: what a history entry keeps. */
+    columnOpen: () => frame.panelOpen,
+    setColumnOpen: (open: boolean) =>
+      setFrame((f) => {
+        f.panelOpen = open;
+      }),
     /** A drawer's own open state changed, as its dismissal reports it. */
     setDrawerOpen(drawer: Drawer, open: boolean) {
       if (open) setDrawer(drawer);

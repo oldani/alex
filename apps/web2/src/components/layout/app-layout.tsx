@@ -53,6 +53,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
     },
     {
       at: () => location.pathname,
+      entry: () => location.pathname + location.search,
       go: (path) => navigate(path),
     },
   );

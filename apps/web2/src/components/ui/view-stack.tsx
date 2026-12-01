@@ -9,8 +9,10 @@ import {
 } from "solid-js";
 import { IconButton } from "./icon-button";
 
-type Entry<V> = {
-  view: V;
+/** What going back to the view below restores: where its list was scrolled, and what had focus. */
+type Return = {
+  /** The view it belongs to, as JSON: views set from outside may have replaced it. */
+  key: string;
   scroll: number;
   restore: () => boolean;
 };
@@ -29,17 +31,23 @@ export type ViewStackController<V> = {
 };
 
 /**
- * `initial`: a view to show over the list, followed as it changes (a new one replaces the stack); Back focuses its
- * `opener` in the list.
+ * The views stacked over a list. By default the stack keeps them; with `views` its owner does, such as a store that
+ * outlives the component or restores them after a reload. `opener` names what to focus on Back from a view this
+ * stack didn't open itself (one set from outside), like its row in the list.
  */
 export function createViewStack<V>(
-  initial?: () => { view: V; opener: string } | undefined,
+  options: {
+    views?: { get: () => readonly V[]; set: (views: readonly V[]) => void };
+    opener?: (view: V) => string;
+  } = {},
 ): ViewStackController<V> & {
   attach(element: HTMLElement): void;
   settled(): void;
 } {
   let container: HTMLElement | undefined;
-  let pending: Entry<V> | undefined;
+  let pending: Partial<Return> | undefined;
+  /** By depth: what Back from the view above restores. */
+  const returns: Return[] = [];
   const scroller = () =>
     container?.querySelector<HTMLElement>("[data-view-scroll]") ?? undefined;
   /** Returns whether it found what to focus: the list may still be loading its rows. */
@@ -63,31 +71,40 @@ export function createViewStack<V>(
       return !!target;
     };
   };
-  const [entries, setEntries] = createSignal<readonly Entry<V>[]>(() => {
-    const start = initial?.();
-    return start
-      ? [{ view: start.view, scroll: 0, restore: focuser(start.opener) }]
-      : [];
-  });
+  const [own, setOwn] = createSignal<readonly V[]>([]);
+  const views = options.views?.get ?? own;
+  const set = options.views?.set ?? ((next: readonly V[]) => setOwn(next));
   return {
-    top: () => entries().at(-1)?.view,
-    depth: () => entries().length,
+    top: () => views().at(-1),
+    depth: () => views().length,
     open(view, opener) {
-      const entry = {
-        view,
+      const list = views();
+      returns[list.length] = {
+        key: JSON.stringify(view),
         scroll: scroller()?.scrollTop ?? 0,
         restore: focuser(opener),
       };
-      setEntries((list) => [...list, entry]);
+      set([...list, view]);
     },
     back() {
-      const list = entries();
-      pending = list.at(-1);
-      setEntries(list.slice(0, -1));
+      const list = views();
+      const view = list.at(-1);
+      if (view === undefined) return;
+      const saved = returns[list.length - 1];
+      const opener = options.opener?.(view);
+      pending =
+        saved && saved.key === JSON.stringify(view)
+          ? saved
+          : opener !== undefined
+            ? { restore: focuser(opener) }
+            : undefined;
+      returns.length = list.length - 1;
+      set(list.slice(0, -1));
     },
     clear() {
       pending = undefined;
-      setEntries([]);
+      returns.length = 0;
+      set([]);
     },
     attach(element) {
       container = element;
@@ -100,8 +117,9 @@ export function createViewStack<V>(
       let tries = 0;
       const attempt = () => {
         const scroll = scroller();
-        if (scroll) scroll.scrollTop = entry.scroll;
-        if (entry.restore() || ++tries > 40 || entries().length > 0) return;
+        if (scroll && entry.scroll !== undefined)
+          scroll.scrollTop = entry.scroll;
+        if (entry.restore?.() || ++tries > 40 || views().length > 0) return;
         setTimeout(attempt, 25);
       };
       attempt();
