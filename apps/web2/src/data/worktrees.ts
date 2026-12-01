@@ -1,23 +1,11 @@
-import type {
-  ConfirmedLosses,
-  Worktree,
-  WorktreeStatus,
-} from "@plugins/worktrees/contract";
+import type { ConfirmedLosses } from "@plugins/worktrees/contract";
 import { Worktrees } from "@plugins/worktrees/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
 
-export type WorktreesData = {
-  worktrees: () => readonly Worktree[] | undefined;
-  status(id: string): Promise<WorktreeStatus>;
-  remove(input: {
-    id: string;
-    deleteBranch: boolean;
-    confirmed: ConfirmedLosses;
-  }): Promise<{ branchDeleted: boolean; branchKept?: string }>;
-};
+export type WorktreesData = ReturnType<typeof chordWorktrees>;
 
-export function chordWorktrees(chord: Chord): WorktreesData {
+export function chordWorktrees(chord: Chord) {
   const held = contract(chord, Worktrees, () => ({}));
   const ref = async () => owner(await ready(held.ref));
   return {
@@ -25,7 +13,11 @@ export function chordWorktrees(chord: Chord): WorktreesData {
       const value = held.ref();
       return value && owner(value).worktrees;
     }),
-    status: async (id) => (await ref()).status({ id }, context()),
-    remove: async (input) => (await ref()).remove(input, context()),
+    status: async (id: string) => (await ref()).status({ id }, context()),
+    remove: async (input: {
+      id: string;
+      deleteBranch: boolean;
+      confirmed: ConfirmedLosses;
+    }) => (await ref()).remove(input, context()),
   };
 }

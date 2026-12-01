@@ -1,5 +1,5 @@
-import { isChordError, PluginError } from "@earendil-works/chord";
 import { createSignal } from "solid-js";
+import { refusedBy } from "@/lib/errors";
 
 /** Codes that refuse a message for good: sending it again can't help. */
 const REFUSING = new Set([
@@ -7,10 +7,6 @@ const REFUSING = new Set([
   "conversation_deleted",
   "worktree_removed",
 ]);
-export const refused = (error: unknown) =>
-  isChordError(error, "invalid") ||
-  isChordError(error, "forbidden") ||
-  (error instanceof PluginError && REFUSING.has(error.code));
 
 export type Outgoing = {
   /** The request ID: a retry of this message is admitted once. */
@@ -82,7 +78,7 @@ export function createOutbox(
           set(list.map((m) => (m.id === next.id ? { ...m, sent } : m)));
           setTimeout(() => remove(next.id), shownAtMost);
         } catch (error) {
-          if (refused(error) || attempt + 1 >= GIVE_UP) {
+          if (refusedBy(error, REFUSING) || attempt + 1 >= GIVE_UP) {
             attempt = 0;
             remove(next.id);
             current.restore(next, error);

@@ -3,8 +3,8 @@ import type { TargetInput } from "@plugins/reviews/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import { action, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
-import { GIVE_UP, RECONNECT_WAIT_MS, refused } from "@/data/start";
-import { errorText } from "@/lib/errors";
+import { GIVE_UP, RECONNECT_WAIT_MS } from "@/data/start";
+import { errorText, refusedBy } from "@/lib/errors";
 import { uuidv7 } from "@/lib/ids";
 
 export type ReviewInput = {
@@ -50,7 +50,7 @@ export function createReviewStart(data: AppData) {
       } catch (error) {
         // A plugin's error is the server's answer, never a lost one.
         if (
-          refused(error) ||
+          refusedBy(error) ||
           error instanceof PluginError ||
           attempt >= GIVE_UP
         )

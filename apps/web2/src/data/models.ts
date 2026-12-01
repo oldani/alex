@@ -1,59 +1,41 @@
-import type {
-  LoginState,
-  ModelInfo,
-  ProviderStatus,
-} from "@plugins/providers/contract";
 import { Login, Providers } from "@plugins/providers/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
 
-export type LoginData = {
-  value: () => LoginState | undefined;
-  answer(step: string, value: string): Promise<unknown>;
-  cancel(): Promise<unknown>;
-};
+export type ProvidersData = ReturnType<typeof chordProviders>;
+export type LoginData = ReturnType<ProvidersData["useLogin"]>;
 
-export type ProvidersData = {
-  models: () => readonly ModelInfo[] | undefined;
-  statuses: () => readonly ProviderStatus[] | undefined;
-  setApiKey(provider: string, key: string): Promise<unknown>;
-  logout(provider: string): Promise<unknown>;
-  startLogin(provider: string): Promise<{ id: string }>;
-  /** `null` enables every model, including ones the provider adds later. */
-  setEnabledModels(
-    provider: string,
-    modelIds: readonly string[] | null,
-  ): Promise<unknown>;
-  refreshModels(): Promise<{ failed: string[] }>;
-  /** Sign-in `id`, followed while it's defined. Call it in a component. */
-  useLogin(id: () => string | undefined): LoginData;
-};
-
-export function chordProviders(chord: Chord): ProvidersData {
+export function chordProviders(chord: Chord) {
   const held = contract(chord, Providers, () => ({}));
   const ref = () => ready(held.ref);
   return {
     models: createLive(() => held.ref()?.models),
     statuses: createLive(() => held.ref()?.statuses),
-    setApiKey: async (provider, key) =>
+    setApiKey: async (provider: string, key: string) =>
       (await ref()).setApiKey({ provider, key }, context()),
-    logout: async (provider) => (await ref()).logout({ provider }, context()),
-    startLogin: async (provider) =>
+    logout: async (provider: string) =>
+      (await ref()).logout({ provider }, context()),
+    startLogin: async (provider: string) =>
       (await ref()).startLogin({ provider }, context()),
-    setEnabledModels: async (provider, modelIds) =>
+    /** `null` enables every model, including ones the provider adds later. */
+    setEnabledModels: async (
+      provider: string,
+      modelIds: readonly string[] | null,
+    ) =>
       (await ref()).setEnabledModels(
         { provider, modelIds: modelIds && [...modelIds] },
         context(),
       ),
     refreshModels: async () => (await ref()).refreshModels(context()),
-    useLogin(id) {
+    /** Sign-in `id`, followed while it's defined. Call it in a component. */
+    useLogin(id: () => string | undefined) {
       const login = contract(chord, Login, () => {
         const value = id();
         return value ? { id: value } : undefined;
       });
       return {
         value: createLive(() => login.ref()?.value),
-        answer: async (step, value) =>
+        answer: async (step: string, value: string) =>
           (await ready(login.ref)).answer({ step, value }, context()),
         cancel: async () => (await ready(login.ref)).cancel(context()),
       };

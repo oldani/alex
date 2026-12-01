@@ -1,4 +1,3 @@
-import type { ChatMeta } from "@alex/app/v1";
 import {
   ConversationTranscript,
   type ConversationView,
@@ -7,10 +6,6 @@ import {
 import {
   Chat,
   Transcript,
-  type BranchTree,
-  type ChatBranches,
-  type ChatComments,
-  type ChatDraft,
   type ConfigureChange,
   type ReviewComment,
 } from "@plugins/chat/contract";
@@ -32,52 +27,16 @@ export type SendInput = {
   comments?: { id: string; text: string }[];
 };
 
+export type ChatData = ReturnType<typeof chordChat>;
 /** One open conversation's worker state. Holding it wakes the worker: hold it only for the conversation on screen. */
-export type Conversation = {
-  /** `failed` and `ended` say why in `error`. */
-  status: () => "loading" | "live" | "failed" | "ended" | undefined;
-  error: () => string;
-  meta: () => ChatMeta | undefined;
-  stats: () => { tokens: number; cost: number } | undefined;
-  draft: () => ChatDraft | undefined;
-  comments: () => ChatComments | undefined;
-  branches: () => ChatBranches | undefined;
-  /** The branch shown. During a switch it stays the previous one until the new one has a first view. */
-  view: () => BranchView | undefined;
-  /** A switch underway: the branch that becomes current, and why it can't load yet. */
-  switching: () => { branch: string; error: string } | undefined;
-  /** Why the shown branch's transcript can't follow its worker now; "" while it does. */
-  transcriptError: () => string;
-  loadEarlier(): Promise<void>;
-  fillGap(gap: Gap): Promise<void>;
-  /** Loads the entries around `entry` (a search hit far back), leaving gaps to what the page held. */
-  loadAround(entry: number): Promise<void>;
-  retry(): void;
-  send(input: SendInput): Promise<{ submissionId: string }>;
-  withdraw(submissionId: string): Promise<unknown>;
-  stop(): Promise<{ restored: string[] }>;
-  continueRun(requestId: string): Promise<unknown>;
-  configure(change: ConfigureChange): Promise<ChatMeta>;
-  saveDraft(text: string): Promise<unknown>;
-  addComment(comment: ReviewComment): Promise<unknown>;
-  updateComment(id: string, text: string): Promise<unknown>;
-  removeComment(id: string): Promise<unknown>;
-  tree(): Promise<BranchTree>;
-  /** Continues at `entry`; `text` is the picked user message's, for the composer. */
-  navigate(entry: number): Promise<{ branch: string; text: string | null }>;
-  select(branch: string): Promise<unknown>;
-};
-
-export type ChatData = {
-  /** Holds conversation `id()` while it is defined. Call it in a component. */
-  useConversation(id: () => string | undefined): Conversation;
-};
+export type Conversation = ReturnType<ChatData["useConversation"]>;
 
 const INVALID = "Alex sent a conversation this page can't read. Reload it.";
 
-export function chordChat(chord: Chord): ChatData {
+export function chordChat(chord: Chord) {
   return {
-    useConversation(id) {
+    /** Holds conversation `id()` while it is defined. Call it in a component. */
+    useConversation(id: () => string | undefined) {
       const chat = contract(chord, Chat, () => {
         const value = id();
         return value ? { conversation: value } : undefined;
@@ -150,7 +109,8 @@ export function chordChat(chord: Chord): ChatData {
           publish(conversation, held, held.merge(view as ConversationView));
         },
       );
-      const view = () => {
+      /** The branch shown. During a switch it stays the previous one until the new one has a first view. */
+      const view = (): BranchView | undefined => {
         const value = shown();
         return value && value.conversation === id() ? value.view : undefined;
       };
@@ -208,6 +168,7 @@ export function chordChat(chord: Chord): ChatData {
         publish(conversation, held, held.merge(view));
       };
       return {
+        /** `failed` and `ended` say why in `error`. */
         status: () => chat.state()?.kind,
         error: () => {
           const state = chat.state();
@@ -220,6 +181,7 @@ export function chordChat(chord: Chord): ChatData {
         comments: createLive(() => ref()?.comments),
         branches,
         view,
+        /** A switch underway: the branch that becomes current, and why it can't load yet. */
         switching: () => {
           const next = branches()?.current;
           const now = view()?.branch;
@@ -227,34 +189,38 @@ export function chordChat(chord: Chord): ChatData {
             return undefined;
           return { branch: next, error: transcript.error() };
         },
+        /** Why the shown branch's transcript can't follow its worker now; "" while it does. */
         transcriptError: () => failure() || (view() ? transcript.error() : ""),
         loadEarlier: () => page((held) => held.loadEarlier(context())),
-        fillGap: (gap) => page((held) => held.fillGap(gap, context())),
+        fillGap: (gap: Gap) => page((held) => held.fillGap(gap, context())),
+        /** Loads the entries around `entry` (a search hit far back), leaving gaps to what the page held. */
         loadAround,
         retry: () => {
           chat.ref()?.retry();
           transcript.ref()?.retry();
         },
-        send: async (input) => (await call()).send(input, context()),
-        withdraw: async (submissionId) =>
+        send: async (input: SendInput) => (await call()).send(input, context()),
+        withdraw: async (submissionId: string) =>
           (await call()).withdraw({ submissionId }, context()),
         stop: async () => (await call()).stop({}, context()),
-        continueRun: async (requestId) =>
+        continueRun: async (requestId: string) =>
           (await call()).continue({ requestId }, context()),
-        configure: async (change) =>
+        configure: async (change: ConfigureChange) =>
           (await call()).configure(change, context()),
-        saveDraft: async (text) =>
+        saveDraft: async (text: string) =>
           (await call()).saveDraft({ text }, context()),
-        addComment: async (comment) =>
+        addComment: async (comment: ReviewComment) =>
           (await call()).addComment(comment, context()),
-        updateComment: async (commentId, text) =>
+        updateComment: async (commentId: string, text: string) =>
           (await call()).updateComment({ id: commentId, text }, context()),
-        removeComment: async (commentId) =>
+        removeComment: async (commentId: string) =>
           (await call()).removeComment({ id: commentId }, context()),
         tree: async () => (await call()).tree({}, context()),
-        navigate: async (entry) =>
+        /** Continues at `entry`; `text` is the picked user message's, for the composer. */
+        navigate: async (entry: number) =>
           (await call()).navigate({ entry: String(entry) }, context()),
-        select: async (branch) => (await call()).select({ branch }, context()),
+        select: async (branch: string) =>
+          (await call()).select({ branch }, context()),
       };
     },
   };

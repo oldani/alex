@@ -1,12 +1,4 @@
-import type {
-  CommitDetail,
-  CommitSummary,
-  FileDiff,
-  Repo,
-  Side,
-  Stage,
-  WorkingChange,
-} from "@plugins/files/contract";
+import type { Stage } from "@plugins/files/contract";
 import { ConversationFiles, ProjectFiles } from "@plugins/files/contract";
 import { canonicalJson, contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
@@ -24,50 +16,18 @@ export const targetKey = (target: CheckoutTarget) =>
     ? `project:${target.project}`
     : `conversation:${target.conversation}`;
 
+export type CheckoutData = ReturnType<typeof chordCheckout>;
 /** A folder's git state, files and writes. */
-export type CheckoutFiles = {
-  repo: () => Repo | undefined;
-  /** Raised by every refresh: open views read their file or list again. */
-  revision: () => number | undefined;
-  changes: () => readonly WorkingChange[] | undefined;
-  /** How many changes have a staged part, past the 1,000-row list. */
-  staged: () => number | undefined;
-  truncated: () => boolean | undefined;
-  files(signal?: AbortSignal): Promise<{ paths: string[]; truncated: boolean }>;
-  read(path: string, signal?: AbortSignal): Promise<Side>;
-  diff(
-    input: { path: string; commit?: string; stage?: Stage },
-    signal?: AbortSignal,
-  ): Promise<FileDiff>;
-  log(
-    input: { skip: number; limit: number },
-    signal?: AbortSignal,
-  ): Promise<{ commits: CommitSummary[]; more: boolean }>;
-  commit(hash: string, signal?: AbortSignal): Promise<CommitDetail>;
-  stage(paths: readonly string[]): Promise<unknown>;
-  unstage(paths: readonly string[]): Promise<unknown>;
-  discard(paths: readonly string[]): Promise<unknown>;
-  createCommit(input: {
-    message: string;
-    all: boolean;
-  }): Promise<{ hash: string }>;
-  /** Only a project's checkout switches; a conversation stays on its branch. */
-  switchBranch(name: string): Promise<unknown>;
-  refresh(): Promise<unknown>;
-};
-
-export type CheckoutData = {
-  /** A folder's files while `target()` is defined, held and read by that target. Call it in a component. */
-  useFiles(target: () => CheckoutTarget | undefined): CheckoutFiles;
-};
+export type CheckoutFiles = ReturnType<CheckoutData["useFiles"]>;
 
 /** A call that started on one target and would land on another once its reference is ready. */
 export const targetChanged = () =>
   new Error("The checkout changed. Try again.");
 
-export function chordCheckout(chord: Chord): CheckoutData {
+export function chordCheckout(chord: Chord) {
   return {
-    useFiles(target) {
+    /** A folder's files while `target()` is defined, held and read by that target. Call it in a component. */
+    useFiles(target: () => CheckoutTarget | undefined) {
       const project = contract(chord, ProjectFiles, () => {
         const value = target();
         return value && "project" in value ? value : undefined;
@@ -90,27 +50,36 @@ export function chordCheckout(chord: Chord): CheckoutData {
       };
       return {
         repo: createLive(() => held()?.repo),
+        /** Raised by every refresh: open views read their file or list again. */
         revision: createLive(() => held()?.revision),
         changes: createLive(() => held()?.changes),
+        /** How many changes have a staged part, past the 1,000-row list. */
         staged: createLive(() => held()?.staged),
         truncated: createLive(() => held()?.truncated),
-        files: async (signal) => (await ref()).files({}, context(signal)),
-        read: async (path, signal) =>
+        files: async (signal?: AbortSignal) =>
+          (await ref()).files({}, context(signal)),
+        read: async (path: string, signal?: AbortSignal) =>
           (await ref()).read({ path }, context(signal)),
-        diff: async (input, signal) =>
-          (await ref()).diff(input, context(signal)),
-        log: async (input, signal) => (await ref()).log(input, context(signal)),
-        commit: async (hash, signal) =>
+        diff: async (
+          input: { path: string; commit?: string; stage?: Stage },
+          signal?: AbortSignal,
+        ) => (await ref()).diff(input, context(signal)),
+        log: async (
+          input: { skip: number; limit: number },
+          signal?: AbortSignal,
+        ) => (await ref()).log(input, context(signal)),
+        commit: async (hash: string, signal?: AbortSignal) =>
           (await ref()).commit({ hash }, context(signal)),
-        stage: async (paths) =>
+        stage: async (paths: readonly string[]) =>
           (await ref()).stage({ paths: [...paths] }, context()),
-        unstage: async (paths) =>
+        unstage: async (paths: readonly string[]) =>
           (await ref()).unstage({ paths: [...paths] }, context()),
-        discard: async (paths) =>
+        discard: async (paths: readonly string[]) =>
           (await ref()).discard({ paths: [...paths] }, context()),
-        createCommit: async (input) =>
+        createCommit: async (input: { message: string; all: boolean }) =>
           (await ref()).createCommit(input, context()),
-        switchBranch: async (name) => {
+        /** Only a project's checkout switches; a conversation stays on its branch. */
+        switchBranch: async (name: string) => {
           const value0 = target();
           if (value0 && !("project" in value0))
             throw new Error("A conversation's folder stays on its branch.");

@@ -1,38 +1,16 @@
-import type { CatalogRow } from "@plugins/conversations/contract";
 import {
   ConversationListView,
   ConversationRow,
   Conversations,
 } from "@plugins/conversations/contract";
-import type { ConversationWorkerStatus } from "@plugins/status/contract";
 import { ConversationStatus } from "@plugins/status/contract";
 import { uuidv7 } from "@/lib/ids";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
 
-export type ConversationList = {
-  rows: readonly CatalogRow[];
-  moreAfter: boolean;
-};
+export type ConversationsData = ReturnType<typeof chordConversations>;
 
-export type ConversationsData = {
-  /** The loaded pages of the sidebar, newest activity first, 50 at a time. */
-  list: () => ConversationList | undefined;
-  loadOlder(): Promise<unknown>;
-  statuses: () =>
-    | Readonly<Record<string, ConversationWorkerStatus>>
-    | undefined;
-  /** One row, whether or not the sidebar loaded it; `null` once it's gone. Call it in a component. */
-  useRow(id: () => string | undefined): () => CatalogRow | null | undefined;
-  rename(id: string, title: string): Promise<unknown>;
-  settle(id: string, settled: boolean): Promise<unknown>;
-  /** Marks `id` read through entry `through`; the catalog never moves it back. */
-  markRead(id: string, through: number): Promise<unknown>;
-  retryWorker(id: string): Promise<unknown>;
-  deleteSettled(): Promise<{ deleted: number }>;
-};
-
-export function chordConversations(chord: Chord): ConversationsData {
+export function chordConversations(chord: Chord) {
   const view = uuidv7();
   const list = contract(chord, ConversationListView, () => ({
     view,
@@ -42,21 +20,25 @@ export function chordConversations(chord: Chord): ConversationsData {
   const catalog = contract(chord, Conversations, () => ({}));
   const call = async () => owner(await ready(catalog.ref));
   return {
-    rename: async (id, title) =>
+    rename: async (id: string, title: string) =>
       (await call()).rename({ id, title }, context()),
-    settle: async (id, settled) =>
+    settle: async (id: string, settled: boolean) =>
       (await call()).settle({ id, settled }, context()),
-    markRead: async (id, through) =>
+    /** Marks `id` read through entry `through`; the catalog never moves it back. */
+    markRead: async (id: string, through: number) =>
       (await call()).markRead({ id, through }, context()),
-    retryWorker: async (id) => (await call()).retryWorker({ id }, context()),
+    retryWorker: async (id: string) =>
+      (await call()).retryWorker({ id }, context()),
     deleteSettled: async () => (await call()).deleteSettled({}, context()),
+    /** The loaded pages of the sidebar, newest activity first, 50 at a time. */
     list: createLive(() => list.ref()?.list),
     loadOlder: async () => (await ready(list.ref)).loadOlder(context()),
     statuses: createLive(() => {
       const ref = status.ref();
       return ref && owner(ref).statuses;
     }),
-    useRow(id) {
+    /** One row, whether or not the sidebar loaded it; `null` once it's gone. Call it in a component. */
+    useRow(id: () => string | undefined) {
       const held = contract(chord, ConversationRow, () => {
         const value = id();
         return value ? { id: value } : undefined;

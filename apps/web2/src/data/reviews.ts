@@ -3,31 +3,19 @@ import {
   ConversationReviews,
   Reviews,
   type PrepareInput,
-  type Prepared,
-  type Review,
   type StartInput,
 } from "@plugins/reviews/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
 
-export type ReviewsData = {
-  /** The review conversation `id()` is; `null` when it isn't one. Call it in a component. */
-  useReview(id: () => string | undefined): () => Review | null | undefined;
-  /** Conversation `parent()`'s reviews, newest first. Call it in a component. */
-  useReviews(
-    parent: () => string | undefined,
-  ): () => readonly Review[] | undefined;
-  /** Resolves the target in the reviewed conversation's folder and writes the first message; creates nothing. */
-  prepare(input: PrepareInput): Promise<Prepared>;
-  /** A retry with the same `id` and `requestId` answers the same review. */
-  start(input: StartInput): Promise<{ conversationId: string }>;
-};
+export type ReviewsData = ReturnType<typeof chordReviews>;
 
-export function chordReviews(chord: Chord): ReviewsData {
+export function chordReviews(chord: Chord) {
   const held = contract(chord, Reviews, () => ({}));
   const call = async () => owner(await ready(held.ref));
   return {
-    useReview(id) {
+    /** The review conversation `id()` is; `null` when it isn't one. Call it in a component. */
+    useReview(id: () => string | undefined) {
       const review = contract(chord, ConversationReview, () => {
         const value = id();
         return value ? { id: value } : undefined;
@@ -37,7 +25,8 @@ export function chordReviews(chord: Chord): ReviewsData {
         return ref && owner(ref).review;
       });
     },
-    useReviews(parent) {
+    /** Conversation `parent()`'s reviews, newest first. Call it in a component. */
+    useReviews(parent: () => string | undefined) {
       const reviews = contract(chord, ConversationReviews, () => {
         const value = parent();
         return value ? { parent: value } : undefined;
@@ -47,7 +36,10 @@ export function chordReviews(chord: Chord): ReviewsData {
         return ref && owner(ref).reviews;
       });
     },
-    prepare: async (input) => (await call()).prepare(input, context()),
-    start: async (input) => (await call()).start(input, context()),
+    /** Resolves the target in the reviewed conversation's folder and writes the first message; creates nothing. */
+    prepare: async (input: PrepareInput) =>
+      (await call()).prepare(input, context()),
+    /** A retry with the same `id` and `requestId` answers the same review. */
+    start: async (input: StartInput) => (await call()).start(input, context()),
   };
 }

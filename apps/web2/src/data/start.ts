@@ -1,19 +1,17 @@
-import { PluginError, isChordError } from "@earendil-works/chord";
+import { PluginError } from "@earendil-works/chord";
 import type { CreateInput } from "@plugins/conversations/contract";
 import { Conversations } from "@plugins/conversations/contract";
 import { action, until } from "solid-js";
-import { errorText } from "@/lib/errors";
+import { errorText, refusedBy } from "@/lib/errors";
 import { contract } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
 
-export type StartsData = {
-  create(input: CreateInput): Promise<{ conversationId: string }>;
-};
+export type StartsData = ReturnType<typeof chordStarts>;
 
-export function chordStarts(chord: Chord): StartsData {
+export function chordStarts(chord: Chord) {
   const held = contract(chord, Conversations, () => ({}));
   return {
-    async create(input) {
+    async create(input: CreateInput) {
       return owner(await ready(held.ref)).create(input, context());
     },
   };
@@ -33,12 +31,6 @@ const REFUSING_CODES = new Set([
   "project_not_found",
   ...WORKTREE_CODES,
 ]);
-
-/** Whether the server refused `error`'s call for good; anything else may be a lost answer. */
-export const refused = (error: unknown) =>
-  isChordError(error, "invalid") ||
-  isChordError(error, "forbidden") ||
-  (error instanceof PluginError && REFUSING_CODES.has(error.code));
 
 /** Tries after a lost answer, before giving up and saying why. */
 export const GIVE_UP = 6;
@@ -72,7 +64,7 @@ export function createStart(
         return { ok: true, conversationId: answer.conversationId } as const;
       } catch (error) {
         const code = error instanceof PluginError ? error.code : undefined;
-        if (refused(error))
+        if (refusedBy(error, REFUSING_CODES))
           return {
             ok: false,
             refused: true,

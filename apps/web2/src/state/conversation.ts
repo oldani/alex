@@ -534,11 +534,9 @@ export function createConversationState(options: {
       });
     },
     selectBranch: (branch: string) =>
-      run(() =>
-        branch === chat.branches()?.current
-          ? Promise.resolve()
-          : chat.select(branch),
-      ),
+      run(async () => {
+        if (branch !== chat.branches()?.current) await chat.select(branch);
+      }),
     rename: (title: string) => {
       const value = id();
       if (value) return run(() => data.conversations.rename(value, title));
