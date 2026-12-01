@@ -14,7 +14,7 @@ const treeStatus = {
 } as const;
 
 /** The project's files as Pierre's tree, with git status. */
-export function FilesTab() {
+export function FilesList() {
   const panel = useContext(PanelContext);
   const state = useContext(AppStateContext);
   const listing = createMemo(() => panel.query.files());

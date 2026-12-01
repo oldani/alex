@@ -46,7 +46,7 @@ export function useRowActions(): RowActions {
   };
 }
 
-export function ChangesTab() {
+export function ChangesList() {
   const panel = useContext(PanelContext);
   const state = useContext(AppStateContext);
   const actions = useRowActions();

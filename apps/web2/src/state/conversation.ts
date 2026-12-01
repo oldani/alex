@@ -433,6 +433,8 @@ export function createConversationState(options: {
     completions,
     comments,
     reviewRequest,
+    /** Its own folder, unwatched: what the top bar counts as its changes. */
+    folder,
     /** A search hit to show in the transcript. */
     hit: entry.hit,
     items,

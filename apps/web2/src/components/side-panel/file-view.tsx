@@ -15,7 +15,7 @@ export function FileView(props: { path: string }) {
   const side = createMemo(() => panel.query.read(props.path));
   const state = useContext(AppStateContext);
   const surface = createCommentSurface({
-    store: () => panel.comments,
+    store: panel.comments,
     place: () => ({
       path: props.path,
       view: "file",

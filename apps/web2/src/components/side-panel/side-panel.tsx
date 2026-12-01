@@ -1,27 +1,32 @@
 import { CircleDashed, X } from "@lucide/solid";
-import { createMemo, Match, Show, Switch, useContext } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, Match, Show, Switch, untrack, useContext } from "solid-js";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@/components/ui/segmented-control";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
-import type { Stage } from "@plugins/files/contract";
-import { targetKey, type CheckoutTarget } from "@/data/checkout";
+import type { CheckoutTarget } from "@/data/checkout";
 import { AppStateContext } from "@/state/app-state";
-import type { PanelTab } from "@/state/right-panel";
-import { ChangesTab } from "./changes-tab";
+import { createFolder, type Folder, type PanelView } from "@/state/folder";
+import type { FolderKind } from "@/state/right-panel";
+import { ChangesList } from "./changes-list";
 import { CommitView } from "./commit-view";
 import { DiffView } from "./diff-view";
-import { FilesTab } from "./files-tab";
+import { FilesList } from "./files-list";
 import { FileView } from "./file-view";
-import { createCache, PanelContext, type PanelView } from "./panel-context";
+import { PanelContext } from "./panel-context";
 
 /**
- * Files and changes. On `/` it previews the selected project's checkout; on `/c/:id` it shows the conversation's own
+ * The Files and Changes panels. On `/` they show the selected project's checkout; on `/c/:id` the conversation's own
  * folder, which may be a worktree: never the project's checkout in its place. A conversation still starting has no
- * folder yet, so it shows none: nothing is read or written until it exists.
+ * folder yet, so they show none: nothing is read or written until it exists.
  */
-export function SidePanel(props: {
+export function FolderPanels(props: {
+  kind: FolderKind;
   conversationId: string | undefined;
   starting?: boolean;
 }) {
@@ -45,10 +50,10 @@ export function SidePanel(props: {
   return (
     <Switch>
       <Match when={target()} keyed>
-        {(value) => <CheckoutPanel target={value} />}
+        {(value) => <FolderView target={value} kind={props.kind} />}
       </Match>
       <Match when={target() === null}>
-        <PanelHeader />
+        <PanelHeader kind={props.kind} />
         <EmptyState
           class="flex-1"
           icon={<CircleDashed />}
@@ -57,7 +62,7 @@ export function SidePanel(props: {
         />
       </Match>
       <Match when={props.starting}>
-        <PanelHeader />
+        <PanelHeader kind={props.kind} />
         <EmptyState
           class="flex-1"
           icon={<CircleDashed />}
@@ -66,35 +71,37 @@ export function SidePanel(props: {
         />
       </Match>
       <Match when={true}>
-        <PanelHeader />
+        <PanelHeader kind={props.kind} />
       </Match>
     </Switch>
   );
 }
 
-function PanelHeader(props: { tabs?: boolean; changes?: number }) {
-  const { panel: rightPanel } = useContext(AppStateContext);
+/** Files | Changes, which switches between the two panels, and Close. */
+function PanelHeader(props: { kind: FolderKind; changes?: number }) {
+  const state = useContext(AppStateContext);
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
-      <Show when={props.tabs}>
-        <TabsList
-          aria-label="Files and changes"
-          class="h-full items-stretch gap-4"
-        >
-          <TabsTab value="files">Files</TabsTab>
-          <TabsTab value="changes">
-            Changes
-            <Show when={props.changes}>
-              <Badge tone="attention">{props.changes}</Badge>
-            </Show>
-          </TabsTab>
-        </TabsList>
-      </Show>
+      <SegmentedControl
+        aria-label="Files and changes"
+        value={props.kind}
+        onValueChange={(value) => {
+          if (value) state.panel.show({ kind: value as FolderKind });
+        }}
+      >
+        <SegmentedControlItem value="files">Files</SegmentedControlItem>
+        <SegmentedControlItem value="changes" class="flex items-center gap-1.5">
+          Changes
+          <Show when={props.changes}>
+            <Badge tone="attention">{props.changes}</Badge>
+          </Show>
+        </SegmentedControlItem>
+      </SegmentedControl>
       <span class="flex-1" />
       <IconButton
         label="Close files and changes"
         size="sm"
-        onClick={() => rightPanel.close()}
+        onClick={() => state.panel.close()}
       >
         <X />
       </IconButton>
@@ -104,72 +111,64 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
 
 const REVEAL_FRESH_MS = 2000;
 
-function CheckoutPanel(props: { target: CheckoutTarget }) {
+/** One folder, held once for both panels: each keeps its own stack of views while the other is shown. */
+function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
   const state = useContext(AppStateContext);
-  const { panel: rightPanel } = state;
-  const files = state.data.checkout.useFiles(() => props.target);
-  const key = () => targetKey(props.target);
-  // A reveal for this folder (a comment opened from the composer) opens over the list; a stale one doesn't.
-  const stack = createViewStack<PanelView>(() => {
+  const folder = createFolder({
+    data: state.data,
+    // Keyed by its parent: a new target is a new folder.
+    target: untrack(() => props.target),
+    toast: (message) => state.toaster(message, { duration: 3000 }),
+    comments: () =>
+      "conversation" in props.target
+        ? state.conversation()?.comments
+        : state.memory.previews.of(props.target.project),
+  });
+  // A reveal for this folder (a comment opened from the composer) opens over its panel's list; a stale one doesn't.
+  const revealed = (kind: FolderKind) => () => {
     const reveal = state.panel.revealed();
     return reveal &&
-      reveal.key === key() &&
+      reveal.key === folder.key &&
+      (reveal.view.kind === "file") === (kind === "files") &&
       Date.now() - reveal.at < REVEAL_FRESH_MS
-      ? { view: reveal.view, opener: "[role=tab][aria-selected=true]" }
+      ? { view: reveal.view, opener: "[data-checked]" }
       : undefined;
-  });
-  const cached = createCache();
-  const at = (...parts: unknown[]) =>
-    [key(), files.revision() ?? 0, ...parts].join(":");
-  const panel = {
-    get key() {
-      return key();
-    },
-    files,
-    stack,
-    query: {
-      files: () => cached(at("files"), () => files.files()),
-      read: (path: string) => cached(at("read", path), () => files.read(path)),
-      diff: (input: { path: string; stage?: Stage; commit?: string }) =>
-        cached(
-          at("diff", input.path, input.stage ?? "", input.commit ?? ""),
-          () => files.diff(input),
-        ),
-      // A commit never changes: no revision in its key.
-      commit: (hash: string) =>
-        cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
-    },
-    toast: (message: string) => state.toaster(message, { duration: 3000 }),
-    get comments() {
-      return "conversation" in props.target
-        ? state.conversation()?.comments
-        : state.memory.previews.of(props.target.project);
-    },
   };
-  const changes = () => files.changes()?.length ?? 0;
+  const files = createViewStack<PanelView>(revealed("files"));
+  const changes = createViewStack<PanelView>(revealed("changes"));
+  const count = () => folder.files.changes()?.length ?? 0;
   return (
-    <PanelContext value={panel}>
+    <Switch>
+      <Match when={props.kind === "files"}>
+        <FolderPanel folder={folder} stack={files}>
+          <PanelHeader kind="files" changes={count()} />
+          <FilesList />
+        </FolderPanel>
+      </Match>
+      <Match when={props.kind === "changes"}>
+        <FolderPanel folder={folder} stack={changes}>
+          <PanelHeader kind="changes" changes={count()} />
+          <ChangesList />
+        </FolderPanel>
+      </Match>
+    </Switch>
+  );
+}
+
+/** A folder panel: its list (`children`), with its stack of file, diff and commit views over it. */
+function FolderPanel(props: {
+  folder: Folder;
+  stack: ReturnType<typeof createViewStack<PanelView>>;
+  children: JSX.Element;
+}) {
+  const state = useContext(AppStateContext);
+  return (
+    <PanelContext value={{ ...props.folder, stack: props.stack }}>
       <ViewStack
-        stack={stack}
+        stack={props.stack}
         class="flex-1"
-        root={
-          <Tabs
-            value={state.panel.tab()}
-            onValueChange={(value) => {
-              if (value) state.panel.setTab(value as PanelTab);
-            }}
-            class="flex min-h-0 flex-1 flex-col"
-          >
-            <PanelHeader tabs changes={changes()} />
-            <TabsPanel value="files" class="flex min-h-0 flex-1 flex-col">
-              <FilesTab />
-            </TabsPanel>
-            <TabsPanel value="changes" class="flex min-h-0 flex-1 flex-col">
-              <ChangesTab />
-            </TabsPanel>
-          </Tabs>
-        }
-        onClose={() => rightPanel.close()}
+        root={<div class="flex min-h-0 flex-1 flex-col">{props.children}</div>}
+        onClose={() => state.panel.close()}
         closeLabel="Close files and changes"
       >
         {(view) => (

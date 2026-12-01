@@ -42,7 +42,6 @@ export function NewConversation() {
       : "";
 
   const project = () => state.project();
-  const { panel: rightPanel } = useContext(AppStateContext);
   /** The previewed checkout's comments: the first message carries them. */
   const previews = createMemo(() => {
     const p = project();
@@ -106,7 +105,6 @@ export function NewConversation() {
                 const p = project();
                 if (!p) return;
                 state.panel.reveal(`project:${p.id}`, commentView(comment));
-                rightPanel.show({ kind: "files" });
               }}
               note={
                 draft.worktreeMode() &&

@@ -23,22 +23,24 @@ function setup(options: { phone?: boolean } = {}) {
 }
 
 describe("right panel", () => {
-  it("closes on the view it shows, and opens on files and changes next", () => {
+  it("opens again on the folder panel used last", () => {
     const { panel, open, setConversationId } = setup();
     setConversationId("c1");
-    panel.toggle({ kind: "activity" });
+    panel.show({ kind: "files" });
+    panel.show({ kind: "activity" });
     flush();
     expect(panel.showing("activity")).toBe(true);
-    panel.toggle({ kind: "activity" });
+    panel.close();
     flush();
     expect(open()).toBe(false);
     expect(panel.aside()).toEqual({ kind: "files" });
   });
 
-  it("shows only files and changes while the conversation is starting, or off its page", () => {
+  it("shows the folder panel used last while the conversation is starting, or off its page", () => {
     const { panel, setConversationId, setStarting } = setup();
     setConversationId("c1");
     setStarting(true);
+    panel.show({ kind: "files" });
     panel.show({ kind: "reviews" });
     flush();
     expect(panel.shownKind()).toBe("files");
@@ -59,7 +61,7 @@ describe("right panel", () => {
     setConversationId("c2");
     flush();
     expect(open()).toBe(false);
-    expect(panel.aside()).toEqual({ kind: "files" });
+    expect(panel.aside()).toEqual({ kind: "changes" });
   });
 
   it("puts a full-screen artifact over the page on a phone, closing the drawer", () => {

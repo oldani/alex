@@ -227,13 +227,10 @@ function ConversationPage() {
                     comments={conversation.tray()}
                     onRemove={(id) => conversation.comments.remove(id)}
                     onOpen={(comment) => {
-                      const id = conversation.id;
-                      if (!id) return;
                       state.panel.reveal(
-                        `conversation:${id}`,
+                        `conversation:${conversation.id}`,
                         commentView(comment),
                       );
-                      rightPanel.show({ kind: "files" });
                     }}
                   />
                 </>

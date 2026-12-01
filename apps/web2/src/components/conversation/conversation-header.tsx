@@ -2,6 +2,7 @@ import { GitBranch, ListTree, ScanSearch, Shapes } from "@lucide/solid";
 import { createSignal, Show, useContext } from "solid-js";
 import { Button, buttonClass } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { ToggleIconButton } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -168,45 +169,13 @@ export function ConversationHeader() {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
   const [renaming, setRenaming] = createSignal(false);
-  const { panel: rightPanel } = state;
   const branches = () => conversation.chat.branches()?.branches.length ?? 1;
-  const reviews = () => conversation.reviews()?.length ?? 0;
-  const artifacts = () =>
-    conversation.artifacts.list()?.filter((a) => !a.deleted).length ?? 0;
   return (
     <>
       <div class="flex min-w-0 flex-1 items-center gap-1">
         <Title editing={renaming()} onEditingChange={setRenaming} />
         <WorktreeChip />
       </div>
-      <Show when={conversation.review() === null}>
-        <span class="relative inline-flex">
-          <IconButton
-            label={reviews() ? `Reviews, ${reviews()}` : "Reviews"}
-            aria-pressed={rightPanel.showing("reviews") ? "true" : "false"}
-            class="aria-pressed:bg-accent aria-pressed:text-foreground"
-            onClick={() => rightPanel.toggle({ kind: "reviews" })}
-          >
-            <ScanSearch />
-          </IconButton>
-          <Show when={reviews()}>
-            <Count value={reviews()} />
-          </Show>
-        </span>
-      </Show>
-      <Show when={artifacts()}>
-        <span class="relative inline-flex">
-          <IconButton
-            label={`Artifacts, ${artifacts()}`}
-            aria-pressed={rightPanel.showing("artifacts") ? "true" : "false"}
-            class="aria-pressed:bg-accent aria-pressed:text-foreground"
-            onClick={() => rightPanel.toggle({ kind: "artifacts" })}
-          >
-            <Shapes />
-          </IconButton>
-          <Count value={artifacts()} />
-        </span>
-      </Show>
       <span class="relative inline-flex">
         <IconButton
           label={branches() >= 2 ? `Branches, ${branches()}` : "Branches"}
@@ -218,6 +187,42 @@ export function ConversationHeader() {
           <Count value={branches()} />
         </Show>
       </span>
+    </>
+  );
+}
+
+/** The conversation's views in the top bar's group of right-column toggles: Reviews and Artifacts. */
+export function ConversationToggles() {
+  const conversation = useContext(ConversationContext);
+  const reviews = () => conversation.reviews()?.length ?? 0;
+  const artifacts = () =>
+    conversation.artifacts.list()?.filter((a) => !a.deleted).length ?? 0;
+  return (
+    <>
+      <Show when={conversation.review() === null}>
+        <span class="relative inline-flex">
+          <ToggleIconButton
+            value="reviews"
+            label={reviews() ? `Reviews, ${reviews()}` : "Reviews"}
+          >
+            <ScanSearch />
+          </ToggleIconButton>
+          <Show when={reviews()}>
+            <Count value={reviews()} />
+          </Show>
+        </span>
+      </Show>
+      <Show when={artifacts()}>
+        <span class="relative inline-flex">
+          <ToggleIconButton
+            value="artifacts"
+            label={`Artifacts, ${artifacts()}`}
+          >
+            <Shapes />
+          </ToggleIconButton>
+          <Count value={artifacts()} />
+        </span>
+      </Show>
     </>
   );
 }

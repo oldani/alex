@@ -55,7 +55,7 @@ loopback unless a relay vouches for them.
 
 Rules that are easy to break:
 
-- Files and changes reads one folder, named by an explicit target: the
+- Files and Changes read one folder, named by an explicit target: the
   selected project's checkout on `/` (`ProjectFiles`), and the conversation's
   own folder on `/c/:id` (`ConversationFiles`), which may be a worktree. Never
   show or write the project's checkout in a conversation's place. Holding
@@ -108,13 +108,18 @@ Rules that are easy to break:
 - Each tool call is one line. Pressing it opens **Activity** in the right
   column on that call, with everything about it; Back lists every call of
   the conversation.
-- The right column shows one view at a time: Files and changes, Activity,
-  Reviews or Artifacts. The top bar has separate Files and Changes icon
-  buttons (top right), each opening its tab from any view or closing the
-  column when that tab is already shown. The Changes button carries the
-  change count on desktop and phones. Reviews and Artifacts toggle the same way, and
-  each button shows as pressed while its view is open. Closing the column, from any
-  view, makes Files and changes the view it opens on next.
+- The right column shows one view at a time: Files, Changes, Activity,
+  Reviews or Artifacts. Files and Changes are two panels over one folder,
+  held once for both (`state/folder.ts`), and each keeps its own stack of
+  file, diff and commit views while the other is shown. Their header
+  switches between them (Files | Changes) and closes the column.
+- The top bar's right-column buttons are one ui-sdk toggle group (Reviews
+  and Artifacts in a conversation, then Files and Changes): pressing one
+  opens its view from any other, and pressing the pressed one closes the
+  column. The Changes button counts the shown folder's changes (the
+  conversation's own folder on its page) on desktop and phones. Closing the
+  column, from any view, makes the folder panel used last the view it opens
+  on next.
 - Enter sends, or steers a running turn; Alt+Enter queues a follow-up.
   Press Esc in the composer to stop the run and put unsent and queued
   messages back in the composer. Queued messages show above the composer

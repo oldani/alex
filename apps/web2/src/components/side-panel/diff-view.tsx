@@ -67,7 +67,7 @@ export function DiffView(props: {
   });
   const state = useContext(AppStateContext);
   const surface = createCommentSurface({
-    store: () => panel.comments,
+    store: panel.comments,
     place: () => ({
       path: props.path,
       view: "diff",
