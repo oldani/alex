@@ -1,9 +1,12 @@
-import { createContext, createMemo, createSignal } from "solid-js";
+import { createContext, createMemo, createSignal, untrack } from "solid-js";
 import type { ComposerApi } from "@/components/composer/composer";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import { createClock } from "@/lib/time";
-import { createConversationMemory } from "./conversation";
+import {
+  createConversationMemory,
+  createConversationState,
+} from "./conversation";
 import { createDialogs } from "./dialogs";
 import { createLayout } from "./layout";
 import { createNewConversationDraft } from "./new-conversation-draft";
@@ -43,6 +46,18 @@ export function createAppState(
   );
   /** The routed conversation, while this page is still creating it. */
   const starting = () => draft.starting(conversationId());
+  /**
+   * The routed conversation's state, once it exists: made anew for each conversation, and disposed with every hold
+   * and late callback when the owner leaves it. A conversation still starting has none: it has no worker to hold yet.
+   */
+  const conversation = createMemo(() => {
+    const id = conversationId();
+    if (!id || draft.starting(id)) return undefined;
+    // Built untracked: only the routed ID and its start make a new one, never what its state reads.
+    return untrack(() =>
+      createConversationState({ data, memory, toaster, id }),
+    );
+  });
   const ui = createUiMemory();
   const composer = createRegistry<ComposerApi>();
   const projectPicker = createRegistry<(event?: Event) => void>();
@@ -63,6 +78,7 @@ export function createAppState(
     checkout: choice.checkout,
     draft,
     route: { conversationId, starting },
+    conversation,
     layout,
     panel: createRightPanel({
       layout,

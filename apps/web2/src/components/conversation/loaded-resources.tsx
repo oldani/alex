@@ -49,12 +49,9 @@ function List(props: { label: string; items: readonly string[] }) {
 export function LoadedResources() {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
-  const resources = createMemo(() => {
-    const id = conversation.id();
-    return id
-      ? state.data.resources.list({ conversation: id })
-      : Promise.resolve(undefined);
-  });
+  const resources = createMemo(() =>
+    state.data.resources.list({ conversation: conversation.id }),
+  );
   return (
     <Errored fallback={() => null}>
       <Loading fallback={null}>

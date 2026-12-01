@@ -136,7 +136,7 @@ export function ArtifactCard(props: { artifact: ArtifactRef }) {
           >
             <Maximize2 />
           </IconButton>
-          <Show when={props.artifact.kind === "html" && conversation.id()}>
+          <Show when={props.artifact.kind === "html" && conversation.id}>
             {(id) => (
               <Tooltip type="label">
                 <TooltipTrigger
@@ -189,7 +189,7 @@ export function ArtifactCard(props: { artifact: ArtifactRef }) {
           }
         >
           <Show
-            when={view.seen() && conversation.id()}
+            when={view.seen() && conversation.id}
             fallback={<div aria-hidden="true" class="h-30" />}
           >
             {(id) => (

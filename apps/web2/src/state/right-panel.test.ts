@@ -1,4 +1,4 @@
-import { createRoot, createSignal, flush } from "solid-js";
+import { createMemo, createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { createRightPanel } from "./right-panel";
 
@@ -7,7 +7,7 @@ function setup(options: { phone?: boolean } = {}) {
     const [open, setOpen] = createSignal(false);
     const [conversationId, setConversationId] = createSignal<string>();
     const [starting, setStarting] = createSignal(false);
-    const [phone] = createSignal(!!options.phone);
+    const phone = createMemo(() => !!options.phone);
     const panel = createRightPanel({
       layout: {
         isPhone: phone,
@@ -48,6 +48,18 @@ describe("right panel", () => {
     setConversationId(undefined);
     flush();
     expect(panel.shownKind()).toBe("files");
+  });
+
+  it("closes Activity when the owner switches conversations", () => {
+    const { panel, open, setConversationId } = setup();
+    setConversationId("c1");
+    flush();
+    panel.show({ kind: "activity", call: "t1" });
+    flush();
+    setConversationId("c2");
+    flush();
+    expect(open()).toBe(false);
+    expect(panel.aside()).toEqual({ kind: "files" });
   });
 
   it("puts a full-screen artifact over the page on a phone, closing the drawer", () => {

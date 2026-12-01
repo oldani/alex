@@ -236,7 +236,7 @@ function Viewer(props: {
                 <Minimize2 />
               </Show>
             </IconButton>
-            <Show when={artifact()?.kind === "html" && conversation.id()}>
+            <Show when={artifact()?.kind === "html" && conversation.id}>
               {(id) => (
                 <a
                   href={frameUrl(id(), props.id, version() ?? 1)}
@@ -265,7 +265,7 @@ function Viewer(props: {
         >
           {(shown) => (
             <Show
-              when={artifact()?.kind === "html" && conversation.id()}
+              when={artifact()?.kind === "html" && conversation.id}
               fallback={
                 <div
                   data-view-scroll=""

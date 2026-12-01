@@ -1,5 +1,4 @@
 import type { AppState } from "./app-state";
-import type { ConversationState } from "./conversation";
 
 /** One thing the owner can do from anywhere: by its keys, or from the command palette. */
 export type AppCommand = {
@@ -22,12 +21,13 @@ export type AppCommand = {
  */
 export function createCommands(options: {
   state: AppState;
-  conversation: ConversationState;
   /** The conversation on screen, or `undefined` on `/`. */
   open: () => string | undefined;
   go: (path: string) => void;
 }): AppCommand[] {
-  const { state, conversation, open, go } = options;
+  const { state, open, go } = options;
+  /** The open conversation's state, once it exists. */
+  const conversation = state.conversation;
   const inConversation = () => open() !== undefined;
   const rows = () => [
     ...state.groups().attention,
@@ -104,15 +104,18 @@ export function createCommands(options: {
       "stop",
       "Stop the run",
       null,
-      () => void conversation.stop(),
-      () => inConversation() && conversation.running(),
+      () => void conversation()?.stop(),
+      () => !!conversation()?.running(),
     ),
     command(
       "settle",
       "Settle or reopen the conversation",
       "mod+shift+enter",
-      () => void conversation.setSettled(!conversation.settled()),
-      () => inConversation() && !conversation.running(),
+      () => {
+        const open = conversation();
+        if (open) void open.setSettled(!open.settled());
+      },
+      () => conversation()?.running() === false,
     ),
     command(
       "branches",
@@ -126,7 +129,7 @@ export function createCommands(options: {
       "Reviews",
       null,
       () => state.panel.show({ kind: "reviews" }),
-      () => inConversation() && conversation.review() === null,
+      () => conversation()?.review() === null,
     ),
     command("files", "Files and changes", null, () =>
       state.panel.show({ kind: "files" }),

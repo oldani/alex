@@ -277,16 +277,15 @@ export function Transcript() {
   });
   createEffect(
     () => ({
-      id: conversation.id(),
       newest: conversation.chat.view()?.newest,
       read: conversation.readThrough(),
       end: atEnd(),
       shown: visible(),
     }),
-    ({ id, newest, read, end, shown }) => {
-      if (!id || newest === undefined || !end || !shown) return;
+    ({ newest, read, end, shown }) => {
+      if (newest === undefined || !end || !shown) return;
       if (read === undefined || read < newest)
-        queueMicrotask(() => void conversation.markRead(id, newest));
+        queueMicrotask(() => void conversation.markRead(newest));
     },
   );
   const state = useContext(AppStateContext);
@@ -301,7 +300,7 @@ export function Transcript() {
       const hit = state.search.hit();
       return {
         hit:
-          hit && hit.conversation === conversation.id()
+          hit && hit.conversation === conversation.id
             ? { branch: hit.branch, entry: hit.entry, key: hit }
             : undefined,
         view: conversation.chat.view(),

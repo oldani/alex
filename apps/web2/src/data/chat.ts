@@ -35,21 +35,17 @@ const INVALID = "Alex sent a conversation this page can't read. Reload it.";
 
 export function chordChat(chord: Chord) {
   return {
-    /** Holds conversation `id()` while it is defined. Call it in a component. */
-    useConversation(id: () => string | undefined) {
-      const chat = contract(chord, Chat, () => {
-        const value = id();
-        return value ? { conversation: value } : undefined;
-      });
+    /** Holds conversation `id` for the caller's lifetime. Call it in a component or a conversation's state. */
+    useConversation(id: string) {
+      const chat = contract(chord, Chat, () => ({ conversation: id }));
       const ref = () => {
         const held = chat.ref();
         return held && owner(held);
       };
       const branches = createLive(() => ref()?.branches);
       const transcript = contract(chord, Transcript, () => {
-        const conversation = id();
         const branch = branches()?.current;
-        return conversation && branch ? { conversation, branch } : undefined;
+        return branch ? { conversation: id, branch } : undefined;
       });
       const branchRef = () => {
         const held = transcript.ref();
@@ -82,48 +78,39 @@ export function chordChat(chord: Chord) {
         return new ConversationTranscript(load);
       });
       const raw = createLive(() => branchRef()?.view);
-      const [shown, setShown] = createSignal<
-        { conversation: string; view: BranchView } | undefined
-      >(undefined, { ownedWrite: true });
+      /** The branch shown. During a switch it stays the previous one until the new one has a first view. */
+      const [view, setView] = createSignal<BranchView | undefined>(undefined, {
+        ownedWrite: true,
+      });
       const [failure, setFailure] = createSignal("", { ownedWrite: true });
       const publish = (
-        conversation: string,
         held: ConversationTranscript,
         merged: ReturnType<ConversationTranscript["merge"]>,
       ) =>
-        setShown({
-          conversation,
-          view: {
-            branch: merged.conversation.id,
-            items: merged.items as BranchView["items"],
-            docs: merged.docs as BranchView["docs"],
-            newest: held.newest,
-          },
+        setView({
+          branch: merged.conversation.id,
+          items: merged.items as BranchView["items"],
+          docs: merged.docs as BranchView["docs"],
+          newest: held.newest,
         });
       createEffect(
-        () => ({ view: raw(), held: cache(), conversation: id() }),
-        ({ view, held, conversation }) => {
-          if (!view || !held || !conversation) return;
+        () => ({ view: raw(), held: cache() }),
+        ({ view, held }) => {
+          if (!view || !held) return;
           if (!viewValidator.check(view)) return void setFailure(INVALID);
           setFailure("");
-          publish(conversation, held, held.merge(view as ConversationView));
+          publish(held, held.merge(view as ConversationView));
         },
       );
-      /** The branch shown. During a switch it stays the previous one until the new one has a first view. */
-      const view = (): BranchView | undefined => {
-        const value = shown();
-        return value && value.conversation === id() ? value.view : undefined;
-      };
       const page = async (
         read: (
           held: ConversationTranscript,
         ) => ReturnType<ConversationTranscript["loadEarlier"]>,
       ) => {
         const held = cache();
-        const conversation = id();
-        if (!held || !conversation) return;
+        if (!held) return;
         const merged = await read(held);
-        if (cache() === held) publish(conversation, held, merged);
+        if (cache() === held) publish(held, merged);
       };
       const call = async () => owner(await ready(chat.ref));
       /** Entries loaded on each side of a search hit. */
@@ -131,8 +118,7 @@ export function chordChat(chord: Chord) {
       const loadAround = async (entry: number) => {
         const held = cache();
         const ref = branchRef();
-        const conversation = id();
-        if (!held || !ref || !conversation) return;
+        if (!held || !ref) return;
         const [earlier, later] = await Promise.all([
           ref.entries(
             { max: String(entry), order: "descending", limit: AROUND },
@@ -147,12 +133,7 @@ export function chordChat(chord: Chord) {
           throw new Error(INVALID);
         // The newest view of the same hold, read now: what arrived while this loaded (a run, the queue) stays.
         const latest = raw();
-        if (
-          cache() !== held ||
-          id() !== conversation ||
-          !viewValidator.check(latest)
-        )
-          return;
+        if (cache() !== held || !viewValidator.check(latest)) return;
         const view = latest as ConversationView;
         const entries = [...[...earlier.items].reverse(), ...later.items];
         const oldest = entries[0];
@@ -165,7 +146,7 @@ export function chordChat(chord: Chord) {
             ...(earlier.next ? { before: (oldest.id - 1) as never } : {}),
           });
         }
-        publish(conversation, held, held.merge(view));
+        publish(held, held.merge(view));
       };
       return {
         /** `failed` and `ended` say why in `error`. */
@@ -180,7 +161,7 @@ export function chordChat(chord: Chord) {
         draft: createLive(() => ref()?.draft),
         comments: createLive(() => ref()?.comments),
         branches,
-        view,
+        view: view as () => BranchView | undefined,
         /** A switch underway: the branch that becomes current, and why it can't load yet. */
         switching: () => {
           const next = branches()?.current;

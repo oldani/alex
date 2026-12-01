@@ -1,4 +1,4 @@
-import { createStore } from "solid-js";
+import { createEffect, createStore } from "solid-js";
 import type { PanelView } from "@/components/side-panel/panel-context";
 import type { Layout } from "./layout";
 import type { ReviewRequest } from "./review-form";
@@ -26,7 +26,7 @@ export type Aside =
 /**
  * What the right column shows, and opening and closing it. A conversation's views show only on its page, once it
  * exists; elsewhere the column shows files and changes. Closing the column makes files and changes the view it opens
- * on next.
+ * on next. Switching conversations closes Activity.
  */
 export function createRightPanel(options: {
   layout: Pick<
@@ -55,6 +55,13 @@ export function createRightPanel(options: {
     layout.closePanel();
     setAside({ kind: "files" });
   };
+  // Activity belongs to the conversation it was opened in: switching closes it.
+  let routed: string | undefined | null = null;
+  createEffect(route.conversationId, (id) => {
+    if (routed !== null && id !== routed && panel.aside.kind === "activity")
+      close();
+    routed = id;
+  });
   const show = (aside: Aside) => {
     setAside(aside);
     // Full screen on a phone covers the page instead of the drawer; on desktop it's the right column, restyled.

@@ -16,6 +16,7 @@ import { parseReviewArgs, reviewCommand } from "@/state/review-form";
 import { CommentTray } from "@/components/composer/comment-tray";
 import { commentView } from "@/state/comments";
 import { UserMessage } from "./messages";
+import { ConversationScope } from "./conversation-scope";
 import { Transcript } from "./transcript";
 
 function Queue() {
@@ -113,16 +114,30 @@ function Starting(props: { content: UserContent }) {
   );
 }
 
-/** `/c/:id`: the transcript and its composer. */
+/** `/c/:id`: the conversation, or its first message while this page starts it. */
 export function ConversationView() {
+  const state = useContext(AppStateContext);
+  const params = useParams<{ id: string }>();
+  return (
+    <Show
+      when={state.draft.starting(params.id)}
+      fallback={
+        <ConversationScope>
+          <ConversationPage />
+        </ConversationScope>
+      }
+    >
+      {(sent) => <Starting content={sent().input.content} />}
+    </Show>
+  );
+}
+
+/** The transcript and its composer. */
+function ConversationPage() {
   const state = useContext(AppStateContext);
   const { panel: rightPanel } = state;
   const conversation = useContext(ConversationContext);
   const chat = conversation.chat;
-  const params = useParams<{ id: string }>();
-  const starting = () => {
-    return state.draft.starting(params.id);
-  };
   // `/tree` opens the branch picker; `/review` opens a new review in the right column, filled in from its
   // arguments. In a review conversation `/review` is plain text.
   const runCommand = (name: string, args: string) => {
@@ -131,7 +146,7 @@ export function ConversationView() {
       return true;
     }
     if (name !== "review" || conversation.review() !== null) return false;
-    const source = conversation.id();
+    const source = conversation.id;
     if (source)
       rightPanel.show({
         kind: "reviews",
@@ -145,9 +160,6 @@ export function ConversationView() {
   };
   return (
     <Switch>
-      <Match when={starting()}>
-        {(sent) => <Starting content={sent().input.content} />}
-      </Match>
       <Match when={conversation.row() === null || chat.status() === "ended"}>
         <EmptyState
           class="flex-1"
@@ -223,7 +235,7 @@ export function ConversationView() {
                     comments={conversation.tray()}
                     onRemove={(id) => conversation.comments.remove(id)}
                     onOpen={(comment) => {
-                      const id = conversation.id();
+                      const id = conversation.id;
                       if (!id) return;
                       state.panel.reveal(
                         `conversation:${id}`,

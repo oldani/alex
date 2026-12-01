@@ -1,6 +1,7 @@
-import { createEffect, Match, Switch, useContext } from "solid-js";
+import { Match, Switch, useContext } from "solid-js";
 import { ActivityPanel } from "@/components/activity/activity-panel";
 import { ArtifactsPanel } from "@/components/artifacts/artifacts-panel";
+import { ConversationScope } from "@/components/conversation/conversation-scope";
 import { ReviewsPanel } from "@/components/reviews/reviews-panel";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import { AppStateContext } from "@/state/app-state";
@@ -22,15 +23,6 @@ export function RightPanel(props: {
     const value = aside();
     return value?.kind === "activity" ? value.call : undefined;
   };
-  // A call belongs to the conversation it was opened in: elsewhere, close the panel.
-  let routed = props.conversationId;
-  createEffect(
-    () => props.conversationId,
-    (id) => {
-      if (id !== routed && activityCall()) state.panel.close();
-      routed = id;
-    },
-  );
   const reviews = () => {
     const value = aside();
     return value?.kind === "reviews" ? value : undefined;
@@ -56,17 +48,23 @@ export function RightPanel(props: {
       }
     >
       <Match when={aside()?.kind === "activity"}>
-        <ActivityPanel call={activityCall()} />
+        <ConversationScope>
+          <ActivityPanel call={activityCall()} />
+        </ConversationScope>
       </Match>
       <Match when={reviews()}>
-        <ReviewsPanel request={request()} />
+        <ConversationScope>
+          <ReviewsPanel request={request()} />
+        </ConversationScope>
       </Match>
       <Match when={artifact()}>
-        <ArtifactsPanel
-          id={artifact()?.id}
-          version={artifact()?.version}
-          full={!!artifact()?.full}
-        />
+        <ConversationScope>
+          <ArtifactsPanel
+            id={artifact()?.id}
+            version={artifact()?.version}
+            full={!!artifact()?.full}
+          />
+        </ConversationScope>
       </Match>
     </Switch>
   );

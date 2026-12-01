@@ -72,10 +72,10 @@ export function createReviewForm(
   const data = state.data;
   const navigate = useNavigate();
   // Watched while the panel is open: edits outside the agent's tool rounds count as uncommitted.
-  const files = data.checkout.useFiles(() => {
-    const id = conversation.id();
-    return id ? { conversation: id, watch: true } : undefined;
-  });
+  const files = data.checkout.useFiles(() => ({
+    conversation: conversation.id,
+    watch: true,
+  }));
   const [form, setForm] = createStore(
     (draft: {
       chosen: TargetInput | undefined;
@@ -168,7 +168,7 @@ export function createReviewForm(
   const [pending, setPending] = createOptimistic(false);
   const start = action(function* () {
     const chosen = target();
-    const parent = conversation.id();
+    const parent = conversation.id;
     const want = wanted();
     if (!chosen || !parent || pending()) return;
     if (!want || !model()) {

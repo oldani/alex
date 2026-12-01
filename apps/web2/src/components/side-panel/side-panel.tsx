@@ -9,7 +9,6 @@ import type { Stage } from "@plugins/files/contract";
 import { targetKey, type CheckoutTarget } from "@/data/checkout";
 import { AppStateContext } from "@/state/app-state";
 import type { PanelTab } from "@/state/right-panel";
-import { ConversationContext } from "@/state/conversation";
 import { ChangesTab } from "./changes-tab";
 import { CommitView } from "./commit-view";
 import { DiffView } from "./diff-view";
@@ -107,7 +106,6 @@ const REVEAL_FRESH_MS = 2000;
 
 function CheckoutPanel(props: { target: CheckoutTarget }) {
   const state = useContext(AppStateContext);
-  const conversation = useContext(ConversationContext);
   const { panel: rightPanel } = state;
   const files = state.data.checkout.useFiles(() => props.target);
   const key = () => targetKey(props.target);
@@ -144,7 +142,7 @@ function CheckoutPanel(props: { target: CheckoutTarget }) {
     toast: (message: string) => state.toaster(message, { duration: 3000 }),
     get comments() {
       return "conversation" in props.target
-        ? conversation.comments
+        ? state.conversation()?.comments
         : state.memory.previews.of(props.target.project);
     },
   };

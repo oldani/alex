@@ -71,9 +71,17 @@ Rules that are easy to break:
   `draft`), each owning its own store and changing only through its named
   operations. `AppState` puts them together and shares them through one
   context; there is no shared raw setter.
-- The layout holds `Chat` for the conversation on `/c/:id` only, once, and
-  shares it through `ConversationContext`: the transcript and the right
-  column read the same hold. A draft never holds it.
+- `AppState` makes one state for the conversation on `/c/:id`
+  (`createConversationState`), holding `Chat` once, and makes it anew when
+  the owner switches: the old one is disposed with its holds and late
+  callbacks. `ConversationScope` provides it through `ConversationContext`
+  around only the parts of the page that belong to it (the page, its
+  header, Activity, Reviews, Artifacts, the branch dialog), which render
+  anew on a switch. A draft, or a conversation still starting, has none.
+- What must outlast a visit lives in page memory per conversation
+  (`memory.conversation(id)`): the composer text and its draft sync, the
+  outbox, and the last error, so a refusal that lands after a switch shows
+  when the owner comes back.
 - Messages go through the conversation's outbox (`state/outbox.ts`), kept
   for the page's life per conversation: they show at once, go out in order
   whenever the conversation is connected, and a lost answer is sent again

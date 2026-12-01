@@ -45,34 +45,45 @@ const SAVE_AFTER_MS = 500;
 /** How long a model choice stays shown waiting for the conversation's own meta to echo it. */
 const ECHO_MS = 5000;
 
-/** Each conversation's composer text and its sync with the server's draft, kept for the page's life. */
-type Composed = {
+/**
+ * One conversation's page memory, kept while the owner is elsewhere: its composer text and that text's sync with the
+ * server's draft, its unsent messages, and the last error, which may arrive after the owner left.
+ */
+export type Remembered = {
   text: () => string;
   set(value: string | ((typed: string) => string)): void;
   /** The text as last set, read where tracking it would loop (adopting a server draft). */
   current(): string;
   /** The newest server revision seen or written, and the text last saved or adopted: typing differs from it. */
   sync: { acknowledged: number; base: string };
+  outbox: Outbox;
+  error: () => string;
+  setError(text: string): void;
 };
 
-function composedText(): Composed {
-  const [text, setText] = createRoot(() =>
-    createSignal("", { ownedWrite: true }),
-  );
-  // Signal reads lag writes until the next flush: this copy is always the latest.
-  let current = "";
-  return {
-    text,
-    set(value) {
-      current = typeof value === "function" ? value(current) : value;
-      setText(current);
-    },
-    current: () => current,
-    sync: { acknowledged: 0, base: "" },
-  };
+function remembered(): Remembered {
+  // Its own root: it outlives the conversation's state, which comes and goes as the owner switches.
+  return createRoot((): Remembered => {
+    const [text, setText] = createSignal("", { ownedWrite: true });
+    const [error, setError] = createSignal("", { ownedWrite: true });
+    // Signal reads lag writes until the next flush: this copy is always the latest.
+    let current = "";
+    return {
+      text,
+      set(value) {
+        current = typeof value === "function" ? value(current) : value;
+        setText(current);
+      },
+      current: () => current,
+      sync: { acknowledged: 0, base: "" },
+      outbox: createOutbox(),
+      error,
+      setError: (value: string) => void setError(value),
+    };
+  });
 }
 
-/** What lives in page memory per conversation: unsent messages and the composer text. */
+/** What lives in page memory: each conversation's, and what a project preview or the last review leaves. */
 export function createConversationMemory() {
   /** The model of the last review this page started: the next one starts with it. */
   const [lastReviewModel, setLastReviewModel] = createRoot(() =>
@@ -80,24 +91,16 @@ export function createConversationMemory() {
       { model: ModelSelection; thinking: ThinkingLevel } | undefined
     >(undefined, { ownedWrite: true }),
   );
-  const outboxes = new Map<string, Outbox>();
   const previews = createPreviewComments();
-  const composed = new Map<string, Composed>();
+  const conversations = new Map<string, Remembered>();
   return {
     /** Comments on a project's checkout, before a conversation starts there. */
     previews,
     lastReviewModel,
     setLastReviewModel,
-    outbox(id: string) {
-      let outbox = outboxes.get(id);
-      // Their own roots: they outlive whichever computation asked first.
-      if (!outbox)
-        outboxes.set(id, (outbox = createRoot(() => createOutbox())));
-      return outbox;
-    },
-    composed(id: string) {
-      let entry = composed.get(id);
-      if (!entry) composed.set(id, (entry = composedText()));
+    conversation(id: string) {
+      let entry = conversations.get(id);
+      if (!entry) conversations.set(id, (entry = remembered()));
       return entry;
     },
   };
@@ -110,10 +113,10 @@ export const restoreText = (restored: readonly string[], typed: string) =>
 
 /** What a server draft revision does to the composer: adopt it, unless the composer has unsaved edits. */
 export function receiveDraft(
-  sync: Composed["sync"],
+  sync: Remembered["sync"],
   server: ChatDraft,
   composer: string,
-): { sync: Composed["sync"]; adopt?: string } {
+): { sync: Remembered["sync"]; adopt?: string } {
   if (server.updatedAt <= sync.acknowledged) return { sync };
   if (composer !== sync.base && composer !== server.text)
     return { sync: { ...sync, acknowledged: server.updatedAt } };
@@ -125,91 +128,65 @@ export function receiveDraft(
 
 export type SendMode = "steer" | "followUp";
 
-/** The open conversation on `/c/:id`: its worker state, transcript rows, composer and commands. */
+/**
+ * The open conversation on `/c/:id`: its worker state, transcript rows, composer and commands. It lives as long as the
+ * owner stays on it: switching disposes it with every hold and late callback, and makes the next one. What must
+ * outlast a visit (unsent messages, the composer, the last error) lives in `memory`.
+ */
 export function createConversationState(options: {
   data: AppData;
   memory: ConversationMemory;
   toaster: Toaster;
-  id: () => string | undefined;
+  id: string;
 }) {
   const { data, memory, toaster, id } = options;
+  const held = () => id;
   const chat = data.chat.useConversation(id);
-  const row = data.conversations.useRow(id);
-  const artifacts = data.artifacts.useArtifacts(id);
+  const row = data.conversations.useRow(held);
+  const artifacts = data.artifacts.useArtifacts(held);
   /** The review this conversation is, if it is one. */
-  const review = data.reviews.useReview(id);
-  const reviews = data.reviews.useReviews(id);
+  const review = data.reviews.useReview(held);
+  const reviews = data.reviews.useReviews(held);
   const comments = createConversationComments(chat);
   /** The conversation's own folder, unwatched: comments are checked against it before they're sent. */
-  const folder = data.checkout.useFiles(() => {
-    const value = id();
-    return value ? { conversation: value, watch: false } : undefined;
-  });
-  const completions = createCompletions(data, () => {
-    const value = id();
-    return value ? { conversation: value } : undefined;
-  });
-  // An error belongs to the conversation it happened in: another one's late refusal never shows here.
-  const [failure, setFailure] = createSignal<
-    { conversation: string; text: string } | undefined
-  >(undefined, { ownedWrite: true });
-  const error = () => {
-    const value = failure();
-    return value && value.conversation === id() ? value.text : "";
-  };
-  const failIn = (conversation: string | undefined, text: string) =>
-    setFailure(conversation ? { conversation, text } : undefined);
-
-  const outbox = createMemo(() => {
-    const value = id();
-    return value ? memory.outbox(value) : undefined;
-  });
-  const composed = createMemo(() => {
-    const value = id();
-    return value ? memory.composed(value) : undefined;
-  });
-  const text = () => composed()?.text() ?? "";
-  const setText = (value: string) => composed()?.set(value);
+  const folder = data.checkout.useFiles(() => ({
+    conversation: id,
+    watch: false,
+  }));
+  const completions = createCompletions(data, () => ({ conversation: id }));
+  const entry = memory.conversation(id);
+  const outbox = entry.outbox;
 
   const live = () =>
     chat.status() === "live" && data.connection().kind === "connected";
-  createEffect(
-    () => ({
-      box: outbox(),
-      entry: composed(),
-      conversation: id(),
-      on: live(),
-    }),
-    ({ box, entry, conversation, on }) => {
-      if (!box || !entry) return;
-      box.connect(
-        on
-          ? {
-              send: (message) =>
-                chat.send({
-                  content: message.text,
-                  requestId: message.id,
-                  whenBusy: message.whenBusy,
-                  ...(message.typed === undefined
-                    ? {}
-                    : { typed: message.typed }),
-                  ...(message.comments
-                    ? { comments: message.comments.map((c) => ({ ...c })) }
-                    : {}),
-                }),
-              // Back into the composer that sent it, wherever the owner is now.
-              restore: (message, reason) => {
-                entry.set((typed) =>
-                  restoreText([message.typed ?? message.text], typed),
-                );
-                failIn(conversation, errorText(reason));
-              },
-            }
-          : undefined,
-      );
-      return () => box.connect(undefined);
-    },
-  );
+  createEffect(live, (on) => {
+    outbox.connect(
+      on
+        ? {
+            send: (message) =>
+              chat.send({
+                content: message.text,
+                requestId: message.id,
+                whenBusy: message.whenBusy,
+                ...(message.typed === undefined
+                  ? {}
+                  : { typed: message.typed }),
+                ...(message.comments
+                  ? { comments: message.comments.map((c) => ({ ...c })) }
+                  : {}),
+              }),
+            // Back into the composer that sent it, wherever the owner is now.
+            restore: (message, reason) => {
+              entry.set((typed) =>
+                restoreText([message.typed ?? message.text], typed),
+              );
+              entry.setError(errorText(reason));
+            },
+          }
+        : undefined,
+    );
+    return () => outbox.connect(undefined);
+  });
 
   const shown = createMemo(() => {
     const view = chat.view();
@@ -224,7 +201,7 @@ export function createConversationState(options: {
       shown().queued.has(message.sent.submissionId));
   const running = createMemo(() => isBusy(chat.view()));
   const pending = createMemo(() =>
-    (outbox()?.messages() ?? []).filter((m) => !shownByServer(m)),
+    outbox.messages().filter((m) => !shownByServer(m)),
   );
   const items = createMemo((): RenderItem[] =>
     withBranchPoints([
@@ -257,19 +234,16 @@ export function createConversationState(options: {
   });
 
   // The composer and the server's draft: another device's typing fills the composer unless it has unsaved edits.
+  createEffect(chat.draft, (server) => {
+    if (!server) return;
+    const result = receiveDraft(entry.sync, server, entry.current());
+    entry.sync = result.sync;
+    if (result.adopt !== undefined) entry.set(result.adopt);
+  });
   createEffect(
-    () => ({ entry: composed(), server: chat.draft() }),
-    ({ entry, server }) => {
-      if (!entry || !server) return;
-      const result = receiveDraft(entry.sync, server, entry.current());
-      entry.sync = result.sync;
-      if (result.adopt !== undefined) entry.set(result.adopt);
-    },
-  );
-  createEffect(
-    () => ({ entry: composed(), value: text(), on: live() }),
-    ({ entry, value, on }) => {
-      if (!entry || !on || value === entry.sync.base) return;
+    () => ({ value: entry.text(), on: live() }),
+    ({ value, on }) => {
+      if (!on || value === entry.sync.base) return;
       const timer = setTimeout(() => {
         entry.sync = { ...entry.sync, base: value };
         // A lost save is retried by the next keystroke; the text stays here either way.
@@ -280,16 +254,13 @@ export function createConversationState(options: {
   );
 
   const [chosen, setChosen] = createOptimistic<
-    | { conversation: string; model: ModelSelection; thinking: ThinkingLevel }
-    | undefined
+    { model: ModelSelection; thinking: ThinkingLevel } | undefined
   >(undefined);
   const configure = action(function* (
     model: ModelSelection,
     thinking: ThinkingLevel,
   ) {
-    const conversation = id();
-    if (!conversation) return;
-    setChosen({ conversation, model, thinking });
+    setChosen({ model, thinking });
     try {
       const meta: ChatMeta = yield chat.configure({ model, thinking });
       const said = (value: ChatMeta | undefined) =>
@@ -299,7 +270,7 @@ export function createConversationState(options: {
         value.thinking === thinking;
       // The answer says the change landed; keep showing it until the watched meta says so too, briefly.
       if (said(meta))
-        yield until(() => id() !== conversation || said(chat.meta()), {
+        yield until(() => said(chat.meta()), {
           timeout: ECHO_MS,
         }).catch(() => {});
     } catch (reason) {
@@ -310,7 +281,7 @@ export function createConversationState(options: {
   });
   const requested = () => {
     const pick = chosen();
-    if (pick && pick.conversation === id()) return pick;
+    if (pick) return pick;
     const meta = chat.meta();
     return meta ? { model: meta.model, thinking: meta.thinking } : undefined;
   };
@@ -352,7 +323,7 @@ export function createConversationState(options: {
     const all = data.worktrees.worktrees();
     const parent = review()?.parent;
     return (
-      all?.find((w) => w.id === id()) ??
+      all?.find((w) => w.id === id) ??
       (parent ? all?.find((w) => w.id === parent) : undefined)
     );
   });
@@ -417,48 +388,30 @@ export function createConversationState(options: {
     return "";
   });
 
-  /** Queues `content`: it shows at once and goes out whenever the conversation is connected. */
-  /** The conversation on screen's outbox and composer: a send goes where it was typed, even after an await. */
-  const origin = () => {
-    const conversation = id();
-    const box = outbox();
-    const entry = composed();
-    return conversation && box && entry
-      ? { conversation, box, entry }
-      : undefined;
-  };
-
   /**
-   * Queues `content` in `from`'s outbox: it shows at once and goes out whenever that conversation is connected. The
-   * composer clears only while it still holds `typed`, what was sent: typing since then stays.
+   * Queues `content`: it shows at once and goes out whenever the conversation is connected. The composer clears only
+   * while it still holds `typed`, what was sent: typing since then stays.
    */
   function enqueue(
-    from: NonNullable<ReturnType<typeof origin>>,
     content: string,
     mode: SendMode,
     typed: string,
     extra?: Pick<Outgoing, "typed" | "comments">,
   ) {
-    failIn(from.conversation, "");
-    from.box.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
-    if (from.entry.current() !== typed) return;
+    entry.setError("");
+    outbox.add({ id: uuidv7(), text: content, whenBusy: mode, ...extra });
+    if (entry.current() !== typed) return;
     // The worker clears its draft with the send: there's nothing left to save.
-    from.entry.sync = { ...from.entry.sync, base: "" };
-    from.entry.set("");
-  }
-
-  function send(content: string, mode: SendMode) {
-    const from = origin();
-    if (from) enqueue(from, content, mode, content);
+    entry.sync = { ...entry.sync, base: "" };
+    entry.set("");
   }
 
   async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
-    const conversation = id();
-    failIn(conversation, "");
+    entry.setError("");
     try {
       return await work();
     } catch (reason) {
-      failIn(conversation, errorText(reason));
+      entry.setError(errorText(reason));
       return undefined;
     }
   }
@@ -482,31 +435,28 @@ export function createConversationState(options: {
     models,
     branch,
     disabledReason,
-    error: () => error() || chat.transcriptError(),
-    clearError: () => setFailure(undefined),
-    text,
-    setText,
+    error: () => entry.error() || chat.transcriptError(),
+    clearError: () => entry.setError(""),
+    text: entry.text,
+    setText: (value: string) => entry.set(value),
     refreshCheckout: () => checkout.refresh().catch(() => {}),
-    send,
+    send: (content: string, mode: SendMode) => enqueue(content, mode, content),
     tray,
     /** Sends what the owner typed with the tray's comments after it, in a `<review-comments>` block. */
     async sendWithComments(typed: string, mode: SendMode) {
-      const from = origin();
-      if (!from) return;
       const carried = tray();
-      if (!carried.length) return enqueue(from, typed, mode, typed);
+      if (!carried.length) return enqueue(typed, mode, typed);
       // A folder read after a switch is refused, and its comments count as current: they still carry their quotes.
       const outdated = await outdatedComments(folder, carried);
       const message = commentsMessage(typed, carried, outdated);
       const over = message.length - MAX_MESSAGE;
       if (over > 0) {
-        failIn(
-          from.conversation,
+        entry.setError(
           `This message is ${over.toLocaleString()} characters too long. Remove some comments or shorten them.`,
         );
         return;
       }
-      enqueue(from, message, mode, typed, {
+      enqueue(message, mode, typed, {
         typed,
         comments: carried.map(({ id: commentId, text }) => ({
           id: commentId,
@@ -515,53 +465,41 @@ export function createConversationState(options: {
       });
     },
     stop: () => {
-      const entry = composed();
       const restore = (texts: readonly string[]) => {
-        if (texts.length) entry?.set((typed) => restoreText(texts, typed));
+        if (texts.length) entry.set((typed) => restoreText(texts, typed));
       };
-      restore((outbox()?.takeUnsent() ?? []).map((m) => m.typed ?? m.text));
+      restore(outbox.takeUnsent().map((m) => m.typed ?? m.text));
       return run(async () => restore((await chat.stop()).restored));
     },
     continueRun: () => run(() => chat.continueRun(uuidv7())),
     withdraw: (submissionId: string) => run(() => chat.withdraw(submissionId)),
-    /** Continues at `entry` (Edit, Branch from here); the picked user message's text replaces the composer's. */
-    branchAt: (entry: number) => {
-      const target = composed();
-      return run(async () => {
-        const result = await chat.navigate(entry);
-        if (result.text !== null) target?.set(result.text);
+    /** Continues at `at` (Edit, Branch from here); the picked user message's text replaces the composer's. */
+    branchAt: (at: number) =>
+      run(async () => {
+        const result = await chat.navigate(at);
+        if (result.text !== null) entry.set(result.text);
         return result;
-      });
-    },
+      }),
     selectBranch: (branch: string) =>
       run(async () => {
         if (branch !== chat.branches()?.current) await chat.select(branch);
       }),
-    rename: (title: string) => {
-      const value = id();
-      if (value) return run(() => data.conversations.rename(value, title));
-      return Promise.resolve(undefined);
-    },
+    rename: (title: string) => run(() => data.conversations.rename(id, title)),
     settled: () => row()?.settled ?? chat.meta()?.settled ?? false,
-    setSettled: (settled: boolean) => {
-      const value = id();
-      if (value) return run(() => data.conversations.settle(value, settled));
-      return Promise.resolve(undefined);
-    },
+    setSettled: (settled: boolean) =>
+      run(() => data.conversations.settle(id, settled)),
     retryWorker: () => {
-      const value = id();
       chat.retry();
-      if (value) return run(() => data.conversations.retryWorker(value));
-      return Promise.resolve(undefined);
+      return run(() => data.conversations.retryWorker(id));
     },
     /** The newest entry this owner read, from the catalog's row. */
     readThrough: () => row()?.readThrough,
-    markRead: (conversation: string, through: number) =>
-      data.conversations.markRead(conversation, through).catch(() => {}),
+    markRead: (through: number) =>
+      data.conversations.markRead(id, through).catch(() => {}),
   };
 }
 
 export type ConversationState = ReturnType<typeof createConversationState>;
 
-/** The conversation on `/c/:id`, held once by the layout for the transcript and the right column. */
+/** The conversation on `/c/:id`, provided only around the parts of the page that belong to it. */
 export const ConversationContext = createContext<ConversationState>();

@@ -1,0 +1,87 @@
+import { createRoot, flush } from "solid-js";
+import { describe, expect, it } from "vitest";
+import { PluginError } from "@earendil-works/chord";
+import type { AppData } from "@/data/app-data";
+import {
+  createConversationMemory,
+  createConversationState,
+} from "./conversation";
+
+/** An object whose members the test didn't give read as empty accessors. */
+const stub = <T extends object>(given: Partial<T> = {}): T =>
+  new Proxy(given, {
+    get: (target, key) =>
+      key in target ? target[key as keyof typeof target] : () => undefined,
+  }) as T;
+
+/** Data whose conversations are live, with `send` answered by the test. */
+function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
+  const hook = (() => stub()) as never;
+  return stub<AppData>({
+    connection: () => ({ kind: "connected" }),
+    chat: stub<AppData["chat"]>({
+      useConversation: (id: string) =>
+        stub<ReturnType<AppData["chat"]["useConversation"]>>({
+          status: () => "live",
+          transcriptError: () => "",
+          send: () => send(id),
+          saveDraft: async () => null,
+        }),
+    }),
+    conversations: stub<AppData["conversations"]>({ useRow: hook }),
+    artifacts: stub<AppData["artifacts"]>({ useArtifacts: hook }),
+    reviews: stub<AppData["reviews"]>({ useReview: hook, useReviews: hook }),
+    checkout: stub<AppData["checkout"]>({ useFiles: hook }),
+    resources: stub<AppData["resources"]>(),
+    providers: stub<AppData["providers"]>(),
+    settings: stub<AppData["settings"]>(),
+    worktrees: stub<AppData["worktrees"]>(),
+    projects: stub<AppData["projects"]>(),
+  });
+}
+
+describe("conversation state", () => {
+  it("gives a message refused after a switch back to its own conversation", async () => {
+    let refuse: (error: unknown) => void = () => {};
+    const data = fakeData(
+      (id) =>
+        new Promise((_, reject) => {
+          if (id === "a") refuse = reject;
+        }),
+    );
+    const memory = createConversationMemory();
+    const open = (id: string) =>
+      createRoot((dispose) => ({
+        state: createConversationState({
+          data,
+          memory,
+          toaster: (() => {}) as never,
+          id,
+        }),
+        dispose,
+      }));
+
+    const a = open("a");
+    flush();
+    a.state.setText("Hello");
+    a.state.send("Hello", "steer");
+    flush();
+    await Promise.resolve();
+    // The owner switches to b while a's message is on its way.
+    a.dispose();
+    const b = open("b");
+    flush();
+    b.state.setText("Typing in b");
+    flush();
+
+    refuse(new PluginError("model_unavailable", "Pick another model."));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flush();
+
+    expect(memory.conversation("a").text()).toBe("Hello");
+    expect(memory.conversation("a").error()).toBe("Pick another model.");
+    expect(b.state.text()).toBe("Typing in b");
+    expect(b.state.error()).toBe("");
+    b.dispose();
+  });
+});
