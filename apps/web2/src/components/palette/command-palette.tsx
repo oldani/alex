@@ -138,11 +138,9 @@ function Palette(props: { commands: readonly AppCommand[] }) {
       const [conversation = "", branch, entry] = value
         .slice(MESSAGE.length)
         .split(":");
-      state.search.show({
-        conversation,
-        branch: Number(branch),
-        entry: Number(entry),
-      });
+      state.memory
+        .conversation(conversation)
+        .hit.send({ branch: Number(branch), entry: Number(entry) });
       navigate(`/c/${conversation}`);
     } else if (value.startsWith(PROJECT)) {
       state.newConversation();

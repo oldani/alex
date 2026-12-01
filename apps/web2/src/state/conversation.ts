@@ -15,6 +15,7 @@ import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
 import { errorText } from "@/lib/errors";
 import { uuidv7 } from "@/lib/ids";
+import { createRequest, type Request } from "@/lib/request";
 import {
   createConversationComments,
   createPreviewComments,
@@ -31,6 +32,7 @@ import {
   type ModelChoice,
 } from "./model-choice";
 import { createOutbox, type Outbox, type Outgoing } from "./outbox";
+import type { ReviewRequest } from "./review-form";
 import {
   isBusy,
   placedRequests,
@@ -59,6 +61,8 @@ export type Remembered = {
   outbox: Outbox;
   error: () => string;
   setError(text: string): void;
+  /** A search hit to show once the conversation's transcript is on screen. */
+  hit: Request<{ branch: number; entry: number }>;
 };
 
 function remembered(): Remembered {
@@ -79,6 +83,7 @@ function remembered(): Remembered {
       outbox: createOutbox(),
       error,
       setError: (value: string) => void setError(value),
+      hit: createRequest<{ branch: number; entry: number }>(),
     };
   });
 }
@@ -156,6 +161,8 @@ export function createConversationState(options: {
   const completions = createCompletions(data, () => ({ conversation: id }));
   const entry = memory.conversation(id);
   const outbox = entry.outbox;
+  /** A new review asked for from `/review`, for this conversation's Reviews view. */
+  const reviewRequest = createRequest<ReviewRequest>();
 
   const live = () =>
     chat.status() === "live" && data.connection().kind === "connected";
@@ -425,6 +432,9 @@ export function createConversationState(options: {
     reviews,
     completions,
     comments,
+    reviewRequest,
+    /** A search hit to show in the transcript. */
+    hit: entry.hit,
     items,
     queue,
     running,

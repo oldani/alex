@@ -64,7 +64,7 @@ const MOST = 200;
  * button) starts it over; a refused start keeps it as the owner left it, with the reason.
  */
 export function createReviewForm(
-  request: () => (ReviewRequest & { at: number }) | undefined,
+  request: () => ReviewRequest | undefined,
   stack: ViewStackController<"new" | Exclude<Step, "summary">>,
 ) {
   const state = useContext(AppStateContext);

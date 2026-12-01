@@ -146,16 +146,8 @@ function ConversationPage() {
       return true;
     }
     if (name !== "review" || conversation.review() !== null) return false;
-    const source = conversation.id;
-    if (source)
-      rightPanel.show({
-        kind: "reviews",
-        request: {
-          ...parseReviewArgs(args),
-          conversation: source,
-          at: Date.now(),
-        },
-      });
+    conversation.reviewRequest.send(parseReviewArgs(args));
+    rightPanel.show({ kind: "reviews" });
     return true;
   };
   return (

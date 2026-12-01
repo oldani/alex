@@ -1,7 +1,6 @@
 import { createEffect, createStore } from "solid-js";
 import type { PanelView } from "@/components/side-panel/panel-context";
 import type { Layout } from "./layout";
-import type { ReviewRequest } from "./review-form";
 
 export type PanelTab = "files" | "changes";
 /** What the right column shows: files and changes, a conversation's activity, its reviews, or an artifact. */
@@ -9,14 +8,7 @@ export type Aside =
   | { kind: "files" }
   /** `call`: the tool call to show; none lists them all. */
   | { kind: "activity"; call?: string }
-  /**
-   * `request`: a new review to start, filled in from `/review` in `conversation`, and only there; `at` tells two
-   * apart.
-   */
-  | {
-      kind: "reviews";
-      request?: ReviewRequest & { conversation: string; at: number };
-    }
+  | { kind: "reviews" }
   /**
    * The list, or artifact `id` at `version` (the latest when absent, following new ones). `full`: the artifact over
    * the whole page instead of beside the conversation.

@@ -1,4 +1,4 @@
-import { createContext, createMemo, createSignal, untrack } from "solid-js";
+import { createContext, createMemo, untrack } from "solid-js";
 import type { ComposerApi } from "@/components/composer/composer";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
@@ -61,10 +61,6 @@ export function createAppState(
   const ui = createUiMemory();
   const composer = createRegistry<ComposerApi>();
   const projectPicker = createRegistry<(event?: Event) => void>();
-  /** A search hit to show: the conversation, its branch and the entry. */
-  const [hit, setHit] = createSignal<
-    { conversation: string; branch: number; entry: number } | undefined
-  >(undefined);
 
   return {
     data,
@@ -85,12 +81,6 @@ export function createAppState(
       route: { conversationId, starting: () => !!starting() },
     }),
     dialogs,
-    search: {
-      hit,
-      show: (value: { conversation: string; branch: number; entry: number }) =>
-        setHit(value),
-      done: () => setHit(undefined),
-    },
     sections: ui.sections,
     tree: ui.tree,
     firstLoad: ui.firstLoad,

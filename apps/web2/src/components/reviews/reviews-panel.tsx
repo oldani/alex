@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import type { Review } from "@plugins/reviews/contract";
 import { targetHint } from "@plugins/reviews/prompt";
-import { For, Show, useContext } from "solid-js";
+import { createEffect, createSignal, For, Show, useContext } from "solid-js";
 import { Badge } from "@/components/ui/badge";
 import { Button, UnstyledButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -63,15 +63,23 @@ function ReviewRow(props: { review: Review }) {
 }
 
 /** The open conversation's reviews, and a new one stacked over them. */
-export function ReviewsPanel(props: {
-  request: (ReviewRequest & { at: number }) | undefined;
-}) {
+export function ReviewsPanel() {
   const conversation = useContext(ConversationContext);
   const { panel: rightPanel } = useContext(AppStateContext);
-  const stack = createViewStack<ReviewView>(() =>
-    props.request ? { view: "new", opener: "[data-new-review]" } : undefined,
+  /** The `/review` this view took: it fills in a new review, once. */
+  const [request, setRequest] = createSignal<ReviewRequest | undefined>(
+    undefined,
+    {
+      ownedWrite: true,
+    },
   );
-  const form = createReviewForm(() => props.request, stack);
+  createEffect(conversation.reviewRequest.pending, (pending) => {
+    if (pending) setRequest(conversation.reviewRequest.take());
+  });
+  const stack = createViewStack<ReviewView>(() =>
+    request() ? { view: "new", opener: "[data-new-review]" } : undefined,
+  );
+  const form = createReviewForm(request, stack);
   const count = () => conversation.reviews()?.length ?? 0;
   return (
     <ViewStack

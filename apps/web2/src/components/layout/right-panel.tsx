@@ -23,17 +23,6 @@ export function RightPanel(props: {
     const value = aside();
     return value?.kind === "activity" ? value.call : undefined;
   };
-  const reviews = () => {
-    const value = aside();
-    return value?.kind === "reviews" ? value : undefined;
-  };
-  /** A `/review` prefill, only in the conversation it was typed in. */
-  const request = () => {
-    const value = reviews()?.request;
-    return value && value.conversation === props.conversationId
-      ? value
-      : undefined;
-  };
   const artifact = () => {
     const value = aside();
     return value?.kind === "artifacts" ? value : undefined;
@@ -52,9 +41,9 @@ export function RightPanel(props: {
           <ActivityPanel call={activityCall()} />
         </ConversationScope>
       </Match>
-      <Match when={reviews()}>
+      <Match when={aside()?.kind === "reviews"}>
         <ConversationScope>
-          <ReviewsPanel request={request()} />
+          <ReviewsPanel />
         </ConversationScope>
       </Match>
       <Match when={artifact()}>

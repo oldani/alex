@@ -288,7 +288,6 @@ export function Transcript() {
         queueMicrotask(() => void conversation.markRead(newest));
     },
   );
-  const state = useContext(AppStateContext);
   const [highlight, setHighlight] = createSignal<number | null>(null, {
     ownedWrite: true,
   });
@@ -297,12 +296,9 @@ export function Transcript() {
   let loading: object | undefined;
   createEffect(
     () => {
-      const hit = state.search.hit();
+      const hit = conversation.hit.pending();
       return {
-        hit:
-          hit && hit.conversation === conversation.id
-            ? { branch: hit.branch, entry: hit.entry, key: hit }
-            : undefined,
+        hit: hit && { ...hit.value, key: hit },
         view: conversation.chat.view(),
         items: conversation.items(),
       };
@@ -334,9 +330,9 @@ export function Transcript() {
                     (item) => "entryId" in item && item.entryId === hit.entry,
                   )
               )
-                state.search.done();
+                conversation.hit.take();
             },
-            () => state.search.done(),
+            () => conversation.hit.take(),
           );
         });
         return;
@@ -350,7 +346,7 @@ export function Transcript() {
         // Cards and frames above it size themselves after they mount: show it again once they have.
         setTimeout(show, 300);
         setHighlight(hit.entry);
-        state.search.done();
+        conversation.hit.take();
         setTimeout(() => setHighlight(null), 2000);
       });
     },
