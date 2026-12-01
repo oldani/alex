@@ -22,7 +22,12 @@ function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
     chat: stub<AppData["chat"]>({
       useConversation: (id: string) =>
         stub<ReturnType<AppData["chat"]["useConversation"]>>({
+          // Spread into the conversation's state: every member it reads is given.
           status: () => "live",
+          meta: () => undefined,
+          draft: () => undefined,
+          comments: () => undefined,
+          branches: () => undefined,
           branch: {
             entries: (() => undefined) as never,
             view: () => undefined,
@@ -87,5 +92,19 @@ describe("conversation state", () => {
     expect(b.state.text()).toBe("Typing in b");
     expect(b.state.error()).toBe("");
     b.dispose();
+  });
+
+  it("forgets a conversation the owner left with nothing the server lacks, and keeps unsaved typing", () => {
+    const memory = createConversationMemory();
+    const typed = memory.conversation("a");
+    typed.set("Not saved yet");
+    memory.release("a");
+    expect(memory.conversation("a")).toBe(typed);
+
+    const saved = memory.conversation("b");
+    saved.set("Saved");
+    saved.sync = { acknowledged: 2, base: "Saved" };
+    memory.release("b");
+    expect(memory.conversation("b")).not.toBe(saved);
   });
 });

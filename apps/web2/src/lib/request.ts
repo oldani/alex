@@ -19,6 +19,8 @@ export function createRequest<T>() {
     },
     /** The request waiting, tracked: a new box for each send, so a receiver can tell two apart. */
     pending,
+    /** Whether a request waits, read without tracking. */
+    waiting: () => current !== undefined,
     /** Ends the request waiting and returns it. */
     take(): T | undefined {
       const taken = current;

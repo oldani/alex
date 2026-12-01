@@ -80,8 +80,10 @@ Rules that are easy to break:
   anew on a switch. A draft, or a conversation still starting, has none.
 - What must outlast a visit lives in page memory per conversation
   (`memory.conversation(id)`): the composer text and its draft sync, the
-  outbox, and the last error, so a refusal that lands after a switch shows
-  when the owner comes back.
+  outbox, the last error and a search hit to show, so a refusal that lands
+  after a switch shows when the owner comes back. Leaving a conversation with
+  nothing the server lacks (no unsaved text, message on its way, error or
+  hit) forgets it; coming back, the server's draft fills the composer.
 - Messages go through the conversation's outbox (`state/outbox.ts`), kept
   for the page's life per conversation: they show at once, go out in order
   whenever the conversation is connected, and a lost answer is sent again
