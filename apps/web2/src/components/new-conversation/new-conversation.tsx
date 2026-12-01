@@ -3,7 +3,6 @@ import { createMemo, onSettled, Show, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
 import { AppStateContext } from "@/state/app-state";
 import { CommentTray } from "@/components/composer/comment-tray";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { commentView, onUncommitted } from "@/state/comments";
 import { createCompletions } from "@/state/completions";
 import { branchLabel } from "@/state/git-branch-control";
@@ -43,7 +42,7 @@ export function NewConversation() {
       : "";
 
   const project = () => state.project();
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   /** The previewed checkout's comments: the first message carries them. */
   const previews = createMemo(() => {
     const p = project();
@@ -107,7 +106,7 @@ export function NewConversation() {
                 const p = project();
                 if (!p) return;
                 state.panel.reveal(`project:${p.id}`, commentView(comment));
-                layout.showAside({ kind: "files" });
+                rightPanel.show({ kind: "files" });
               }}
               note={
                 draft.worktreeMode() &&

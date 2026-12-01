@@ -26,7 +26,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { AppStateContext, projectName } from "@/state/app-state";
+import { AppStateContext } from "@/state/app-state";
+import { projectName } from "@/state/sidebar";
 import type { AppCommand } from "@/state/commands";
 
 const CONVERSATION = "conversation:";

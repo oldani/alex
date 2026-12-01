@@ -10,7 +10,7 @@ import {
   MenuRadioItem,
   MenuTrigger,
 } from "@/components/ui/menu";
-import type { Checkout } from "@/state/app-state";
+import type { Checkout } from "@/state/new-conversation-draft";
 
 /** Where Alex works: the project's current checkout, or a new worktree. Git projects only. */
 export function CheckoutPicker(props: {

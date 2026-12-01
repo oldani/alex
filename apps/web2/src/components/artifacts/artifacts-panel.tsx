@@ -1,3 +1,4 @@
+import { AppStateContext } from "@/state/app-state";
 import {
   ChevronDown,
   ExternalLink,
@@ -9,7 +10,6 @@ import {
   X,
 } from "@lucide/solid";
 import { createMemo, For, Show, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass, UnstyledButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -40,7 +40,7 @@ export function ArtifactsPanel(props: {
   full: boolean;
 }) {
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   const shown = createMemo(() =>
     (conversation.artifacts.list() ?? []).filter((a) => !a.deleted),
   );
@@ -52,7 +52,7 @@ export function ArtifactsPanel(props: {
     <ViewStack
       stack={stack}
       class="flex-1"
-      onClose={() => layout.closePanel()}
+      onClose={() => rightPanel.close()}
       closeLabel="Close artifacts"
       root={
         <>
@@ -65,7 +65,7 @@ export function ArtifactsPanel(props: {
             <IconButton
               label="Close artifacts"
               size="sm"
-              onClick={() => layout.closePanel()}
+              onClick={() => rightPanel.close()}
             >
               <X />
             </IconButton>
@@ -148,7 +148,7 @@ function Viewer(props: {
   full: boolean;
 }) {
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   const artifact = createMemo(() =>
     conversation.artifacts.list()?.find((a) => a.id === props.id),
   );
@@ -157,7 +157,7 @@ function Viewer(props: {
   const pinned = () =>
     props.version === undefined ? {} : { version: props.version };
   const toggleFull = () =>
-    layout.showAside({
+    rightPanel.show({
       kind: "artifacts",
       id: props.id,
       ...pinned(),
@@ -205,7 +205,7 @@ function Viewer(props: {
                   value={String(version())}
                   onValueChange={(next) => {
                     const picked = Number(next);
-                    layout.showAside({
+                    rightPanel.show({
                       kind: "artifacts",
                       id: props.id,
                       ...(picked === artifact()?.version
@@ -288,7 +288,7 @@ function Viewer(props: {
                     title={artifact()?.title ?? ""}
                     fill
                     onEscape={() =>
-                      props.full ? toggleFull() : layout.closePanel()
+                      props.full ? toggleFull() : rightPanel.close()
                     }
                   />
                 </div>

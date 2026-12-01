@@ -9,7 +9,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { CopyButton } from "./copy-button";
@@ -169,7 +168,7 @@ export function ConversationHeader() {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
   const [renaming, setRenaming] = createSignal(false);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = state;
   const branches = () => conversation.chat.branches()?.branches.length ?? 1;
   const reviews = () => conversation.reviews()?.length ?? 0;
   const artifacts = () =>
@@ -184,9 +183,9 @@ export function ConversationHeader() {
         <span class="relative inline-flex">
           <IconButton
             label={reviews() ? `Reviews, ${reviews()}` : "Reviews"}
-            aria-pressed={layout.showing("reviews") ? "true" : "false"}
+            aria-pressed={rightPanel.showing("reviews") ? "true" : "false"}
             class="aria-pressed:bg-accent aria-pressed:text-foreground"
-            onClick={() => layout.toggleAside({ kind: "reviews" })}
+            onClick={() => rightPanel.toggle({ kind: "reviews" })}
           >
             <ScanSearch />
           </IconButton>
@@ -199,9 +198,9 @@ export function ConversationHeader() {
         <span class="relative inline-flex">
           <IconButton
             label={`Artifacts, ${artifacts()}`}
-            aria-pressed={layout.showing("artifacts") ? "true" : "false"}
+            aria-pressed={rightPanel.showing("artifacts") ? "true" : "false"}
             class="aria-pressed:bg-accent aria-pressed:text-foreground"
-            onClick={() => layout.toggleAside({ kind: "artifacts" })}
+            onClick={() => rightPanel.toggle({ kind: "artifacts" })}
           >
             <Shapes />
           </IconButton>

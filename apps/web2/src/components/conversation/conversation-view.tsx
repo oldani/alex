@@ -11,7 +11,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { AppStateContext } from "@/state/app-state";
 import { ConversationContext } from "@/state/conversation";
 import { textOf } from "@/state/transcript";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { ReviewBar } from "@/components/reviews/review-bar";
 import { parseReviewArgs, reviewCommand } from "@/state/review-form";
 import { CommentTray } from "@/components/composer/comment-tray";
@@ -117,7 +116,7 @@ function Starting(props: { content: UserContent }) {
 /** `/c/:id`: the transcript and its composer. */
 export function ConversationView() {
   const state = useContext(AppStateContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = state;
   const conversation = useContext(ConversationContext);
   const chat = conversation.chat;
   const params = useParams<{ id: string }>();
@@ -134,7 +133,7 @@ export function ConversationView() {
     if (name !== "review" || conversation.review() !== null) return false;
     const source = conversation.id();
     if (source)
-      layout.showAside({
+      rightPanel.show({
         kind: "reviews",
         request: {
           ...parseReviewArgs(args),
@@ -230,7 +229,7 @@ export function ConversationView() {
                         `conversation:${id}`,
                         commentView(comment),
                       );
-                      layout.showAside({ kind: "files" });
+                      rightPanel.show({ kind: "files" });
                     }}
                   />
                 </>

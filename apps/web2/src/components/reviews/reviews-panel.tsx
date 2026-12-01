@@ -4,7 +4,6 @@ import type { JSX } from "@solidjs/web";
 import type { Review } from "@plugins/reviews/contract";
 import { targetHint } from "@plugins/reviews/prompt";
 import { For, Show, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Badge } from "@/components/ui/badge";
 import { Button, UnstyledButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -68,7 +67,7 @@ export function ReviewsPanel(props: {
   request: (ReviewRequest & { at: number }) | undefined;
 }) {
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   const stack = createViewStack<ReviewView>(() =>
     props.request ? { view: "new", opener: "[data-new-review]" } : undefined,
   );
@@ -78,7 +77,7 @@ export function ReviewsPanel(props: {
     <ViewStack
       stack={stack}
       class="flex-1"
-      onClose={() => layout.closePanel()}
+      onClose={() => rightPanel.close()}
       closeLabel="Close reviews"
       root={
         <>
@@ -91,7 +90,7 @@ export function ReviewsPanel(props: {
             <IconButton
               label="Close reviews"
               size="sm"
-              onClick={() => layout.closePanel()}
+              onClick={() => rightPanel.close()}
             >
               <X />
             </IconButton>

@@ -1,6 +1,6 @@
+import { AppStateContext } from "@/state/app-state";
 import { Activity, X } from "@lucide/solid";
 import { createMemo, For, Show, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -21,7 +21,7 @@ import { ToolRow } from "./tool-row";
  */
 export function ActivityPanel(props: { call: string | undefined }) {
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   const tools = createMemo(() =>
     conversation
       .items()
@@ -39,7 +39,7 @@ export function ActivityPanel(props: { call: string | undefined }) {
     <ViewStack
       stack={stack}
       class="flex-1"
-      onClose={() => layout.closePanel()}
+      onClose={() => rightPanel.close()}
       closeLabel="Close activity"
       root={
         <>
@@ -52,7 +52,7 @@ export function ActivityPanel(props: { call: string | undefined }) {
             <IconButton
               label="Close activity"
               size="sm"
-              onClick={() => layout.closePanel()}
+              onClick={() => rightPanel.close()}
             >
               <X />
             </IconButton>

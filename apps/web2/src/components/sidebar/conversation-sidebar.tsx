@@ -8,7 +8,6 @@ import {
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Badge } from "@/components/ui/badge";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { Button } from "@/components/ui/button";
@@ -19,12 +18,13 @@ import {
 } from "@/components/ui/collapsible";
 import { IconButton } from "@/components/ui/icon-button";
 import { SectionLabel } from "@/components/ui/section-label";
-import { AppStateContext, type SidebarRow } from "@/state/app-state";
+import { AppStateContext } from "@/state/app-state";
+import type { SidebarRow } from "@/state/sidebar";
 import { ConversationRow } from "./conversation-row";
 
 export function ConversationSidebar() {
   const state = useContext(AppStateContext);
-  const layout = useContext(LayoutContext);
+  const { layout } = state;
   const navigate = useNavigate();
   const location = useLocation();
   const selected = () => /^\/c\/([^/]+)/.exec(location.pathname)?.[1];

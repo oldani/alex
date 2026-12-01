@@ -1,12 +1,12 @@
 import { X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { For, Match, Switch, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { NavTab, Tabs, TabsList, TabsPanel } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
-import { AppStateContext, type SettingsSection } from "@/state/app-state";
+import { AppStateContext } from "@/state/app-state";
+import type { SettingsSection } from "@/state/dialogs";
 import { AddDevice } from "./add-device";
 import { DeviceDetail, DevicesSettings } from "./devices";
 import { GeneralSettings } from "./general";
@@ -32,7 +32,7 @@ const sections: {
 /** Settings: sections on the left, rows on the right, and detail pages stacked over a section. */
 export function SettingsDialog() {
   const state = useContext(AppStateContext);
-  const layout = useContext(LayoutContext);
+  const { layout } = state;
   const stack = createViewStack<SettingsView>();
   const close = () => state.dialogs.close();
   return (

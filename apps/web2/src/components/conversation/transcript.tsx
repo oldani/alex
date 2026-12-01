@@ -12,7 +12,6 @@ import {
 } from "solid-js";
 import { ToolRow } from "@/components/activity/tool-row";
 import { ArtifactCard } from "@/components/artifacts/artifact-card";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Button } from "@/components/ui/button";
 import {
   createScrollAreaController,
@@ -155,7 +154,7 @@ function Retrying(props: { at: number; error: string }) {
 function Row(props: { item: RenderItem }) {
   const conversation = useContext(ConversationContext);
   const state = useContext(AppStateContext);
-  const layout = useContext(LayoutContext);
+  const { layout, panel: rightPanel } = state;
   const item = () => props.item;
   const activeCall = () => {
     const aside = state.panel.aside();
@@ -220,9 +219,7 @@ function Row(props: { item: RenderItem }) {
                 <ToolRow
                   item={value()}
                   selected={activeCall() === value().call.id}
-                  onOpen={(call) =>
-                    layout.showAside({ kind: "activity", call })
-                  }
+                  onOpen={(call) => rightPanel.show({ kind: "activity", call })}
                 />
               </Show>
               <For each={written()} keyed={(a) => `${a.id}:${a.version}`}>

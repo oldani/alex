@@ -1,4 +1,3 @@
-import type { Layout } from "@/components/layout/layout-context";
 import type { AppState } from "./app-state";
 import type { ConversationState } from "./conversation";
 
@@ -23,13 +22,12 @@ export type AppCommand = {
  */
 export function createCommands(options: {
   state: AppState;
-  layout: Layout;
   conversation: ConversationState;
   /** The conversation on screen, or `undefined` on `/`. */
   open: () => string | undefined;
   go: (path: string) => void;
 }): AppCommand[] {
-  const { state, layout, conversation, open, go } = options;
+  const { state, conversation, open, go } = options;
   const inConversation = () => open() !== undefined;
   const rows = () => [
     ...state.groups().attention,
@@ -60,7 +58,7 @@ export function createCommands(options: {
       () => {
         state.newConversation();
         go("/");
-        layout.closeSidebarOnPhone();
+        state.layout.closeSidebarOnPhone();
         state.composer.focus();
       },
       undefined,
@@ -70,7 +68,9 @@ export function createCommands(options: {
     command("palette", "Command palette", "mod+k", () =>
       state.dialogs.openPalette({ instant: true }),
     ),
-    command("sidebar", "Toggle sidebar", "mod+b", () => layout.toggleSidebar()),
+    command("sidebar", "Toggle sidebar", "mod+b", () =>
+      state.layout.toggleSidebar(),
+    ),
     command("composer", "Focus the composer", "mod+l", () =>
       state.composer.focus(),
     ),
@@ -97,7 +97,7 @@ export function createCommands(options: {
       "activity",
       "Show activity",
       "mod+shift+a",
-      () => layout.showAside({ kind: "activity" }),
+      () => state.panel.show({ kind: "activity" }),
       inConversation,
     ),
     command(
@@ -125,11 +125,11 @@ export function createCommands(options: {
       "reviews",
       "Reviews",
       null,
-      () => layout.showAside({ kind: "reviews" }),
+      () => state.panel.show({ kind: "reviews" }),
       () => inConversation() && conversation.review() === null,
     ),
     command("files", "Files and changes", null, () =>
-      layout.showAside({ kind: "files" }),
+      state.panel.show({ kind: "files" }),
     ),
     command("add-project", "Add project", "mod+shift+n", () =>
       state.dialogs.openAddProject({ instant: true }),

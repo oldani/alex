@@ -2,7 +2,6 @@ import { createEffect, Match, Switch, useContext } from "solid-js";
 import { ActivityPanel } from "@/components/activity/activity-panel";
 import { ArtifactsPanel } from "@/components/artifacts/artifacts-panel";
 import { ReviewsPanel } from "@/components/reviews/reviews-panel";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { SidePanel } from "@/components/side-panel/side-panel";
 import { AppStateContext } from "@/state/app-state";
 
@@ -17,7 +16,6 @@ export function RightPanel(props: {
   starting: boolean;
 }) {
   const state = useContext(AppStateContext);
-  const layout = useContext(LayoutContext);
   const aside = () =>
     props.conversationId && !props.starting ? state.panel.aside() : undefined;
   const activityCall = () => {
@@ -29,7 +27,7 @@ export function RightPanel(props: {
   createEffect(
     () => props.conversationId,
     (id) => {
-      if (id !== routed && activityCall()) layout.closePanel();
+      if (id !== routed && activityCall()) state.panel.close();
       routed = id;
     },
   );

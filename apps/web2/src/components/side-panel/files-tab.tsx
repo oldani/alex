@@ -36,9 +36,9 @@ export function FilesTab() {
         <FileTree
           paths={listing().paths}
           gitStatus={gitStatus()}
-          expanded={state.panel.expanded(panel.key)}
+          expanded={state.tree.expanded(panel.key)}
           onExpandedChange={(expanded) =>
-            state.panel.setExpanded(panel.key, expanded)
+            state.tree.setExpanded(panel.key, expanded)
           }
           onOpen={(path) =>
             panel.stack.open({ kind: "file", path }, () =>

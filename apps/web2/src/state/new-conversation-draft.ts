@@ -47,6 +47,8 @@ export function createNewConversationDraft(options: {
   previews: ReturnType<typeof createPreviewComments>;
   /** Where the page is, and going somewhere: sending opens the new conversation at once. */
   route: { at: () => string; go: (path: string) => void };
+  /** Settings › Providers, from the model picker. */
+  openProviders: () => void;
 }) {
   const { data, project, checkout } = options;
   const [draft, setDraft] = createStore<Draft>({
@@ -61,7 +63,7 @@ export function createNewConversationDraft(options: {
   const [starts, setStarts] = createSignal<readonly Submission[]>([]);
   /** A submission that got no answer: sending the same text there again reuses its IDs. */
   const [uncertain, setUncertain] = createSignal<Submission>();
-  const models = createDraftModelChoice(data);
+  const models = createDraftModelChoice(data, options.openProviders);
   const start = createStart(
     data.starts,
     () => data.connection().kind === "connected",

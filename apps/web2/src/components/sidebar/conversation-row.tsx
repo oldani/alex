@@ -5,7 +5,8 @@ import { IconButton } from "@/components/ui/icon-button";
 import { errorText } from "@/lib/errors";
 import { StatusDot } from "@/components/ui/status-dot";
 import { age } from "@/lib/time";
-import { AppStateContext, type SidebarRow } from "@/state/app-state";
+import { AppStateContext } from "@/state/app-state";
+import type { SidebarRow } from "@/state/sidebar";
 
 const spoken = {
   attention: "Needs you: ",

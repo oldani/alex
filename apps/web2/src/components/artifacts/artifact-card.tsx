@@ -1,3 +1,4 @@
+import { AppStateContext } from "@/state/app-state";
 import {
   ExternalLink,
   FileCode2,
@@ -15,7 +16,6 @@ import {
   useContext,
 } from "solid-js";
 import { Markdown } from "@/components/conversation/markdown";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { buttonClass } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -83,7 +83,7 @@ function createSeen() {
 /** One version of an artifact in the transcript: the one its call wrote, never a later one. */
 export function ArtifactCard(props: { artifact: ArtifactRef }) {
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   const view = createSeen();
   const deleted = () =>
     conversation.artifacts.list()?.find((a) => a.id === props.artifact.id)
@@ -113,7 +113,7 @@ export function ArtifactCard(props: { artifact: ArtifactRef }) {
             label="Open beside the conversation"
             size="sm"
             onClick={() =>
-              layout.showAside({
+              rightPanel.show({
                 kind: "artifacts",
                 id: props.artifact.id,
                 version: props.artifact.version,
@@ -126,7 +126,7 @@ export function ArtifactCard(props: { artifact: ArtifactRef }) {
             label="Full screen"
             size="sm"
             onClick={() =>
-              layout.showAside({
+              rightPanel.show({
                 kind: "artifacts",
                 id: props.artifact.id,
                 version: props.artifact.version,

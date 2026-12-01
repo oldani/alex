@@ -118,7 +118,10 @@ export type DraftModelChoice = ModelChoice & {
 };
 
 /** A new conversation's choice, seeded from settings and kept in the page until it starts. */
-export function createDraftModelChoice(data: AppData): DraftModelChoice {
+export function createDraftModelChoice(
+  data: AppData,
+  openProviders: () => void,
+): DraftModelChoice {
   const [chosen, setChosen] = createSignal<{
     model?: ModelSelection;
     thinking?: ThinkingLevel;
@@ -152,5 +155,6 @@ export function createDraftModelChoice(data: AppData): DraftModelChoice {
         );
     },
     reset: () => setChosen({}),
+    openProviders,
   };
 }

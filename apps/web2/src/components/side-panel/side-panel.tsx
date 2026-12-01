@@ -1,6 +1,5 @@
 import { CircleDashed, X } from "@lucide/solid";
 import { createMemo, Match, Show, Switch, useContext } from "solid-js";
-import { LayoutContext } from "@/components/layout/layout-context";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -8,7 +7,8 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
 import type { Stage } from "@plugins/files/contract";
 import { targetKey, type CheckoutTarget } from "@/data/checkout";
-import { AppStateContext, type PanelTab } from "@/state/app-state";
+import { AppStateContext } from "@/state/app-state";
+import type { PanelTab } from "@/state/right-panel";
 import { ConversationContext } from "@/state/conversation";
 import { ChangesTab } from "./changes-tab";
 import { CommitView } from "./commit-view";
@@ -74,7 +74,7 @@ export function SidePanel(props: {
 }
 
 function PanelHeader(props: { tabs?: boolean; changes?: number }) {
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = useContext(AppStateContext);
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
       <Show when={props.tabs}>
@@ -95,7 +95,7 @@ function PanelHeader(props: { tabs?: boolean; changes?: number }) {
       <IconButton
         label="Close files and changes"
         size="sm"
-        onClick={() => layout.togglePanel()}
+        onClick={() => rightPanel.close()}
       >
         <X />
       </IconButton>
@@ -108,7 +108,7 @@ const REVEAL_FRESH_MS = 2000;
 function CheckoutPanel(props: { target: CheckoutTarget }) {
   const state = useContext(AppStateContext);
   const conversation = useContext(ConversationContext);
-  const layout = useContext(LayoutContext);
+  const { panel: rightPanel } = state;
   const files = state.data.checkout.useFiles(() => props.target);
   const key = () => targetKey(props.target);
   // A reveal for this folder (a comment opened from the composer) opens over the list; a stale one doesn't.
@@ -171,7 +171,7 @@ function CheckoutPanel(props: { target: CheckoutTarget }) {
             </TabsPanel>
           </Tabs>
         }
-        onClose={() => layout.togglePanel()}
+        onClose={() => rightPanel.close()}
         closeLabel="Close files and changes"
       >
         {(view) => (

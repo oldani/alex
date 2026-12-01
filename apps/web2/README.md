@@ -66,8 +66,11 @@ Rules that are easy to break:
   apart from the editable draft. A refused one comes back ahead of anything
   typed since; one that got no answer keeps its IDs, so sending it again
   answers the same conversation.
-- Screen state changes through named operations on `AppState` (`layout`,
-  `dialogs`, `panel`, `sections`, `draft`); there is no shared raw setter.
+- Screen state lives in modules under `state/` (`layout`, `right-panel`,
+  `dialogs`, `ui-memory`, `sidebar`, `project`, the new-conversation
+  `draft`), each owning its own store and changing only through its named
+  operations. `AppState` puts them together and shares them through one
+  context; there is no shared raw setter.
 - The layout holds `Chat` for the conversation on `/c/:id` only, once, and
   shares it through `ConversationContext`: the transcript and the right
   column read the same hold. A draft never holds it.
