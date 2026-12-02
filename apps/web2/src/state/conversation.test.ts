@@ -32,8 +32,10 @@ function fakeData(answers: {
           comments: () => undefined,
           branches: () => undefined,
           branch: {
-            entries: (() => undefined) as never,
+            load: (() => undefined) as never,
             view: () => undefined,
+            context: undefined as never,
+            unreadable: () => false,
             error: () => "",
           },
           send: () => answers.send?.(id) ?? new Promise(() => {}),

@@ -1,6 +1,6 @@
 import { createRoot, createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
-import type { EntriesQuery } from "@/data/chat";
+import type { ConversationView, EntryLoader } from "@earendil-works/pi-durable";
 import type { Entry } from "@/data/conversation-view";
 import { createTranscriptWindow } from "./transcript-window";
 
@@ -13,39 +13,45 @@ const entry = (id: number): Entry => ({
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => entry(from + i));
 /** The worker's live window: its newest entries, after `before`. */
-const window = (from: number, to: number) => ({
-  conversation: { id: 1 },
-  entries: range(from, to),
-  before: from - 1,
-  docs: {},
-});
+const window = (from: number, to: number) =>
+  ({
+    conversation: { id: 1 },
+    entries: range(from, to),
+    before: from - 1,
+    docs: {},
+  }) as unknown as ConversationView;
 
 describe("transcript window", () => {
   it("loads the history around a search hit, keeping what arrived while it loaded", async () => {
     const all = range(1, 101);
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const read = async (query: EntriesQuery) => {
+    const load: EntryLoader = async (query, limit) => {
       await gate;
-      const descending = query.order === "descending";
       const matching = all.filter(
         (e) =>
-          (query.min === undefined || e.id >= Number(query.min)) &&
-          (query.max === undefined || e.id <= Number(query.max)),
+          (query.minEntryId === undefined || e.id >= query.minEntryId) &&
+          (query.maxEntryId === undefined || e.id <= query.maxEntryId),
       );
-      const ordered = descending ? matching.toReversed() : matching;
-      const items = ordered.slice(0, query.limit);
+      const ordered =
+        query.order === "descending" ? matching.toReversed() : matching;
       return {
-        items,
-        ...(ordered.length > query.limit ? { next: "more" } : {}),
-      };
+        items: ordered.slice(0, limit) as never,
+        ...(ordered.length > limit ? { next: { bound: "more" } } : {}),
+      } as never;
     };
     const { shown, setLive } = createRoot(() => {
-      const [live, setLive] = createSignal<unknown>(window(91, 100), {
+      const [live, setLive] = createSignal(window(91, 100), {
         ownedWrite: true,
       });
       const shown = createTranscriptWindow(
-        { entries: () => read, view: live, error: () => "" },
+        {
+          load: () => load,
+          view: live,
+          context: undefined as never,
+          unreadable: () => false,
+          error: () => "",
+        },
         () => undefined,
       );
       return { shown, setLive };

@@ -1,3 +1,4 @@
+import type { ConversationView, EntryLoader } from "@earendil-works/pi-durable";
 import {
   Chat,
   Transcript,
@@ -7,7 +8,11 @@ import {
 import { createMemo } from "solid-js";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, owner, ready, type Chord } from "./chord";
-import { entriesValidator, UNREADABLE, type Entry } from "./conversation-view";
+import {
+  entriesValidator,
+  UNREADABLE,
+  viewValidator,
+} from "./conversation-view";
 
 export type SendInput = {
   content: string;
@@ -20,15 +25,6 @@ export type SendInput = {
 export type ChatData = ReturnType<typeof chordChat>;
 /** One open conversation's worker state. Holding it wakes the worker: hold it only for the conversation on screen. */
 export type Conversation = ReturnType<ChatData["useConversation"]>;
-
-/** A page of a branch's entries: up to `limit` from `min` or `max`, in `order`. */
-export type EntriesQuery = {
-  limit: number;
-  min?: string;
-  max?: string;
-  order?: "ascending" | "descending";
-};
-export type EntriesPage = { items: Entry[]; next?: string };
 
 export function chordChat(chord: Chord) {
   return {
@@ -48,15 +44,39 @@ export function chordChat(chord: Chord) {
         const held = transcript.ref();
         return held && owner(held);
       };
-      /** The current branch's entries, read on demand and checked: a new function for each hold. */
-      const entries = createMemo(() => {
+      /** The current branch's entries, read on demand and checked: a new loader for each hold, so two never mix. */
+      const load = createMemo((): EntryLoader | undefined => {
         const held = branchRef();
         if (!held) return undefined;
-        return async (query: EntriesQuery, ctx = context()) => {
-          const page = await held.entries(query, ctx);
+        return async (query, limit, ctx) => {
+          const page = await held.entries(
+            {
+              limit,
+              ...(query.minEntryId !== undefined
+                ? { min: String(query.minEntryId) }
+                : {}),
+              ...(query.maxEntryId !== undefined
+                ? { max: String(query.maxEntryId) }
+                : {}),
+              ...(query.order ? { order: query.order } : {}),
+            },
+            ctx,
+          );
           if (!entriesValidator.check(page)) throw new Error(UNREADABLE);
-          return page as EntriesPage;
+          return {
+            items: page.items as never,
+            ...(page.next ? { next: { bound: page.next } } : {}),
+          };
         };
+      });
+      const live = createLive(() => branchRef()?.view);
+      /** The live window, checked: `unreadable` when the worker sent one this page can't read. */
+      const checked = createMemo(() => {
+        const value = live();
+        if (value === undefined) return { view: undefined, unreadable: false };
+        return viewValidator.check(value)
+          ? { view: value as unknown as ConversationView, unreadable: false }
+          : { view: undefined, unreadable: true };
       });
       const call = async () => owner(await ready(chat.ref));
       return {
@@ -72,10 +92,15 @@ export function chordChat(chord: Chord) {
         draft: createLive(() => ref()?.draft),
         comments: createLive(() => ref()?.comments),
         branches,
-        /** The current branch: its entries, its live view as the worker publishes it (unchecked), and why it can't load. */
+        /**
+         * The current branch: its entry loader, its live window (both checked), whether the worker sent a window this
+         * page can't read, the context to load in, and why its hold failed ("" while it holds).
+         */
         branch: {
-          entries,
-          view: createLive(() => branchRef()?.view) as () => unknown,
+          load,
+          view: () => checked().view,
+          context: context(),
+          unreadable: () => checked().unreadable,
           error: transcript.error,
         },
         retry: () => {
