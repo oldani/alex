@@ -1,10 +1,17 @@
 import type { WorkingChange } from "@plugins/files/contract";
 import { createContext } from "solid-js";
 import type { ViewStackController } from "@/components/ui/view-stack";
+import type { CommentStore } from "@/state/comment-store";
 import type { Folder, PanelView } from "@/state/folder";
 
-/** The folder a Files or Changes panel shows, and that panel's own stack of views. */
-export type Panel = Folder & { stack: ViewStackController<PanelView> };
+/** The folder a Files or Changes panel shows, under its fixed key, and that panel's own stack of views. */
+export type Panel = Omit<Folder, "key"> & {
+  key: string;
+  stack: ViewStackController<PanelView>;
+  toast(message: string): void;
+  /** Comments on this folder's lines: the conversation's, or the previewed project's. */
+  comments: () => CommentStore | undefined;
+};
 
 export const PanelContext = createContext<Panel>();
 

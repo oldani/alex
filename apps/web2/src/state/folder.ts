@@ -1,7 +1,7 @@
 import type { Stage } from "@plugins/files/contract";
+import { createMemo } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import { targetKey, type CheckoutTarget } from "@/data/checkout";
-import type { CommentStore } from "./comment-store";
 
 /** A view stacked over the Files or Changes list: a file, a diff, or a commit. */
 export type PanelView =
@@ -32,24 +32,25 @@ export function createCache(limit = 32) {
 }
 
 /**
- * One folder shown by the Files and Changes panels: held, watched and cached once for both, so switching between
- * them reads nothing again. Call it in a component that lives while either panel shows the folder.
+ * A folder and its reads, held unwatched by its owner for as long as the owner lives (the conversation's state, or
+ * the project choice), so the Files and Changes panels, the top bar and the review form show it at once. A panel adds
+ * a watch while it shows the folder (`useWatch`); a new target is another folder, under its own `key`.
  */
-export function createFolder(options: {
-  data: AppData;
-  target: CheckoutTarget;
-  toast: (message: string) => void;
-  /** Comments on this folder's lines: the conversation's, or the previewed project's. */
-  comments: () => CommentStore | undefined;
-}) {
-  const { target } = options;
-  const files = options.data.checkout.useFiles(() => target);
+export function createFolder(
+  data: AppData,
+  target: () => CheckoutTarget | undefined,
+) {
+  const files = data.checkout.useFiles(target);
   /** The checkout's key, as `targetKey` writes it: the cache and the tree's open folders are kept by it. */
-  const key = targetKey(target);
+  const key = createMemo(() => {
+    const value = target();
+    return value && targetKey(value);
+  });
   const cached = createCache();
   const at = (...parts: unknown[]) =>
-    [key, files.revision() ?? 0, ...parts].join(":");
+    [key(), files.revision() ?? 0, ...parts].join(":");
   return {
+    target,
     key,
     files,
     /**
@@ -66,10 +67,8 @@ export function createFolder(options: {
         ),
       // A commit never changes: no revision in its key.
       commit: (hash: string) =>
-        cached(`${key}:commit:${hash}`, () => files.commit(hash)),
+        cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
     },
-    toast: options.toast,
-    comments: options.comments,
   };
 }
 

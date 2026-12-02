@@ -1,6 +1,7 @@
 import type { Project } from "@plugins/projects/contract";
 import { createMemo } from "solid-js";
 import type { AppData } from "@/data/app-data";
+import { createFolder } from "./folder";
 
 /** Where the project choice lives: `?project=<id|none>` on the page. */
 export type ProjectParam = {
@@ -23,7 +24,7 @@ export function chosenProject(
   );
 }
 
-/** The project chosen for a new conversation, and its checkout, unwatched: the composer reads its branch. */
+/** The project chosen for a new conversation, and its checkout, unwatched: the composer reads its branch, and Files and Changes show it on `/`. */
 export function createProjectChoice(data: AppData, param: ProjectParam) {
   const project = createMemo(() =>
     chosenProject(param.get(), data.projects.projects()),
@@ -31,9 +32,9 @@ export function createProjectChoice(data: AppData, param: ProjectParam) {
   return {
     project,
     select: (id: string | null) => param.set(id ?? "none"),
-    checkout: data.checkout.useFiles(() => {
+    folder: createFolder(data, () => {
       const p = project();
-      return p && !p.missing ? { project: p.id, watch: false } : undefined;
+      return p && !p.missing ? { project: p.id } : undefined;
     }),
   };
 }

@@ -16,8 +16,8 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
   /** The shown folder's changes: the conversation's own folder on its page, else the selected project's checkout. */
   const changes = () =>
     (state.route.conversationId()
-      ? state.conversation()?.folder.changes()
-      : state.checkout.changes()
+      ? state.conversation()?.folder.files.changes()
+      : state.folder.files.changes()
     )?.length ?? 0;
   return (
     <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">

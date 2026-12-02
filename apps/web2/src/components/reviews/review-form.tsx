@@ -71,11 +71,9 @@ export function createReviewForm(
   const conversation = useContext(ConversationContext);
   const data = state.data;
   const navigate = useNavigate();
+  const files = conversation.folder.files;
   // Watched while the panel is open: edits outside the agent's tool rounds count as uncommitted.
-  const files = data.checkout.useFiles(() => ({
-    conversation: conversation.id,
-    watch: true,
-  }));
+  data.checkout.useWatch(() => ({ conversation: conversation.id }));
   const [form, setForm] = createStore(
     (draft: {
       chosen: TargetInput | undefined;

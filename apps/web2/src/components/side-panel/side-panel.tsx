@@ -1,6 +1,6 @@
 import { CircleDashed, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Match, Show, Switch, untrack, useContext } from "solid-js";
+import { createMemo, Match, Show, Switch, useContext } from "solid-js";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
@@ -9,16 +9,15 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
-import type { CheckoutTarget } from "@/data/checkout";
 import { AppStateContext } from "@/state/app-state";
-import { createFolder, type Folder, type PanelView } from "@/state/folder";
+import type { Folder, PanelView } from "@/state/folder";
 import type { FolderKind } from "@/state/right-panel";
 import { ChangesList } from "./changes-list";
 import { CommitView } from "./commit-view";
 import { DiffView } from "./diff-view";
 import { FilesList } from "./files-list";
 import { FileView } from "./file-view";
-import { PanelContext } from "./panel-context";
+import { PanelContext, type Panel } from "./panel-context";
 
 /**
  * The Files and Changes panels. On `/` they show the selected project's checkout; on `/c/:id` the conversation's own
@@ -31,28 +30,41 @@ export function FolderPanels(props: {
   starting?: boolean;
 }) {
   const state = useContext(AppStateContext);
-  const row = state.data.conversations.useRow(() =>
-    props.starting ? undefined : props.conversationId,
-  );
-  /** The folder to show; `undefined` while that isn't known yet, `null` when there is none. */
-  const target = createMemo((): CheckoutTarget | null | undefined => {
-    const conversation = props.conversationId;
-    if (conversation) {
+  /**
+   * The folder to show, held by its owner (the conversation's state, or the project choice); `undefined` while that
+   * isn't known yet, `null` when there is none.
+   */
+  const folder = createMemo((): Folder | null | undefined => {
+    if (props.conversationId) {
       if (props.starting) return undefined;
-      const value = row();
-      if (value === undefined) return undefined;
-      return value?.projectId ? { conversation, watch: true } : null;
+      const conversation = state.conversation();
+      const row = conversation?.row();
+      if (!conversation || row === undefined) return undefined;
+      return row?.projectId ? conversation.folder : null;
     }
     const p = state.project();
     if (p === undefined) return undefined;
-    return p && !p.missing ? { project: p.id, watch: true } : null;
+    return p && !p.missing ? state.folder : null;
+  });
+  /** It, under its key: the panels are made anew only for another folder or target, never for a new row. */
+  const shown = createMemo(() => {
+    const value = folder();
+    if (!value) return value;
+    const key = value.key();
+    return key ? { folder: value, key } : undefined;
   });
   return (
     <Switch>
-      <Match when={target()} keyed>
-        {(value) => <FolderView target={value} kind={props.kind} />}
+      <Match when={shown()} keyed>
+        {(value) => (
+          <FolderView
+            folder={value.folder}
+            folderKey={value.key}
+            kind={props.kind}
+          />
+        )}
       </Match>
-      <Match when={target() === null}>
+      <Match when={shown() === null}>
         <PanelHeader kind={props.kind} />
         <EmptyState
           class="flex-1"
@@ -109,27 +121,38 @@ function PanelHeader(props: { kind: FolderKind; changes?: number }) {
   );
 }
 
+type PanelStack = ReturnType<typeof createViewStack<PanelView>>;
+
 /**
- * One folder, held once for both panels. Each panel's stack of views lives in the right column's state, by folder:
- * it stays while the other panel shows, and a reload or Back shows it again.
+ * One folder, shown by both panels and watched while either does. Each panel's stack of views lives in the right
+ * column's state, by folder: it stays while the other panel shows, and a reload or Back shows it again.
  */
-function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
+function FolderView(props: {
+  folder: Folder;
+  /** The folder's key while this view lives: its parent makes a new one for another folder. */
+  folderKey: string;
+  kind: FolderKind;
+}) {
   const state = useContext(AppStateContext);
-  const folder = createFolder({
-    data: state.data,
-    // Keyed by its parent: a new target is a new folder.
-    target: untrack(() => props.target),
+  state.data.checkout.useWatch(() => props.folder.target());
+  const panel = (stack: PanelStack): Panel => ({
+    ...props.folder,
+    key: props.folderKey,
+    stack,
     toast: (message) => state.toaster(message, { duration: 3000 }),
-    comments: () =>
-      "conversation" in props.target
+    comments: () => {
+      const target = props.folder.target();
+      if (!target) return undefined;
+      return "conversation" in target
         ? state.conversation()?.comments
-        : state.memory.previews.of(props.target.project),
+        : state.memory.previews.of(target.project);
+    },
   });
   const stackOf = (kind: FolderKind) =>
     createViewStack<PanelView>({
       views: {
-        get: () => state.panel.views(kind, folder.key),
-        set: (views) => state.panel.setViews(kind, folder.key, views),
+        get: () => state.panel.views(kind, props.folderKey),
+        set: (views) => state.panel.setViews(kind, props.folderKey, views),
       },
       // A view this page didn't open from the list (a reload, a comment opened from the composer) goes back to the
       // switch between the panels.
@@ -137,17 +160,17 @@ function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
     });
   const files = stackOf("files");
   const changes = stackOf("changes");
-  const count = () => folder.files.changes()?.length ?? 0;
+  const count = () => props.folder.files.changes()?.length ?? 0;
   return (
     <Switch>
       <Match when={props.kind === "files"}>
-        <FolderPanel folder={folder} stack={files}>
+        <FolderPanel panel={panel(files)} stack={files}>
           <PanelHeader kind="files" changes={count()} />
           <FilesList />
         </FolderPanel>
       </Match>
       <Match when={props.kind === "changes"}>
-        <FolderPanel folder={folder} stack={changes}>
+        <FolderPanel panel={panel(changes)} stack={changes}>
           <PanelHeader kind="changes" changes={count()} />
           <ChangesList />
         </FolderPanel>
@@ -158,13 +181,13 @@ function FolderView(props: { target: CheckoutTarget; kind: FolderKind }) {
 
 /** A folder panel: its list (`children`), with its stack of file, diff and commit views over it. */
 function FolderPanel(props: {
-  folder: Folder;
-  stack: ReturnType<typeof createViewStack<PanelView>>;
+  panel: Panel;
+  stack: PanelStack;
   children: JSX.Element;
 }) {
   const state = useContext(AppStateContext);
   return (
-    <PanelContext value={{ ...props.folder, stack: props.stack }}>
+    <PanelContext value={props.panel}>
       <ViewStack
         stack={props.stack}
         class="flex-1"

@@ -54,7 +54,7 @@ export function NewConversation() {
     return p && !p.missing ? { project: p.id } : {};
   });
   const branch = () => {
-    const repo = state.checkout.repo();
+    const repo = state.folder.files.repo();
     return repo ? branchLabel(repo.branch, repo.head) : "";
   };
   const placeholder = createMemo(() => {
@@ -108,14 +108,14 @@ export function NewConversation() {
               }}
               note={
                 draft.worktreeMode() &&
-                onUncommitted(carried(), state.checkout.changes() ?? [])
+                onUncommitted(carried(), state.folder.files.changes() ?? [])
                   ? `Some comments are on uncommitted changes. The new worktree starts from ${draft.worktreeBase()} and won't have them.`
                   : undefined
               }
             />
           }
           onFocus={() => {
-            if (project()) void state.checkout.refresh().catch(() => {});
+            if (project()) void state.folder.files.refresh().catch(() => {});
           }}
           footerStart={
             <Show when={project()?.kind === "git" && project()}>

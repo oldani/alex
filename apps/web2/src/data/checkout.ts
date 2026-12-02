@@ -7,9 +7,7 @@ import { context, ready, type Chord } from "./chord";
  * Which folder: a project's own checkout (a preview, before a conversation starts), or a conversation's folder, which
  * may be its own or a shared worktree. Never stand one in for the other: writes go to the folder named here.
  */
-export type CheckoutTarget =
-  | { project: string; watch: boolean }
-  | { conversation: string; watch: boolean };
+export type CheckoutTarget = { project: string } | { conversation: string };
 
 export const targetKey = (target: CheckoutTarget) =>
   "project" in target
@@ -26,16 +24,12 @@ export const targetChanged = () =>
 
 export function chordCheckout(chord: Chord) {
   return {
-    /** A folder's files while `target()` is defined, held and read by that target. Call it in a component. */
+    /**
+     * A folder's files while `target()` is defined, held unwatched and read by that target: git state follows the
+     * agent's tool rounds, and every watcher's refresh while one is held (`useWatch`). Call it in a component.
+     */
     useFiles(target: () => CheckoutTarget | undefined) {
-      const project = contract(chord, ProjectFiles, () => {
-        const value = target();
-        return value && "project" in value ? value : undefined;
-      });
-      const conversation = contract(chord, ConversationFiles, () => {
-        const value = target();
-        return value && "conversation" in value ? value : undefined;
-      });
+      const { project, conversation } = holdFolder(chord, target, false);
       const held = () => project.ref() ?? conversation.ref();
       const key = () => {
         const value = target();
@@ -49,6 +43,9 @@ export function chordCheckout(chord: Chord) {
         return value;
       };
       return {
+        /** Why the folder can't be read, once its reference failed; empty otherwise. */
+        error: () => project.error() || conversation.error(),
+        retry: () => void held()?.retry(),
         repo: createLive(() => held()?.repo),
         /** Raised by every refresh: open views read their file or list again. */
         revision: createLive(() => held()?.revision),
@@ -91,5 +88,34 @@ export function chordCheckout(chord: Chord) {
         refresh: async () => (await ref()).refresh({}, context()),
       };
     },
+    /**
+     * Watches the folder while `target()` is defined, so edits made outside the agent's tool rounds show up in its
+     * `useFiles`. Nothing is read from this reference: it is live only once the watcher has started, and the
+     * unwatched one already has the folder's state.
+     */
+    useWatch(target: () => CheckoutTarget | undefined) {
+      holdFolder(chord, target, true);
+    },
+  };
+}
+
+function holdFolder(
+  chord: Chord,
+  target: () => CheckoutTarget | undefined,
+  watch: boolean,
+) {
+  return {
+    project: contract(chord, ProjectFiles, () => {
+      const value = target();
+      return value && "project" in value
+        ? { project: value.project, watch }
+        : undefined;
+    }),
+    conversation: contract(chord, ConversationFiles, () => {
+      const value = target();
+      return value && "conversation" in value
+        ? { conversation: value.conversation, watch }
+        : undefined;
+    }),
   };
 }

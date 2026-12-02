@@ -21,6 +21,7 @@ import {
   createPreviewComments,
 } from "./comment-store";
 import { createCompletions } from "./completions";
+import { createFolder } from "./folder";
 import { commentsMessage, MAX_MESSAGE, outdatedComments } from "./comments";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import {
@@ -159,11 +160,8 @@ export function createConversationState(options: {
   const review = data.reviews.useReview(routed);
   const reviews = data.reviews.useReviews(routed);
   const comments = createConversationComments(chat);
-  /** The conversation's own folder, unwatched: comments are checked against it before they're sent. */
-  const folder = data.checkout.useFiles(() => ({
-    conversation: id,
-    watch: false,
-  }));
+  /** The conversation's own folder, unwatched: the panels show it, and comments are checked against it before they're sent. */
+  const folder = createFolder(data, () => ({ conversation: id }));
   const completions = createCompletions(data, () => ({ conversation: id }));
   const entry = memory.conversation(id);
   const outbox = entry.outbox;
@@ -349,9 +347,7 @@ export function createConversationState(options: {
   /** The project's own checkout, unwatched, to switch its branch from here. */
   const checkout = data.checkout.useFiles(() => {
     const p = project();
-    return p && !p.missing && !worktree()
-      ? { project: p.id, watch: false }
-      : undefined;
+    return p && !p.missing && !worktree() ? { project: p.id } : undefined;
   });
   const branch = createMemo((): GitBranchControl | undefined => {
     const meta = chat.meta();
@@ -439,7 +435,7 @@ export function createConversationState(options: {
     completions,
     comments,
     reviewRequest,
-    /** Its own folder, unwatched: what the top bar counts as its changes. */
+    /** Its own folder, unwatched, with its reads: Files, Changes and the top bar's count show it. */
     folder,
     /** A search hit to show in the transcript. */
     hit: entry.hit,
@@ -465,7 +461,7 @@ export function createConversationState(options: {
       const carried = tray();
       if (!carried.length) return enqueue(typed, mode, typed);
       // A folder read after a switch is refused, and its comments count as current: they still carry their quotes.
-      const outdated = await outdatedComments(folder, carried);
+      const outdated = await outdatedComments(folder.files, carried);
       const message = commentsMessage(typed, carried, outdated);
       const over = message.length - MAX_MESSAGE;
       if (over > 0) {

@@ -43,7 +43,7 @@ export function createAppState(
     data,
     project: choice.project,
     selectProject: choice.select,
-    checkout: choice.checkout,
+    checkout: choice.folder.files,
     previews: memory.previews,
     route,
     openProviders: () => dialogs.openSettings("providers"),
@@ -82,8 +82,8 @@ export function createAppState(
     groups: createSidebarGroups(data),
     project: choice.project,
     selectProject: choice.select,
-    /** The selected project's checkout, unwatched. */
-    checkout: choice.checkout,
+    /** The selected project's checkout, unwatched, with its reads. */
+    folder: choice.folder,
     draft,
     route: { conversationId, starting },
     conversation,

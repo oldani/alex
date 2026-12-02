@@ -1,6 +1,7 @@
 import { Check, Minus, Plus, Undo2 } from "@lucide/solid";
 import type { WorkingChange } from "@plugins/files/contract";
 import { createMemo, For, Show, useContext } from "solid-js";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { errorText } from "@/lib/errors";
@@ -99,29 +100,36 @@ export function ChangesList() {
     >
       <BranchBar repo={panel.files.repo()} />
       <Show
-        when={changes().length > 0}
+        when={panel.files.changes() !== undefined}
         fallback={
-          <EmptyState
-            icon={<Check />}
-            title="Working tree clean"
-            description={
-              branch()
-                ? `Nothing to commit on ${branch()}.`
-                : "Nothing to commit."
-            }
-            class="py-6"
-          />
+          <Unread error={panel.files.error()} retry={panel.files.retry} />
         }
       >
-        <CommitBox
-          staged={panel.files.staged() ?? 0}
-          total={changes().length}
-          capped={capped()}
-          createCommit={(input) => panel.files.createCommit(input)}
-          onCommitted={(short, subject) =>
-            panel.toast(`Committed ${short} · ${subject}`)
+        <Show
+          when={changes().length > 0}
+          fallback={
+            <EmptyState
+              icon={<Check />}
+              title="Working tree clean"
+              description={
+                branch()
+                  ? `Nothing to commit on ${branch()}.`
+                  : "Nothing to commit."
+              }
+              class="py-6"
+            />
           }
-        />
+        >
+          <CommitBox
+            staged={panel.files.staged() ?? 0}
+            total={changes().length}
+            capped={capped()}
+            createCommit={(input) => panel.files.createCommit(input)}
+            onCommitted={(short, subject) =>
+              panel.toast(`Committed ${short} · ${subject}`)
+            }
+          />
+        </Show>
       </Show>
       <div class="flex flex-col gap-1 px-1">
         <Show when={capped()}>
@@ -201,5 +209,32 @@ export function ChangesList() {
         </ChangeSection>
       </div>
     </div>
+  );
+}
+
+/** No changes to list yet: the folder still loading, or why it can't be read, never a clean tree. */
+function Unread(props: { error: string; retry: () => void }) {
+  return (
+    <Show
+      when={props.error}
+      fallback={
+        <p
+          role="status"
+          class="px-3 py-6 text-center text-xs text-muted-foreground"
+        >
+          Loading changes…
+        </p>
+      }
+    >
+      <div
+        role="alert"
+        class="flex flex-col items-center gap-2 px-3 py-6 text-center text-xs text-muted-foreground"
+      >
+        {props.error}
+        <Button size="xs" onClick={() => props.retry()}>
+          Try again
+        </Button>
+      </div>
+    </Show>
   );
 }

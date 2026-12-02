@@ -60,6 +60,15 @@ Rules that are easy to break:
   own folder on `/c/:id` (`ConversationFiles`), which may be a worktree. Never
   show or write the project's checkout in a conversation's place. Holding
   `ConversationFiles` wakes the conversation's worker, like opening it does.
+- A folder is held unwatched by its owner (`createFolder` in
+  `state/folder.ts`): the conversation's state, or the project choice on
+  `/`. The panels, the top bar's count and the review form read that one
+  reference and its cache, so opening a panel waits for nothing. While
+  Files, Changes or the review form shows, it also holds the folder watched
+  (`useWatch`), only to keep its watcher on: nothing is read from that
+  reference, which is live only once `git status` and the watcher have
+  started. Its refreshes reach the unwatched reference through the same
+  server-side folder.
 - On the new-conversation screen, press the underlined project name in the
   heading to change projects.
 - A new conversation's submission (its text, project, worktree and IDs) stays
@@ -111,9 +120,12 @@ Rules that are easy to break:
   column on that call, with everything about it; Back lists every call of
   the conversation.
 - The right column shows one view at a time: Files, Changes, Activity,
-  Reviews or Artifacts. Files and Changes are two panels over one folder,
-  held once for both (`state/folder.ts`), and each keeps its own stack of
-  file, diff and commit views while the other is shown. Their header
+  Reviews or Artifacts. Files and Changes are two panels over their owner's
+  folder (`state/folder.ts`), made anew only for another folder, never for
+  a new conversation row, and each keeps its own stack of file, diff and
+  commit views while the other is shown. Changes says it is loading (or
+  why the folder can't be read) until the folder's state arrives, never
+  "Working tree clean". Their header
   switches between them (Files | Changes) and closes the column.
 - The top bar's right-column buttons are one ui-sdk toggle group (Reviews
   and Artifacts in a conversation, then Files and Changes): pressing one
