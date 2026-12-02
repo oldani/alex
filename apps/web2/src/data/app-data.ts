@@ -5,6 +5,7 @@ import { chordChat, type ChatData } from "./chat";
 import { chordCheckout, type CheckoutData } from "./checkout";
 import { chordConversations, type ConversationsData } from "./conversations";
 import { chordDevices, type DevicesData } from "./devices";
+import { chordMcp, type McpData } from "./mcp";
 import { chordProviders, type ProvidersData } from "./models";
 import { chordProjects, type ProjectsData } from "./projects";
 import { chordResources, type ResourcesData } from "./resources";
@@ -30,6 +31,7 @@ export type AppData = {
   checkout: CheckoutData;
   worktrees: WorktreesData;
   devices: DevicesData;
+  mcp: McpData;
 };
 
 export const AppDataContext = createContext<AppData>();
@@ -52,5 +54,6 @@ export function createChordData(): AppData {
     checkout: chordCheckout(chord),
     worktrees: chordWorktrees(chord),
     devices: chordDevices(chord),
+    mcp: chordMcp(chord),
   };
 }

@@ -210,6 +210,46 @@ so models on the same account show the same limits. Unsupported connections
 omit the row. A visible composer refreshes once a minute, and the server
 shares short-lived reads across tabs without storing usage on disk.
 
+## MCP servers
+
+The [`mcp` plugin](../apps/backend/plugins/mcp) connects conversations to
+Model Context Protocol servers through `@earendil-works/pi-mcp`, as p2 does.
+The owner configures servers in Settings → MCP servers (web2): a command that
+speaks MCP over stdio, or a Streamable HTTP URL. They're stored in the
+`alex.mcp-data` table, checked with pi-mcp's `validateMcpServerConfig`, and can
+be pasted as an `mcpServers` block from another MCP client.
+
+One supervisor on the server owns every MCP process and connection; workers
+never start a server or hold a credential. An instance is one process or
+connection, identified by a hash of its server, its owner and its
+configuration. A command runs once per conversation, started in the
+conversation's folder (also its MCP root), unless it's shared: then one process,
+started in the home folder, serves every conversation and runs while the server
+is on. A URL is shared by default. Editing a server replaces its instances, and
+turning it off stops them. A crashed or dropped instance reconnects with
+backoff (1 s doubling to 60 s), keeping its tools listed meanwhile.
+
+A conversation's worker leases its folder through its `Mcp` view; the lease
+starts the instances it uses. Each call names the worker's generation and
+incarnation: a newer generation takes the lease over, and an older one's calls
+are refused. The view lingers 30 seconds after its worker lets go of it, then
+its lease ends and its own processes stop. A first message waits up to 15
+seconds for the conversation's servers to list their tools.
+
+Tools are reachable only from code mode (`callers: ["tools"]`): each server is
+a code mode namespace, `mcp__<server>`, described by its configured
+description or the first line of its instructions, and scripts find its
+tools, named `mcp__<server>__<tool>`, with `searchTools()`. An interrupted call
+isn't repeated after a restart.
+
+Secrets stay on the server. The owner's view lists environment variables and
+headers by key; an edit that leaves a value empty keeps the stored one. An
+HTTP server without an `Authorization` header signs in with OAuth when it
+answers 401: from a loopback page, the browser returns to a loopback callback;
+from another allowed origin, to that origin's `/mcp/callback`. Pasting the
+final redirect URL always works. Tokens live in the `oauth_tokens` table;
+sign-in flows live in memory.
+
 ## Reviews
 
 The [`reviews` plugin](../apps/backend/plugins/reviews) lets a new conversation

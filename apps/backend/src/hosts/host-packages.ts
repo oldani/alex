@@ -11,6 +11,8 @@ import * as durableEnv from "@earendil-works/pi-durable/env";
 import * as durableEnvNode from "@earendil-works/pi-durable/env/node";
 import * as codemode from "@earendil-works/pi-codemode";
 import * as env from "@earendil-works/pi-env";
+import * as mcp from "@earendil-works/pi-mcp";
+import * as mcpOAuth from "@earendil-works/pi-mcp/oauth";
 import * as schema from "@earendil-works/pi-schema";
 import * as yaml from "yaml";
 import * as ignore from "ignore";
@@ -32,6 +34,8 @@ const shared = {
   "@earendil-works/pi-durable/env/node": durableEnvNode,
   "@earendil-works/pi-codemode": codemode,
   "@earendil-works/pi-env": env,
+  "@earendil-works/pi-mcp": mcp,
+  "@earendil-works/pi-mcp/oauth": mcpOAuth,
   "@earendil-works/pi-schema": schema,
   yaml: yaml,
   ignore: ignore,

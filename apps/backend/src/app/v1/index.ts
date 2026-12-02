@@ -165,7 +165,10 @@ export type ErrorCode =
   | "commit_failed"
   | "checkout_failed"
   | "bad_path"
-  | "folder_not_found";
+  | "folder_not_found"
+  | "mcp_server_not_found"
+  | "mcp_not_connected"
+  | "mcp_sign_in";
 /** A safe domain error that crosses links: `PluginError` with a known code. */
 export const domainError = (
   code: ErrorCode,

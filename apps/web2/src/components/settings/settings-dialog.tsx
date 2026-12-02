@@ -10,6 +10,10 @@ import type { SettingsSection } from "@/state/dialogs";
 import { AddDevice } from "./add-device";
 import { DeviceDetail, DevicesSettings } from "./devices";
 import { GeneralSettings } from "./general";
+import { McpSettings } from "./mcp";
+import { McpServerDetail } from "./mcp-detail";
+import { McpServerForm } from "./mcp-form";
+import { McpImport } from "./mcp-import";
 import { ProjectsSettings } from "./projects";
 import { ProviderDetail } from "./provider-detail";
 import { ProvidersSettings } from "./providers";
@@ -26,6 +30,7 @@ const sections: {
   { value: "providers", label: "Providers", body: () => <ProvidersSettings /> },
   { value: "projects", label: "Projects", body: () => <ProjectsSettings /> },
   { value: "worktrees", label: "Worktrees", body: () => <WorktreesSettings /> },
+  { value: "mcp", label: "MCP servers", body: () => <McpSettings /> },
   { value: "devices", label: "Devices", body: () => <DevicesSettings /> },
 ];
 
@@ -138,6 +143,15 @@ export function SettingsDialog() {
                   </Match>
                   <Match when={view.kind === "add-device"}>
                     <AddDevice />
+                  </Match>
+                  <Match when={view.kind === "mcp-server" && view}>
+                    {(v) => <McpServerDetail name={v().name} />}
+                  </Match>
+                  <Match when={view.kind === "mcp-form" && view}>
+                    {(v) => <McpServerForm name={v().name} />}
+                  </Match>
+                  <Match when={view.kind === "mcp-import"}>
+                    <McpImport />
                   </Match>
                 </Switch>
               )}

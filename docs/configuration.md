@@ -55,23 +55,23 @@ and it ignores pi's credentials and settings.
 
 Directories have mode 0700. Databases and secrets have mode 0600.
 
-| Path                                     | Contents                                                |
-| ---------------------------------------- | ------------------------------------------------------- |
-| `owner-key`                              | HMAC signing key                                        |
-| `owner-revoked.json`                     | Revoked session IDs                                     |
-| `devices.json`                           | Device labels and usage times                           |
-| `owner-token.txt`                        | Newest startup invitation                               |
-| `auth.json`                              | Plaintext provider API keys and OAuth tokens            |
-| `model-catalog.json`                     | Fetched model catalogs, a cache Alex can refetch        |
-| `server/store.sqlite`                    | Catalog, projects, settings, and provider state         |
-| `server/search.sqlite`                   | Full-text index that Alex can rebuild                   |
-| `workers/conversation/<id>/store.sqlite` | One conversation's Durable records and documents        |
-| `scratch/<id>/`                          | Working directory for a conversation without a project  |
-| `worktrees/<id>/<repo name>/`            | A conversation's git worktree, kept until you remove it |
-| `cache/`                                 | Worker base and Node compile cache, rebuilt at startup  |
-| `cache/voice/`                           | Current hands-free helper build and Swift scratch cache |
-| `voice/models/`                          | FluidAudio model cache, downloaded when missing         |
-| `logs/conversation-<id>.log`             | Worker output, rotated at 1 MiB with one previous file  |
+| Path                                     | Contents                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| `owner-key`                              | HMAC signing key                                                                     |
+| `owner-revoked.json`                     | Revoked session IDs                                                                  |
+| `devices.json`                           | Device labels and usage times                                                        |
+| `owner-token.txt`                        | Newest startup invitation                                                            |
+| `auth.json`                              | Plaintext provider API keys and OAuth tokens                                         |
+| `model-catalog.json`                     | Fetched model catalogs, a cache Alex can refetch                                     |
+| `server/store.sqlite`                    | Catalog, projects, settings, provider state, and MCP servers with their OAuth tokens |
+| `server/search.sqlite`                   | Full-text index that Alex can rebuild                                                |
+| `workers/conversation/<id>/store.sqlite` | One conversation's Durable records and documents                                     |
+| `scratch/<id>/`                          | Working directory for a conversation without a project                               |
+| `worktrees/<id>/<repo name>/`            | A conversation's git worktree, kept until you remove it                              |
+| `cache/`                                 | Worker base and Node compile cache, rebuilt at startup                               |
+| `cache/voice/`                           | Current hands-free helper build and Swift scratch cache                              |
+| `voice/models/`                          | FluidAudio model cache, downloaded when missing                                      |
+| `logs/conversation-<id>.log`             | Worker output, rotated at 1 MiB with one previous file                               |
 
 Worker folders that earlier versions wrote can also hold `snapshots.git/` and
 `snapshot.index`. Alex no longer reads them.

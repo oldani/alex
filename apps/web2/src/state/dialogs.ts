@@ -6,6 +6,7 @@ export type SettingsSection =
   | "providers"
   | "projects"
   | "worktrees"
+  | "mcp"
   | "devices";
 type OpenOptions = { instant?: boolean };
 
