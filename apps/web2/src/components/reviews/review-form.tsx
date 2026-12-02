@@ -455,7 +455,7 @@ export function TargetPicker(props: {
     }
     const from = f.form.from;
     if (!from) return;
-    f.stack.back();
+    // `choose` goes back from this picker to the form.
     f.choose({
       kind: "range",
       from,
