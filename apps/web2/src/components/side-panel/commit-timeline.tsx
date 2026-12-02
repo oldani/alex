@@ -44,10 +44,14 @@ export function CommitTimeline() {
       loading = false;
     }
   };
+  // The log changes only when HEAD moves (a commit, a branch switch): a refresh for an edit leaves the loaded pages.
   createEffect(
-    () => panel.files.revision(),
-    (revision) => {
-      if (revision === undefined) return;
+    () => {
+      const repo = panel.files.repo();
+      return repo === undefined ? undefined : `${repo?.branch}\0${repo?.head}`;
+    },
+    (head) => {
+      if (head === undefined) return;
       generation += 1;
       loading = false;
       // A server call reads its reference: not from the effect itself.

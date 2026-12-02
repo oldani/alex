@@ -123,9 +123,11 @@ Rules that are easy to break:
   Reviews or Artifacts. Files and Changes are two panels over their owner's
   folder (`state/folder.ts`), made anew only for another folder, never for
   a new conversation row, and each keeps its own stack of file, diff and
-  commit views while the other is shown. Changes says it is loading (or
+  commit views while the other is shown. Their reads are cached by query:
+  a refresh reads again, and an unchanged answer keeps its object, so the
+  open diff or tree doesn't render again. Changes says it is loading (or
   why the folder can't be read) until the folder's state arrives, never
-  "Working tree clean". Their header
+  "Working tree clean"; its commit list reloads only when HEAD moves. Their header
   switches between them (Files | Changes) and closes the column.
 - The top bar's right-column buttons are one ui-sdk toggle group (Reviews
   and Artifacts in a conversation, then Files and Changes): pressing one

@@ -9,25 +9,52 @@ export type PanelView =
   | { kind: "diff"; path: string; stage?: Stage; commit?: string }
   | { kind: "commit"; hash: string; short: string };
 
-/** A small LRU of promises. */
-export function createCache(limit = 32) {
-  const entries = new Map<string, Promise<unknown>>();
-  return <T>(key: string, load: () => Promise<T>): Promise<T> => {
+/**
+ * Answers by query, kept in a small LRU. A query names the revision it is for: the same revision answers its promise
+ * again, a newer one asks again. An answer equal to the one before it resolves to that same object, so what reads it
+ * (a parsed diff, a tree) doesn't run again when a refresh changed nothing there. A failed read is dropped, so the next
+ * read asks again.
+ */
+export function createQueryCache(limit = 64) {
+  type Entry = {
+    revision: number;
+    promise: Promise<unknown>;
+    /** The last answer for the query, at any revision, and the length of its JSON. */
+    last: { value?: unknown; size?: number };
+  };
+  const entries = new Map<string, Entry>();
+  return <T>(key: string, revision: number, load: () => Promise<T>) => {
     const hit = entries.get(key);
-    if (hit) {
-      entries.delete(key);
+    if (hit) entries.delete(key);
+    if (hit?.revision === revision) {
       entries.set(key, hit);
-      return hit as Promise<T>;
+      return hit.promise as Promise<T>;
     }
-    const value = load();
-    entries.set(key, value);
-    value.catch(() => entries.delete(key));
+    const last = hit?.last ?? {};
+    const promise = load().then((value) => {
+      const json = JSON.stringify(value) ?? "";
+      // Compared as JSON again rather than kept as JSON, which would hold every answer twice.
+      if (
+        "value" in last &&
+        last.size === json.length &&
+        JSON.stringify(last.value) === json
+      )
+        return last.value as T;
+      last.value = value;
+      last.size = json.length;
+      return value;
+    });
+    const entry: Entry = { revision, promise, last };
+    promise.catch(() => {
+      if (entries.get(key) === entry) entries.delete(key);
+    });
+    entries.set(key, entry);
     while (entries.size > limit) {
       const oldest = entries.keys().next().value;
       if (oldest === undefined) break;
       entries.delete(oldest);
     }
-    return value;
+    return promise;
   };
 }
 
@@ -46,28 +73,32 @@ export function createFolder(
     const value = target();
     return value && targetKey(value);
   });
-  const cached = createCache();
-  const at = (...parts: unknown[]) =>
-    [key(), files.revision() ?? 0, ...parts].join(":");
+  const cached = createQueryCache();
+  /** The query under this folder's key, at the folder's revision. */
+  const at = <T>(query: string, load: () => Promise<T>) =>
+    cached(`${key()}:${query}`, files.revision() ?? 0, load);
   return {
     target,
     key,
     files,
     /**
-     * Reads keyed by `[folder, revision, query]`, kept in a small LRU so revisits answer at once. Called in a memo,
-     * they track the revision: a refresh reads again.
+     * Reads by query, at the folder's revision, kept in a small LRU so revisits answer at once. Called in a memo, they
+     * track the revision: a refresh reads again, and an unchanged answer is the same object.
      */
     query: {
-      files: () => cached(at("files"), () => files.files()),
-      read: (path: string) => cached(at("read", path), () => files.read(path)),
+      files: () => at("files", () => files.files()),
+      read: (path: string) => at(`read:${path}`, () => files.read(path)),
       diff: (input: { path: string; stage?: Stage; commit?: string }) =>
-        cached(
-          at("diff", input.path, input.stage ?? "", input.commit ?? ""),
-          () => files.diff(input),
-        ),
-      // A commit never changes: no revision in its key.
+        // A commit never changes: it's read once, at a fixed revision.
+        input.commit
+          ? cached(`${key()}:diff@${input.commit}:${input.path}`, 0, () =>
+              files.diff(input),
+            )
+          : at(`diff:${input.stage ?? "head"}:${input.path}`, () =>
+              files.diff(input),
+            ),
       commit: (hash: string) =>
-        cached(`${key()}:commit:${hash}`, () => files.commit(hash)),
+        cached(`${key()}:commit:${hash}`, 0, () => files.commit(hash)),
     },
   };
 }
