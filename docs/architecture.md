@@ -52,6 +52,9 @@ In web2, the current streaming thinking block and running tool calls have
 shimmering labels. The shimmer stops when thinking gives way to another
 response part or the response commits, and when a tool stops running. Parked
 tools show a waiting icon instead. With reduced motion, the labels stay still.
+In web2's activity panel, Codemode scripts, output, and errors soft-wrap,
+including live output and errors from the script's tool calls. Wrapping
+preserves source line numbers and does not change copied text.
 In web2, a ring in the conversation composer's footer fills with the current
 branch's context (`Transcript`'s `contextTokens` against the chosen model's
 `contextWindow`): blue, amber from 80%, red past the compaction point (the

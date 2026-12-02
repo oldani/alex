@@ -37,12 +37,17 @@ function Block(props: { label: string; copy?: string; children: JSX.Element }) {
   );
 }
 
-/** Machine text on the code surface: scrolls sideways, never wraps. */
-export function CodeText(props: { text: string; tone?: "error" }) {
+/** Machine text on the code surface. Preserve whitespace when wrapping. */
+export function CodeText(props: {
+  text: string;
+  tone?: "error";
+  wrap?: boolean;
+}) {
   return (
     <pre
       class={[
-        "overflow-x-auto rounded-2xl bg-code p-3 font-mono text-xs/5",
+        "rounded-2xl bg-code p-3 font-mono text-xs/5",
+        props.wrap ? "wrap-anywhere whitespace-pre-wrap" : "overflow-x-auto",
         props.tone === "error" ? "text-destructive" : "text-subtle-foreground",
       ]}
     >
@@ -100,10 +105,10 @@ function NestedCalls(props: { calls: readonly NestedCall[] }) {
               </span>
             </div>
             <Show when={call().error}>
-              {(error) => <CodeText text={error()} tone="error" />}
+              {(error) => <CodeText text={error()} tone="error" wrap />}
             </Show>
             <Show when={call().status === "running" && call().output}>
-              {(output) => <CodeText text={output()} />}
+              {(output) => <CodeText text={output()} wrap />}
             </Show>
           </li>
         )}
@@ -228,6 +233,7 @@ export function ToolDetails(props: { item: ToolItem }) {
                   name="script.ts"
                   contents={info().code}
                   label="Script"
+                  overflow="wrap"
                 />
               </div>
             </Block>
@@ -246,6 +252,7 @@ export function ToolDetails(props: { item: ToolItem }) {
         >
           <CodeText
             text={info().output}
+            wrap={info().name === "codemode"}
             {...(info().status === "error" ? { tone: "error" as const } : {})}
           />
         </Block>

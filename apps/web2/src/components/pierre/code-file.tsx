@@ -13,6 +13,7 @@ export function CodeFile<M = undefined>(props: {
   name: string;
   contents: string;
   label: string;
+  overflow?: "scroll" | "wrap";
   lines?: LineInteraction<M> | undefined;
 }) {
   let host: HTMLDivElement | undefined;
@@ -31,7 +32,7 @@ export function CodeFile<M = undefined>(props: {
       {
         theme: codeTheme,
         themeType: codeThemeType,
-        overflow: "scroll",
+        overflow: props.overflow ?? "scroll",
         disableFileHeader: true,
         unsafeCSS: codeCSS,
         ...(props.lines
