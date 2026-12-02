@@ -29,7 +29,7 @@ export function createAppState(
   route: {
     /** The path, without the search. */
     at: () => string;
-    /** The path and the search, which tells one history entry from the next. */
+    /** The whole URL: path, search and hash. */
     entry: () => string;
     go: (path: string) => void;
   },

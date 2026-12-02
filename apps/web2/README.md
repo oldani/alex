@@ -194,7 +194,9 @@ The right column's state lives in the current history entry
 shows (an Activity call, an artifact's version and full screen), the folder
 panel used last, and each folder panel's stack of file, diff and commit
 views. It never adds an entry, so Back still goes to the previous page; a
-reload, Back or Forward shows what that entry showed. A phone's drawer
+reload, Back or Forward shows what that entry showed. It follows entries,
+not URLs: a hash-only move is an entry of its own, and so is each of two
+entries with one URL. A phone's drawer
 always starts closed. On a new page of another conversation, Activity
 closes the column, an artifact goes back to the list, and the folder panels
 start at their lists. The entry is read as untrusted, under a version: one

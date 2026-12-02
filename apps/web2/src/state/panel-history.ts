@@ -10,7 +10,7 @@ import {
   str,
   union,
 } from "@earendil-works/pi-schema";
-import { createEffect } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import { switched, type PanelState, type RightPanel } from "./right-panel";
 
 /** Where the right column's state lives in `history.state`, beside the router's own keys. */
@@ -77,19 +77,32 @@ export function onEntry(
   return undefined;
 }
 
-const conversationOf = (path: string) => /^\/c\/([^/?]+)/.exec(path)?.[1];
+const conversationOf = (path: string) => /^\/c\/([^/?#]+)/.exec(path)?.[1];
 
 /**
  * Keeps the right column's state in the current history entry, never adding one: Back still goes to the previous page.
- * When the page moves, it shows what the new entry kept, so a reload or Back opens what was open there.
+ * When the page moves to another entry, it shows what that entry kept, so a reload or Back opens what was open there.
+ *
+ * `location` is the router's committed URL, hash included. A URL alone doesn't tell entries apart (Back between two
+ * entries of one URL), so every `popstate` counts as a move too.
  */
-export function followHistory(panel: RightPanel, path: () => string) {
+export function followHistory(panel: RightPanel, location: () => string) {
+  const [traversals, setTraversals] = createSignal(0, { ownedWrite: true });
+  const traversed = () => setTraversals((n) => n + 1);
+  window.addEventListener("popstate", traversed);
+  onCleanup(() => window.removeEventListener("popstate", traversed));
+  let entry: string | undefined;
   let at: string | undefined;
   createEffect(
-    () => ({ path: path(), state: panel.state() }),
-    ({ path: now, state: shown }) => {
+    () => ({
+      entry: `${traversals()} ${location()}`,
+      path: location(),
+      state: panel.state(),
+    }),
+    ({ entry: moved, path: now, state: shown }) => {
       let state = shown;
-      if (now !== at) {
+      if (moved !== entry) {
+        entry = moved;
         const changed = conversationOf(now) !== conversationOf(at ?? now);
         const first = at === undefined;
         at = now;
