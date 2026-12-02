@@ -114,6 +114,13 @@ export function createRightPanel(options: {
         !!aside.id
       );
     },
+    /** Back beside the conversation from a full-screen artifact. */
+    exitFullScreen() {
+      const aside = panel.aside;
+      if (aside.kind !== "artifacts" || !aside.full) return;
+      const { full: _full, ...rest } = aside;
+      show(rest);
+    },
     views,
     setViews,
     /** Opens `view` in folder `key` (`targetKey`), alone over its list: a file in Files, a diff or a commit in Changes. */

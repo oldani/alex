@@ -169,9 +169,10 @@ Rules that are easy to break:
   Markdown rendered here), with Open beside the conversation, Full screen
   and Open in a new tab. The header's Artifacts button lists them in the
   right column, where one opens with a version picker and Full screen. Full
-  screen covers the page as a modal; Esc or Exit full screen puts it back
-  beside the conversation. On desktop it's the right column's own element,
-  so the page in the frame keeps its state.
+  screen covers the page as a ui-sdk modal dialog (Tab stays inside, the
+  page's shortcuts pause, its menus stack over it); Esc or Exit full screen
+  puts it back beside the conversation. On desktop it's the right column's
+  own element, kept in place, so the page in the frame keeps its state.
 - Reviews are a view in the right column, not a menu or a dialog: the
   header's Reviews button lists the conversation's reviews, and New review
   stacks the form over them (what to review, instructions, model, Report
@@ -193,6 +194,11 @@ Rules that are easy to break:
   written exactly as apps/web writes it. The transcript folds that block
   into a card. A comment follows its lines when lines above change, and is
   sent as outdated once they're gone.
+- Every send, a new conversation's first message included, is prepared the
+  same way (`prepareMessage`): the typed text, its comments marked outdated
+  where their lines are gone, and the server's million-character limit
+  checked here, so an oversized message stays in the composer with how much
+  to cut.
 - The top bar holds the conversation's header: its title (press to rename),
   its worktree (branch, path, Manage worktrees), Branches, which lists every
   branch's messages and continues from the one picked, Reviews and

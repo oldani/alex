@@ -1,6 +1,6 @@
 import { useLocation, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show, useContext } from "solid-js";
+import { Show, useContext } from "solid-js";
 import { AddProjectDialog } from "@/components/add-project/add-project-dialog";
 import { BranchTreeDialog } from "@/components/conversation/branch-tree-dialog";
 import { ConversationHeader } from "@/components/conversation/conversation-header";
@@ -23,9 +23,9 @@ import { createToaster, ToastRegion } from "@/components/ui/toast";
 import { createResizableController } from "@ui-sdk/solid/resizable";
 import { useShortcut } from "@ui-sdk/solid/shortcuts";
 import { AppDataContext } from "@/data/app-data";
-import { createModal } from "@/lib/modal";
 import { AppStateContext, createAppState } from "@/state/app-state";
 import { createCommands } from "@/state/commands";
+import { PanelAside } from "./panel-aside";
 import { RightPanel } from "./right-panel";
 import { ConnectionBanner } from "./connection-banner";
 import { TopBar } from "./top-bar";
@@ -68,12 +68,6 @@ export function AppLayout(props: { children?: JSX.Element }) {
         "")
       : "New conversation";
   const fullScreen = panel.fullScreen;
-  const [columnAside, setColumnAside] = createSignal<HTMLElement>();
-  const [phoneAside, setPhoneAside] = createSignal<HTMLElement>();
-  createModal(columnAside, () => !layout.isPhone() && fullScreen());
-  createModal(phoneAside, () => layout.isPhone() && fullScreen());
-  const fullClass =
-    "fixed inset-0 z-50 bg-background text-foreground pt-safe pb-safe outline-none";
   const resizer = createResizableController();
   const commands = createCommands({
     state,
@@ -142,22 +136,17 @@ export function AppLayout(props: { children?: JSX.Element }) {
               maxSize="56rem"
               class="flex min-w-0 flex-col bg-sidebar text-sidebar-foreground"
             >
-              <aside
-                ref={setColumnAside}
-                aria-label={fullScreen() ? "Artifact" : "Files and changes"}
-                role={fullScreen() ? "dialog" : undefined}
-                aria-modal={fullScreen() ? "true" : undefined}
-                tabindex={fullScreen() ? -1 : undefined}
-                class={[
-                  "flex min-h-0 flex-1 flex-col",
-                  fullScreen() && fullClass,
-                ]}
+              <PanelAside
+                full={fullScreen()}
+                label="Files and changes"
+                onExit={panel.exitFullScreen}
+                class="flex-1"
               >
                 <RightPanel
                   conversationId={conversationId()}
                   starting={!!starting()}
                 />
-              </aside>
+              </PanelAside>
             </ResizablePanel>
           </Show>
         </Resizable>
@@ -182,19 +171,12 @@ export function AppLayout(props: { children?: JSX.Element }) {
             </DrawerContent>
           </Drawer>
           <Show when={fullScreen()}>
-            <aside
-              ref={setPhoneAside}
-              aria-label="Artifact"
-              role="dialog"
-              aria-modal="true"
-              tabindex={-1}
-              class={["flex min-h-0 flex-col", fullClass]}
-            >
+            <PanelAside full label="Artifact" onExit={panel.exitFullScreen}>
               <RightPanel
                 conversationId={conversationId()}
                 starting={!!starting()}
               />
-            </aside>
+            </PanelAside>
           </Show>
         </Show>
       </div>
