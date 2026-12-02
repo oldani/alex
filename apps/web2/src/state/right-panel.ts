@@ -1,4 +1,4 @@
-import { createStore } from "solid-js";
+import { createStore, untrack } from "solid-js";
 import type { PanelView } from "./folder";
 import type { Layout } from "./layout";
 
@@ -31,27 +31,6 @@ export type PanelState = {
 
 export const isFolderKind = (kind: Aside["kind"]): kind is FolderKind =>
   kind === "files" || kind === "changes";
-
-/**
- * What the panel shows on a different conversation's page, when no history entry says: Activity closes the column,
- * an artifact goes back to the list, and the folder panels start at their lists, since their views name the other
- * conversation's folder.
- */
-export function switched(state: PanelState): PanelState {
-  const { aside } = state;
-  if (aside.kind === "activity")
-    return {
-      ...state,
-      open: false,
-      aside: { kind: state.folder },
-      stacks: {},
-    };
-  return {
-    ...state,
-    aside: aside.kind === "artifacts" ? { kind: "artifacts" } : aside,
-    stacks: {},
-  };
-}
 
 /**
  * What the right column shows, and opening and closing it. A conversation's views show only on its page, once it
@@ -148,8 +127,13 @@ export function createRightPanel(options: {
       open: layout.columnOpen(),
       ...(JSON.parse(JSON.stringify(panel)) as Omit<PanelState, "open">),
     }),
-    /** Shows `state`, such as a history entry's. */
-    restore(state: PanelState) {
+    /** Shows a history entry's state. A phone's Activity drawer is not part of the snapshot. */
+    restore(state: PanelState, conversationChanged: boolean) {
+      if (conversationChanged)
+        untrack(() => {
+          if (layout.isPhone() && panel.aside.kind === "activity")
+            layout.closePanel();
+        });
       layout.setColumnOpen(state.open);
       setPanel((p) => {
         p.aside = state.aside;

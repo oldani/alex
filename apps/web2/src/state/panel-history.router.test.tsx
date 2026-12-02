@@ -1,8 +1,9 @@
 import { createRouter, useLocation, useNavigate } from "@solidjs/router";
 import { render } from "@solidjs/testing-library";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, flush } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { flush } from "solid-js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLayout, type Layout } from "./layout";
 import { followHistory, readEntry } from "./panel-history";
 import { createRightPanel, type RightPanel } from "./right-panel";
 
@@ -10,6 +11,7 @@ const Router = createRouter({
   routes: [{ path: "*", component: () => null }],
 });
 
+let layout!: Layout;
 let panel!: RightPanel;
 let navigate!: (to: string) => void;
 
@@ -17,18 +19,9 @@ let navigate!: (to: string) => void;
 function Shell(props: { children?: JSX.Element }) {
   const location = useLocation();
   navigate = useNavigate();
-  const [open, setOpen] = createSignal(false);
-  const phone = createMemo(() => false);
+  layout = createLayout();
   panel = createRightPanel({
-    layout: {
-      isPhone: phone,
-      panelOpen: open,
-      openPanel: () => setOpen(true),
-      closePanel: () => setOpen(false),
-      closeDrawers: () => setOpen(false),
-      columnOpen: open,
-      setColumnOpen: setOpen,
-    },
+    layout,
     route: {
       conversationId: () => /^\/c\/([^/?#]+)/.exec(location.pathname)?.[1],
       starting: () => false,
@@ -53,40 +46,58 @@ const traversal = () =>
   );
 
 describe("right panel in history, through the router", () => {
-  it("keeps each entry's view: hash-only moves, Back to another conversation, and entries of one URL", async () => {
-    history.replaceState(null, "", "/c/a");
-    render(() => <Router>{(props) => <Shell>{props.children}</Shell>}</Router>);
-    await settle();
-    panel.show({ kind: "activity", call: "t1" });
-    await settle();
+  afterEach(() => vi.restoreAllMocks());
 
-    // A hash-only move is a new entry that keeps the view.
-    navigate("/c/a#note");
-    await settle();
-    expect(location.hash).toBe("#note");
-    expect(readEntry(history.state)?.aside).toEqual({
-      kind: "activity",
-      call: "t1",
-    });
+  it.each([false, true])(
+    "closes Activity on conversation switches (phone: %s)",
+    async (phone) => {
+      const matchMedia = window.matchMedia;
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+        ...matchMedia(query),
+        matches: phone,
+      }));
+      history.replaceState(null, "", "/c/a");
+      render(() => (
+        <Router>{(props) => <Shell>{props.children}</Shell>}</Router>
+      ));
+      await settle();
+      expect(layout.isPhone()).toBe(phone);
+      panel.show({ kind: "activity", call: "t1" });
+      await settle();
+      expect(panel.showing("activity")).toBe(true);
 
-    // Another conversation's new page closes Activity; Back shows it again.
-    navigate("/c/b");
-    await settle();
-    expect(panel.aside().kind).not.toBe("activity");
-    const back = traversal();
-    history.back();
-    await back;
-    await settle();
-    expect(panel.aside()).toEqual({ kind: "activity", call: "t1" });
+      // A hash-only move is a new entry that keeps the view.
+      navigate("/c/a#note");
+      await settle();
+      expect(location.hash).toBe("#note");
+      expect(readEntry(history.state)?.aside).toEqual({
+        kind: "activity",
+        call: "t1",
+      });
 
-    // Two entries of one URL: each keeps its own view.
-    history.pushState(null, "", location.href);
-    panel.show({ kind: "reviews" });
-    await settle();
-    const again = traversal();
-    history.back();
-    await again;
-    await settle();
-    expect(panel.aside()).toEqual({ kind: "activity", call: "t1" });
-  });
+      // Switching conversations closes Activity, even on Back to an entry that saved it.
+      navigate("/c/b");
+      await settle();
+      expect(layout.panelOpen()).toBe(false);
+      const back = traversal();
+      history.back();
+      await back;
+      await settle();
+      expect(location.pathname).toBe("/c/a");
+      expect(layout.panelOpen()).toBe(false);
+      expect(panel.aside()).toEqual({ kind: "changes" });
+
+      // Two entries of one URL still keep their own views.
+      panel.show({ kind: "activity", call: "t1" });
+      await settle();
+      history.pushState(null, "", location.href);
+      panel.show({ kind: "reviews" });
+      await settle();
+      const again = traversal();
+      history.back();
+      await again;
+      await settle();
+      expect(panel.aside()).toEqual({ kind: "activity", call: "t1" });
+    },
+  );
 });

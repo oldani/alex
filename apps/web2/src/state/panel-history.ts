@@ -11,7 +11,7 @@ import {
   union,
 } from "@earendil-works/pi-schema";
 import { createEffect, createSignal, onCleanup } from "solid-js";
-import { switched, type PanelState, type RightPanel } from "./right-panel";
+import type { PanelState, RightPanel } from "./right-panel";
 
 /** Where the right column's state lives in `history.state`, beside the router's own keys. */
 export const HISTORY_KEY = "alex.web2.panel";
@@ -64,17 +64,21 @@ export function readEntry(state: unknown): PanelState | undefined {
 }
 
 /**
- * What the right column shows after the page moves to `path`. An entry that says (a reload, Back, Forward) gets what it
- * says; a new page of another conversation gets `switched`; anything else keeps what's shown.
+ * Restores an entry's view on reload or traversal, except Activity closes when the conversation changes.
+ * A new conversation entry can't carry over file stacks or a selected artifact from another conversation.
  */
 export function onEntry(
   shown: PanelState,
   saved: PanelState | undefined,
   conversationChanged: boolean,
 ): PanelState | undefined {
-  if (saved) return saved;
-  if (conversationChanged) return switched(shown);
-  return undefined;
+  if (!conversationChanged) return saved;
+  const next = saved ?? { ...shown, stacks: {} };
+  if (next.aside.kind === "activity")
+    return { ...next, open: false, aside: { kind: next.folder } };
+  if (!saved && next.aside.kind === "artifacts")
+    return { ...next, aside: { kind: "artifacts" } };
+  return next;
 }
 
 const conversationOf = (path: string) => /^\/c\/([^/?#]+)/.exec(path)?.[1];
@@ -103,16 +107,12 @@ export function followHistory(panel: RightPanel, location: () => string) {
       let state = shown;
       if (moved !== entry) {
         entry = moved;
-        const changed = conversationOf(now) !== conversationOf(at ?? now);
-        const first = at === undefined;
+        const changed =
+          at !== undefined && conversationOf(now) !== conversationOf(at);
         at = now;
-        const next = onEntry(
-          state,
-          readEntry(history.state),
-          changed && !first,
-        );
+        const next = onEntry(state, readEntry(history.state), changed);
         if (next) {
-          panel.restore(next);
+          panel.restore(next, changed);
           state = next;
         }
       }
