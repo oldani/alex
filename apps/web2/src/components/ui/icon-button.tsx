@@ -56,7 +56,7 @@ export function IconButton(props: IconButtonProps) {
         </LucideProvider>
       </TooltipTrigger>
       <TooltipContent side={props.side ?? "bottom"}>
-        {props.label}
+        {props.hint || props.label}
       </TooltipContent>
     </Tooltip>
   );
