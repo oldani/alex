@@ -70,6 +70,7 @@ export function chordChat(chord: Chord) {
         };
       });
       const live = createLive(() => branchRef()?.view);
+      const size = createLive(() => branchRef()?.context);
       /** The live window, checked: `unreadable` when the worker sent one this page can't read. */
       const checked = createMemo(() => {
         const value = live();
@@ -88,6 +89,7 @@ export function chordChat(chord: Chord) {
           return chat.error();
         },
         meta: createLive(() => ref()?.meta),
+        /** The whole conversation's spend, over every branch. */
         stats: createLive(() => ref()?.stats),
         draft: createLive(() => ref()?.draft),
         comments: createLive(() => ref()?.comments),
@@ -99,6 +101,8 @@ export function chordChat(chord: Chord) {
         branch: {
           load,
           view: () => checked().view,
+          /** Tokens in the branch's active context. */
+          contextTokens: () => size()?.contextTokens,
           context: context(),
           unreadable: () => checked().unreadable,
           error: transcript.error,

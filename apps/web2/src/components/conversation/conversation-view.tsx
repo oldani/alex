@@ -3,6 +3,7 @@ import { useParams } from "@solidjs/router";
 import type { UserContent } from "@/data/conversation-view";
 import { For, Match, Show, Switch, useContext } from "solid-js";
 import { Composer } from "@/components/composer/composer";
+import { ContextMeter } from "@/components/composer/context-meter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -220,6 +221,16 @@ function ConversationPage() {
               onFocus={() => conversation.refreshCheckout()}
               running={conversation.running()}
               onStop={() => void conversation.stop()}
+              tools={
+                <Show when={conversation.usage()}>
+                  {(usage) => (
+                    <ContextMeter
+                      usage={usage()}
+                      spend={conversation.spend()}
+                    />
+                  )}
+                </Show>
+              }
               above={
                 <>
                   <Queue />

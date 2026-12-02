@@ -35,6 +35,7 @@ import {
 import { createOutbox, type Outbox, type Outgoing } from "./outbox";
 import type { ReviewRequest } from "./review-form";
 import { createTranscriptWindow } from "./transcript-window";
+import { contextUsage } from "./context-usage";
 import {
   isBusy,
   placedRequests,
@@ -329,6 +330,18 @@ export function createConversationState(options: {
     },
   };
 
+  /** The current branch's context against the chosen model's window; undefined until both are known. */
+  const usage = createMemo(() => {
+    const tokens = chat.branch.contextTokens();
+    const window = model()?.contextWindow;
+    if (tokens === undefined || !window) return undefined;
+    return contextUsage(
+      tokens,
+      window,
+      data.settings.values()?.compaction ?? true,
+    );
+  });
+
   /** Its own worktree, or the one it works in: a review shares the reviewed conversation's. */
   const worktree = createMemo(() => {
     const all = data.worktrees.worktrees();
@@ -447,6 +460,9 @@ export function createConversationState(options: {
     worktree,
     project,
     models,
+    usage,
+    /** The whole conversation's spend, over every branch. */
+    spend: chat.stats,
     branch,
     disabledReason,
     error: () => entry.error() || chat.transcriptError(),

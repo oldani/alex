@@ -51,6 +51,8 @@ export type ComposerProps = {
   sendableBlank?: boolean;
   /** Above the box, such as the queued messages. */
   above?: JSX.Element;
+  /** In the box's footer before the model picker, such as the context meter. */
+  tools?: JSX.Element;
   class?: string;
   /** Classes for the box and the row under it, such as first-load motion. */
   boxClass?: JSX.ClassValue;
@@ -185,6 +187,7 @@ export function Composer(props: ComposerProps) {
         </Show>
         <div class="flex items-center gap-1 border-t border-border p-1.25">
           <span class="flex-1" />
+          {props.tools}
           <ModelPicker
             models={props.models}
             controller={modelPicker}

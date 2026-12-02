@@ -52,6 +52,13 @@ In web2, the current streaming thinking block and running tool calls have
 shimmering labels. The shimmer stops when thinking gives way to another
 response part or the response commits, and when a tool stops running. Parked
 tools show a waiting icon instead. With reduced motion, the labels stay still.
+In web2, a ring in the conversation composer's footer fills with the current
+branch's context (`Transcript`'s `contextTokens` against the chosen model's
+`contextWindow`): blue, amber from 80%, red past the compaction point (the
+window minus Durable's 16,384-token reserve) or, with compaction off, from
+95%. Its tooltip gives the percentage and the tokens left until compaction or
+the limit; pressing it opens those numbers with the conversation's spend over
+every branch.
 
 `alex.branches` records the branches and which one receives the next message.
 Conversation 1 holds the shared metadata in `alex.conversation`, even when

@@ -30,10 +30,12 @@ function fakeData(answers: {
           meta: () => undefined,
           draft: () => undefined,
           comments: () => undefined,
+          stats: () => undefined,
           branches: () => undefined,
           branch: {
             load: (() => undefined) as never,
             view: () => undefined,
+            contextTokens: () => undefined,
             context: undefined as never,
             unreadable: () => false,
             error: () => "",
