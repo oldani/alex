@@ -26,16 +26,29 @@ function summary(resources: ResourceSummary) {
     .join(" · ");
 }
 
-function List(props: { label: string; items: readonly string[] }) {
+function List(props: {
+  label: string;
+  items: readonly { name: string; description?: string }[];
+}) {
   return (
     <Show when={props.items.length}>
       <div class="flex flex-col gap-1">
         <SectionLabel>{props.label}</SectionLabel>
-        <ul class="flex flex-col gap-0.5">
+        <ul class="flex flex-col gap-1.5">
           <For each={props.items}>
             {(item) => (
-              <li class="truncate-start font-mono text-xs text-subtle-foreground">
-                <bdi>{item}</bdi>
+              <li class="flex min-w-0 flex-col text-xs">
+                <span class="truncate-start font-mono text-foreground">
+                  <bdi>{item.name}</bdi>
+                </span>
+                <Show when={item.description}>
+                  <span
+                    dir="auto"
+                    class="line-clamp-2 wrap-break-word text-muted-foreground"
+                  >
+                    {item.description}
+                  </span>
+                </Show>
               </li>
             )}
           </For>
@@ -70,15 +83,25 @@ export function LoadedResources() {
                   <div class="ms-3.5 flex flex-col gap-3 border-s border-border py-1 ps-3">
                     <List
                       label="Context files"
-                      items={loaded().contextFiles.map((f) => f.displayPath)}
+                      items={loaded().contextFiles.map((file) => ({
+                        name: file.displayPath,
+                      }))}
                     />
                     <List
                       label="Skills"
-                      items={loaded().skills.map((s) => s.name)}
+                      items={loaded().skills.map((skill) => ({
+                        name: `/skill:${skill.name}`,
+                        description: skill.description,
+                      }))}
                     />
                     <List
                       label="Prompts"
-                      items={loaded().templates.map((t) => `/${t.name}`)}
+                      items={loaded().templates.map((prompt) => ({
+                        name: prompt.argumentHint
+                          ? `/${prompt.name} ${prompt.argumentHint}`
+                          : `/${prompt.name}`,
+                        description: prompt.description,
+                      }))}
                     />
                     <For each={loaded().diagnostics}>
                       {(problem) => (

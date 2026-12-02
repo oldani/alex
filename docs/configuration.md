@@ -95,3 +95,7 @@ conversations use only the global sources. A conversation in a worktree under
 root, then those above the main repository's root, as if it worked in the
 project folder. Alex checks for changes at most
 every two seconds.
+
+In web2, expand **Loaded** at the start of a conversation to see its context
+file paths, skill commands and descriptions, and prompt commands with their
+argument hints and descriptions when available.
