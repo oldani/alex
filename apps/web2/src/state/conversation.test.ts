@@ -14,8 +14,11 @@ const stub = <T extends object>(given: Partial<T> = {}): T =>
       key in target ? target[key as keyof typeof target] : () => undefined,
   }) as T;
 
-/** Data whose conversations are live, with `send` answered by the test. */
-function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
+/** Data whose conversations are live, with `send` and `stop` answered by the test. */
+function fakeData(answers: {
+  send?: (id: string) => Promise<{ submissionId: string }>;
+  stop?: (id: string) => Promise<{ restored: string[] }>;
+}) {
   const hook = (() => stub()) as never;
   return stub<AppData>({
     connection: () => ({ kind: "connected" }),
@@ -33,7 +36,8 @@ function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
             view: () => undefined,
             error: () => "",
           },
-          send: () => send(id),
+          send: () => answers.send?.(id) ?? new Promise(() => {}),
+          stop: () => answers.stop?.(id) ?? Promise.resolve({ restored: [] }),
           saveDraft: async () => null,
         }),
     }),
@@ -49,26 +53,31 @@ function fakeData(send: (id: string) => Promise<{ submissionId: string }>) {
   });
 }
 
+/** Opens a conversation's state in its own root, as the layout does; `dispose` is the owner leaving it. */
+const opener =
+  (data: AppData, memory: ReturnType<typeof createConversationMemory>) =>
+  (id: string) =>
+    createRoot((dispose) => ({
+      state: createConversationState({
+        data,
+        memory,
+        toaster: (() => {}) as never,
+        id,
+      }),
+      dispose,
+    }));
+
 describe("conversation state", () => {
   it("gives a message refused after a switch back to its own conversation", async () => {
     let refuse: (error: unknown) => void = () => {};
-    const data = fakeData(
-      (id) =>
+    const data = fakeData({
+      send: (id) =>
         new Promise((_, reject) => {
           if (id === "a") refuse = reject;
         }),
-    );
+    });
     const memory = createConversationMemory();
-    const open = (id: string) =>
-      createRoot((dispose) => ({
-        state: createConversationState({
-          data,
-          memory,
-          toaster: (() => {}) as never,
-          id,
-        }),
-        dispose,
-      }));
+    const open = opener(data, memory);
 
     const a = open("a");
     flush();
@@ -94,17 +103,29 @@ describe("conversation state", () => {
     b.dispose();
   });
 
-  it("forgets a conversation the owner left with nothing the server lacks, and keeps unsaved typing", () => {
+  it("puts Stop's restored messages back in the composer even when the owner left before it answered", async () => {
+    let answer: (value: { restored: string[] }) => void = () => {};
+    const data = fakeData({
+      stop: () => new Promise((resolve) => (answer = resolve)),
+    });
     const memory = createConversationMemory();
-    const typed = memory.conversation("a");
-    typed.set("Not saved yet");
-    memory.release("a");
-    expect(memory.conversation("a")).toBe(typed);
+    const open = opener(data, memory);
 
-    const saved = memory.conversation("b");
-    saved.set("Saved");
-    saved.sync = { acknowledged: 2, base: "Saved" };
-    memory.release("b");
-    expect(memory.conversation("b")).not.toBe(saved);
+    const a = open("a");
+    flush();
+    const stopping = a.state.stop();
+    // The owner leaves while the worker withdraws the queued message.
+    a.dispose();
+    const b = open("b");
+    flush();
+    answer({ restored: ["Queued follow-up"] });
+    await stopping;
+    flush();
+    b.dispose();
+
+    const back = open("a");
+    flush();
+    expect(back.state.text()).toBe("Queued follow-up");
+    back.dispose();
   });
 });

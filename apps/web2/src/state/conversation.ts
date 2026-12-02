@@ -9,7 +9,6 @@ import {
   createOptimistic,
   createRoot,
   createSignal,
-  onCleanup,
   until,
 } from "solid-js";
 import type { Toaster } from "@/components/ui/toast";
@@ -65,45 +64,28 @@ export type Remembered = {
   setError(text: string): void;
   /** A search hit to show once the conversation's transcript is on screen. */
   hit: Request<{ branch: number; entry: number }>;
-  /** Nothing here the server doesn't have: no unsaved text, message on its way, error or hit to show. */
-  idle(): boolean;
-  dispose(): void;
 };
 
 function remembered(): Remembered {
   // Its own root: it outlives the conversation's state, which comes and goes as the owner switches.
-  return createRoot((dispose): Remembered => {
+  return createRoot((): Remembered => {
     const [text, setText] = createSignal("", { ownedWrite: true });
     const [error, setError] = createSignal("", { ownedWrite: true });
-    // Signal reads lag writes until the next flush: these copies are always the latest.
+    // Signal reads lag writes until the next flush: this copy is always the latest.
     let current = "";
-    let failed = "";
-    const outbox = createOutbox();
-    const hit = createRequest<{ branch: number; entry: number }>();
-    const sync = { acknowledged: 0, base: "" };
-    const entry: Remembered = {
+    return {
       text,
       set(value) {
         current = typeof value === "function" ? value(current) : value;
         setText(current);
       },
       current: () => current,
-      sync,
-      outbox,
+      sync: { acknowledged: 0, base: "" },
+      outbox: createOutbox(),
       error,
-      setError(value: string) {
-        failed = value;
-        setError(value);
-      },
-      hit,
-      idle: () =>
-        outbox.idle() &&
-        current === entry.sync.base &&
-        !failed &&
-        !hit.waiting(),
-      dispose,
+      setError: (value: string) => void setError(value),
+      hit: createRequest<{ branch: number; entry: number }>(),
     };
-    return entry;
   });
 }
 
@@ -126,16 +108,6 @@ export function createConversationMemory() {
       let entry = conversations.get(id);
       if (!entry) conversations.set(id, (entry = remembered()));
       return entry;
-    },
-    /**
-     * Forgets conversation `id` when the owner leaves it with nothing the server lacks. Coming back starts over, and
-     * the server's draft fills the composer again.
-     */
-    release(id: string) {
-      const entry = conversations.get(id);
-      if (!entry?.idle()) return;
-      conversations.delete(id);
-      entry.dispose();
     },
   };
 }
@@ -194,7 +166,6 @@ export function createConversationState(options: {
   }));
   const completions = createCompletions(data, () => ({ conversation: id }));
   const entry = memory.conversation(id);
-  onCleanup(() => memory.release(id));
   const outbox = entry.outbox;
   /** A new review asked for from `/review`, for this conversation's Reviews view. */
   const reviewRequest = createRequest<ReviewRequest>();

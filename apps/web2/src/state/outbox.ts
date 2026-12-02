@@ -265,8 +265,6 @@ export function createOutbox(
 
   return {
     messages,
-    /** Nothing waiting to go out or to be shown. */
-    idle: () => state.messages.length === 0,
     add: (message: Outgoing) => void dispatch({ type: "add", message }),
     /** Takes back what isn't sent (Stop restores it), but not the one in flight: the server may have it. */
     takeUnsent: () => dispatch({ type: "take-unsent" }),

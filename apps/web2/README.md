@@ -81,9 +81,9 @@ Rules that are easy to break:
 - What must outlast a visit lives in page memory per conversation
   (`memory.conversation(id)`): the composer text and its draft sync, the
   outbox, the last error and a search hit to show, so a refusal that lands
-  after a switch shows when the owner comes back. Leaving a conversation with
-  nothing the server lacks (no unsaved text, message on its way, error or
-  hit) forgets it; coming back, the server's draft fills the composer.
+  after a switch shows when the owner comes back. It's kept for the page's
+  life: a reply that lands after the owner left (Stop's restored messages, a
+  refusal) always finds it.
 - Messages go through the conversation's outbox (`state/outbox.ts`), kept
   for the page's life per conversation: they show at once, go out in order
   whenever the conversation is connected, and a lost answer is sent again
