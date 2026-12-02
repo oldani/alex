@@ -116,10 +116,7 @@ export function SettingsDialog() {
                             <X />
                           </IconButton>
                         </div>
-                        <div
-                          data-view-scroll
-                          class="min-h-0 flex-1 overflow-auto overscroll-contain px-6 pb-6 pb-safe"
-                        >
+                        <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-6 pb-6 pb-safe">
                           {section.body()}
                         </div>
                       </TabsPanel>

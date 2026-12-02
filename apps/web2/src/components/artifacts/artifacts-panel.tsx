@@ -78,10 +78,7 @@ export function ArtifactsPanel(props: {
               <X />
             </IconButton>
           </div>
-          <div
-            data-view-scroll=""
-            class="min-h-0 flex-1 overflow-auto overscroll-contain p-2"
-          >
+          <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-2">
             <Show
               when={conversation.artifacts.list()}
               fallback={
@@ -275,10 +272,7 @@ function Viewer(props: {
             <Show
               when={artifact()?.kind === "html" && conversation.id}
               fallback={
-                <div
-                  data-view-scroll=""
-                  class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3"
-                >
+                <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-4 py-3">
                   <MarkdownVersion
                     id={props.id}
                     version={shown()}

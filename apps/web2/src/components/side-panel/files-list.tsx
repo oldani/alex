@@ -13,9 +13,6 @@ const treeStatus = {
   conflicted: "modified",
 } as const;
 
-/** Each panel's mounted tree: Back renders a new one, so Back focuses the row that opened a file through its stack. */
-const trees = new WeakMap<object, FileTreeApi>();
-
 /** The project's files as Pierre's tree, with git status. */
 export function FilesList() {
   const panel = useContext(PanelContext);
@@ -27,6 +24,7 @@ export function FilesList() {
       status: treeStatus[change.status],
     })),
   );
+  let tree: FileTreeApi | undefined;
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <ReadBoundary loading="Loading files…">
@@ -38,19 +36,17 @@ export function FilesList() {
         <FileTree
           paths={listing().paths}
           gitStatus={gitStatus()}
-          view={state.tree.view(panel.key)}
-          onLeave={(view) => state.tree.setView(panel.key, view)}
+          expanded={state.tree.expanded(panel.key)}
+          onExpandedChange={(expanded) =>
+            state.tree.setExpanded(panel.key, expanded)
+          }
           onOpen={(path) =>
-            panel.stack.open({ kind: "file", path }, () => {
-              const tree = trees.get(panel.stack);
-              if (!tree) return false;
-              tree.focusPath(path);
-            })
+            panel.stack.open({ kind: "file", path }, () =>
+              tree?.focusPath(path),
+            )
           }
           label="Files"
-          ref={(api) =>
-            api ? trees.set(panel.stack, api) : trees.delete(panel.stack)
-          }
+          ref={(api) => (tree = api)}
         />
       </ReadBoundary>
     </div>

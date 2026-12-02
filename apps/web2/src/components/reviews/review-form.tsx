@@ -332,10 +332,7 @@ export function ReviewFormPage(props: { form: ReviewForm }) {
           void form().start();
         }}
       >
-        <div
-          data-view-scroll=""
-          class="flex min-h-0 flex-1 flex-col gap-5 overflow-auto overscroll-contain p-3"
-        >
+        <div class="flex min-h-0 flex-1 flex-col gap-5 overflow-auto overscroll-contain p-3">
           <Errored
             fallback={(error) => (
               <p role="alert" class="text-sm text-destructive">
@@ -497,7 +494,7 @@ export function TargetPicker(props: {
             }
           >
             <CommandEmpty>No matches.</CommandEmpty>
-            <CommandList data-view-scroll="" class="min-h-0 flex-1">
+            <CommandList class="min-h-0 flex-1">
               <Show
                 when={props.step === "base"}
                 fallback={

@@ -1,22 +1,18 @@
 import { FileTree as PierreTree, type GitStatusEntry } from "@pierre/trees";
 import { createEffect, onSettled } from "solid-js";
-import type { TreeView } from "@/state/ui-memory";
 import { treeStyles } from "./theme";
 
 export type FileTreeApi = { focusPath(path: string): void };
 
-/**
- * Pierre's file tree: search, compact rows, git status. Pressing a file opens it. Pierre keeps its scroll position
- * only while mounted, so it starts from `view` and hands back where it was left in `onLeave`.
- */
+/** Pierre's file tree: search, compact rows, git status. Pressing a file opens it. */
 export function FileTree(props: {
   paths: readonly string[];
   gitStatus: readonly GitStatusEntry[];
-  view: TreeView;
-  onLeave: (view: TreeView) => void;
+  expanded: readonly string[];
+  onExpandedChange: (expanded: string[]) => void;
   onOpen: (path: string) => void;
   label: string;
-  ref?: (api: FileTreeApi | undefined) => void;
+  ref?: (api: FileTreeApi) => void;
 }) {
   let host: HTMLDivElement | undefined;
   let tree: PierreTree | undefined;
@@ -47,7 +43,7 @@ export function FileTree(props: {
       search: true,
       density: "compact",
       initialExpansion: "closed",
-      initialExpandedPaths: props.view.expanded,
+      initialExpandedPaths: props.expanded,
       gitStatus: props.gitStatus,
       onSelectionChange: (selected) => {
         const path = selected[0];
@@ -58,31 +54,6 @@ export function FileTree(props: {
     });
     tree = instance;
     instance.render({ containerWrapper: host });
-    // Read while scrolling: once unmounted, the scroller reports 0.
-    let scrollTop = props.view.scrollTop;
-    const shadow = instance.getFileTreeContainer()?.shadowRoot;
-    const scroller = () =>
-      shadow?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]");
-    const onScroll = (event: Event) => {
-      if (event.target === scroller()) scrollTop = scroller()!.scrollTop;
-    };
-    shadow?.addEventListener("scroll", onScroll, {
-      capture: true,
-      passive: true,
-    });
-    // The rows lay out over a few frames, so it scrolls until the list is tall enough.
-    let frame = 0;
-    let frames = 0;
-    const restore = () => {
-      const element = scroller();
-      if (element) element.scrollTop = props.view.scrollTop;
-      if (
-        (!element || element.scrollTop < props.view.scrollTop - 1) &&
-        ++frames < 20
-      )
-        frame = requestAnimationFrame(restore);
-    };
-    if (props.view.scrollTop > 0) restore();
     props.ref?.({
       focusPath: (path) => {
         instance.scrollToPath(path, { focus: true });
@@ -90,10 +61,7 @@ export function FileTree(props: {
       },
     });
     return () => {
-      cancelAnimationFrame(frame);
-      shadow?.removeEventListener("scroll", onScroll, { capture: true });
-      props.onLeave({ expanded: expandedNow(), scrollTop });
-      props.ref?.(undefined);
+      props.onExpandedChange(expandedNow());
       instance.cleanUp();
       tree = undefined;
     };

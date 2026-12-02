@@ -104,10 +104,7 @@ export function ReviewsPanel() {
               <X />
             </IconButton>
           </div>
-          <div
-            data-view-scroll=""
-            class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto overscroll-contain p-2"
-          >
+          <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-auto overscroll-contain p-2">
             <Button
               data-new-review=""
               iconSide="start"

@@ -94,10 +94,7 @@ export function ChangesList() {
   );
 
   return (
-    <div
-      data-view-scroll
-      class="min-h-0 flex-1 overflow-auto overscroll-contain py-2"
-    >
+    <div class="min-h-0 flex-1 overflow-auto overscroll-contain py-2">
       <BranchBar repo={panel.files.repo()} />
       <Show
         when={panel.files.changes() !== undefined}

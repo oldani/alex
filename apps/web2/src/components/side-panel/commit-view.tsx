@@ -22,10 +22,7 @@ export function CommitView(props: { hash: string; short: string }) {
   const body = () => detail().message.split("\n").slice(1).join("\n").trim();
   return (
     <ViewPage title={`Commit ${props.short}`}>
-      <div
-        data-view-scroll
-        class="min-h-0 flex-1 overflow-auto overscroll-contain"
-      >
+      <div class="min-h-0 flex-1 overflow-auto overscroll-contain">
         <ReadBoundary>
           <div class="border-b border-border px-3.5 py-3">
             <h3 class="text-sm font-semibold">{subject()}</h3>

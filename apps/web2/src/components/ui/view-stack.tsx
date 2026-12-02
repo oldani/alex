@@ -2,39 +2,36 @@ import { ArrowLeft, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import {
   createContext,
+  createEffect,
   createSignal,
+  For,
   onSettled,
-  Show,
   useContext,
+  Show,
 } from "solid-js";
 import { IconButton } from "./icon-button";
 
-/** What going back to the view below restores: where its list was scrolled, and what had focus. */
+/** What going back to the view below focuses. */
 type Return = {
   /** The view it belongs to, as JSON: views set from outside may have replaced it. */
   key: string;
-  scroll: number;
-  restore: () => boolean;
+  restore: () => void;
 };
 
 export type ViewStackController<V> = {
   top(): V | undefined;
   depth(): number;
   /**
-   * Opens `view` over the list, saving its scroll position and where focus was. `opener` says what to focus on Back
-   * instead: a selector inside the stack (the list renders again), or a function that returns `false` while the list
-   * isn't ready.
+   * Opens `view` over the list, saving where focus was. `opener` says what to focus on Back instead: a selector
+   * inside the stack, or a function.
    */
-  open(view: V, opener?: Opener): void;
-  /** Back one view, restoring the list's scroll position and the opener's focus. */
+  open(view: V, opener?: string | (() => void)): void;
+  /** Back one view, focusing its opener. */
   back(): void;
   clear(): void;
   /** Only `view` over the list, whatever was stacked: Back from it focuses `opener`. */
-  resetTo(view: V, opener?: Opener): void;
+  resetTo(view: V, opener?: string | (() => void)): void;
 };
-
-/** What to focus on Back: a selector inside the stack, or a function that returns `false` to be tried again. */
-type Opener = string | (() => boolean | void);
 
 /**
  * The views stacked over a list. By default the stack keeps them; with `views` its owner does, such as a store that
@@ -47,31 +44,26 @@ export function createViewStack<V>(
     opener?: (view: V) => string;
   } = {},
 ): ViewStackController<V> & {
+  /** Every view, bottom first. */
+  views(): readonly V[];
   attach(element: HTMLElement): void;
   settled(): void;
-  stopRestoring(): void;
 } {
   let container: HTMLElement | undefined;
-  let pending: Partial<Return> | undefined;
-  /** Stops a Back's focus restoration that is still waiting for the list's rows. */
-  let stopRestoring = () => {};
+  let pending: (() => void) | undefined;
   /** By depth: what Back from the view above restores. */
   const returns: Return[] = [];
-  const scroller = () =>
-    container?.querySelector<HTMLElement>("[data-view-scroll]") ?? undefined;
-  /** Returns whether it found what to focus: the list may still be loading its rows. */
-  const focuser = (opener: Opener | undefined): (() => boolean) => {
-    if (typeof opener === "function") return () => opener() !== false;
+  const focuser = (opener: string | (() => void) | undefined): (() => void) => {
+    if (typeof opener === "function") return opener;
     const active = document.activeElement;
     return () => {
       const target =
         opener !== undefined
           ? container?.querySelector<HTMLElement>(opener)
-          : active instanceof HTMLElement && active.isConnected
+          : active instanceof HTMLElement
             ? active
             : undefined;
-      target?.focus();
-      return !!target;
+      if (target?.isConnected) target.focus();
     };
   };
   const [own, setOwn] = createSignal<readonly V[]>([]);
@@ -95,18 +87,17 @@ export function createViewStack<V>(
   return {
     top: () => views().at(-1),
     depth: () => views().length,
+    views,
     open(view, opener) {
-      stopRestoring();
+      pending = undefined;
       const list = views();
       returns[list.length] = {
         key: JSON.stringify(view),
-        scroll: scroller()?.scrollTop ?? 0,
         restore: focuser(opener),
       };
       set([...list, view]);
     },
     back() {
-      stopRestoring();
       const list = views();
       const view = list.at(-1);
       if (view === undefined) return;
@@ -114,61 +105,34 @@ export function createViewStack<V>(
       const opener = options.opener?.(view);
       pending =
         saved && saved.key === JSON.stringify(view)
-          ? saved
+          ? saved.restore
           : opener !== undefined
-            ? { restore: focuser(opener) }
+            ? focuser(opener)
             : undefined;
       returns.length = list.length - 1;
       set(list.slice(0, -1));
     },
     clear() {
-      stopRestoring();
       pending = undefined;
       returns.length = 0;
       set([]);
     },
     resetTo(view, opener) {
-      stopRestoring();
       pending = undefined;
       returns.length = 0;
-      returns[0] = {
-        key: JSON.stringify(view),
-        scroll: scroller()?.scrollTop ?? 0,
-        restore: focuser(opener),
-      };
+      returns[0] = { key: JSON.stringify(view), restore: focuser(opener) };
       set([view]);
     },
     attach(element) {
       container = element;
     },
     settled() {
-      const entry = pending;
+      const restore = pending;
       pending = undefined;
-      stopRestoring();
-      if (!entry) return;
-      // The list renders again and may load its rows first, so it tries for a moment, like `keepFocus`, but longer:
-      // only while focus is on the page, and never after the owner focuses something or the stack changes.
-      let tries = 0;
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const stop = () => {
-        clearTimeout(timer);
-        document.removeEventListener("focusin", stop);
-        stopRestoring = () => {};
-      };
-      const attempt = () => {
-        const scroll = scroller();
-        if (scroll && entry.scroll !== undefined)
-          scroll.scrollTop = entry.scroll;
-        const active = document.activeElement;
-        if (active && active !== document.body) return stop();
-        if (entry.restore?.() || ++tries > 40) return stop();
-        timer = setTimeout(attempt, 25);
-      };
-      stopRestoring = stop;
-      attempt();
-      if (stopRestoring === stop) document.addEventListener("focusin", stop);
+      // Closing the view dropped focus to the page; never take it from what the owner focused since.
+      const active = document.activeElement;
+      if (restore && (!active || active === document.body)) restore();
     },
-    stopRestoring: () => stopRestoring(),
   };
 }
 
@@ -180,17 +144,27 @@ const ViewStackContext = createContext<{
   closeLabel: string;
 }>();
 
-function Restore(props: { stack: Stack<never>; children: JSX.Element }) {
-  onSettled(() => {
-    props.stack.settled();
-    return () => props.stack.stopRestoring();
-  });
-  return <>{props.children}</>;
+/**
+ * One level of the stack. Levels below the top stay mounted, hidden but laid out, so going Back keeps their scroll
+ * positions, open folders and search text. Adapted from apps/web's files panel.
+ */
+function Layer(props: { active: boolean; children: JSX.Element }) {
+  return (
+    <div
+      class={[
+        "col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col",
+        !props.active && "invisible",
+      ]}
+      inert={!props.active}
+    >
+      {props.children}
+    </div>
+  );
 }
 
 /**
- * Stacked views with Back, for the side panel and Settings: the list (`root`) or the top view. Nothing animates. Esc
- * inside goes back one view; going back restores the list's scroll position (`data-view-scroll`) and the opener's focus.
+ * Stacked views with Back, for the side panel and Settings: the list (`root`) with each open view over it. Nothing
+ * animates. Esc inside goes back one view; going back shows the view below as it was left and focuses its opener.
  */
 export function ViewStack<V>(props: {
   stack: Stack<V>;
@@ -200,10 +174,22 @@ export function ViewStack<V>(props: {
   closeLabel?: string;
   class?: string;
 }) {
+  // By depth and view: the same view can be open twice, such as a file, its diff, then the file again.
+  const levels = () =>
+    props.stack
+      .views()
+      .map((view, depth) => ({ id: `${depth}:${JSON.stringify(view)}`, view }));
+  createEffect(
+    () => props.stack.depth(),
+    () => props.stack.settled(),
+  );
   return (
     <div
       ref={(element) => props.stack.attach(element)}
-      class={["flex min-h-0 flex-col", props.class]}
+      class={[
+        "grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]",
+        props.class,
+      ]}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || props.stack.depth() === 0) return;
         event.preventDefault();
@@ -222,15 +208,14 @@ export function ViewStack<V>(props: {
           },
         }}
       >
-        <Show
-          when={props.stack.top()}
-          keyed
-          fallback={
-            <Restore stack={props.stack as Stack<never>}>{props.root}</Restore>
-          }
-        >
-          {(view) => props.children(view)}
-        </Show>
+        <Layer active={props.stack.depth() === 0}>{props.root}</Layer>
+        <For each={levels()} keyed={(level) => level.id}>
+          {(level, index) => (
+            <Layer active={index() === props.stack.depth() - 1}>
+              {props.children(level().view)}
+            </Layer>
+          )}
+        </For>
       </ViewStackContext>
     </div>
   );

@@ -2,17 +2,12 @@ import { createStore } from "solid-js";
 
 export type Section = "working" | "settled" | "staged" | "unstaged" | "commits";
 
-/** How the owner left a file tree: its open folders and where it was scrolled. */
-export type TreeView = { expanded: readonly string[]; scrollTop: number };
-
-const closedTree: TreeView = { expanded: [], scrollTop: 0 };
-
 /** How the owner left collapsible parts of the page, kept in page memory. */
 export function createUiMemory() {
   const [ui, setUi] = createStore<{
     sections: Record<Section, boolean>;
-    /** The file tree, per checkout. */
-    trees: Record<string, TreeView>;
+    /** Open folders in the file tree, per checkout. */
+    expanded: Record<string, string[]>;
     firstLoad: boolean;
   }>({
     sections: {
@@ -22,7 +17,7 @@ export function createUiMemory() {
       unstaged: true,
       commits: true,
     },
-    trees: {},
+    expanded: {},
     firstLoad: true,
   });
   return {
@@ -34,10 +29,10 @@ export function createUiMemory() {
         }),
     },
     tree: {
-      view: (key: string): TreeView => ui.trees[key] ?? closedTree,
-      setView: (key: string, view: TreeView) =>
+      expanded: (key: string) => ui.expanded[key] ?? [],
+      setExpanded: (key: string, folders: string[]) =>
         setUi((u) => {
-          u.trees[key] = view;
+          u.expanded[key] = folders;
         }),
     },
     firstLoad: () => ui.firstLoad,

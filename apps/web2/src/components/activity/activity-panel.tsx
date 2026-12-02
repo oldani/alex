@@ -65,10 +65,7 @@ export function ActivityPanel(props: { call: string | undefined }) {
               <X />
             </IconButton>
           </div>
-          <div
-            data-view-scroll=""
-            class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain p-2"
-          >
+          <div class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain p-2">
             <ol aria-label="Tool calls" class="flex flex-col gap-px">
               <For
                 each={tools()}
@@ -126,10 +123,7 @@ function CallPage(props: { item: ToolItem }) {
         </>
       }
     >
-      <div
-        data-view-scroll=""
-        class="min-h-0 flex-1 overflow-auto overscroll-contain"
-      >
+      <div class="min-h-0 flex-1 overflow-auto overscroll-contain">
         <ToolDetails item={props.item} />
       </div>
     </ViewPage>
