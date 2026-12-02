@@ -42,12 +42,12 @@ describe("outbox", () => {
       { type: "add", message: message("r1") },
       { type: "add", message: message("r2") },
       { type: "connected" },
-      { type: "answered", id: "r1", sent: { submissionId: "7" } },
+      { type: "answered", sent: { submissionId: "7" } },
     ]);
     expect(
       effects.filter((e) => e.kind === "send").map((e) => e.message.id),
     ).toEqual(["r1", "r2"]);
-    expect(state.inFlight).toBe("r2");
+    expect(state.phase).toEqual({ kind: "sending", id: "r2" });
     expect(state.messages[0]?.sent).toEqual({ submissionId: "7" });
   });
 
@@ -57,7 +57,6 @@ describe("outbox", () => {
       { type: "add", message: message("r1") },
       {
         type: "failed",
-        id: "r1",
         error: new Error("socket closed"),
         refused: false,
       },
@@ -74,7 +73,7 @@ describe("outbox", () => {
       { type: "connected" },
       { type: "add", message: message("r1") },
       { type: "add", message: message("r2") },
-      { type: "failed", id: "r1", error: "no", refused: true },
+      { type: "failed", error: "no", refused: true },
     ]);
     expect(refused.effects.map((e) => e.kind)).toEqual([
       "send",
@@ -85,7 +84,6 @@ describe("outbox", () => {
 
     const lost = {
       type: "failed",
-      id: "r1",
       error: "lost",
       refused: false,
     } as const;

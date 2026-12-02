@@ -38,21 +38,25 @@ export type OutboxState = {
   /** In order: sent ones stay until the transcript shows them, or they expire. */
   readonly messages: readonly Outgoing[];
   readonly connected: boolean;
-  /** The message being sent: one at a time, in order. */
-  readonly inFlight: string | undefined;
-  /** Failed tries of the first unsent message since the last success or connection. */
-  readonly attempt: number;
-  /** A retry is waiting for its timer. */
-  readonly waiting: boolean;
+  /** Sending one message at a time, or waiting to try the first unsent one again. */
+  readonly phase:
+    | { readonly kind: "idle" }
+    | { readonly kind: "sending"; readonly id: string }
+    | { readonly kind: "waiting" };
+  /** The failed tries of message `id`, since the last answer or connection. */
+  readonly failures:
+    | { readonly id: string; readonly count: number }
+    | undefined;
 };
 
 export type OutboxEvent =
   | { type: "add"; message: Outgoing }
   | { type: "connected" }
   | { type: "disconnected" }
-  | { type: "answered"; id: string; sent: { submissionId: string } }
-  /** `refused`: the server said no for good; anything else may be a lost answer. */
-  | { type: "failed"; id: string; error: unknown; refused: boolean }
+  /** The message being sent was accepted. */
+  | { type: "answered"; sent: { submissionId: string } }
+  /** Sending it failed. `refused`: the server said no for good; anything else may be a lost answer. */
+  | { type: "failed"; error: unknown; refused: boolean }
   /** The retry timer fired. */
   | { type: "retry" }
   | { type: "expire"; id: string }
@@ -72,18 +76,19 @@ export type OutboxEffect =
 export const initialOutbox: OutboxState = {
   messages: [],
   connected: false,
-  inFlight: undefined,
-  attempt: 0,
-  waiting: false,
+  phase: { kind: "idle" },
+  failures: undefined,
 };
+
+const idle = { kind: "idle" } as const;
 
 /** Sends the first unsent message, if nothing else is going out and the conversation is connected. */
 function pump(state: OutboxState, effects: OutboxEffect[]): OutboxState {
-  if (!state.connected || state.inFlight || state.waiting) return state;
+  if (!state.connected || state.phase.kind !== "idle") return state;
   const next = state.messages.find((m) => !m.sent);
   if (!next) return state;
   effects.push({ kind: "send", message: next });
-  return { ...state, inFlight: next.id };
+  return { ...state, phase: { kind: "sending", id: next.id } };
 }
 
 /**
@@ -96,74 +101,60 @@ export function step(
   event: OutboxEvent,
 ): { state: OutboxState; effects: OutboxEffect[] } {
   const effects: OutboxEffect[] = [];
-  const without = (id: string) => state.messages.filter((m) => m.id !== id);
+  const done = (next: OutboxState) => ({ state: pump(next, effects), effects });
+  const sending = state.phase.kind === "sending" ? state.phase.id : undefined;
   switch (event.type) {
     case "add":
-      return {
-        state: pump(
-          { ...state, messages: [...state.messages, event.message] },
-          effects,
-        ),
-        effects,
-      };
+      return done({ ...state, messages: [...state.messages, event.message] });
     case "connected":
-      if (state.waiting) effects.push({ kind: "cancel-wait" });
-      return {
-        state: pump(
-          { ...state, connected: true, attempt: 0, waiting: false },
-          effects,
-        ),
-        effects,
-      };
+      if (state.phase.kind === "waiting") effects.push({ kind: "cancel-wait" });
+      return done({
+        ...state,
+        connected: true,
+        failures: undefined,
+        phase: state.phase.kind === "waiting" ? idle : state.phase,
+      });
     case "disconnected":
       return { state: { ...state, connected: false }, effects };
     case "answered": {
-      if (state.inFlight !== event.id) return { state, effects };
-      effects.push({ kind: "expire-after", id: event.id });
-      const messages = state.messages.map((m) =>
-        m.id === event.id ? { ...m, sent: event.sent } : m,
-      );
-      return {
-        state: pump(
-          { ...state, messages, inFlight: undefined, attempt: 0 },
-          effects,
+      if (!sending) return { state, effects };
+      effects.push({ kind: "expire-after", id: sending });
+      return done({
+        ...state,
+        messages: state.messages.map((m) =>
+          m.id === sending ? { ...m, sent: event.sent } : m,
         ),
-        effects,
-      };
+        phase: idle,
+        failures: undefined,
+      });
     }
     case "failed": {
-      if (state.inFlight !== event.id) return { state, effects };
-      const message = state.messages.find((m) => m.id === event.id);
-      if (!message)
-        return { state: { ...state, inFlight: undefined }, effects };
-      if (event.refused || state.attempt + 1 >= GIVE_UP) {
+      const message = state.messages.find((m) => m.id === sending);
+      if (!message) return { state: { ...state, phase: idle }, effects };
+      const before =
+        state.failures?.id === message.id ? state.failures.count : 0;
+      if (event.refused || before + 1 >= GIVE_UP) {
         effects.push({ kind: "restore", message, error: event.error });
-        return {
-          state: pump(
-            {
-              ...state,
-              messages: without(event.id),
-              inFlight: undefined,
-              attempt: 0,
-            },
-            effects,
-          ),
-          effects,
-        };
+        return done({
+          ...state,
+          messages: state.messages.filter((m) => m.id !== message.id),
+          phase: idle,
+          failures: undefined,
+        });
       }
-      effects.push({ kind: "wait", attempt: state.attempt });
+      effects.push({ kind: "wait", attempt: before });
       return {
         state: {
           ...state,
-          inFlight: undefined,
-          attempt: state.attempt + 1,
-          waiting: true,
+          phase: { kind: "waiting" },
+          failures: { id: message.id, count: before + 1 },
         },
         effects,
       };
     }
     case "retry":
-      return { state: pump({ ...state, waiting: false }, effects), effects };
+      if (state.phase.kind !== "waiting") return { state, effects };
+      return done({ ...state, phase: idle });
     case "expire":
       return {
         state: {
@@ -175,9 +166,8 @@ export function step(
         effects,
       };
     case "take-unsent": {
-      const taken = (m: Outgoing) => !m.sent && m.id !== state.inFlight;
-      const unsent = state.messages.filter(taken);
-      effects.push({ kind: "taken", messages: unsent });
+      const taken = (m: Outgoing) => !m.sent && m.id !== sending;
+      effects.push({ kind: "taken", messages: state.messages.filter(taken) });
       return {
         state: { ...state, messages: state.messages.filter((m) => !taken(m)) },
         effects,
@@ -204,8 +194,8 @@ export function createOutbox(
   });
   let state = initialOutbox;
   let sender: Sender | undefined;
-  /** The sender each message in flight went out with: its answer goes back there. */
-  const senders = new Map<string, Sender>();
+  /** The sender the message in flight went out with: a refusal goes back there, even after a switch. */
+  let sending: Sender | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function dispatch(event: OutboxEvent): readonly Outgoing[] {
@@ -219,14 +209,13 @@ export function createOutbox(
           const using = sender;
           const { message } = effect;
           if (!using) break;
-          senders.set(message.id, using);
+          sending = using;
           queueMicrotask(() =>
             using.send(message).then(
-              (sent) => dispatch({ type: "answered", id: message.id, sent }),
+              (sent) => dispatch({ type: "answered", sent }),
               (error: unknown) =>
                 dispatch({
                   type: "failed",
-                  id: message.id,
                   error,
                   refused: refusedBy(error, REFUSING),
                 }),
@@ -245,7 +234,7 @@ export function createOutbox(
           clearTimeout(timer);
           break;
         case "restore":
-          senders.get(effect.message.id)?.restore(effect.message, effect.error);
+          sending?.restore(effect.message, effect.error);
           break;
         case "expire-after":
           setTimeout(
@@ -258,8 +247,6 @@ export function createOutbox(
           break;
       }
     }
-    if (event.type === "answered" || event.type === "failed")
-      senders.delete(event.id);
     return taken;
   }
 
