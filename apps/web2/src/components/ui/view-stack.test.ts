@@ -1,5 +1,5 @@
 import { createRoot, flush } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createViewStack } from "./view-stack";
 
 describe("view stack", () => {
@@ -21,5 +21,36 @@ describe("view stack", () => {
     flush();
     expect(stack.depth()).toBe(2);
     expect(stack.top()).toBe("to");
+  });
+
+  it("Back focuses the opener once the list renders it, unless the owner focused something else first", () => {
+    vi.useFakeTimers();
+    const list = document.createElement("div");
+    const elsewhere = document.createElement("button");
+    document.body.append(list, elsewhere);
+    const row = document.createElement("button");
+    row.id = "row";
+    const stack = createRoot(() => createViewStack<string>());
+    stack.attach(list);
+
+    stack.open("file", "#row");
+    stack.back();
+    stack.settled();
+    list.append(row);
+    vi.advanceTimersByTime(25);
+    expect(document.activeElement).toBe(row);
+
+    row.remove();
+    row.blur();
+    stack.open("file", "#row");
+    stack.back();
+    stack.settled();
+    elsewhere.focus();
+    list.append(row);
+    vi.advanceTimersByTime(1000);
+    expect(document.activeElement).toBe(elsewhere);
+    vi.useRealTimers();
+    list.remove();
+    elsewhere.remove();
   });
 });

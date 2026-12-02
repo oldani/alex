@@ -45,9 +45,12 @@ export function createViewStack<V>(
 ): ViewStackController<V> & {
   attach(element: HTMLElement): void;
   settled(): void;
+  stopRestoring(): void;
 } {
   let container: HTMLElement | undefined;
   let pending: Partial<Return> | undefined;
+  /** Stops a Back's focus restoration that is still waiting for the list's rows. */
+  let stopRestoring = () => {};
   /** By depth: what Back from the view above restores. */
   const returns: Return[] = [];
   const scroller = () =>
@@ -95,6 +98,7 @@ export function createViewStack<V>(
     top: () => views().at(-1),
     depth: () => views().length,
     open(view, opener) {
+      stopRestoring();
       const list = views();
       returns[list.length] = {
         key: JSON.stringify(view),
@@ -104,6 +108,7 @@ export function createViewStack<V>(
       set([...list, view]);
     },
     back() {
+      stopRestoring();
       const list = views();
       const view = list.at(-1);
       if (view === undefined) return;
@@ -119,11 +124,13 @@ export function createViewStack<V>(
       set(list.slice(0, -1));
     },
     clear() {
+      stopRestoring();
       pending = undefined;
       returns.length = 0;
       set([]);
     },
     resetTo(view, opener) {
+      stopRestoring();
       pending = undefined;
       returns.length = 0;
       returns[0] = {
@@ -139,18 +146,31 @@ export function createViewStack<V>(
     settled() {
       const entry = pending;
       pending = undefined;
+      stopRestoring();
       if (!entry) return;
-      // The list renders again and may load its rows first: try for a moment.
+      // The list renders again and may load its rows first, so it tries for a moment, like `keepFocus`, but longer:
+      // only while focus is on the page, and never after the owner focuses something or the stack changes.
       let tries = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        clearTimeout(timer);
+        document.removeEventListener("focusin", stop);
+        stopRestoring = () => {};
+      };
       const attempt = () => {
         const scroll = scroller();
         if (scroll && entry.scroll !== undefined)
           scroll.scrollTop = entry.scroll;
-        if (entry.restore?.() || ++tries > 40 || views().length > 0) return;
-        setTimeout(attempt, 25);
+        const active = document.activeElement;
+        if (active && active !== document.body) return stop();
+        if (entry.restore?.() || ++tries > 40) return stop();
+        timer = setTimeout(attempt, 25);
       };
+      stopRestoring = stop;
       attempt();
+      if (stopRestoring === stop) document.addEventListener("focusin", stop);
     },
+    stopRestoring: () => stopRestoring(),
   };
 }
 
@@ -163,7 +183,10 @@ const ViewStackContext = createContext<{
 }>();
 
 function Restore(props: { stack: Stack<never>; children: JSX.Element }) {
-  onSettled(() => props.stack.settled());
+  onSettled(() => {
+    props.stack.settled();
+    return () => props.stack.stopRestoring();
+  });
   return <>{props.children}</>;
 }
 
