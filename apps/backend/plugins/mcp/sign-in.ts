@@ -30,7 +30,12 @@ import type { OAuthServer } from "./placement.ts";
 /** Where the stored OAuth state of each server lives (the server's MCP data table). */
 export type TokenStore = {
   load(server: string): Promise<McpOAuthState | undefined>;
-  save(server: string, state: McpOAuthState): Promise<void>;
+  /** Saves `state` only if `current()` still holds in the saving transaction. */
+  save(
+    server: string,
+    state: McpOAuthState,
+    current: () => boolean,
+  ): Promise<void>;
   remove(server: string): Promise<void>;
 };
 
@@ -51,6 +56,8 @@ type Flow = {
   readonly authorization: McpSignInRedirect;
   readonly callback: OAuthCallbackServer | undefined;
   readonly timer: ReturnType<typeof setTimeout>;
+  /** The server's credential generation when it began. */
+  readonly generation: number;
   status: "waiting" | "completing" | "failed";
   error?: string;
 };
@@ -66,6 +73,13 @@ export class SignIns {
   readonly #challenges = new Map<string, OAuthChallenge>();
   readonly #flows = new Map<string, Flow>();
   readonly #refreshing = new Map<string, Promise<unknown>>();
+  /**
+   * Each server's credential generation: signing out, removing or editing the server raises it, and a store made
+   * before then saves nothing, so an exchange or refresh still running can't bring old credentials back.
+   */
+  readonly #generations = new Map<string, number>();
+  /** Loopback callbacks still closing, by server. */
+  readonly #closing = new Map<string, Promise<void>>();
   readonly #listeners = new Set<() => void>();
 
   constructor(
@@ -117,6 +131,14 @@ export class SignIns {
     redirect: SignInRedirect,
   ): Promise<SignInStart> {
     const settings = settingsOf(server);
+    // The server's previous sign-in ends first: its loopback callback may hold the port this one listens on.
+    const previous = this.#flows.get(server.name);
+    if (previous !== undefined) {
+      this.#drop(previous);
+      this.#notify();
+    }
+    await this.#closing.get(server.name);
+    const generation = this.#generations.get(server.name) ?? 0;
     const store = this.#store(server);
     const listening =
       redirect.kind === "route" && settings.clientId === undefined
@@ -143,8 +165,8 @@ export class SignIns {
       await listening.callback?.close().catch(() => {});
       throw error;
     }
-    const previous = this.#flows.get(server.name);
-    if (previous !== undefined) this.#drop(previous);
+    const replaced = this.#flows.get(server.name);
+    if (replaced !== undefined) this.#drop(replaced);
     if (start.kind === "authorized") {
       await listening.callback?.close().catch(() => {});
       this.#notify();
@@ -163,6 +185,7 @@ export class SignIns {
         this.#timeoutMs,
       ),
       status: "waiting",
+      generation,
     };
     flow.timer.unref();
     this.#flows.set(server.name, flow);
@@ -223,13 +246,22 @@ export class SignIns {
     this.#notify();
   }
 
-  /** Forgets `server`'s tokens and ends its sign-in; its instances reconnect, without them. */
-  async signOut(server: string): Promise<void> {
+  /**
+   * Fences what's running for `server`: its sign-in ends, and exchanges and refreshes started before save nothing.
+   * Call it in the transaction that changes the server's configuration or tokens.
+   */
+  invalidate(server: string): void {
+    this.#generations.set(server, (this.#generations.get(server) ?? 0) + 1);
     const flow = this.#flows.get(server);
     if (flow !== undefined) {
       this.#drop(flow);
       this.#notify();
     }
+  }
+
+  /** Forgets `server`'s tokens and ends its sign-in; its instances reconnect, without them. */
+  async signOut(server: string): Promise<void> {
+    this.invalidate(server);
     await this.#tokens.remove(server);
     this.#changed(server);
   }
@@ -248,6 +280,9 @@ export class SignIns {
   /** The stored state of `server`, only while it is for the server's URL (an edited URL starts over). */
   #store(server: OAuthServer): McpOAuthServerStore {
     const key = keyOf(server);
+    const generation = this.#generations.get(server.name) ?? 0;
+    const current = () =>
+      (this.#generations.get(server.name) ?? 0) === generation;
     return {
       load: async () => {
         const state = await this.#tokens.load(server.name);
@@ -256,7 +291,7 @@ export class SignIns {
           ? state
           : undefined;
       },
-      save: (state) => this.#tokens.save(server.name, state),
+      save: (state) => this.#tokens.save(server.name, state, current),
       withRefreshLock: async (fn) => {
         // One Alex server per home: a lock in this process suffices.
         const previous = this.#refreshing.get(key) ?? Promise.resolve();
@@ -289,6 +324,9 @@ export class SignIns {
       this.#fail(flow, error);
       throw domainError("mcp_sign_in", messageOf(error));
     }
+    // Signed out, removed or edited meanwhile: the tokens weren't saved.
+    if ((this.#generations.get(flow.server.name) ?? 0) !== flow.generation)
+      throw domainError("mcp_sign_in", "The sign-in was cancelled");
     if (this.#flows.get(flow.server.name) === flow) {
       this.#drop(flow);
       this.#notify();
@@ -302,7 +340,7 @@ export class SignIns {
     flow.status = "failed";
     flow.error = messageOf(error);
     clearTimeout(flow.timer);
-    void flow.callback?.close().catch(() => {});
+    this.#close(flow);
     this.#notify();
   }
 
@@ -310,7 +348,18 @@ export class SignIns {
     if (this.#flows.get(flow.server.name) === flow)
       this.#flows.delete(flow.server.name);
     clearTimeout(flow.timer);
-    void flow.callback?.close().catch(() => {});
+    this.#close(flow);
+  }
+
+  /** Closes `flow`'s loopback callback; the server's next sign-in waits for it. */
+  #close(flow: Flow): void {
+    if (flow.callback === undefined) return;
+    const closing = flow.callback.close().catch(() => {});
+    this.#closing.set(flow.server.name, closing);
+    void closing.then(() => {
+      if (this.#closing.get(flow.server.name) === closing)
+        this.#closing.delete(flow.server.name);
+    });
   }
 
   #notify(): void {

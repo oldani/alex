@@ -9,8 +9,8 @@ export type ServerDraft = {
   enabled: boolean;
   kind: "stdio" | "http";
   command: string;
-  /** One argument per line. */
-  args: string;
+  /** As typed, one row each: empty and padded arguments are sent as they are. */
+  args: string[];
   cwd: string;
   env: PairDraft[];
   url: string;
@@ -32,7 +32,7 @@ export function draftOf(server: ServerView | undefined): ServerDraft {
     enabled: server?.enabled ?? true,
     kind: server?.config.kind ?? "stdio",
     command: "",
-    args: "",
+    args: [],
     cwd: "",
     env: [],
     url: "",
@@ -57,7 +57,7 @@ export function draftOf(server: ServerView | undefined): ServerDraft {
         ...draft,
         ...common,
         command: config.command,
-        args: config.args.join("\n"),
+        args: [...config.args],
         cwd: config.cwd ?? "",
         env: pairs(config.env),
       }
@@ -99,10 +99,7 @@ export function inputOf(draft: ServerDraft): ServerConfigInput {
     return {
       kind: "stdio",
       command: draft.command.trim(),
-      args: draft.args
-        .split("\n")
-        .map((arg) => arg.trim())
-        .filter(Boolean),
+      args: [...draft.args],
       env: pairs(draft.env),
       cwd: text(draft.cwd),
       ...common,

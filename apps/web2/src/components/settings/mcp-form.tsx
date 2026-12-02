@@ -16,7 +16,6 @@ import {
   SegmentedControlItem,
 } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { ViewPage } from "@/components/ui/view-stack";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
@@ -187,18 +186,7 @@ export function McpServerForm(props: { name: string | null }) {
               onValueChange={(value) => set("command", value)}
             />
           </Field>
-          <Field class="flex flex-col gap-1.5">
-            <FieldLabel>Arguments</FieldLabel>
-            <Textarea
-              rows={3}
-              spellcheck={false}
-              class="font-mono"
-              placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
-              value={draft.args}
-              onValueChange={(value: string) => set("args", value)}
-            />
-            <FieldDescription>One per line.</FieldDescription>
-          </Field>
+          <Args args={draft.args} onChange={(args) => set("args", args)} />
           <Field class="flex flex-col gap-1.5">
             <FieldLabel>Working folder</FieldLabel>
             <Input
@@ -277,6 +265,59 @@ export function McpServerForm(props: { name: string | null }) {
         </div>
       </form>
     </ViewPage>
+  );
+}
+
+/** One row per argument, kept exactly as typed. */
+function Args(props: {
+  args: readonly string[];
+  onChange: (args: string[]) => void;
+}) {
+  return (
+    <fieldset class="flex flex-col gap-1.5">
+      <legend class="pb-1.5 text-sm font-medium">Arguments</legend>
+      <For
+        each={props.args}
+        keyed={false}
+        fallback={<p class="text-xs text-muted-foreground">No arguments</p>}
+      >
+        {(arg, index) => (
+          <div class="flex items-center gap-2">
+            <Input
+              aria-label={`Argument ${index + 1}`}
+              autocomplete="off"
+              spellcheck={false}
+              class="min-w-0 flex-1 font-mono"
+              value={arg()}
+              onValueChange={(value) =>
+                props.onChange(
+                  props.args.map((a, i) => (i === index ? value : a)),
+                )
+              }
+            />
+            <IconButton
+              label={`Remove argument ${index + 1}`}
+              size="sm"
+              onClick={() =>
+                props.onChange(props.args.filter((_, i) => i !== index))
+              }
+            >
+              <X />
+            </IconButton>
+          </div>
+        )}
+      </For>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        class="self-start"
+        onClick={() => props.onChange([...props.args, ""])}
+      >
+        <Plus />
+        Add argument
+      </Button>
+    </fieldset>
   );
 }
 

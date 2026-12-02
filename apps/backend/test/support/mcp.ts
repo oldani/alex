@@ -47,7 +47,18 @@ export async function mcpFixture(
       );
       client.connect(b, { principal: { kind: "server" } }, ctx);
       const view = expectVariant(await client.get(Mcp, {}, ctx), "worker");
-      return { view, close: () => client.close(ctx) };
+      return {
+        view,
+        /** Calls `tool` of the instance of `server` the worker lists now, as its tools do. */
+        call: (
+          server: string,
+          tool: string,
+          args: Record<string, string> = {},
+          instance = view.servers.value.find((i) => i.server === server)?.id ??
+            "",
+        ) => view.call({ server, instance, tool, args }, ctx),
+        close: () => client.close(ctx),
+      };
     },
   };
 }

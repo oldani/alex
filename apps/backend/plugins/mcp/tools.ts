@@ -24,6 +24,7 @@ import type { Instance, Json } from "./contract.ts";
 export type McpCall = (
   request: {
     readonly server: string;
+    readonly instance: string;
     readonly tool: string;
     readonly args: Record<string, Json>;
   },
@@ -37,7 +38,7 @@ const MAX_SUMMARY_CHARS = 250;
 export function mcpExtensions(
   instances: readonly Pick<
     Instance,
-    "server" | "oauth" | "tools" | "instructions" | "description"
+    "id" | "server" | "oauth" | "tools" | "instructions" | "description"
   >[],
   call: McpCall,
 ): Record<string, Extension> {
@@ -96,7 +97,13 @@ export function mcpExtensions(
             async execute(args, _api, context) {
               const result = await call(
                 // Durable checked `args` against `parameters`, an object schema.
-                { server, tool: tool.name, args: args as Record<string, Json> },
+                {
+                  server,
+                  // Bound to the instance that listed the tool: a replacement refuses it.
+                  instance: instance.id,
+                  tool: tool.name,
+                  args: args as Record<string, Json>,
+                },
                 context,
               );
               const content = await toMcpModelContent(server, result);

@@ -33,10 +33,16 @@ import {
   withSecrets,
   type ServerRow,
 } from "./config.ts";
-import { InstanceSchema, Mcp, McpData, ServerConfig } from "./contract.ts";
+import {
+  InstanceSchema,
+  MAX_SERVERS,
+  Mcp,
+  McpData,
+  ServerConfig,
+} from "./contract.ts";
 import { Instances } from "./instances.ts";
 import { heldLease, lease, release } from "./leases.ts";
-import { place, type OAuthServer } from "./placement.ts";
+import { oauthServerOf, place, type OAuthServer } from "./placement.ts";
 import { resultPage, SignIns, type SignInRedirect } from "./sign-in.ts";
 import { RECONNECT, SIGN_IN_TIMEOUT_MS, VIEW_LINGER_MS } from "./timing.ts";
 
@@ -98,11 +104,11 @@ export default defineFacet((host, facet) => {
           {
             load: async (server) =>
               (await tokens.get({ server }, BACKGROUND_CONTEXT))?.state,
-            save: async (server, state) => {
-              await self.tx(
-                (tx) => tx.put(tokens, { server, state }),
-                BACKGROUND_CONTEXT,
-              );
+            save: async (server, state, current) => {
+              // Checked on the object's line: a sign-out or edit committed before this saves nothing.
+              await self.tx((tx) => {
+                if (current()) tx.put(tokens, { server, state });
+              }, BACKGROUND_CONTEXT);
             },
             remove: async (server) => {
               await self.tx(
@@ -161,7 +167,14 @@ export default defineFacet((host, facet) => {
     self.on(inputs, async ({ value }) =>
       instances.value.reconcile(place(value.rows, value.leases)),
     );
-    const names = () => rows.value.map((row) => row.name);
+    type Tx = Parameters<Parameters<typeof self.tx>[0]>[0];
+    /** Every configured server's name, read in the transaction that decides by them. */
+    const namesIn = async (tx: Tx) => {
+      const found: string[] = [];
+      for await (const r of tx.rows(servers, query(Servers)))
+        found.push(r.name);
+      return found;
+    };
     const row = (name: string) => {
       const found = rows.value.find((r) => r.name === name);
       if (!found)
@@ -169,17 +182,14 @@ export default defineFacet((host, facet) => {
       return found;
     };
     const oauthServer = (name: string): OAuthServer => {
-      const placed = [...placement().instances.values()].find(
-        (spec) => spec.server === name,
-      );
-      const { config } = row(name);
-      if (config.kind !== "http")
-        throw invalid("args", `"${name}" doesn't sign in`);
-      if (placed?.connect.kind === "http" && placed.connect.oauth)
-        return placed.connect.oauth;
+      const saved = row(name);
+      const oauth = oauthServerOf(saved);
+      if (oauth !== undefined) return oauth;
       throw invalid(
         "args",
-        `"${name}" has an Authorization header: it doesn't sign in`,
+        saved.config.kind === "http"
+          ? `"${name}" has an Authorization header: it doesn't sign in`
+          : `"${name}" doesn't sign in`,
       );
     };
     const reconcile = () => instances.value.reconcile(placement());
@@ -211,9 +221,17 @@ export default defineFacet((host, facet) => {
               `No MCP server "${previous}"`,
             );
           const merged = withSecrets(config, stored?.config);
-          const others = names().filter((n) => n !== previous);
+          const others = (await namesIn(tx)).filter((n) => n !== previous);
+          if (previous === null && others.length >= MAX_SERVERS)
+            throw invalid(
+              "args",
+              `Alex keeps at most ${MAX_SERVERS} MCP servers`,
+            );
           const problem = problemOf(name, merged, others);
           if (problem !== undefined) throw invalid("args", problem);
+          // In-flight sign-ins and refreshes of the old configuration save nothing.
+          if (previous !== null) signIns.value.invalidate(previous);
+          signIns.value.invalidate(name);
           if (previous !== null && previous !== name) {
             await tx.delete(servers, { name: previous });
             const signedIn = await tx.get(tokens, { server: previous });
@@ -229,6 +247,7 @@ export default defineFacet((host, facet) => {
       remove: async ({ name }, ctx) => {
         row(name);
         await self.tx(async (tx) => {
+          signIns.value.invalidate(name);
           await tx.delete(servers, { name });
           await tx.delete(tokens, { server: name });
         }, ctx);
@@ -246,14 +265,23 @@ export default defineFacet((host, facet) => {
         return null;
       },
       importJson: async ({ text }, ctx) => {
-        const parsed = parseImport(text, names());
-        await self.tx(async (tx) => {
-          for (const server of parsed.servers) await tx.put(servers, server);
+        return self.tx(async (tx) => {
+          const existing = await namesIn(tx);
+          const parsed = parseImport(text, existing);
+          const room = Math.max(0, MAX_SERVERS - existing.length);
+          const added = parsed.servers.slice(0, room);
+          for (const server of added) tx.put(servers, server);
+          return {
+            added: added.map((s) => s.name),
+            skipped: [
+              ...parsed.skipped,
+              ...parsed.servers.slice(room).map((s) => ({
+                name: s.name,
+                reason: `Alex keeps at most ${MAX_SERVERS} MCP servers`,
+              })),
+            ],
+          };
         }, ctx);
-        return {
-          added: parsed.servers.map((s) => s.name),
-          skipped: parsed.skipped,
-        };
       },
       restart: async ({ name }) => {
         row(name);
@@ -279,7 +307,7 @@ export default defineFacet((host, facet) => {
         reconcile();
         return null;
       },
-      call: async ({ server, tool, args, ...caller }, ctx) => {
+      call: async ({ server, instance, tool, args, ...caller }, ctx) => {
         const held = heldLease(leased.value.leases, caller);
         if (held.kind === "stale")
           throw forbidden(
@@ -295,6 +323,12 @@ export default defineFacet((host, facet) => {
           throw domainError(
             "mcp_server_not_found",
             `MCP server "${server}" isn't configured or is off`,
+          );
+        // An edit replaced the instance that listed this tool: its call must not reach the new one.
+        if (id !== instance)
+          throw domainError(
+            "mcp_server_not_found",
+            `MCP server "${server}" changed since its tools were listed: find them again with searchTools()`,
           );
         return instances.value.call(id, tool, args, signalOf(ctx));
       },
@@ -384,8 +418,8 @@ export default defineFacet((host, facet) => {
             ),
             lease: ({ cwd }, ctx: Ctx) =>
               data.lease({ ...caller(ctx), cwd }, ctx),
-            call: ({ server, tool, args }, ctx: Ctx) =>
-              data.call({ ...caller(ctx), server, tool, args }, ctx),
+            call: ({ server, instance, tool, args }, ctx: Ctx) =>
+              data.call({ ...caller(ctx), server, instance, tool, args }, ctx),
           },
         };
       }

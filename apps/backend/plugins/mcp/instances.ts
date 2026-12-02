@@ -83,8 +83,11 @@ export class Instances {
         void connection.close();
         changed = true;
       }
-    for (const [id, spec] of placement.instances)
-      if (needed.has(id) && !this.#running.has(id)) {
+    for (const [id, spec] of placement.instances) {
+      const running = this.#running.get(id);
+      // The description isn't part of the ID: a copy edit updates what the instance shows without a restart.
+      if (running !== undefined) changed = running.describe(spec) || changed;
+      else if (needed.has(id)) {
         const connection = new Connection(
           spec,
           this.#auth,
@@ -96,6 +99,7 @@ export class Instances {
         connection.start();
         changed = true;
       }
+    }
     if (changed) this.#changed();
   }
 
@@ -162,7 +166,7 @@ const SIGN_IN_NEEDED: Failure = { message: "This server needs a sign-in" };
 
 /** One instance: its connection state, and its status, failure and tools as listed. */
 class Connection {
-  readonly #spec: InstanceSpec;
+  #spec: InstanceSpec;
   readonly #auth: AuthProviders;
   readonly #backoff: Backoff;
   readonly #changed: () => void;
@@ -187,6 +191,13 @@ class Connection {
     this.#instructions = seed.instructions;
     this.#changed = changed;
     this.#delayMs = backoff.firstMs;
+  }
+
+  /** Takes `spec`'s description; whether it changed. */
+  describe(spec: InstanceSpec): boolean {
+    if (spec.description === this.#spec.description) return false;
+    this.#spec = { ...this.#spec, description: spec.description };
+    return true;
   }
 
   get server(): string {

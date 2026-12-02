@@ -118,16 +118,11 @@ test("owner servers run per conversation or shared, and workers call them throug
     servers.find((s) => s.server === "tools")?.instructions,
     "Fixture tools for tests.",
   );
-  const echo = await one.view.call(
-    { server: "tools", tool: "echo", args: { text: "hi" } },
-    ctx,
-  );
+  const echo = await one.call("tools", "echo", { text: "hi" });
   assert.match(text(echo), /echo: hi/);
   const who = JSON.parse(
-    (
-      (await one.view.call({ server: "tools", tool: "whoami", args: {} }, ctx))
-        .content[0] as { text: string }
-    ).text,
+    ((await one.call("tools", "whoami", {})).content[0] as { text: string })
+      .text,
   );
   assert.equal(who.cwd, folder);
   assert.deepEqual(who.roots, [{ uri: pathToFileURL(folder).href }]);
@@ -135,6 +130,50 @@ test("owner servers run per conversation or shared, and workers call them throug
     MCP_FIXTURE_SECRET: "s3cret",
     MCP_FIXTURE_MORE: "more",
   });
+  const idOf = (list: readonly Instance[]) =>
+    list.find((i) => i.server === "tools")?.id;
+  const first = idOf(servers);
+  const edit = (description: string, more: string | null) =>
+    owner.upsert(
+      {
+        previous: "tools",
+        name: "tools",
+        enabled: true,
+        config: {
+          kind: "stdio",
+          command: process.execPath,
+          args: fixtureEntry().args,
+          env: [
+            { key: "MCP_FIXTURE_SECRET", value: null },
+            { key: "MCP_FIXTURE_MORE", value: more },
+          ],
+          cwd: null,
+          shared: false,
+          timeoutSeconds: null,
+          description,
+        },
+      },
+      ctx,
+    );
+  // A description edit updates what the model reads, without a restart.
+  await edit("Renamed tools", null);
+  const described = await until(
+    one.view.servers,
+    (s) => s.find((i) => i.server === "tools")?.description === "Renamed tools",
+    ctx,
+  );
+  assert.equal(idOf(described), first);
+  // A configuration edit replaces the process: a call of a tool the old one listed is refused, not sent on.
+  await edit("Renamed tools", "changed");
+  await until(
+    one.view.servers,
+    (s) => connected(s, "tools") && idOf(s) !== first,
+    ctx,
+  );
+  await assert.rejects(
+    one.call("tools", "echo", {}, first),
+    /changed since its tools were listed/,
+  );
 
   const two = await f.worker("c2");
   t.after(() => two.close());
@@ -148,7 +187,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   assert.equal(all.filter((i) => i.server === "everyone").length, 1);
 
   // A crashed server reconnects with its tools still listed.
-  await two.view.call({ server: "tools", tool: "crash", args: {} }, ctx);
+  await two.call("tools", "crash", {});
   await until(
     two.view.servers,
     (s) => s.some((i) => i.server === "tools" && i.status === "starting"),
@@ -162,7 +201,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   t.after(() => newer.close());
   await newer.view.lease({ cwd: folder }, ctx);
   await assert.rejects(
-    two.view.call({ server: "tools", tool: "echo", args: {} }, ctx),
+    two.call("tools", "echo", {}),
     (error) =>
       error instanceof Error && /newer|Another worker/.test(error.message),
   );
@@ -185,9 +224,24 @@ test("owner servers run per conversation or shared, and workers call them throug
     ctx,
   );
   await assert.rejects(
-    one.view.call({ server: "tools", tool: "echo", args: {} }, ctx),
+    one.call("tools", "echo", {}),
     (error) =>
       error instanceof PluginError && error.code === "mcp_server_not_found",
+  );
+  // Two imports of one name at once: one adds it, the other skips it.
+  const racing = () =>
+    owner.importJson(
+      {
+        text: JSON.stringify({
+          mcpServers: { race: { ...fixtureEntry(), enabled: false } },
+        }),
+      },
+      ctx,
+    );
+  const raced = await Promise.all([racing(), racing()]);
+  assert.deepEqual(
+    raced.flatMap((r) => r.added),
+    ["race"],
   );
   await owner.remove({ name: "everyone" }, ctx);
   await until(owner.instances, (i) => i.length === 0, ctx);

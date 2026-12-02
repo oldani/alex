@@ -174,6 +174,8 @@ const Args = unsafe<Record<string, Json>>({
   type: "object",
   patternProperties: { "^.*$": unknown() },
 });
+/** The most servers the owner configures. */
+export const MAX_SERVERS = 100;
 /** The largest `mcpServers` text the owner imports. */
 export const IMPORT_MAX_CHARS = 256 * 1024;
 
@@ -194,7 +196,7 @@ const Caller = { conversation: str(), generation: int(), incarnation: str() };
 
 /** The server's MCP data: host-internal, reached through `Mcp`. */
 export const McpData = local("alex.mcp-data", {
-  version: 1,
+  version: 2,
   params: {},
   members: {
     servers: arr(ServerView),
@@ -215,7 +217,13 @@ export const McpData = local("alex.mcp-data", {
     /** Ends the conversation's lease (its view ended). */
     releaseLease: method(obj({ conversation: str() })),
     call: method(
-      obj({ ...Caller, server: str(), tool: str(), args: Args }),
+      obj({
+        ...Caller,
+        server: str(),
+        instance: str(),
+        tool: str(),
+        args: Args,
+      }),
       CallResult,
     ),
     signIn: method(SignInArgs, SignInStart),
@@ -241,7 +249,8 @@ export const McpData = local("alex.mcp-data", {
  * restarts them and signs in and out. Nobody else gets one.
  */
 export const Mcp = remote("alex.mcp", {
-  version: 1,
+  // 2: a call names the instance whose tool it is.
+  version: 2,
   params: {},
   hostAddress: serverHost,
   variants: {
@@ -250,8 +259,9 @@ export const Mcp = remote("alex.mcp", {
       state: { servers: arr(InstanceSchema) },
       methods: {
         lease: method(obj({ cwd: str({ min: 1 }) })),
+        /** A tool of `instance`, the one that listed it: a replaced instance refuses. */
         call: method(
-          obj({ server: str(), tool: str(), args: Args }),
+          obj({ server: str(), instance: str(), tool: str(), args: Args }),
           CallResult,
         ),
       },

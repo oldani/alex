@@ -109,10 +109,27 @@ export function withSecrets(
     };
   }
   const { headers, ...rest } = input;
+  // A stored header goes only to the origin it was entered for.
+  const sameOrigin =
+    stored?.kind === "http" && originOf(stored.url) === originOf(input.url);
+  for (const { key, value } of headers)
+    if (value === null && stored?.kind === "http" && !sameOrigin)
+      throw invalid(
+        "args",
+        `Enter "${key}" again: the URL now points to another server`,
+      );
   return {
     ...rest,
     headers: fill(headers, stored?.kind === "http" ? stored.headers : []),
   };
+}
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `row` as the owner sees it: secrets as their keys. */

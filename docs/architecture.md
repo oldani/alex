@@ -217,7 +217,8 @@ Model Context Protocol servers through `@earendil-works/pi-mcp`, as p2 does.
 The owner configures servers in Settings → MCP servers (web2): a command that
 speaks MCP over stdio, or a Streamable HTTP URL. They're stored in the
 `alex.mcp-data` table, checked with pi-mcp's `validateMcpServerConfig`, and can
-be pasted as an `mcpServers` block from another MCP client.
+be pasted as an `mcpServers` block from another MCP client. Alex keeps at most
+100 servers; names are checked in the transaction that writes them.
 
 One supervisor on the server owns every MCP process and connection; workers
 never start a server or hold a credential. An instance is one process or
@@ -226,7 +227,8 @@ configuration. A command runs once per conversation, started in the
 conversation's folder (also its MCP root), unless it's shared: then one process,
 started in the home folder, serves every conversation and runs while the server
 is on. A URL is shared by default. Editing a server replaces its instances, and
-turning it off stops them. A crashed or dropped instance reconnects with
+turning it off stops them; editing only its description updates what running
+instances show without a restart. A crashed or dropped instance reconnects with
 backoff (1 s doubling to 60 s), keeping its tools listed meanwhile.
 
 A conversation's worker leases its folder through its `Mcp` view; the lease
@@ -240,15 +242,20 @@ Tools are reachable only from code mode (`callers: ["tools"]`): each server is
 a code mode namespace, `mcp__<server>`, described by its configured
 description or the first line of its instructions, and scripts find its
 tools, named `mcp__<server>__<tool>`, with `searchTools()`. An interrupted call
-isn't repeated after a restart.
+isn't repeated after a restart. Each tool is bound to the instance that listed
+it: once an edit replaces that instance, its calls are refused rather than sent
+to the new one.
 
 Secrets stay on the server. The owner's view lists environment variables and
-headers by key; an edit that leaves a value empty keeps the stored one. An
+headers by key; an edit that leaves a value empty keeps the stored one, except
+a header whose server moved to another origin, which must be entered again. An
 HTTP server without an `Authorization` header signs in with OAuth when it
 answers 401: from a loopback page, the browser returns to a loopback callback;
 from another allowed origin, to that origin's `/mcp/callback`. Pasting the
-final redirect URL always works. Tokens live in the `oauth_tokens` table;
-sign-in flows live in memory.
+final redirect URL always works. Sign-in works from the saved configuration,
+also for a server that's off or not running. Tokens live in the `oauth_tokens`
+table; sign-in flows live in memory. Signing out, removing or editing a server
+fences its credentials: an exchange or refresh still running saves nothing.
 
 ## Reviews
 

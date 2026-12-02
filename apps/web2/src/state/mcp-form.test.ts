@@ -2,6 +2,27 @@ import { describe, expect, it } from "vitest";
 import { draftOf, inputOf } from "./mcp-form";
 
 describe("MCP server form", () => {
+  it("sends a command's arguments back exactly as stored", () => {
+    const args = ["", "  padded ", "two\nlines", "--flag"];
+    const input = inputOf(
+      draftOf({
+        name: "files",
+        enabled: true,
+        config: {
+          kind: "stdio",
+          command: "npx",
+          args,
+          env: [],
+          cwd: null,
+          shared: false,
+          timeoutSeconds: null,
+          description: null,
+        },
+      }),
+    );
+    expect(input.kind === "stdio" && input.args).toEqual(args);
+  });
+
   it("keeps stored secrets the owner didn't retype, and sends the ones typed", () => {
     const draft = draftOf({
       name: "github",

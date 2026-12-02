@@ -95,7 +95,8 @@ export default defineFacet((host) =>
         let offered = "";
         const offer = (instances: readonly Instance[]) => {
           const shown = instances.map(
-            ({ server, oauth, tools, instructions, description }) => ({
+            ({ id, server, oauth, tools, instructions, description }) => ({
+              id,
               server,
               oauth,
               tools,

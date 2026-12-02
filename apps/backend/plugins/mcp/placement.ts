@@ -105,13 +105,7 @@ function specOf(server: ServerRow, lease: Lease | undefined): InstanceSpec {
           headers: Object.fromEntries(
             config.headers.map((p) => [p.key, p.value]),
           ),
-          oauth: signsIn(config)
-            ? {
-                name: server.name,
-                url: config.url,
-                config: oauthOf(config),
-              }
-            : undefined,
+          oauth: oauthServerOf(server),
         };
   const key = [config.kind, server.name, owner?.conversation ?? null, connect];
   return {
@@ -128,9 +122,16 @@ function specOf(server: ServerRow, lease: Lease | undefined): InstanceSpec {
   };
 }
 
-function oauthOf(config: ServerRow["config"]): McpOAuthConfig | undefined {
+/** How `server` signs in with OAuth, from its saved configuration; undefined: it doesn't. */
+export function oauthServerOf(server: ServerRow): OAuthServer | undefined {
+  const { config } = server;
+  if (config.kind !== "http" || !signsIn(config)) return undefined;
   const entry = entryOf(config);
-  return "oauth" in entry ? entry.oauth : undefined;
+  return {
+    name: server.name,
+    url: config.url,
+    config: "oauth" in entry ? entry.oauth : undefined,
+  };
 }
 
 /** `~` and `~/…` as the home folder. */
