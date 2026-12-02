@@ -1,6 +1,6 @@
 import { Mcp, type ServerConfigInput } from "@plugins/mcp/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
-import { context, ready, type Chord } from "./chord";
+import { context, owner, ready, type Chord } from "./chord";
 
 export type McpData = ReturnType<typeof chordMcp>;
 type Upsert = {
@@ -18,19 +18,17 @@ export type { ServerView, Instance, SignIn } from "@plugins/mcp/contract";
 /** The owner's MCP servers: their configuration (secrets as keys), instances and sign-ins. */
 export function chordMcp(chord: Chord) {
   const held = contract(chord, Mcp, () => ({}));
-  const ref = async () => {
-    const value = await ready(held.ref);
-    if (value.variant !== "owner") throw new Error("Owner required");
-    return value;
-  };
-  const owner = () => {
+  // The page is always an owner. Its variant is set only once the reference is live, which no signal reports,
+  // so reading it here would leave the members undefined: narrow the type instead.
+  const ref = async () => owner(await ready(held.ref));
+  const members = () => {
     const value = held.ref();
-    return value?.variant === "owner" ? value : undefined;
+    return value && owner(value);
   };
   return {
-    servers: createLive(() => owner()?.servers),
-    instances: createLive(() => owner()?.instances),
-    signIns: createLive(() => owner()?.signIns),
+    servers: createLive(() => members()?.servers),
+    instances: createLive(() => members()?.instances),
+    signIns: createLive(() => members()?.signIns),
     upsert: async (change: Upsert) => (await ref()).upsert(change, context()),
     remove: async (name: string) => (await ref()).remove({ name }, context()),
     setEnabled: async (name: string, enabled: boolean) =>
