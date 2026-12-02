@@ -22,15 +22,19 @@ export type ViewStackController<V> = {
   depth(): number;
   /**
    * Opens `view` over the list, saving its scroll position and where focus was. `opener` says what to focus on Back
-   * instead: a selector inside the stack (the list renders again), or a function.
+   * instead: a selector inside the stack (the list renders again), or a function that returns `false` while the list
+   * isn't ready.
    */
-  open(view: V, opener?: string | (() => void)): void;
+  open(view: V, opener?: Opener): void;
   /** Back one view, restoring the list's scroll position and the opener's focus. */
   back(): void;
   clear(): void;
   /** Only `view` over the list, whatever was stacked: Back from it focuses `opener`. */
-  resetTo(view: V, opener?: string | (() => void)): void;
+  resetTo(view: V, opener?: Opener): void;
 };
+
+/** What to focus on Back: a selector inside the stack, or a function that returns `false` to be tried again. */
+type Opener = string | (() => boolean | void);
 
 /**
  * The views stacked over a list. By default the stack keeps them; with `views` its owner does, such as a store that
@@ -56,14 +60,8 @@ export function createViewStack<V>(
   const scroller = () =>
     container?.querySelector<HTMLElement>("[data-view-scroll]") ?? undefined;
   /** Returns whether it found what to focus: the list may still be loading its rows. */
-  const focuser = (
-    opener: string | (() => void) | undefined,
-  ): (() => boolean) => {
-    if (typeof opener === "function")
-      return () => {
-        opener();
-        return true;
-      };
+  const focuser = (opener: Opener | undefined): (() => boolean) => {
+    if (typeof opener === "function") return () => opener() !== false;
     const active = document.activeElement;
     return () => {
       const target =
