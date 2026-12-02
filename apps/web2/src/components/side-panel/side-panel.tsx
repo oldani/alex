@@ -135,7 +135,7 @@ function FolderView(props: {
 }) {
   const state = useContext(AppStateContext);
   state.data.checkout.useWatch(() => props.folder.target());
-  const panel = (stack: PanelStack): Panel => ({
+  const panel = (stack: PanelStack): Panel & { stack: PanelStack } => ({
     ...props.folder,
     key: props.folderKey,
     stack,
@@ -164,13 +164,13 @@ function FolderView(props: {
   return (
     <Switch>
       <Match when={props.kind === "files"}>
-        <FolderPanel panel={panel(files)} stack={files}>
+        <FolderPanel panel={panel(files)}>
           <PanelHeader kind="files" changes={count()} />
           <FilesList />
         </FolderPanel>
       </Match>
       <Match when={props.kind === "changes"}>
-        <FolderPanel panel={panel(changes)} stack={changes}>
+        <FolderPanel panel={panel(changes)}>
           <PanelHeader kind="changes" changes={count()} />
           <ChangesList />
         </FolderPanel>
@@ -181,15 +181,14 @@ function FolderView(props: {
 
 /** A folder panel: its list (`children`), with its stack of file, diff and commit views over it. */
 function FolderPanel(props: {
-  panel: Panel;
-  stack: PanelStack;
+  panel: Panel & { stack: PanelStack };
   children: JSX.Element;
 }) {
   const state = useContext(AppStateContext);
   return (
     <PanelContext value={props.panel}>
       <ViewStack
-        stack={props.stack}
+        stack={props.panel.stack}
         class="flex-1"
         root={<div class="flex min-h-0 flex-1 flex-col">{props.children}</div>}
         onClose={() => state.panel.close()}

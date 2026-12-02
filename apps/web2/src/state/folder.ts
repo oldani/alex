@@ -15,7 +15,7 @@ export type PanelView =
  * (a parsed diff, a tree) doesn't run again when a refresh changed nothing there. A failed read is dropped, so the next
  * read asks again.
  */
-export function createQueryCache(limit = 64) {
+export function createQueryCache(limit = 32) {
   type Entry = {
     revision: number;
     promise: Promise<unknown>;
