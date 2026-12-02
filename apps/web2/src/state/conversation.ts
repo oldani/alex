@@ -461,8 +461,8 @@ export function createConversationState(options: {
     project,
     models,
     usage,
-    /** The whole conversation's spend, over every branch. */
-    spend: chat.stats,
+    /** What the whole conversation has cost in dollars, over every branch. */
+    cost: () => chat.stats()?.cost,
     branch,
     disabledReason,
     error: () => entry.error() || chat.transcriptError(),

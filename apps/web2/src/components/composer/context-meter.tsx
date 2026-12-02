@@ -32,11 +32,12 @@ const LOOP = 2 * Math.PI * 6;
 
 /**
  * A ring in the composer's footer that fills with the current branch's context. Hovering says how full it is and
- * how far compaction is; pressing opens the numbers and the conversation's spend.
+ * how far compaction is; pressing opens the numbers and what the conversation has cost.
  */
 export function ContextMeter(props: {
   usage: ContextUsage;
-  spend: { tokens: number; cost: number } | undefined;
+  /** The conversation's spend in dollars, over every branch. */
+  cost: number | undefined;
 }) {
   const percent = () => Math.round(props.usage.fraction * 100);
   const remaining = () =>
@@ -71,7 +72,7 @@ export function ContextMeter(props: {
         </svg>
       </IconButton>
       <PopoverContent side="top" align="end" class="flex flex-col gap-3 p-4">
-        <PopoverTitle class="text-base leading-none font-medium">
+        <PopoverTitle class="text-xs font-medium tracking-wider text-muted-foreground uppercase">
           Context
         </PopoverTitle>
         <div class="flex items-baseline justify-between font-mono text-sm tabular-nums">
@@ -99,29 +100,14 @@ export function ContextMeter(props: {
             style={{ transform: `scaleX(${props.usage.fraction})` }}
           />
         </div>
-        <dl class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-xs">
-          <dt class="text-muted-foreground">
-            {props.usage.until === "compaction"
-              ? "Until compaction"
-              : "Until the limit"}
-          </dt>
-          <dd class="text-end font-mono text-subtle-foreground tabular-nums">
-            {formatTokens(props.usage.remaining)}
-          </dd>
-          <Show when={props.spend}>
-            {(spend) => (
-              <>
-                <dt class="whitespace-nowrap text-muted-foreground">
-                  Spend, all branches
-                </dt>
-                <dd class="text-end font-mono text-subtle-foreground tabular-nums">
-                  {formatTokens(spend().tokens)} tokens · $
-                  {spend().cost.toFixed(2)}
-                </dd>
-              </>
-            )}
-          </Show>
-        </dl>
+        <Show when={props.cost !== undefined}>
+          <p class="flex justify-between text-xs">
+            <span class="text-muted-foreground">Spend</span>
+            <span class="font-mono text-subtle-foreground tabular-nums">
+              ${props.cost?.toFixed(2)}
+            </span>
+          </p>
+        </Show>
       </PopoverContent>
     </Popover>
   );

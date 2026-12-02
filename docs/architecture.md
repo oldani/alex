@@ -57,8 +57,8 @@ branch's context (`Transcript`'s `contextTokens` against the chosen model's
 `contextWindow`): blue, amber from 80%, red past the compaction point (the
 window minus Durable's 16,384-token reserve) or, with compaction off, from
 95%. Its tooltip gives the percentage and the tokens left until compaction or
-the limit; pressing it opens those numbers with the conversation's spend over
-every branch.
+the limit; pressing it opens the tokens against the window and what the
+conversation has cost over every branch.
 
 `alex.branches` records the branches and which one receives the next message.
 Conversation 1 holds the shared metadata in `alex.conversation`, even when

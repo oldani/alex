@@ -192,7 +192,7 @@ export function Composer(props: ComposerProps) {
             models={props.models}
             controller={modelPicker}
             returnFocus={() => textarea}
-            class="min-w-0"
+            class="min-w-0 shrink!"
           />
           <IconButton
             label={props.running ? "Steer" : "Send"}

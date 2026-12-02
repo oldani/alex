@@ -224,10 +224,7 @@ function ConversationPage() {
               tools={
                 <Show when={conversation.usage()}>
                   {(usage) => (
-                    <ContextMeter
-                      usage={usage()}
-                      spend={conversation.spend()}
-                    />
+                    <ContextMeter usage={usage()} cost={conversation.cost()} />
                   )}
                 </Show>
               }
