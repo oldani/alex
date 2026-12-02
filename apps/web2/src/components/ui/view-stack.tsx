@@ -28,6 +28,8 @@ export type ViewStackController<V> = {
   /** Back one view, restoring the list's scroll position and the opener's focus. */
   back(): void;
   clear(): void;
+  /** Only `view` over the list, whatever was stacked: Back from it focuses `opener`. */
+  resetTo(view: V, opener?: string | (() => void)): void;
 };
 
 /**
@@ -72,8 +74,23 @@ export function createViewStack<V>(
     };
   };
   const [own, setOwn] = createSignal<readonly V[]>([]);
-  const views = options.views?.get ?? own;
-  const set = options.views?.set ?? ((next: readonly V[]) => setOwn(next));
+  const read = options.views?.get ?? own;
+  const write = options.views?.set ?? ((next: readonly V[]) => setOwn(next));
+  /**
+   * The last views written, and what the source read when they were. Reads lag writes until the next flush, so two
+   * operations in one handler (Back, then open) build on what was written, until the source shows something new.
+   */
+  let written: { over: string; views: readonly V[] } | undefined;
+  const views = (): readonly V[] => {
+    const now = read();
+    return written && JSON.stringify(now) === written.over
+      ? written.views
+      : now;
+  };
+  const set = (next: readonly V[]) => {
+    written = { over: JSON.stringify(read()), views: next };
+    write(next);
+  };
   return {
     top: () => views().at(-1),
     depth: () => views().length,
@@ -105,6 +122,16 @@ export function createViewStack<V>(
       pending = undefined;
       returns.length = 0;
       set([]);
+    },
+    resetTo(view, opener) {
+      pending = undefined;
+      returns.length = 0;
+      returns[0] = {
+        key: JSON.stringify(view),
+        scroll: scroller()?.scrollTop ?? 0,
+        restore: focuser(opener),
+      };
+      set([view]);
     },
     attach(element) {
       container = element;

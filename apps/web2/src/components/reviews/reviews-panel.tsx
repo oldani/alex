@@ -78,8 +78,7 @@ export function ReviewsPanel() {
   createEffect(conversation.reviewRequest.pending, (pending) => {
     if (!pending) return;
     setRequest(conversation.reviewRequest.take());
-    stack.clear();
-    stack.open("new", "[data-new-review]");
+    stack.resetTo("new", "[data-new-review]");
   });
   const form = createReviewForm(request, stack);
   const count = () => conversation.reviews()?.length ?? 0;
