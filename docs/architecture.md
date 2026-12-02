@@ -107,7 +107,8 @@ when the owner acts in the panel, never during an agent's tool rounds. Before
 the first message, the Files and Changes panels preview the selected project's
 existing checkout, and can change it, without starting a worker or creating a
 worktree. The server keeps one watcher per project for every preview of it.
-Once the conversation starts, the panels use its own folder. Files can be
+Once the conversation starts, the panels use its own folder.
+The Files tree in both web apps uses Pierre's colored file-type icons. Files can be
 deleted from their row menu in the Files tree, not from the open file's
 header. Folders can't be deleted. Every tool round (and every watched edit)
 gives the folder a new revision, since a tool may change a file's text without

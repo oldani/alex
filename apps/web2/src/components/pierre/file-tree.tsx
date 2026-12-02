@@ -45,7 +45,6 @@ export function FileTree(props: {
       initialExpansion: "closed",
       initialExpandedPaths: props.expanded,
       gitStatus: props.gitStatus,
-      icons: { set: "minimal", colored: false },
       onSelectionChange: (selected) => {
         const path = selected[0];
         if (!path || path.endsWith("/")) return;
