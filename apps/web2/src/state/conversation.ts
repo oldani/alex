@@ -22,7 +22,7 @@ import {
 } from "./comment-store";
 import { createCompletions } from "./completions";
 import { createFolder } from "./folder";
-import { commentsMessage, MAX_MESSAGE, outdatedComments } from "./comments";
+import { prepareMessage } from "./comments";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import {
   clampThinking,
@@ -470,23 +470,16 @@ export function createConversationState(options: {
     text: entry.text,
     setText: (value: string) => entry.set(value),
     refreshCheckout: () => checkout.refresh().catch(() => {}),
+    /** Sends a message Alex wrote, such as a review's report-back: nothing the owner typed or commented on. */
     send: (content: string, mode: SendMode) => enqueue(content, mode, content),
     tray,
     /** Sends what the owner typed with the tray's comments after it, in a `<review-comments>` block. */
     async sendWithComments(typed: string, mode: SendMode) {
       const carried = tray();
-      if (!carried.length) return enqueue(typed, mode, typed);
-      // A folder read after a switch is refused, and its comments count as current: they still carry their quotes.
-      const outdated = await outdatedComments(folder.files, carried);
-      const message = commentsMessage(typed, carried, outdated);
-      const over = message.length - MAX_MESSAGE;
-      if (over > 0) {
-        entry.setError(
-          `This message is ${over.toLocaleString()} characters too long. Remove some comments or shorten them.`,
-        );
-        return;
-      }
-      enqueue(message, mode, typed, {
+      const prepared = await prepareMessage(typed, carried, folder.files);
+      if (!prepared.ok) return entry.setError(prepared.message);
+      if (!carried.length) return enqueue(prepared.content, mode, typed);
+      enqueue(prepared.content, mode, typed, {
         typed,
         comments: carried.map(({ id: commentId, text }) => ({
           id: commentId,

@@ -257,6 +257,28 @@ export async function outdatedComments(
   return outdated;
 }
 
+/**
+ * The message every send takes to the server: what the owner typed, then `comments` in their block, each marked
+ * outdated once its lines are gone from `folder`. Refused, with what to remove, when it's over the server's limit.
+ * A folder read after a switch is refused, and its comments count as current: they still carry their quotes.
+ */
+export async function prepareMessage(
+  typed: string,
+  comments: readonly ReviewComment[],
+  folder: Pick<CheckoutFiles, "read" | "diff">,
+): Promise<{ ok: true; content: string } | { ok: false; message: string }> {
+  const outdated = comments.length
+    ? await outdatedComments(folder, comments)
+    : undefined;
+  const content = commentsMessage(typed, comments, outdated);
+  const over = content.length - MAX_MESSAGE;
+  if (over <= 0) return { ok: true, content };
+  return {
+    ok: false,
+    message: `This message is ${over.toLocaleString()} characters too long. ${comments.length ? "Remove some comments or shorten them." : "Shorten it, or attach the text as a file."}`,
+  };
+}
+
 /** Where a comment was made, to open it there again in the panel. */
 export function commentView(comment: ReviewComment):
   | { kind: "file"; path: string }

@@ -8,7 +8,7 @@ import { createStart, WORKTREE_CODES } from "@/data/start";
 import { shortId, uuidv7 } from "@/lib/ids";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import type { createPreviewComments } from "./comment-store";
-import { commentsMessage } from "./comments";
+import { prepareMessage } from "./comments";
 import { createDraftModelChoice, selectionOf } from "./model-choice";
 
 export type Checkout = "current" | "worktree";
@@ -123,37 +123,48 @@ export function createNewConversationDraft(options: {
     return "";
   });
 
-  /** The submission for `text`: an uncertain one sent again keeps its IDs, so the server answers it once. */
-  function submission(text: string): Submission | undefined {
+  /**
+   * The submission for `text`, prepared like every send: its comments marked outdated where their lines are gone, and
+   * refused over the server's limit. An uncertain one sent again keeps its IDs, so the server answers it once.
+   */
+  async function submission(
+    text: string,
+  ): Promise<{ ok: true; sent: Submission } | { ok: false; message: string }> {
     const p = project() ?? null;
     const model = models.model();
     const thinking = models.thinking();
-    if (!model || !thinking) return undefined;
+    if (!model || !thinking) return { ok: false, message: "Choose a model." };
     const comments = p ? options.previews.of(p.id).comments() : [];
-    const content = commentsMessage(text.trim(), comments);
+    const worktree = worktreeMode()
+      ? { base: base(), branch: branch() }
+      : undefined;
+    const id = draft.nextId;
+    const prepared = await prepareMessage(text.trim(), comments, checkout);
+    if (!prepared.ok) return prepared;
+    const content = prepared.content;
     const previous = uncertain();
     if (
       previous &&
       previous.input.content === content &&
       previous.projectId === (p?.id ?? null)
     )
-      return previous;
-    const worktree = worktreeMode()
-      ? { base: base(), branch: branch() }
-      : undefined;
+      return { ok: true, sent: previous };
     return {
-      text,
-      comments,
-      projectId: p?.id ?? null,
-      checkout: worktree ? "worktree" : "current",
-      input: {
-        id: draft.nextId,
+      ok: true,
+      sent: {
+        text,
+        comments,
         projectId: p?.id ?? null,
-        model: selectionOf(model),
-        thinking,
-        content,
-        requestId: uuidv7(),
-        ...(worktree ? { worktree } : {}),
+        checkout: worktree ? "worktree" : "current",
+        input: {
+          id,
+          projectId: p?.id ?? null,
+          model: selectionOf(model),
+          thinking,
+          content,
+          requestId: uuidv7(),
+          ...(worktree ? { worktree } : {}),
+        },
       },
     };
   }
@@ -209,11 +220,18 @@ export function createNewConversationDraft(options: {
      * composer on `/`, if the owner is still on its page.
      */
     async submit(text: string) {
-      const sent = submission(text);
-      if (!sent) return { ok: false as const, message: "Choose a model." };
+      const prepared = await submission(text);
+      if (!prepared.ok) {
+        setDraft((d) => {
+          d.sendError = prepared.message;
+        });
+        return prepared;
+      }
+      const sent = prepared.sent;
       setUncertain(undefined);
       setDraft((d) => {
-        d.text = "";
+        // Typing while the comments were checked stays in the composer.
+        if (d.text === text) d.text = "";
         d.nextId = uuidv7();
         d.sendError = "";
         d.worktreeError = "";

@@ -1,6 +1,11 @@
 import type { ReviewComment } from "@plugins/chat/contract";
 import { describe, expect, it } from "vitest";
-import { anchor, commentsMessage, splitComments } from "./comments";
+import {
+  anchor,
+  commentsMessage,
+  prepareMessage,
+  splitComments,
+} from "./comments";
 
 const comment = (over: Partial<ReviewComment>): ReviewComment => ({
   id: "0190f0f0-0000-7000-8000-000000000001",
@@ -18,7 +23,7 @@ const comment = (over: Partial<ReviewComment>): ReviewComment => ({
 });
 
 describe("review comments", () => {
-  it("follow their lines when lines above change, and fold back into the comments they were sent as", () => {
+  it("follow their lines when lines above change, and fold back into the comments they were sent as", async () => {
     expect(anchor(comment({}), "// new\nconst a = 1;\nconst b = 2;")).toEqual({
       start: 3,
       end: 3,
@@ -38,5 +43,16 @@ describe("review comments", () => {
     });
     // Not what the composer writes for these comments: shown as plain text.
     expect(splitComments(sent.replace("```ts", "```"))).toBeNull();
+    // Every send, new conversation or not, marks the comments whose lines are gone.
+    const folder = {
+      read: async () => ({ kind: "text" as const, text: "const a = 1;" }),
+      diff: async () => {
+        throw new Error("unused");
+      },
+    } as never;
+    const prepared = await prepareMessage("Have a look", [comment({})], folder);
+    expect(
+      prepared.ok && splitComments(prepared.content)?.comments[0]?.place,
+    ).toBe("file, outdated");
   });
 });

@@ -2,6 +2,7 @@ import { createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { PluginError } from "@earendil-works/chord";
 import type { AppData } from "@/data/app-data";
+import { MAX_MESSAGE } from "./comments";
 import {
   createConversationMemory,
   createConversationState,
@@ -131,5 +132,29 @@ describe("conversation state", () => {
     flush();
     expect(back.state.text()).toBe("Queued follow-up");
     back.dispose();
+  });
+
+  it("keeps a message over the server's limit in the composer and says how much to cut", async () => {
+    let sent = 0;
+    const data = fakeData({
+      send: () => {
+        sent += 1;
+        return new Promise(() => {});
+      },
+    });
+    const open = opener(data, createConversationMemory());
+    const a = open("a");
+    flush();
+    const long = "x".repeat(MAX_MESSAGE + 5);
+    a.state.setText(long);
+    flush();
+    await a.state.sendWithComments(long, "steer");
+    flush();
+    expect(a.state.text()).toBe(long);
+    expect(a.state.error()).toBe(
+      "This message is 5 characters too long. Shorten it, or attach the text as a file.",
+    );
+    expect(sent).toBe(0);
+    a.dispose();
   });
 });
