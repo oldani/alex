@@ -109,22 +109,19 @@ export function folderView(
       },
     );
   return {
-    variant: "owner" as const,
-    members: {
-      repo: data.repo,
-      revision: data.revision,
-      changes: data.changes,
-      truncated: data.truncated,
-      staged: data.staged,
-      ...ownerMethods(data, [
-        "files",
-        "read",
-        "diff",
-        "log",
-        "commit",
-        "refresh",
-        ...WRITE_METHODS,
-      ]),
-    },
+    repo: data.repo,
+    revision: data.revision,
+    changes: data.changes,
+    truncated: data.truncated,
+    staged: data.staged,
+    ...ownerMethods(data, [
+      "files",
+      "read",
+      "diff",
+      "log",
+      "commit",
+      "refresh",
+      ...WRITE_METHODS,
+    ]),
   };
 }

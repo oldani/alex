@@ -13,17 +13,13 @@ import {
 import { conversationWorkers } from "#src/hosts/conversation-workers.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
 const Probe = remote("alex.test-probe", {
-  version: 1,
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: {
-    owner: {
-      methods: {
-        pid: method(obj({}), int()),
-        say: method(obj({}), str()),
-        count: method(obj({}), int()),
-      },
-    },
+  methods: {
+    pid: method(obj({}), int()),
+    say: method(obj({}), str()),
+    count: method(obj({}), int()),
   },
 });
 test("real workers: separate processes, store persistence, idle stop and failed start", async (t) => {
@@ -42,10 +38,10 @@ import {HarnessConfig,harnessOf} from "@alex/app/v1/worker";
 import {createModels} from "@earendil-works/pi-ai";
 import {ROOT_CONVERSATION_ID} from "@earendil-works/pi-durable";
 const Config=local("alex.test-config",{version:1,params:{},members:{}});
-const Probe=remote("alex.test-probe",{version:1,params:{conversation:str()},hostAddress:conversationHost,variants:{owner:{methods:{pid:method(obj({}),int()),say:method(obj({}),str()),count:method(obj({}),int())}}}});
+const Probe=remote("alex.test-probe",{version:2,params:{conversation:str()},hostAddress:conversationHost,methods:{pid:method(obj({}),int()),say:method(obj({}),str()),count:method(obj({}),int())}});
 export default defineFacet(host=>{
  host.serve(Config,(_,self)=>{const models=createModels();self.contribute(HarnessConfig,{models:()=>models,settings:()=>({})});return {};});
- host.serve(Probe,(_,principal,self)=>{const harness=harnessOf(self);return {variant:"owner",members:{pid:async()=>process.pid,count:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);return (await c.entries({},100,undefined,ctx)).items.filter(e=>e.kind==="test.note").length;},say:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);await (await c.submit({type:"write",entry:{kind:"test.note",data:{text:"persisted"}}},ctx)).wait(ctx);return "ok";}}};});
+ host.serve(Probe,(_,principal,self)=>{const harness=harnessOf(self);return {pid:async()=>process.pid,count:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);return (await c.entries({},100,undefined,ctx)).items.filter(e=>e.kind==="test.note").length;},say:async(_,ctx)=>{const c=await harness().durable.conversation(ROOT_CONVERSATION_ID,ctx);await (await c.submit({type:"write",entry:{kind:"test.note",data:{text:"persisted"}}},ctx)).wait(ctx);return "ok";}};});
 });`,
   );
   const plugins = createPlugins(

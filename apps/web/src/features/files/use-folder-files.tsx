@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useRefState, useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import type { Held } from "@earendil-works/chord";
+import type { Reference } from "@earendil-works/chord";
 import {
   ConversationFiles,
   ProjectFiles,
@@ -18,7 +18,7 @@ import {
 import { useOptionalHold } from "@/lib/chord";
 import { FilesCache, type Query } from "./files-cache";
 
-type Ref = Held<typeof ConversationFiles> | Held<typeof ProjectFiles>;
+type Ref = Reference<typeof ConversationFiles> | Reference<typeof ProjectFiles>;
 /** Whose files: a conversation's own folder, or a project checkout a draft previews. */
 export type Folder = { kind: "conversation" | "project"; id: string };
 const emptyChanges: WorkingChange[] = [];

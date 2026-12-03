@@ -131,10 +131,12 @@ export const FilesData = local("alex.files-data", {
 });
 /** `watch`: hold this while a files panel is open, so edits made outside tool rounds show up. */
 export const ConversationFiles = remote("alex.conversation-files", {
-  version: 9,
+  // 10: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 10,
   params: { conversation: str(), watch: bool() },
   hostAddress: conversationHost,
-  variants: { owner: { state, methods } },
+  state,
+  methods,
 });
 /** What only a project's own checkout offers: conversations in worktrees stay on their git branch. Its git branches are `Projects.branches`. */
 const checkout = {
@@ -152,8 +154,10 @@ export const ProjectFolder = local("alex.project-folder", {
 });
 /** A project checkout, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
-  version: 8,
+  // 9: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 9,
   params: { project: str({ min: 1 }), watch: bool() },
   hostAddress: serverHost,
-  variants: { owner: { state, methods: { ...methods, ...checkout } } },
+  state,
+  methods: { ...methods, ...checkout },
 });

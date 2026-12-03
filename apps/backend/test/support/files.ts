@@ -17,7 +17,6 @@ export async function conversation(
   const f = await workerFixture({ tokensPerSecond: 1000, responses });
   t.after(() => f.close());
   const projects = await f.client.get(Projects, {}, ctx);
-  if (projects.variant !== "owner") throw new Error("Owner required");
   const project = await projects.add({ path }, ctx);
   const { conversationId } = await f.create("Work", { projectId: project.id });
   const files = await f.client.get(
@@ -25,6 +24,5 @@ export async function conversation(
     { conversation: conversationId, watch },
     ctx,
   );
-  if (files.variant !== "owner") throw new Error("Owner required");
   return files;
 }

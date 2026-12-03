@@ -10,7 +10,11 @@ import { useOptimisticCall } from "@/lib/optimistic";
 import { useWatch } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { Providers } from "../../../../backend/plugins/providers/contract";
-import { Settings } from "../../../../backend/plugins/settings/contract";
+import { granted } from "@alex/app/v1";
+import {
+  Settings,
+  SETTINGS_OWNER,
+} from "../../../../backend/plugins/settings/contract";
 import type {
   SettingChange,
   UserSettings,
@@ -54,8 +58,8 @@ function useProviderData() {
     ignore,
   );
   async function save(patch: Partial<UserSettings>) {
-    const ref = settings.ref;
-    if (ref?.variant !== "owner") throw new Error("Settings are still loading");
+    const ref = granted(settings.ref, ...SETTINGS_OWNER);
+    if (!ref) throw new Error("Settings are still loading");
     for (const [key, value] of Object.entries(patch))
       if (value !== undefined)
         await ref.set({ key, value } as SettingChange, BACKGROUND_CONTEXT);

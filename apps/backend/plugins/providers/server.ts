@@ -171,20 +171,17 @@ export default defineFacet((host) => {
     requireOwner(principal);
     const data = self.get(ProviderData, {});
     return {
-      variant: "owner",
-      members: {
-        statuses: data.statuses,
-        models: data.models,
-        error: data.error,
-        ...ownerMethods(data, [
-          "setApiKey",
-          "logout",
-          "startLogin",
-          "setEnabledModels",
-          "refreshModels",
-          "usage",
-        ]),
-      },
+      statuses: data.statuses,
+      models: data.models,
+      error: data.error,
+      ...ownerMethods(data, [
+        "setApiKey",
+        "logout",
+        "startLogin",
+        "setEnabledModels",
+        "refreshModels",
+        "usage",
+      ]),
     };
   });
   host.serve(Login, ({ id }, principal, self) => {
@@ -198,22 +195,19 @@ export default defineFacet((host) => {
       return value();
     };
     return {
-      variant: "owner",
-      members: {
-        value: followNative(
-          self,
-          (changed) => flows().subscribe(id, () => changed()),
-          () => flows().state(id),
-        ),
-        answer: ownerOnly(async ({ step, value }) => {
-          flows().answer(id, step, value);
-          return null;
-        }),
-        cancel: ownerOnly(async () => {
-          flows().cancel(id);
-          return null;
-        }),
-      },
+      value: followNative(
+        self,
+        (changed) => flows().subscribe(id, () => changed()),
+        () => flows().state(id),
+      ),
+      answer: ownerOnly(async ({ step, value }) => {
+        flows().answer(id, step, value);
+        return null;
+      }),
+      cancel: ownerOnly(async () => {
+        flows().cancel(id);
+        return null;
+      }),
     };
   });
 });

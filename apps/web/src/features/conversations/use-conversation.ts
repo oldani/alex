@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import type { Held, RefState } from "@earendil-works/chord";
+import type { Reference, RefState } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { watchStore } from "@earendil-works/chord/react";
 import type { NativeWatchable, Watchable } from "@earendil-works/chord/watch";
@@ -105,7 +105,10 @@ type BranchPart = ReturnType<typeof branchPart>;
  * One held `Chat`'s state as a snapshot store, merged with the current branch's transcript. When the current branch
  * changes, the previous branch stays shown until the new one has its first view, so a switch never flashes blank.
  */
-export function createReplica(chat: Held<typeof Chat>, conversation: string) {
+export function createReplica(
+  chat: Reference<typeof Chat>,
+  conversation: string,
+) {
   let snapshot: Snapshot = {};
   const listeners = new Set<() => void>();
   const update = (patch: Partial<Snapshot>) => {

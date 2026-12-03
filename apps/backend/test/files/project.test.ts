@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
-import { expectVariant, until } from "@alex/app/v1";
+import { expectGranted, until } from "@alex/app/v1";
 import { ProjectFiles } from "#plugins/files/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
-import { ConversationStatus } from "#plugins/status/contract.ts";
+import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
 import { ctx } from "#support/chord.ts";
 import { directoryHash, gitRepo } from "#support/git.ts";
 import { workerFixture } from "#support/workers.ts";
@@ -16,7 +16,6 @@ test("a draft can browse its project's files, changes, and commits before creati
   const f = await workerFixture();
   t.after(() => f.close());
   const projects = await f.client.get(Projects, {}, ctx);
-  if (projects.variant !== "owner") throw new Error("Owner required");
   const project = await projects.add({ path: repo.path }, ctx);
   const before = await directoryHash(join(repo.path, ".git"));
   const files = await f.client.get(
@@ -24,7 +23,6 @@ test("a draft can browse its project's files, changes, and commits before creati
     { project: project.id, watch: false },
     ctx,
   );
-  if (files.variant !== "owner") throw new Error("Owner required");
 
   assert.equal(files.repo.value?.branch, "main");
   assert.ok((await files.files({}, ctx)).paths.includes("a.txt"));
@@ -69,10 +67,7 @@ test("the project checkout switches git branches, never while a conversation wor
   t.after(() => repo.close());
   const f = await workerFixture({ gated: true });
   t.after(() => f.close());
-  const projects = expectVariant(
-    await f.client.get(Projects, {}, ctx),
-    "owner",
-  );
+  const projects = await f.client.get(Projects, {}, ctx);
   // `feature` changes b.txt; `shared` only exists on the remote; `taken` is checked out in another worktree.
   await repo.git("switch", "-qc", "feature");
   await writeFile(join(repo.path, "b.txt"), "feature\n");
@@ -89,13 +84,10 @@ test("the project checkout switches git branches, never while a conversation wor
   assert.equal(branches.current, "main");
   assert.deepEqual(branches.elsewhere, ["taken"]);
   assert.ok(branches.remote.includes("origin/shared"));
-  const files = expectVariant(
-    await f.client.get(
-      ProjectFiles,
-      { project: project.id, watch: false },
-      ctx,
-    ),
-    "owner",
+  const files = await f.client.get(
+    ProjectFiles,
+    { project: project.id, watch: false },
+    ctx,
   );
   const refused = (code: string) => (error: Error & { code?: string }) =>
     error.code === code;
@@ -134,9 +126,9 @@ test("the project checkout switches git branches, never while a conversation wor
 
   // A conversation working in the checkout holds off a switch until it stops.
   const working = await f.create("Slow", { projectId: project.id });
-  const statuses = expectVariant(
+  const statuses = expectGranted(
     await f.client.get(ConversationStatus, {}, ctx),
-    "owner",
+    ...STATUS_OWNER,
   );
   const id = working.conversationId;
   await until(statuses.statuses, (s) => s[id]?.working === true, ctx);

@@ -109,7 +109,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   t.after(() => one.close());
   await one.view.lease({ cwd: folder }, ctx);
   const servers = await until(
-    one.view.servers,
+    one.view.leased,
     (s) => connected(s, "tools") && connected(s, "everyone"),
     ctx,
   );
@@ -158,7 +158,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   // A description edit updates what the model reads, without a restart.
   await edit("Renamed tools", null);
   const described = await until(
-    one.view.servers,
+    one.view.leased,
     (s) => s.find((i) => i.server === "tools")?.description === "Renamed tools",
     ctx,
   );
@@ -166,7 +166,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   // A configuration edit replaces the process: a call of a tool the old one listed is refused, not sent on.
   await edit("Renamed tools", "changed");
   await until(
-    one.view.servers,
+    one.view.leased,
     (s) => connected(s, "tools") && idOf(s) !== first,
     ctx,
   );
@@ -178,7 +178,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   const two = await f.worker("c2");
   t.after(() => two.close());
   await two.view.lease({ cwd: folder }, ctx);
-  await until(two.view.servers, (s) => connected(s, "tools"), ctx);
+  await until(two.view.leased, (s) => connected(s, "tools"), ctx);
   const all = await until(
     owner.instances,
     (i) => i.filter((x) => x.server === "tools").length === 2,
@@ -189,11 +189,11 @@ test("owner servers run per conversation or shared, and workers call them throug
   // A crashed server reconnects with its tools still listed.
   await two.call("tools", "crash", {});
   await until(
-    two.view.servers,
+    two.view.leased,
     (s) => s.some((i) => i.server === "tools" && i.status === "starting"),
     ctx,
   );
-  const back = await until(two.view.servers, (s) => connected(s, "tools"), ctx);
+  const back = await until(two.view.leased, (s) => connected(s, "tools"), ctx);
   assert.ok(back.find((s) => s.server === "tools")?.tools.length);
 
   // A newer generation takes the conversation over: the older one's calls are refused.
@@ -219,7 +219,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   // Turning a server off stops it; the worker's tools go.
   await owner.setEnabled({ name: "tools", enabled: false }, ctx);
   await until(
-    one.view.servers,
+    one.view.leased,
     (s) => !s.some((i) => i.server === "tools"),
     ctx,
   );

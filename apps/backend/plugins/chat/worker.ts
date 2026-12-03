@@ -14,14 +14,14 @@ import {
 } from "@earendil-works/pi-durable";
 import {
   defineFacet,
-  defineState,
+  defineDocument,
   compile,
   requireOwner,
   ownerMethods,
   domainError,
   invalid,
   broken,
-  inVariant,
+  granted,
   textOf,
   type AlexPrincipal,
   type ChatMeta,
@@ -65,7 +65,7 @@ import { StatusReport } from "../status/contract.ts";
 const USER_ENTRY = "alex.user";
 /** The composer's text, persisted in the worker's store. */
 const draftCheck = compile(draftSchema);
-const Draft = defineState("alex.draft", {
+const Draft = defineDocument("alex.draft", {
   schema: draftSchema,
   version: 3,
   migrate: (old, from) => {
@@ -80,7 +80,7 @@ const Draft = defineState("alex.draft", {
   checkpointWhen: () => true,
 });
 /** The owner's unsent review comments, persisted in the worker's store. */
-const Comments = defineState("alex.comments", {
+const Comments = defineDocument("alex.comments", {
   schema: commentsSchema,
   version: 1,
   migrate: (_old, from) => {
@@ -286,7 +286,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       ...(activity ? { updatedAt: Date.now() } : {}),
     };
     await worker().root(async (c) => {
-      const target = inVariant(catalog, "worker");
+      const target = granted(catalog, "report");
       if (!target) throw new Error("Catalog unavailable");
       await target.report(change, c);
     }, withoutAbortSignal(ctx));
@@ -486,7 +486,7 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
 };
 export default defineFacet((host) => {
   host.serve(DraftData, (_, self) => {
-    const draft = self.state(Draft);
+    const draft = self.document(Draft);
     return {
       draft,
       save: async ({ text }, ctx) => {
@@ -507,7 +507,7 @@ export default defineFacet((host) => {
     };
   });
   host.serve(CommentData, (_, self) => {
-    const comments = self.state(Comments);
+    const comments = self.document(Comments);
     return {
       comments,
       add: async (comment, ctx) => {
@@ -550,12 +550,9 @@ export default defineFacet((host) => {
     requireOwner(principal);
     const data = self.get(TranscriptData, { branch });
     return {
-      variant: "owner",
-      members: {
-        view: data.view,
-        context: data.context,
-        ...ownerMethods(data, ["entries"]),
-      },
+      view: data.view,
+      context: data.context,
+      ...ownerMethods(data, ["entries"]),
     };
   });
   host.serve(Chat, ({ conversation }, principal, self) => {
@@ -567,15 +564,12 @@ export default defineFacet((host) => {
         ? Object.fromEntries(CHAT_METHODS.map((name) => [name, data[name]]))
         : ownerMethods(data, CHAT_METHODS);
     return {
-      variant: "owner",
-      members: {
-        meta: data.meta,
-        stats: data.stats,
-        draft: data.draft,
-        comments: data.comments,
-        branches: data.branches,
-        ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
-      },
+      meta: data.meta,
+      stats: data.stats,
+      draft: data.draft,
+      comments: data.comments,
+      branches: data.branches,
+      ...(methods as Pick<typeof data, (typeof CHAT_METHODS)[number]>),
     };
   });
 });

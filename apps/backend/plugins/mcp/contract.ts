@@ -243,6 +243,22 @@ export const McpData = local("alex.mcp-data", {
   },
 });
 
+/** What each tick gives `Mcp`. */
+export const MCP_WORKER = ["leased", "lease", "call"] as const;
+export const MCP_OWNER = [
+  "servers",
+  "instances",
+  "signIns",
+  "upsert",
+  "remove",
+  "setEnabled",
+  "importJson",
+  "restart",
+  "signIn",
+  "paste",
+  "cancelSignIn",
+  "signOut",
+] as const;
 /**
  * MCP servers as a principal sees them: a conversation worker leases its folder and calls tools (its conversation and
  * generation from its principal, its incarnation from the link); the owner configures servers, sees their instances,
@@ -250,45 +266,42 @@ export const McpData = local("alex.mcp-data", {
  */
 export const Mcp = remote("alex.mcp", {
   // 2: a call names the instance whose tool it is.
-  version: 2,
+  // 3: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 3,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    worker: {
-      /** The instances the conversation's lease uses. */
-      state: { servers: arr(InstanceSchema) },
-      methods: {
-        lease: method(obj({ cwd: str({ min: 1 }) })),
-        /** A tool of `instance`, the one that listed it: a replaced instance refuses. */
-        call: method(
-          obj({ server: str(), instance: str(), tool: str(), args: Args }),
-          CallResult,
-        ),
-      },
-    },
-    owner: {
-      state: {
-        servers: arr(ServerView),
-        instances: arr(InstanceSchema),
-        signIns: arr(SignInSchema),
-      },
-      methods: {
-        upsert: method(Upsert),
-        remove: method(obj({ name: str() })),
-        setEnabled: method(obj({ name: str(), enabled: bool() })),
-        importJson: method(
-          obj({ text: str({ max: IMPORT_MAX_CHARS }) }),
-          ImportResult,
-        ),
-        /** Connects every instance of the server again now. */
-        restart: method(obj({ name: str() })),
-        signIn: method(SignInArgs, SignInStart),
-        /** Completes sign-in `id` with the final redirect URL the owner copied from the browser's address bar. */
-        paste: method(Paste),
-        cancelSignIn: method(obj({ id: str() })),
-        /** Forgets the server's OAuth tokens; its instances reconnect without them. */
-        signOut: method(obj({ name: str() })),
-      },
-    },
+  state: {
+    /** The instances the conversation's lease uses (worker). */
+    leased: arr(InstanceSchema),
+    servers: arr(ServerView),
+    instances: arr(InstanceSchema),
+    signIns: arr(SignInSchema),
+  },
+  methods: {
+    lease: method(obj({ cwd: str({ min: 1 }) })),
+    /** A tool of `instance`, the one that listed it: a replaced instance refuses. */
+    call: method(
+      obj({ server: str(), instance: str(), tool: str(), args: Args }),
+      CallResult,
+    ),
+    upsert: method(Upsert),
+    remove: method(obj({ name: str() })),
+    setEnabled: method(obj({ name: str(), enabled: bool() })),
+    importJson: method(
+      obj({ text: str({ max: IMPORT_MAX_CHARS }) }),
+      ImportResult,
+    ),
+    /** Connects every instance of the server again now. */
+    restart: method(obj({ name: str() })),
+    signIn: method(SignInArgs, SignInStart),
+    /** Completes sign-in `id` with the final redirect URL the owner copied from the browser's address bar. */
+    paste: method(Paste),
+    cancelSignIn: method(obj({ id: str() })),
+    /** Forgets the server's OAuth tokens; its instances reconnect without them. */
+    signOut: method(obj({ name: str() })),
+  },
+  ticks: {
+    worker: { gives: MCP_WORKER },
+    owner: { gives: MCP_OWNER },
   },
 });

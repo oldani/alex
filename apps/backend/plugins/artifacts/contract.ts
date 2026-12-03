@@ -68,8 +68,10 @@ export const ArtifactData = local("alex.artifact-data", {
   members: { ...state, ...methods },
 });
 export const ConversationArtifacts = remote("alex.conversation-artifacts", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: { owner: { state, methods } },
+  state,
+  methods,
 });

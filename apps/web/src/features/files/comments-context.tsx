@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { live } from "@alex/app/v1";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { ReviewComment } from "@plugins/chat/contract";
 import {
@@ -90,9 +91,8 @@ export function CommentsProvider({
     }
     if (kind !== "conversation") return null;
     const chat = () => {
-      const held = replica?.chat;
-      if (held?.variant !== "owner")
-        throw new Error("Conversation is not connected");
+      const held = live(replica?.chat);
+      if (!held) throw new Error("Conversation is not connected");
       return held;
     };
     const run = (edit: Edit, call: () => Promise<unknown>) => {

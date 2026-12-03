@@ -20,6 +20,7 @@ import {
   metaSchema,
   type Schema,
   type Static,
+  requestIdSchema,
 } from "@alex/app/v1";
 const entryId = str({ pattern: "^[1-9][0-9]*$" });
 /** A branch: a Durable conversation ID in the worker's store, as a decimal string. */
@@ -127,7 +128,7 @@ const methods = {
   send: method(
     obj({
       content: contentSchema,
-      requestId: str({ min: 1, max: 200 }),
+      requestId: requestIdSchema,
       whenBusy: opt(oneOf(["steer", "followUp"])),
       /** The comments this message carries: cleared once it is admitted, also by a retry. */
       comments: opt(sentComments),
@@ -140,7 +141,7 @@ const methods = {
   /** Stops the run; queued inputs are withdrawn and their texts returned, for the composer. */
   stop: method(obj({}), obj({ restored: arr(str()) })),
   continue: method(
-    obj({ requestId: str({ min: 1, max: 200 }) }),
+    obj({ requestId: requestIdSchema }),
     obj({ submissionId: entryId }),
   ),
   configure: method(configureSchema, metaSchema),
@@ -193,10 +194,12 @@ export const ChatData = local("alex.chat-conversation", {
   members: { ...state, ...methods },
 });
 export const Chat = remote("alex.chat", {
-  version: 3,
+  // 4: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 4,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: { owner: { state, methods } },
+  state,
+  methods,
 });
 const transcriptState = { view: viewSchema, context: contextSchema };
 const transcriptMethods = { entries: method(entriesQuery, entriesPage) };
@@ -208,10 +211,10 @@ export const TranscriptData = local("alex.chat-transcript", {
 });
 /** One branch's transcript: its live view, its context size, and its history in pages. */
 export const Transcript = remote("alex.transcript", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { conversation: str(), branch: branchId },
   hostAddress: conversationHost,
-  variants: {
-    owner: { state: transcriptState, methods: transcriptMethods },
-  },
+  state: transcriptState,
+  methods: transcriptMethods,
 });

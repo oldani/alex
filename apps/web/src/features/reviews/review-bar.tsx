@@ -1,6 +1,6 @@
 import { Link } from "wouter";
 import { ScanSearch } from "lucide-react";
-import { useVariant, useWatch } from "@earendil-works/chord/react";
+import { useLive, useWatch } from "@earendil-works/chord/react";
 import { ConversationRow } from "@plugins/conversations/contract";
 import type { Review } from "@plugins/reviews/contract";
 import { targetHint } from "@plugins/reviews/prompt";
@@ -21,7 +21,7 @@ export function ReviewBar({
   active: ActiveConversation;
 }) {
   const held = useOptionalHold(ConversationRow, { id: review.parent });
-  const parent = useWatch(useVariant(held, "owner")?.row);
+  const parent = useWatch(useLive(held)?.row);
   const hint = targetHint(review.target);
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 items-center gap-2 border-b px-3 py-1.5 text-sm md:px-8">

@@ -1,5 +1,5 @@
 import type { Contract, Reference, Watchable } from "@alex/app/v1";
-import type { Held, ParamsOf, RefState } from "@earendil-works/chord";
+import type { ParamsOf, RefState } from "@earendil-works/chord";
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
@@ -49,7 +49,7 @@ export function createLive<T>(
       try {
         publish(watchable.value);
       } catch {
-        // A member its variant lacks, or a reference not bound yet: no value.
+        // A member not granted, or a reference not bound yet: no value.
       }
     };
     read();
@@ -86,7 +86,7 @@ export function contract<C extends Contract>(
       ? canonicalJson(value)
       : undefined;
   });
-  const ref = createMemo((): Held<C> | undefined => {
+  const ref = createMemo((): Reference<C> | undefined => {
     const k = key();
     if (k === undefined) return undefined;
     const held = chord.host.hold(Type, JSON.parse(k), BACKGROUND_CONTEXT);

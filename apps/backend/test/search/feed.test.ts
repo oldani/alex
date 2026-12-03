@@ -18,7 +18,6 @@ async function fixture(t: test.TestContext) {
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
   t.after(() => f.close());
   const ref = await f.client.get(Search, {}, ctx);
-  if (ref.variant !== "owner") throw new Error("owner");
   const search = (query: string) => ref.search({ query }, ctx);
   /** Waits until `query` finds a message (the worker's catch-up is asynchronous). */
   const found = async (query: string) => {

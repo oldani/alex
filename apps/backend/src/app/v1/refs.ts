@@ -1,9 +1,16 @@
 // Adapted from pi/apps/p2/src/runtime/chord.ts (MIT).
 import {
-  ChordError,
+  allow,
+  constant,
   defineRegistry,
+  forbidden,
   keyedEntries,
+  type Admit,
+  type Contract,
+  type ParamsOf,
+  type RefState,
   type Registry,
+  type TickName,
   type Watchable,
   type HostError,
   type FacetHost as ChordFacetHost,
@@ -13,41 +20,82 @@ import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { AlexPrincipal, Self } from "./index.ts";
 type FacetHost = ChordFacetHost<AlexPrincipal>;
-type Variants<R> = R extends { readonly variant: infer V }
-  ? Exclude<V, undefined>
-  : never;
+/** What every held reference has: its state (loading, live, failed, ended). */
+type LiveRef = { readonly state: NativeWatchable<RefState> };
+/** A reference to a remote object: also the names its binding granted (ticks and the members they give). */
+export type GrantedRef = LiveRef & { readonly granted: ReadonlySet<string> };
+
 /**
- * `ref` narrowed to `variant`, for code that knows which variant its principal gets (a worker's `Sessions` is `worker`):
- * throws `invalid/member` when the live reference is in another one.
+ * `admit` for a contract whose audiences its principal alone decides (owners and workers): grants what `grants`
+ * names for the principal and params, for the object's whole life.
  */
-export function expectVariant<
-  R extends { readonly variant: unknown },
-  const V extends Variants<R>,
->(ref: R, variant: V): Extract<R, { readonly variant: V }> {
-  if (ref.variant !== variant)
-    throw new ChordError({
-      code: "invalid",
-      reason: "member",
-      message: `expected variant ${String(variant)}, got ${String(ref.variant)}`,
-    });
-  return ref as Extract<R, { readonly variant: V }>;
+export function grantBy<C extends Contract>(
+  grants: (
+    principal: AlexPrincipal,
+    params: ParamsOf<C>,
+  ) => readonly TickName<C>[],
+): Admit<C, AlexPrincipal> {
+  // `AllowedOf<C>` is `{ granted?: TickName<C>[] }`, which TypeScript cannot resolve for a generic `C`.
+  return ((params: ParamsOf<C>, principal: AlexPrincipal) =>
+    constant(
+      allow({ granted: [...grants(principal, params)] as string[] }),
+    )) as never;
 }
 
 /**
- * `ref` if it is in one of `variants`, else `undefined` (a reference still loading has no variant yet). A runtime check
- * of `ref.variant`: code that depends on a variant narrows with it instead of casting.
+ * The implementation of a member a tick gives, for a principal whose admission never grants it: never called (Chord
+ * exposes such a member only when granted).
  */
-export function inVariant<
-  R extends { readonly variant: unknown },
-  const V extends Variants<R>,
->(
+export const notGranted = (): never => {
+  throw forbidden("not granted");
+};
+
+/** `notGranted` for each of `members`: what a factory returns for the ticked members its principal never gets. */
+export function ungranted<const M extends string>(
+  members: readonly M[],
+): { readonly [K in M]: () => never } {
+  return Object.fromEntries(members.map((member) => [member, notGranted])) as {
+    readonly [K in M]: () => never;
+  };
+}
+
+/** `R` with its given members `M` there. */
+export type With<R, M extends keyof R> = R & {
+  readonly [K in M]-?: NonNullable<R[K]>;
+};
+
+/** `ref` if it is live, else `undefined` (loading, failed, ended). */
+export function live<R extends LiveRef>(ref: R | undefined): R | undefined {
+  return ref !== undefined && ref.state.value.kind === "live" ? ref : undefined;
+}
+
+/**
+ * `ref` if it is live and its binding granted every one of `members`, else `undefined`: a reference still loading
+ * returns `undefined`, never throws.
+ */
+export function granted<R extends GrantedRef, const M extends keyof R>(
   ref: R | undefined,
-  ...variants: readonly V[]
-): Extract<R, { readonly variant: V }> | undefined {
-  return ref !== undefined &&
-    (variants as readonly unknown[]).includes(ref.variant)
-    ? (ref as Extract<R, { readonly variant: V }>)
+  ...members: readonly M[]
+): With<R, M> | undefined {
+  // The members are there exactly while granted: TypeScript cannot see the check.
+  const held = live(ref);
+  return held !== undefined &&
+    members.every((member) => held.granted.has(member as string))
+    ? (held as With<R, M>)
     : undefined;
+}
+
+/**
+ * `ref` with `members`, for code that knows its principal is granted them (a worker's `Conversations` has `report`):
+ * throws `forbidden` when its binding did not grant one.
+ */
+export function expectGranted<R extends GrantedRef, const M extends keyof R>(
+  ref: R,
+  ...members: readonly M[]
+): With<R, M> {
+  const missing = members.find((member) => !ref.granted.has(member as string));
+  if (missing !== undefined) throw forbidden(`not granted ${String(missing)}`);
+  return ref as With<R, M>;
 }
 
 const NEVER_ABORTED = new AbortController().signal;

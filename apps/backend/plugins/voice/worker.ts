@@ -40,6 +40,6 @@ export default defineFacet((host) => {
         await data.unhold({}, ctx);
       },
     );
-    return { variant: "owner", members: {} };
+    return {};
   });
 });

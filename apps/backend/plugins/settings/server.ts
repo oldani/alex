@@ -4,9 +4,13 @@ import {
   compile,
   requireOwner,
   ownerMethods,
+  grantBy,
+  isOwner,
+  notGranted,
 } from "@alex/app/v1";
 import {
   Settings,
+  SETTINGS_OWNER,
   SettingsData,
   defaults,
   settingFields,
@@ -41,14 +45,15 @@ export default defineFacet((host) => {
       },
     };
   });
-  host.serve(Settings, (_, principal, self) => {
-    const data = self.get(SettingsData, {});
-    if (principal.kind === "worker")
-      return { variant: "worker", members: { values: data.values } };
-    requireOwner(principal);
-    return {
-      variant: "owner",
-      members: { values: data.values, ...ownerMethods(data, ["set"]) },
-    };
-  });
+  host.serve(
+    Settings,
+    (_, principal, _admitted, self) => {
+      const data = self.get(SettingsData, {});
+      if (principal.kind === "worker")
+        return { values: data.values, set: notGranted };
+      requireOwner(principal);
+      return { values: data.values, ...ownerMethods(data, SETTINGS_OWNER) };
+    },
+    { admit: grantBy((p) => (isOwner(p) ? ["owner"] : [])) },
+  );
 });

@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
-import { expectVariant, until } from "#src/app/v1/index.ts";
+import { until } from "#src/app/v1/index.ts";
 import { ConversationFiles } from "#plugins/files/contract.ts";
 
 test("an explicit worker rollout keeps the active run and serves the new code", async (t) => {
@@ -18,13 +18,10 @@ test("an explicit worker rollout keeps the active run and serves the new code", 
   ];
   assert.ok(before?.status === "running");
   await f.waitForGate(t.signal);
-  const files = expectVariant(
-    await f.client.get(
-      ConversationFiles,
-      { conversation: id, watch: false },
-      ctx,
-    ),
-    "owner",
+  const files = await f.client.get(
+    ConversationFiles,
+    { conversation: id, watch: false },
+    ctx,
   );
   const read = () => files.read({ path: "../outside" }, ctx);
   await assert.rejects(read(), /Invalid file path/);

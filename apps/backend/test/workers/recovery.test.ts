@@ -5,9 +5,9 @@ import { stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
-import { until } from "#src/app/v1/index.ts";
+import { until, expectGranted } from "#src/app/v1/index.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
-import { ConversationStatus } from "#plugins/status/contract.ts";
+import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
 test("first-send failure rolls back catalog and scratch; a crashed busy worker resumes", async (t) => {
   const f = await workerFixture({ gated: true });
   t.after(() => f.close());
@@ -30,8 +30,13 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
   await chat.configure({ title: "Kept through restart" }, ctx);
   await f.server.host.root(
     async (c) => {
-      const reports = await c.get(Conversations, {});
-      if (reports.variant !== "worker") throw new Error("Worker required");
+      const held = await c.get(Conversations, {});
+      // Admission, not the types, keeps owner methods from an agent's worker (and worker reports from owners).
+      assert.ok(held.granted.has("worker") && !held.granted.has("owner"));
+      assert.equal(held.create, undefined);
+      assert.ok(f.list.granted.has("owner") && !f.list.granted.has("worker"));
+      assert.equal(f.list.report, undefined);
+      const reports = expectGranted(held, "report");
       await reports.report({ title: "Stale title" }, c);
     },
     ctx,
@@ -49,8 +54,10 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
   );
   const old = states.value[`conversation|${id}`];
   assert.ok(old && old.status === "running");
-  const status = await f.client.get(ConversationStatus, {}, ctx);
-  if (status.variant !== "owner") throw new Error("owner");
+  const status = expectGranted(
+    await f.client.get(ConversationStatus, {}, ctx),
+    ...STATUS_OWNER,
+  );
   await until(status.statuses, (s) => !!s[id]?.working, ctx);
   process.kill(old.pid, "SIGKILL");
   await until(

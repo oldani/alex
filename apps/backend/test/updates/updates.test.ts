@@ -11,11 +11,11 @@ import {
   writeUntilMarked,
 } from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
-import { expectVariant, until } from "#src/app/v1/index.ts";
+import { expectGranted, until } from "#src/app/v1/index.ts";
 import { Updates } from "#src/app/v1/server.ts";
 import type { CommandResult, UpdateCommands } from "#src/hosts/updates.ts";
 import { Projects } from "#plugins/projects/contract.ts";
-import { Developer } from "#plugins/developer/contract.ts";
+import { Developer, DEVELOPER_OWNER } from "#plugins/developer/contract.ts";
 
 type After = { after(fn: () => unknown): void };
 /** A built page that loads `/assets/<name>.js`. */
@@ -74,7 +74,7 @@ const changeBase = (f: Fixture, path: string) =>
   writeUntilMarked(
     path,
     (attempt) => `export const version = ${attempt + 2};\n`,
-    () => f.server.plugins.state.value.base,
+    () => f.server.plugins.state.value.base.length > 0,
   );
 
 test("nothing changed: current; a failed typecheck applies nothing", async (t) => {
@@ -217,9 +217,9 @@ test("web builds are staged; a failed one changes nothing served", async (t) => 
   const longAgo = new Date(Date.now() - 8 * 24 * 60 * 60_000);
   await utimes(join(dist, "assets/ancient.js"), longAgo, longAgo);
   // Open pages learn of the new build, and reload onto it.
-  const developer = expectVariant(
+  const developer = expectGranted(
     await f.client.get(Developer, {}, ctx),
-    "owner",
+    ...DEVELOPER_OWNER,
   );
   // The server started before this test wrote its build.
   assert.equal(developer.webBuild.value, null);

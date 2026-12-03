@@ -6,7 +6,10 @@ import {
   arr,
   bool,
   defineFacet,
-  defineState,
+  defineDocument,
+  grantBy,
+  isOwner,
+  ungranted,
   defineTable,
   domainError,
   followNative,
@@ -37,6 +40,8 @@ import {
   InstanceSchema,
   MAX_SERVERS,
   Mcp,
+  MCP_OWNER,
+  MCP_WORKER,
   McpData,
   ServerConfig,
 } from "./contract.ts";
@@ -66,7 +71,7 @@ const Tokens = defineTable("oauth_tokens", {
   key: ["server"],
 });
 /** The leases of conversation workers, in memory: kept across a reload, so the new supervisor starts what they use. */
-const Leases = defineState("alex.mcp.leases", {
+const Leases = defineDocument("alex.mcp.leases", {
   schema: obj({
     leases: arr(
       obj({
@@ -81,7 +86,7 @@ const Leases = defineState("alex.mcp.leases", {
   initial: () => ({ leases: [] }),
 });
 /** The instances as last listed, in memory: after a reload, their tools stay listed until their servers answer. */
-const Memento = defineState("alex.mcp.memento", {
+const Memento = defineDocument("alex.mcp.memento", {
   schema: obj({ instances: arr(InstanceSchema) }),
   version: 1,
   initial: () => ({ instances: [] }),
@@ -96,8 +101,8 @@ export default defineFacet((host, facet) => {
     const servers = self.table(Servers);
     const tokens = self.table(Tokens);
     const rows = self.query(servers, query(Servers), 1000);
-    const leased = self.state(Leases);
-    const memento = self.state(Memento);
+    const leased = self.document(Leases);
+    const memento = self.document(Memento);
     const signIns = self.open(
       async () =>
         new SignIns(
@@ -376,7 +381,7 @@ export default defineFacet((host, facet) => {
   });
   host.serve(
     Mcp,
-    (_, principal, self) => {
+    (_, principal, _admitted, self) => {
       const data = self.get(McpData, {});
       if (principal.kind === "worker") {
         const { conversation } = principal;
@@ -400,51 +405,53 @@ export default defineFacet((host, facet) => {
               await data.releaseLease({ conversation }, context);
           },
         );
-        return {
-          variant: "worker",
-          members: {
-            servers: self.derive(
-              [data.instances, data.leases],
-              ([instances, leases]) => {
-                const used = new Set(
-                  leases.find((l) => l.conversation === conversation)
-                    ?.instances ?? [],
-                );
-                // The model may read what a worker gets: no stderr.
-                return instances
-                  .filter((i) => used.has(i.id))
-                  .map(({ error: _error, ...instance }) => instance);
-              },
-            ),
-            lease: ({ cwd }, ctx: Ctx) =>
-              data.lease({ ...caller(ctx), cwd }, ctx),
-            call: ({ server, instance, tool, args }, ctx: Ctx) =>
-              data.call({ ...caller(ctx), server, instance, tool, args }, ctx),
+        const leased = self.derive(
+          [data.instances, data.leases],
+          ([instances, leases]) => {
+            const used = new Set(
+              leases.find((l) => l.conversation === conversation)?.instances ??
+                [],
+            );
+            // The model may read what a worker gets: no stderr.
+            return instances
+              .filter((i) => used.has(i.id))
+              .map(({ error: _error, ...instance }) => instance);
           },
+        );
+        return {
+          ...ungranted(MCP_OWNER),
+          leased: () => leased,
+          lease: ({ cwd }, ctx: Ctx) =>
+            data.lease({ ...caller(ctx), cwd }, ctx),
+          call: ({ server, instance, tool, args }, ctx: Ctx) =>
+            data.call({ ...caller(ctx), server, instance, tool, args }, ctx),
         };
       }
       requireOwner(principal);
       return {
-        variant: "owner",
-        members: {
-          servers: data.servers,
-          instances: data.instances,
-          signIns: data.signIns,
-          ...ownerMethods(data, [
-            "upsert",
-            "remove",
-            "setEnabled",
-            "importJson",
-            "restart",
-            "signIn",
-            "paste",
-            "cancelSignIn",
-            "signOut",
-          ]),
-        },
+        ...ungranted(MCP_WORKER),
+        servers: () => data.servers,
+        instances: () => data.instances,
+        signIns: () => data.signIns,
+        ...ownerMethods(data, [
+          "upsert",
+          "remove",
+          "setEnabled",
+          "importJson",
+          "restart",
+          "signIn",
+          "paste",
+          "cancelSignIn",
+          "signOut",
+        ]),
       };
     },
-    { linger: VIEW_LINGER_MS },
+    {
+      linger: VIEW_LINGER_MS,
+      admit: grantBy((p) =>
+        isOwner(p) ? ["owner"] : p.kind === "worker" ? ["worker"] : [],
+      ),
+    },
   );
   facet.contribute(Http, {
     routes: {

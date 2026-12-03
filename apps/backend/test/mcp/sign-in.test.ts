@@ -213,7 +213,7 @@ test("an HTTP server signs in with OAuth by pasting the redirect URL, and signs 
   const worker = await f.worker("c1");
   t.after(() => worker.close());
   await worker.view.lease({ cwd: f.home }, ctx);
-  await until(worker.view.servers, (l) => docs(l)?.status === "connected", ctx);
+  await until(worker.view.leased, (l) => docs(l)?.status === "connected", ctx);
   const result = await worker.call("docs", "whoami");
   assert.match(JSON.stringify(result.content), /access-1/);
   assert.doesNotMatch(

@@ -39,7 +39,6 @@ export function useSearch(
       () => {
         const ctx = withAbortSignal(controller.signal, BACKGROUND_CONTEXT);
         withContract(Search, {}, (ref) => {
-          if (ref.variant !== "owner") throw new Error("Search is unavailable");
           return ref.search(
             {
               query: trimmed,

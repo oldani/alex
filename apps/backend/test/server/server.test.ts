@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { until } from "@alex/app/v1";
+import { until, expectGranted } from "@alex/app/v1";
 import test from "node:test";
 import { mkdir, writeFile, symlink, stat } from "node:fs/promises";
 import { join } from "node:path";
 import WebSocket from "ws";
 import { createServer } from "#src/server.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
-import { Settings } from "#plugins/settings/contract.ts";
+import { Settings, SETTINGS_OWNER } from "#plugins/settings/contract.ts";
 import { Devices } from "#plugins/devices/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import { localOwnerProof } from "#src/auth/owner-access.ts";
@@ -249,10 +249,14 @@ test("owners share settings; devices rename, add links, and revocation closes th
   const b = await clientOf(server.host, session.id);
   t.after(() => a.client.close(ctx));
   t.after(() => b.client.close(ctx));
-  const ra = await a.client.get(Settings, {}, ctx);
-  if (ra.variant !== "owner") throw new Error("Expected owner");
-  const rb = await b.client.get(Settings, {}, ctx);
-  if (rb.variant !== "owner") throw new Error("Expected owner");
+  const ra = expectGranted(
+    await a.client.get(Settings, {}, ctx),
+    ...SETTINGS_OWNER,
+  );
+  const rb = expectGranted(
+    await b.client.get(Settings, {}, ctx),
+    ...SETTINGS_OWNER,
+  );
   await ra.set({ key: "showThinking", value: true }, ctx);
   assert.equal(rb.values.value.showThinking, true);
   await assert.rejects(
@@ -303,8 +307,10 @@ test("the host store and owner sessions survive a restart", async (t) => {
   );
   assert.ok(session);
   const first = await clientOf(server.host, session.id);
-  const settings = await first.client.get(Settings, {}, ctx);
-  if (settings.variant !== "owner") throw new Error("Expected owner");
+  const settings = expectGranted(
+    await first.client.get(Settings, {}, ctx),
+    ...SETTINGS_OWNER,
+  );
   await settings.set({ key: "showThinking", value: true }, ctx);
   await settings.set({ key: "compaction", value: false }, ctx);
   const projects = await first.client.get(Projects, {}, ctx);
@@ -318,7 +324,10 @@ test("the host store and owner sessions survive a restart", async (t) => {
   const second = await clientOf(server.host, session.id);
   t.after(() => second.client.close(ctx));
   assert.ok(server.access.session({ headers: new Headers({ cookie }) }, 3000));
-  const stored = (await second.client.get(Settings, {}, ctx)).values.value;
+  const stored = expectGranted(
+    await second.client.get(Settings, {}, ctx),
+    ...SETTINGS_OWNER,
+  ).values.value;
   assert.equal(stored.showThinking, true);
   assert.equal(stored.compaction, false);
   assert.equal(

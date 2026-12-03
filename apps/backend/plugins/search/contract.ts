@@ -96,39 +96,33 @@ export const SearchIndex = local("alex.search-index", {
 
 /** A conversation worker's feed into the index; its conversation comes from its principal. */
 export const SearchFeed = remote("alex.search-feed", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    worker: {
-      methods: {
-        cursors: method(obj({}), cursorsSchema),
-        index: method(obj(batch), accepted),
-      },
-    },
+  methods: {
+    cursors: method(obj({}), cursorsSchema),
+    index: method(obj(batch), accepted),
   },
 });
 
 /** Search over conversation titles, project names and message text (owners). */
 export const Search = remote("alex.search", {
-  version: 2,
+  // 3: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 3,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      methods: {
-        search: method(
-          obj({
-            query: str({ max: 500 }),
-            /** Skip message search and show recent conversations for an empty query. */
-            mode: opt(oneOf(["conversations"])),
-            limit: opt(int({ min: 1, max: 40 })),
-            /** Only these projects (`null`: conversations without one); absent: every conversation. */
-            projects: opt(arr(nullable(str()), { maxItems: 500 })),
-          }),
-          searchResultsSchema,
-        ),
-      },
-    },
+  methods: {
+    search: method(
+      obj({
+        query: str({ max: 500 }),
+        /** Skip message search and show recent conversations for an empty query. */
+        mode: opt(oneOf(["conversations"])),
+        limit: opt(int({ min: 1, max: 40 })),
+        /** Only these projects (`null`: conversations without one); absent: every conversation. */
+        projects: opt(arr(nullable(str()), { maxItems: 500 })),
+      }),
+      searchResultsSchema,
+    ),
   },
 });

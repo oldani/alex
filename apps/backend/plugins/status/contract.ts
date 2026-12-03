@@ -34,12 +34,17 @@ export const StatusStore = local("alex.status-store", {
     report: method(obj({ conversation: str(), generation: int(), ...work })),
   },
 });
+/** What the `owner` tick gives `ConversationStatus`. */
+export const STATUS_OWNER = ["statuses"] as const;
 export const ConversationStatus = remote("alex.conversation-status", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: { state: { statuses: map(statusSchema) } },
-    worker: { methods: { report: method(obj(work)) } },
+  state: { statuses: map(statusSchema) },
+  methods: { report: method(obj(work)) },
+  ticks: {
+    owner: { gives: STATUS_OWNER },
+    worker: { gives: ["report"] },
   },
 });

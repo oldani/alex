@@ -19,13 +19,20 @@ import {
   type Revocation,
 } from "#src/hosts/identities.ts";
 export * from "#src/hosts/identities.ts";
-/** Held by the server to start a conversation's worker, as after a restart; it has no members. */
+/**
+ * Held by the server to start a conversation's worker, as after a restart; it has no members. 2: a new base (ticks
+ * replaced variants; older versions are refused, their pages reload).
+ */
 export const ConversationWorker = remote("alex.conversation-worker", {
-  version: 1,
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: { server: {} },
 });
+/**
+ * A request ID: printable ASCII. Durable refuses an empty, NUL or lone-surrogate one inside the transaction, so the
+ * contract boundary refuses them first.
+ */
+export const requestIdSchema = str({ min: 1, max: 200, pattern: "^[!-~]+$" });
 export {
   modelSchema,
   contentSchema,
@@ -41,9 +48,13 @@ export {
   remote,
   local,
   method,
-  defineState,
+  defineDocument,
   defineJob,
   defineTable,
+  listOf,
+  whileFollowed,
+  allow,
+  deny,
   evolveTable,
   query,
   queries,
@@ -97,7 +108,7 @@ export function requireOwner(principal: AlexPrincipal | undefined) {
   if (!principal || !isOwner(principal)) throw chordForbidden("Owner required");
   return principal;
 }
-/** `method`, refusing a caller that is not an owner: an owner variant's own method (its context comes last). */
+/** `method`, refusing a caller that is not an owner: an owner-only member's own method (its context comes last). */
 export const ownerOnly =
   <A extends unknown[], R>(method: (...args: [...A, Ctx]) => Promise<R>) =>
   (...args: [...A, Ctx]): Promise<R> => {
@@ -105,7 +116,7 @@ export const ownerOnly =
     requireOwner(ctx.principal);
     return method(...args);
   };
-/** `names` of `target` (a local reference), each `ownerOnly`: an owner variant forwarding to its data object. */
+/** `names` of `target` (a local reference), each `ownerOnly`: an owner-only contract forwarding to its data object. */
 export function ownerMethods<T, const K extends keyof T>(
   target: T,
   names: readonly K[],
@@ -118,8 +129,14 @@ export function ownerMethods<T, const K extends keyof T>(
   ) as Pick<T, K>;
 }
 export {
-  inVariant,
-  expectVariant,
+  grantBy,
+  notGranted,
+  ungranted,
+  live,
+  granted,
+  expectGranted,
+  type With,
+  type GrantedRef,
   followNative,
   keyedRegistry,
   serveKeyed,

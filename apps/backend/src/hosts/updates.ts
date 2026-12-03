@@ -321,16 +321,19 @@ export function createUpdates(options: {
   }
 
   async function apply(context: Context): Promise<ApplyResult> {
-    const base = plugins.state.value.base;
+    // Sweeps first, so a save whose watcher event has not arrived still counts.
+    const base = await plugins.changedBase(context);
     const built = await buildPlugins(context);
     const pluginsChanged =
       !!built && (built.facets.length > 0 || built.removed.length > 0);
     const fingerprint = await webFingerprint(checkout);
     const web = fingerprint !== (await servedWeb);
-    if (!base && !pluginsChanged && !web) return { kind: "current", startedAt };
+    if (base.length === 0 && !pluginsChanged && !web)
+      return { kind: "current", startedAt };
 
     // Refuse what can't be applied before running anything slow, and before anything that runs changes.
-    if (base && !supervisor) return { kind: "refused", check: "supervisor" };
+    if (base.length > 0 && !supervisor)
+      return { kind: "refused", check: "supervisor" };
     const failed = (built?.facets ?? []).flatMap((facet) =>
       facet.kind === "failed" ? [facet] : [],
     );
@@ -374,7 +377,7 @@ export function createUpdates(options: {
         await rm(staging, { recursive: true, force: true });
       }
     }
-    if (base) {
+    if (base.length > 0) {
       const resume = Object.entries(workers.workers.state.value)
         .filter(
           ([key, state]) =>

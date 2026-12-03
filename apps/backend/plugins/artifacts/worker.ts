@@ -260,11 +260,8 @@ export default defineFacet((host) => {
     requireOwner(principal);
     const data = self.get(ArtifactData, {});
     return {
-      variant: "owner",
-      members: {
-        artifacts: data.artifacts,
-        ...ownerMethods(data, ["read"]),
-      },
+      artifacts: data.artifacts,
+      ...ownerMethods(data, ["read"]),
     };
   });
 });

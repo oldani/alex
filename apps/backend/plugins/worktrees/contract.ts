@@ -103,21 +103,24 @@ export const WorktreeData = local("alex.worktree-data", {
     endAdmission: method(obj({ id: str(), lease: str() })),
   },
 });
+/** What each tick gives `Worktrees`. */
+export const WORKTREES_OWNER = ["worktrees", "status", "remove"] as const;
+export const WORKTREES_WORKER = ["admit", "endAdmission"] as const;
 export const Worktrees = remote("alex.worktrees", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      state: { worktrees },
-      methods: { status, remove },
-    },
+  state: { worktrees },
+  methods: {
+    status,
+    remove,
     /** A worker admits its own conversation's input; the conversation comes from its principal. */
-    worker: {
-      methods: {
-        admit: method(obj({}), lease),
-        endAdmission: method(lease),
-      },
-    },
+    admit: method(obj({}), lease),
+    endAdmission: method(lease),
+  },
+  ticks: {
+    owner: { gives: WORKTREES_OWNER },
+    worker: { gives: WORKTREES_WORKER },
   },
 });

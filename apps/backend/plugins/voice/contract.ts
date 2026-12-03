@@ -15,10 +15,12 @@ import {
 
 /** Held by a page while hands-free is on: the worker adds the hands-free prompt section. */
 export const Voice = remote("alex.voice", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: { owner: { state: {}, methods: {} } },
+  state: {},
+  methods: {},
 });
 
 /** The plugin socket's path. */

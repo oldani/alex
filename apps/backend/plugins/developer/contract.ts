@@ -56,17 +56,22 @@ export type PluginOutcome = Extract<
   { kind: "applied" }
 >["plugins"][number];
 
+/** What the `owner` tick gives `Developer`. */
+export const DEVELOPER_OWNER = ["webBuild"] as const;
 /**
  * Alex applying its own changes: the web build pages should run, for owners, and applying changes, for the agent of
  * a conversation that works on Alex's checkout.
  */
 export const Developer = remote("alex.developer", {
-  version: 5,
+  // 6: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 6,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    /** `webBuild`: the entry script the served `index.html` loads; `null` without a build. */
-    owner: { state: { webBuild: nullable(str()) } },
-    worker: { methods: { apply: method(obj({}), applyResultSchema) } },
+  /** `webBuild`: the entry script the served `index.html` loads; `null` without a build. */
+  state: { webBuild: nullable(str()) },
+  methods: { apply: method(obj({}), applyResultSchema) },
+  ticks: {
+    owner: { gives: DEVELOPER_OWNER },
+    worker: { gives: ["apply"] },
   },
 });

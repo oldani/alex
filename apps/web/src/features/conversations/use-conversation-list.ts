@@ -5,7 +5,8 @@ import {
   ConversationListView,
   type CatalogRow,
 } from "@plugins/conversations/contract";
-import { ConversationStatus } from "@plugins/status/contract";
+import { granted, live } from "@alex/app/v1";
+import { ConversationStatus, STATUS_OWNER } from "@plugins/status/contract";
 import { useContract } from "@/lib/chord";
 import { errorMessage } from "@/lib/api";
 import { uuidv7 } from "@/lib/ids";
@@ -42,7 +43,7 @@ export function useConversationList(projects: ProjectsData) {
       [...filter].sort().map((id) => (id === "none" ? null : id)),
     ),
   });
-  const owner = catalog.ref?.variant === "owner" ? catalog.ref : undefined;
+  const owner = live(catalog.ref);
   const page = useWatch(owner?.list);
   const rows = page?.rows;
   const status = useContract(ConversationStatus, {});
@@ -70,9 +71,7 @@ export function useConversationList(projects: ProjectsData) {
       pending.current.delete(owner);
     }
   }
-  const statuses = useWatch(
-    status.ref?.variant === "owner" ? status.ref.statuses : undefined,
-  );
+  const statuses = useWatch(granted(status.ref, ...STATUS_OWNER)?.statuses);
   const [actionError, setActionError] = useState("");
   const fail = useCallback(
     (error: unknown) => setActionError(errorMessage(error)),

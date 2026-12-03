@@ -6,7 +6,7 @@ import {
   type ResourceSummary,
 } from "@plugins/resources/contract";
 import { call } from "@/lib/chord/primitives";
-import { context, owner, type Chord } from "./chord";
+import { context, type Chord } from "./chord";
 
 /** Where context files, skills, templates and `@` files come from: a conversation, or a draft's project. */
 export type ResourceSource = { conversation: string } | { project?: string };
@@ -26,10 +26,10 @@ export function chordResources(chord: Chord) {
           chord.host,
           ConversationResources,
           { conversation: source.conversation },
-          (ref) => owner(ref).list({}, context(signal)),
+          (ref) => ref.list({}, context(signal)),
         );
       return call(chord.host, Resources, {}, (ref) =>
-        owner(ref).list(
+        ref.list(
           source.project ? { projectId: source.project } : {},
           context(signal),
         ),
@@ -46,12 +46,12 @@ export function chordResources(chord: Chord) {
           chord.host,
           ConversationResources,
           { conversation: source.conversation },
-          (ref) => owner(ref).files({ query }, context(signal)),
+          (ref) => ref.files({ query }, context(signal)),
         );
       const id = source.project;
       if (!id) return null;
       return call(chord.host, Projects, {}, (ref) =>
-        owner(ref).files({ id, query }, context(signal)),
+        ref.files({ id, query }, context(signal)),
       );
     },
   };

@@ -1,17 +1,22 @@
-import type { Reference } from "@alex/app/v1";
+import { expectGranted, type Reference, type With } from "@alex/app/v1";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import { Conversations } from "@plugins/conversations/contract";
+import {
+  Conversations,
+  CONVERSATIONS_OWNER,
+} from "@plugins/conversations/contract";
 import { Chat, type ConfigureChange } from "@plugins/chat/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import { withContract } from "@/lib/chord";
 import { uuidv7 } from "@/lib/ids";
 export type SendMode = "steer" | "followUp";
-type Catalog = Extract<Reference<typeof Conversations>, { variant: "owner" }>;
+type Catalog = With<
+  Reference<typeof Conversations>,
+  (typeof CONVERSATIONS_OWNER)[number]
+>;
 const catalog = <T>(fn: (ref: Catalog) => Promise<T>) =>
-  withContract(Conversations, {}, (ref) => {
-    if (ref.variant !== "owner") throw new Error("Owner required");
-    return fn(ref);
-  });
+  withContract(Conversations, {}, (ref) =>
+    fn(expectGranted(ref, ...CONVERSATIONS_OWNER)),
+  );
 const chat = <T>(id: string, fn: (ref: Reference<typeof Chat>) => Promise<T>) =>
   withContract(Chat, { conversation: id }, fn);
 export const createConversation = (input: {

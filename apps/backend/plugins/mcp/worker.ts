@@ -5,8 +5,8 @@
 import type { Extension } from "@earendil-works/pi-durable";
 import {
   defineFacet,
-  expectVariant,
-  inVariant,
+  expectGranted,
+  granted,
   local,
   signalOf,
   until,
@@ -32,7 +32,7 @@ export default defineFacet((host) =>
     const view = self.get(Mcp, {});
     const call: McpCall = (request, context) =>
       worker().root(
-        (ctx) => expectVariant(view, "worker").call(request, ctx),
+        (ctx) => expectGranted(view, "call").call(request, ctx),
         context,
       );
     const extensions = self.writable<Readonly<Record<string, Extension>>>({});
@@ -57,7 +57,7 @@ export default defineFacet((host) =>
       while (!signalOf(ctx).aborted) {
         const seen = activated.value;
         try {
-          await expectVariant(view, "worker").lease(
+          await expectGranted(view, "lease").lease(
             { cwd: worker().init.meta.cwd },
             ctx,
           );
@@ -90,7 +90,7 @@ export default defineFacet((host) =>
     });
     // The lease's servers as extensions: a new instance, tool list, summary or instructions makes new ones.
     self.onLive(async (ctx) => {
-      const servers = await expectVariant(view, "worker").servers.watch(ctx);
+      const servers = await expectGranted(view, "leased").leased.watch(ctx);
       try {
         let offered = "";
         const offer = (instances: readonly Instance[]) => {
@@ -131,7 +131,7 @@ export default defineFacet((host) =>
             (i) => i.status === "starting" && i.tools.length === 0,
           );
         // Without the server's view, the message goes ahead: MCP never blocks a conversation.
-        const members = inVariant(view, "worker");
+        const members = granted(view, "leased");
         if (!members) return;
         const waiting = withAbortSignal(
           AbortSignal.any([
@@ -143,7 +143,7 @@ export default defineFacet((host) =>
         try {
           await until(leased, (value) => value, waiting);
           await until(
-            members.servers,
+            members.leased,
             (instances) => !listing(instances),
             waiting,
           );

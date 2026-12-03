@@ -11,6 +11,9 @@ import {
   query,
   requireOwner,
   str,
+  grantBy,
+  isOwner,
+  ungranted,
 } from "@alex/app/v1";
 import {
   basename,
@@ -32,6 +35,8 @@ import { StatusStore } from "../status/contract.ts";
 import {
   WorktreeData,
   Worktrees,
+  WORKTREES_OWNER,
+  WORKTREES_WORKER,
   type Worktree,
   type WorktreeStatus,
 } from "./contract.ts";
@@ -497,12 +502,13 @@ export default defineFacet((host) => {
       await self.tx((tx) => tx.delete(rows, { id: row.id }), ctx);
     }
   });
-  host.serve(Worktrees, (_, principal, self) => {
-    const data = self.get(WorktreeData, {});
-    if (principal.kind === "worker")
-      return {
-        variant: "worker",
-        members: {
+  host.serve(
+    Worktrees,
+    (_, principal, _admitted, self) => {
+      const data = self.get(WorktreeData, {});
+      if (principal.kind === "worker")
+        return {
+          ...ungranted(WORKTREES_OWNER),
           admit: (_input, ctx) => {
             const caller = ctx.principal;
             if (caller?.kind !== "worker") throw forbidden("Worker required");
@@ -513,15 +519,19 @@ export default defineFacet((host) => {
             if (caller?.kind !== "worker") throw forbidden("Worker required");
             return data.endAdmission({ id: caller.conversation, lease }, ctx);
           },
-        },
-      };
-    requireOwner(principal);
-    return {
-      variant: "owner",
-      members: {
-        worktrees: data.worktrees,
+        };
+      requireOwner(principal);
+      const worktrees = data.worktrees;
+      return {
+        ...ungranted(WORKTREES_WORKER),
+        worktrees: () => worktrees,
         ...ownerMethods(data, ["status", "remove"]),
-      },
-    };
-  });
+      };
+    },
+    {
+      admit: grantBy((p) =>
+        isOwner(p) ? ["owner"] : p.kind === "worker" ? ["worker"] : [],
+      ),
+    },
+  );
 });

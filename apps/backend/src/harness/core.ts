@@ -40,7 +40,7 @@ export function workerCore(
     // The server holds it to start this worker; Durable keeps it alive while work remains.
     host.serve(ConversationWorker, (_, principal) => {
       if (principal.kind !== "server") throw forbidden("Server only");
-      return { variant: "server", members: {} };
+      return {};
     });
     facet.contribute(WorkerProcess, { init, liveness, root });
     host.serve(HarnessNative, { compose: (table) => table[0]?.value });

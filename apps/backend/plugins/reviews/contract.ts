@@ -16,6 +16,7 @@ import {
   thinkingSchema,
   union,
   type Static,
+  requestIdSchema,
 } from "@alex/app/v1";
 
 /** A conversation's ID (a UUIDv7). */
@@ -76,7 +77,7 @@ const prepared = obj({ target: reviewTarget, content: str() });
 export type Prepared = Static<typeof prepared>;
 const startInput = obj({
   id,
-  requestId: str({ min: 1, max: 200 }),
+  requestId: requestIdSchema,
   parent: id,
   target: reviewTarget,
   /** The first message, as `prepare` wrote it. */
@@ -108,32 +109,39 @@ export const ReviewData = local("alex.review-data", {
     rows: queries(review, { one: obj({ id }), of: obj({ parent: id }) }),
   },
 });
+/** What each tick gives `Reviews`. */
+export const REVIEWS_OWNER = ["prepare", "start"] as const;
+export const REVIEWS_WORKER = ["mine", "report"] as const;
 export const Reviews = remote("alex.reviews", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: { methods: { prepare, start } },
+  methods: {
+    prepare,
+    start,
     /** A worker asks about its own conversation, which comes from its principal. */
-    worker: {
-      methods: {
-        mine: method(obj({}), nullable(review)),
-        report: method(obj({ callId: str({ min: 1 }), report }), reported),
-      },
-    },
+    mine: method(obj({}), nullable(review)),
+    report: method(obj({ callId: str({ min: 1 }), report }), reported),
+  },
+  ticks: {
+    owner: { gives: REVIEWS_OWNER },
+    worker: { gives: REVIEWS_WORKER },
   },
 });
 /** Whether a conversation is a review, and of what. */
 export const ConversationReview = remote("alex.conversation-review", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { id },
   hostAddress: serverHost,
-  variants: { owner: { state: { review: nullable(review) } } },
+  state: { review: nullable(review) },
 });
 /** A conversation's reviews, newest first. */
 export const ConversationReviews = remote("alex.conversation-reviews", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { parent: id },
   hostAddress: serverHost,
-  variants: { owner: { state: { reviews: arr(review) } } },
+  state: { reviews: arr(review) },
 });

@@ -1,18 +1,24 @@
 import { PluginError } from "@earendil-works/chord";
 import type { CreateInput } from "@plugins/conversations/contract";
-import { Conversations } from "@plugins/conversations/contract";
+import {
+  Conversations,
+  CONVERSATIONS_OWNER,
+} from "@plugins/conversations/contract";
 import { action, until } from "solid-js";
 import { errorText, refusedBy } from "@/lib/errors";
 import { contract } from "@/lib/chord/primitives";
-import { context, owner, ready, type Chord } from "./chord";
+import { context, grantedOf, ready, type Chord } from "./chord";
 
 export type StartsData = ReturnType<typeof chordStarts>;
 
 export function chordStarts(chord: Chord) {
-  const held = contract(chord, Conversations, () => ({}));
+  const owner = grantedOf(
+    contract(chord, Conversations, () => ({})),
+    ...CONVERSATIONS_OWNER,
+  );
   return {
     async create(input: CreateInput) {
-      return owner(await ready(held.ref)).create(input, context());
+      return (await ready(owner)).create(input, context());
     },
   };
 }

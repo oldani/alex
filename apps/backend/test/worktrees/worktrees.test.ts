@@ -3,13 +3,17 @@ import test from "node:test";
 import { access, chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
-import { expectVariant, until } from "@alex/app/v1";
+import { expectGranted, until } from "@alex/app/v1";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { Projects } from "#plugins/projects/contract.ts";
-import { WorktreeData, Worktrees } from "#plugins/worktrees/contract.ts";
+import {
+  WorktreeData,
+  Worktrees,
+  WORKTREES_OWNER,
+} from "#plugins/worktrees/contract.ts";
 
 const exists = (path: string) =>
   access(path).then(
@@ -26,9 +30,9 @@ async function open(home: string) {
   });
   const { client } = await clientOf(server.host);
   const data = await server.host.get(WorktreeData, {}, ctx);
-  const worktrees = expectVariant(
+  const worktrees = expectGranted(
     await client.get(Worktrees, {}, ctx),
-    "owner",
+    ...WORKTREES_OWNER,
   );
   const projects = await client.get(Projects, {}, ctx);
   return {

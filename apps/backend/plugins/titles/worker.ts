@@ -1,4 +1,4 @@
-import { defineFacet, local, inVariant } from "@alex/app/v1";
+import { defineFacet, local, granted } from "@alex/app/v1";
 import {
   Extensions,
   harnessOf,
@@ -18,7 +18,7 @@ export default defineFacet((host) =>
         const doc = await conversationMeta(harness().durable, context);
         if (!doc) return;
         await worker().root(async (ctx) => {
-          const target = inVariant(reports, "worker");
+          const target = granted(reports, "report");
           if (!target) throw new Error("Catalog unavailable");
           await target.report(
             { title: doc.title, titleSource: doc.titleSource },

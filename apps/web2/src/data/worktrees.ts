@@ -1,18 +1,16 @@
 import type { ConfirmedLosses } from "@plugins/worktrees/contract";
-import { Worktrees } from "@plugins/worktrees/contract";
+import { Worktrees, WORKTREES_OWNER } from "@plugins/worktrees/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
-import { context, owner, ready, type Chord } from "./chord";
+import { context, grantedOf, ready, type Chord } from "./chord";
 
 export type WorktreesData = ReturnType<typeof chordWorktrees>;
 
 export function chordWorktrees(chord: Chord) {
   const held = contract(chord, Worktrees, () => ({}));
-  const ref = async () => owner(await ready(held.ref));
+  const owner = grantedOf(held, ...WORKTREES_OWNER);
+  const ref = () => ready(owner);
   return {
-    worktrees: createLive(() => {
-      const value = held.ref();
-      return value && owner(value).worktrees;
-    }),
+    worktrees: createLive(() => owner()?.worktrees),
     status: async (id: string) => (await ref()).status({ id }, context()),
     remove: async (input: {
       id: string;

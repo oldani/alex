@@ -12,7 +12,9 @@ the selected project scope. The command palette searches conversation
 titles and project names across all projects, independent of the sidebar,
 and shows recent conversations when its query is empty. Search reads only
 catalog summaries and applies project scope before reading rows. It keeps
-case-insensitive substring matching for titles and project names.
+case-insensitive substring matching for titles and project names. The sidebar's
+list runs only while a page follows it: when the last follower leaves, the loaded
+pages are dropped, and following again starts at the first page.
 
 ## The server routes requests and owns shared state
 
@@ -158,6 +160,12 @@ lines: the worktree starts from its base branch without them.
 Each feature lives in `apps/backend/plugins/<feature>/`. Its `contract.ts`
 defines the API. Its `server.ts` and `worker.ts` facets run on the hosts that
 own the feature's state. A plugin can have either facet or both.
+
+A contract that owners and workers share grants each audience its members
+through `owner` and `worker` ticks, admitted by principal (`grantBy`); the
+factory returns every member, with `notGranted` for the ones its principal never
+gets, and callers narrow references with `granted` or `expectGranted`. An
+owner-only contract has no ticks: its factory checks the principal.
 
 Chord builds the facets with esbuild. Plugins use `@alex/app/v1` and declared
 host packages instead of importing each other's code. Code that several

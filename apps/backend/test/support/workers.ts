@@ -12,7 +12,9 @@ import { temporaryHome, clientOf, ctx } from "./chord.ts";
 import {
   ConversationListView,
   Conversations,
+  CONVERSATIONS_OWNER,
 } from "#plugins/conversations/contract.ts";
+import { expectGranted } from "#src/app/v1/index.ts";
 import { Chat, Transcript } from "#plugins/chat/contract.ts";
 export async function workerFixture(
   options: {
@@ -83,17 +85,20 @@ export const PROVIDERS=[faux.provider];
       },
     );
     const { client } = await clientOf(server.host);
-    const list = await client.get(Conversations, {}, ctx);
-    if (list.variant !== "owner") throw new Error("Expected owner");
+    const list = expectGranted(
+      await client.get(Conversations, {}, ctx),
+      ...CONVERSATIONS_OWNER,
+    );
     const sidebar = await client.get(
       ConversationListView,
       { view: uuidv7(), scope: "[]" },
       ctx,
     );
-    if (sidebar.variant !== "owner") throw new Error("Expected sidebar owner");
-    return { server, client, list, sidebar };
+    // The sidebar's list runs only while followed: the fixture follows it for its life.
+    const following = await sidebar.list.watch(ctx);
+    return { server, client, list, sidebar, following };
   };
-  let { server, client, list, sidebar } = await open();
+  let { server, client, list, sidebar, following } = await open();
   /** One branch's transcript of conversation `id`. */
   const transcript = (id: string, branch = "1", readyTimeout?: number) =>
     client.get(
@@ -125,9 +130,10 @@ export const PROVIDERS=[faux.provider];
     },
     /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
     async restart(resume: readonly string[]) {
+      await following.stop();
       await client.close(ctx);
       await server.close();
-      ({ server, client, list, sidebar } = await open(resume));
+      ({ server, client, list, sidebar, following } = await open(resume));
     },
     async create(
       content = "Hello",
@@ -166,6 +172,7 @@ export const PROVIDERS=[faux.provider];
       };
     },
     async close() {
+      await following.stop();
       await client.close(ctx);
       await server.close();
       await temp.close();

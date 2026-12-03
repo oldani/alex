@@ -63,7 +63,6 @@ export function useOutbox(
     outbox.connect({
       send: async (message) => {
         const chat = replica.chat;
-        if (chat.variant !== "owner") throw new Error("Not connected");
         const { submissionId } = await chat.send(
           {
             content: message.text,

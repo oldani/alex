@@ -5,7 +5,8 @@
  */
 import { useEffect } from "react";
 import { useWatch } from "@earendil-works/chord/react";
-import { Developer } from "@plugins/developer/contract";
+import { granted } from "@alex/app/v1";
+import { Developer, DEVELOPER_OWNER } from "@plugins/developer/contract";
 import { useContract } from "@/lib/chord";
 
 const RELOADED = "alex-build-reload";
@@ -39,7 +40,7 @@ export function shouldReload(
 /** Keeps this page on the server's web build. */
 export function usePageUpdate() {
   const { ref } = useContract(Developer, {});
-  const served = useWatch(ref?.variant === "owner" ? ref.webBuild : undefined);
+  const served = useWatch(granted(ref, ...DEVELOPER_OWNER)?.webBuild);
   useEffect(() => {
     if (!shouldReload(pageBuild(), served, sessionStorage.getItem(RELOADED)))
       return;

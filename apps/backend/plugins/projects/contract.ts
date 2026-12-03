@@ -73,13 +73,10 @@ export const ProjectData = local("alex.project-data", {
   members: { projects, ...methods },
 });
 export const Projects = remote("alex.projects", {
-  version: 2,
+  // 3: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 3,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      state: { projects },
-      methods,
-    },
-  },
+  state: { projects },
+  methods,
 });

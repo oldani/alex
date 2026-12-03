@@ -1,8 +1,11 @@
 // `/artifact-frame` serves one version of an HTML artifact into its sandboxed frame (`frame.ts`). The route needs the
 // owner's session; it isn't a page, so Chord refuses a navigation from another site.
-import { defineFacet, expectVariant, PluginError } from "@alex/app/v1";
+import { defineFacet, expectGranted, PluginError } from "@alex/app/v1";
 import { Http } from "@alex/app/v1/server";
-import { Conversations } from "../conversations/contract.ts";
+import {
+  Conversations,
+  CONVERSATIONS_OWNER,
+} from "../conversations/contract.ts";
 import { ARTIFACT_ID, ConversationArtifacts } from "./contract.ts";
 import { FRAME_CSP, framePage, UNAVAILABLE_PAGE } from "./frame.ts";
 
@@ -38,16 +41,15 @@ export default defineFacet((_host, self) => {
         let read: { kind: string; content: string };
         try {
           // A conversation without a row has no worker to start.
-          const catalog = expectVariant(
+          const catalog = expectGranted(
             await ctx.get(Conversations, {}),
-            "owner",
+            ...CONVERSATIONS_OWNER,
           );
           await catalog.get({ id: conversation }, ctx);
           // Reading starts the conversation's worker if it is idle.
-          const artifacts = expectVariant(
-            await ctx.get(ConversationArtifacts, { conversation }),
-            "owner",
-          );
+          const artifacts = await ctx.get(ConversationArtifacts, {
+            conversation,
+          });
           read = await artifacts.read({ id, version }, ctx);
         } catch (error) {
           if (error instanceof PluginError && MISSING.has(error.code))

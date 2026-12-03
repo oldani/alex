@@ -24,7 +24,6 @@ test("files and bounded reads work without git, with path and symlink boundaries
     { conversation: conversationId, watch: false },
     ctx,
   );
-  if (files.variant !== "owner") throw new Error("Owner required");
   assert.equal(files.repo.value, null);
   assert.deepEqual(files.changes.value, []);
   assert.ok((await files.files({}, ctx)).paths.includes("hello #.txt"));
@@ -77,7 +76,6 @@ test("a watched folder without git follows edits made outside the agent", async 
     { conversation: conversationId, watch: true },
     ctx,
   );
-  if (files.variant !== "owner") throw new Error("Owner required");
   const before = await until(files.revision, (r) => r > 0, ctx);
   await writeFile(join(chat.meta.value.cwd, "outside.txt"), "x\n");
   await until(files.revision, (r) => r > before, ctx);

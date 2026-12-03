@@ -9,14 +9,14 @@ import type {
   LiveState,
   UsageState,
 } from "@earendil-works/pi-durable";
-import { until } from "#src/app/v1/index.ts";
+import { until, expectGranted } from "#src/app/v1/index.ts";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { workerFixture } from "#support/workers.ts";
 import { ctx } from "#support/chord.ts";
 import { Chat } from "#plugins/chat/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import { Search, SearchIndex } from "#plugins/search/contract.ts";
-import { ConversationStatus } from "#plugins/status/contract.ts";
+import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
 
 /** Answers name the question; a question with "slowly" streams long enough to be stopped. */
 const ANSWERS = `Array.from({length:60},()=>(context)=>{
@@ -86,8 +86,10 @@ test("editing a message branches; the branch runs, stops, and leaves the origina
   // The next message goes to the new branch; a run there is stopped, watched, and refuses switches.
   await c.send("Third slowly");
   await until(branch.view, (view) => !!live(view), ctx);
-  const status = await f.client.get(ConversationStatus, {}, ctx);
-  if (status.variant !== "owner") throw new Error("owner");
+  const status = expectGranted(
+    await f.client.get(ConversationStatus, {}, ctx),
+    ...STATUS_OWNER,
+  );
   await until(status.statuses, (s) => !!s[c.conversationId]?.working, ctx);
   await assert.rejects(
     c.chat.select({ branch: "1" }, ctx),
@@ -265,7 +267,6 @@ test("search finds each branch's messages, also after the index is rebuilt", asy
   const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
   t.after(() => f.close());
   const ref = await f.client.get(Search, {}, ctx);
-  if (ref.variant !== "owner") throw new Error("owner");
   /** Waits until `query` finds a question and its answer (the worker's catch-up is asynchronous). */
   const found = async (query: string) => {
     for (let i = 0; i < 200; i++) {

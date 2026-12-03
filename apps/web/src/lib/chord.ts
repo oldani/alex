@@ -3,7 +3,7 @@ import { webSocketLink, type RefState } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { useHold, useRefState } from "@earendil-works/chord/react";
 import { useEffect, useState } from "react";
-import type { Held, ParamsOf } from "@earendil-works/chord";
+import type { ParamsOf } from "@earendil-works/chord";
 import { keepConnected, browserEnvironment } from "./reconnect";
 export type ConnectionState =
   | { kind: "connecting" }
@@ -33,7 +33,7 @@ export const host = createHost({
   onError: (error) => {
     if (
       error.kind === "protocol_error" &&
-      /handshake: protocol/.test(String(error.error))
+      String(error.error).startsWith("handshake:")
     )
       reloadForMismatch();
   },
@@ -126,9 +126,9 @@ export function useContract<C extends Contract>(Type: C, params: ParamsOf<C>) {
 export function useOptionalHold<C extends Contract>(
   Type: C,
   params: ParamsOf<C> | undefined,
-): Held<C> | undefined {
+): Reference<C> | undefined {
   const key = params === undefined ? undefined : JSON.stringify(params);
-  const [held, setHeld] = useState<{ key: string; ref: Held<C> }>();
+  const [held, setHeld] = useState<{ key: string; ref: Reference<C> }>();
   useEffect(() => {
     if (key === undefined) return;
     const ref = host.hold(Type, JSON.parse(key), BACKGROUND_CONTEXT);

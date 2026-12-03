@@ -11,7 +11,7 @@ A commit changes storage when it changes anything that reaches disk:
 
 - A Chord table's columns, key, or indexes, or the schema of a `json(...)`
   column.
-- The schema of a persisted Chord state (`defineState` with `persist: true`).
+- The schema of a persisted Chord state (`defineDocument`).
 - The type of a Durable document, including `ChatMeta` in
   `apps/backend/src/app/v1/input.ts`, which is the `alex.conversation` doc.
 - A Durable task's input or checkpoint, including its phase names.
@@ -50,7 +50,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `alex.chat-comments` state `alex.comments` (v1), worker                           | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
 | `alex.conversation` (v1), type `ConversationMeta`                                 | Durable doc              | `src/harness/conversation-doc.ts`                                           |
 | `alex.branches` (v1), absent until the first send or branch                       | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`        |
-| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.6.1                                          |
+| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.8.0                                          |
 | `alex.title` (v1)                                                                 | Durable task             | `plugins/titles/titles.ts`                                                  |
 | `alex.user` entry, data `{ requestId }`                                           | Durable entry            | `plugins/chat/worker.ts`, read by `search`                                  |
 | `server/search.sqlite` (`SCHEMA_VERSION` 3)                                       | Derived SQLite           | `plugins/search/db.ts`                                                      |
@@ -98,9 +98,16 @@ Never reuse these names:
 7. **Downgrades are unsupported.** Chord refuses a stored version newer than
    the code's and fails the object, and Durable blocks a newer task. Don't run
    an older commit against a home a newer one wrote. Use a separate
-   `ALEX_HOME` to try old commits. Pi Durable 1.6.1 keeps `pi.tool` at v4,
-   `pi.generation` at v3, and the stored signal memo shape unchanged. The
-   1.6.1 API changes need no Alex storage migration.
+   `ALEX_HOME` to try old commits. Pi Durable 1.8.0 keeps `pi.tool` at v4,
+   `pi.generation` at v3, and the stored signal memo shape unchanged. Its
+   `StoreStorage` moves the `tasks` and `submissions` tables to v2 (indexed
+   strings become plain text) and rewrites old document addresses in
+   `chord_documents` as each worker's store opens. This only goes forward:
+   Pi 1.6.1 can't open a migrated store, and the migration refuses stored NUL
+   or lone surrogates. Going back to Pi 1.6.1 needs the home backup taken
+   before the upgrade. Alex's own schemas and versions don't change in 1.8.0:
+   the remote contracts' versions rose (ticks replaced variants), but they
+   store nothing.
    Pi Durable 1.6.0 migrates its own tool and
    generation task checkpoints. To roll back to Pi 1.5.2, restore both the old
    checkout and a home backup taken before the upgrade.
@@ -174,7 +181,7 @@ Raise `version` and add `migrate`. A stored value migrates when the object
 reads it.
 
 ```ts
-const Draft = defineState("alex.draft", {
+const Draft = defineDocument("alex.draft", {
   schema: draftSchema,
   version: 3,
   migrate: (old, from) => {

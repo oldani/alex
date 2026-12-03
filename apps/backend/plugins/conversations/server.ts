@@ -10,7 +10,10 @@ import {
   PluginError,
   forbidden,
   invalid,
-  inVariant,
+  grantBy,
+  isOwner,
+  notGranted,
+  ungranted,
   compile,
   textOf,
   type Ctx,
@@ -38,6 +41,7 @@ import { WorktreeData } from "../worktrees/contract.ts";
 import {
   Catalog,
   Conversations,
+  CONVERSATIONS_OWNER,
   ConversationListView,
   ConversationRow,
   catalogSchema,
@@ -105,12 +109,7 @@ export default defineFacet((host) => {
         });
     }
     async function chat(id: string, ctx: Ctx) {
-      const chat = inVariant(
-        await ctx.get(Chat, { conversation: id }),
-        "owner",
-      );
-      if (!chat) throw new Error("Chat unavailable");
-      return chat;
+      return await ctx.get(Chat, { conversation: id });
     }
     /** Starts waiting for a row of this ID; `added` resolves them once a create commits it. */
     const awaited = new Map<string, Set<() => void>>();
@@ -441,12 +440,13 @@ export default defineFacet((host) => {
       },
     };
   });
-  host.serve(Conversations, (_, principal, self) => {
-    const data = self.get(Catalog, {});
-    if (principal.kind === "worker")
-      return {
-        variant: "worker",
-        members: {
+  host.serve(
+    Conversations,
+    (_, principal, _admitted, self) => {
+      const data = self.get(Catalog, {});
+      if (principal.kind === "worker")
+        return {
+          ...ungranted(CONVERSATIONS_OWNER),
           report: (change, ctx) => {
             const caller = ctx.principal;
             if (caller?.kind !== "worker") throw forbidden("Worker required");
@@ -459,24 +459,19 @@ export default defineFacet((host) => {
               ctx,
             );
           },
-        },
+        };
+      requireOwner(principal);
+      return {
+        report: notGranted,
+        ...ownerMethods(data, CONVERSATIONS_OWNER),
       };
-    requireOwner(principal);
-    return {
-      variant: "owner",
-      members: {
-        ...ownerMethods(data, [
-          "create",
-          "rename",
-          "settle",
-          "deleteSettled",
-          "markRead",
-          "retryWorker",
-          "get",
-        ]),
-      },
-    };
-  });
+    },
+    {
+      admit: grantBy((p) =>
+        isOwner(p) ? ["owner"] : p.kind === "worker" ? ["worker"] : [],
+      ),
+    },
+  );
   host.serve(
     ConversationListView,
     ({ scope }, principal, self) => {
@@ -494,11 +489,8 @@ export default defineFacet((host) => {
         first: SIDEBAR_PAGE_SIZE,
       });
       return {
-        variant: "owner",
-        members: {
-          list: list.value,
-          loadOlder: ownerOnly((ctx) => list.more(ctx)),
-        },
+        list: list.value,
+        loadOlder: ownerOnly((ctx) => list.more(ctx)),
       };
     },
     { linger: 30_000 },
@@ -508,10 +500,7 @@ export default defineFacet((host) => {
     const data = self.get(Catalog, {});
     const matching = self.liveQuery(data.rows.one, { id }, { first: 1 });
     return {
-      variant: "owner",
-      members: {
-        row: self.derive([matching], ([{ rows }]) => rows[0] ?? null),
-      },
+      row: self.derive([matching], ([{ rows }]) => rows[0] ?? null),
     };
   });
 });

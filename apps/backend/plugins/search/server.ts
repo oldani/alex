@@ -72,11 +72,8 @@ export default defineFacet((host) => {
     const { conversation } = principal;
     const index = self.get(SearchIndex, {});
     return {
-      variant: "worker",
-      members: {
-        cursors: (_args, ctx) => index.cursors({ conversation }, ctx),
-        index: (batch, ctx) => index.index({ conversation, ...batch }, ctx),
-      },
+      cursors: (_args, ctx) => index.cursors({ conversation }, ctx),
+      index: (batch, ctx) => index.index({ conversation, ...batch }, ctx),
     };
   });
 
@@ -86,83 +83,80 @@ export default defineFacet((host) => {
     const catalog = self.get(Catalog, {});
     const projects = self.get(ProjectData, {});
     return {
-      variant: "owner",
-      members: {
-        ...ownerMethods(
-          {
-            search: async (
-              {
-                query,
-                mode,
-                limit = MESSAGE_LIMIT,
-                projects: scope,
-              }: {
-                query: string;
-                mode?: "conversations";
-                limit?: number;
-                projects?: (string | null)[];
-              },
-              ctx: Ctx,
-            ) => {
-              const needle = query.trim().toLowerCase();
-              const args = scope === undefined ? {} : { projects: scope };
-              const summaries = catalog.summaries.recent;
-              if (!needle) {
-                const conversations =
-                  mode === "conversations"
-                    ? (await summaries.page(args, limit, ctx)).items
-                    : [];
-                return { conversations, messages: [], more: false };
-              }
-              const names = new Map(
-                projects.projects.value.map((project) => [
-                  project.id,
-                  project.name,
-                ]),
-              );
-              const rows = await allSummaries(summaries, args, ctx);
-              const matches = rows.filter((row) =>
-                `${row.title}\n${(row.projectId && names.get(row.projectId)) || ""}`
-                  .toLowerCase()
-                  .includes(needle),
-              );
-              if (mode === "conversations") {
-                // An older exact title should not be hidden by newer partial matches.
-                matches.sort(
-                  (a, b) =>
-                    Number(b.title.toLowerCase() === needle) -
-                    Number(a.title.toLowerCase() === needle),
-                );
-                return {
-                  conversations: matches.slice(0, limit),
-                  messages: [],
-                  more: false,
-                };
-              }
-              const conversations = matches.slice(0, MESSAGE_LIMIT);
-              const byId = new Map(rows.map((row) => [row.id, row]));
-              const match = ftsQuery(query);
-              const found = match
-                ? await index.messages(
-                    { match, conversations: [...byId.keys()], limit },
-                    ctx,
-                  )
-                : { hits: [], more: false };
-              return {
-                conversations,
-                messages: found.hits.flatMap((hit) => {
-                  const row = byId.get(hit.conversation);
-                  return row
-                    ? [{ ...hit, title: row.title, projectId: row.projectId }]
-                    : [];
-                }),
-                more: found.more,
-              };
+      ...ownerMethods(
+        {
+          search: async (
+            {
+              query,
+              mode,
+              limit = MESSAGE_LIMIT,
+              projects: scope,
+            }: {
+              query: string;
+              mode?: "conversations";
+              limit?: number;
+              projects?: (string | null)[];
             },
+            ctx: Ctx,
+          ) => {
+            const needle = query.trim().toLowerCase();
+            const args = scope === undefined ? {} : { projects: scope };
+            const summaries = catalog.summaries.recent;
+            if (!needle) {
+              const conversations =
+                mode === "conversations"
+                  ? (await summaries.page(args, limit, ctx)).items
+                  : [];
+              return { conversations, messages: [], more: false };
+            }
+            const names = new Map(
+              projects.projects.value.map((project) => [
+                project.id,
+                project.name,
+              ]),
+            );
+            const rows = await allSummaries(summaries, args, ctx);
+            const matches = rows.filter((row) =>
+              `${row.title}\n${(row.projectId && names.get(row.projectId)) || ""}`
+                .toLowerCase()
+                .includes(needle),
+            );
+            if (mode === "conversations") {
+              // An older exact title should not be hidden by newer partial matches.
+              matches.sort(
+                (a, b) =>
+                  Number(b.title.toLowerCase() === needle) -
+                  Number(a.title.toLowerCase() === needle),
+              );
+              return {
+                conversations: matches.slice(0, limit),
+                messages: [],
+                more: false,
+              };
+            }
+            const conversations = matches.slice(0, MESSAGE_LIMIT);
+            const byId = new Map(rows.map((row) => [row.id, row]));
+            const match = ftsQuery(query);
+            const found = match
+              ? await index.messages(
+                  { match, conversations: [...byId.keys()], limit },
+                  ctx,
+                )
+              : { hits: [], more: false };
+            return {
+              conversations,
+              messages: found.hits.flatMap((hit) => {
+                const row = byId.get(hit.conversation);
+                return row
+                  ? [{ ...hit, title: row.title, projectId: row.projectId }]
+                  : [];
+              }),
+              more: found.more,
+            };
           },
-          ["search"],
-        ),
-      },
+        },
+        ["search"],
+      ),
     };
   });
 });

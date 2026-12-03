@@ -199,19 +199,16 @@ export default defineFacet((host) => {
     requireOwner(principal);
     const data = self.get(ProjectData, {});
     return {
-      variant: "owner",
-      members: {
-        projects: data.projects,
-        ...ownerMethods(data, [
-          "add",
-          "rename",
-          "remove",
-          "touch",
-          "branches",
-          "directories",
-          "files",
-        ]),
-      },
+      projects: data.projects,
+      ...ownerMethods(data, [
+        "add",
+        "rename",
+        "remove",
+        "touch",
+        "branches",
+        "directories",
+        "files",
+      ]),
     };
   });
 });

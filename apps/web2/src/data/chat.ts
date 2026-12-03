@@ -7,7 +7,7 @@ import {
 } from "@plugins/chat/contract";
 import { createMemo } from "solid-js";
 import { contract, createLive } from "@/lib/chord/primitives";
-import { context, owner, ready, type Chord } from "./chord";
+import { context, ready, type Chord } from "./chord";
 import {
   entriesValidator,
   UNREADABLE,
@@ -31,19 +31,13 @@ export function chordChat(chord: Chord) {
     /** Holds conversation `id` for the caller's lifetime. Call it in a component or a conversation's state. */
     useConversation(id: string) {
       const chat = contract(chord, Chat, () => ({ conversation: id }));
-      const ref = () => {
-        const held = chat.ref();
-        return held && owner(held);
-      };
+      const ref = chat.ref;
       const branches = createLive(() => ref()?.branches);
       const transcript = contract(chord, Transcript, () => {
         const branch = branches()?.current;
         return branch ? { conversation: id, branch } : undefined;
       });
-      const branchRef = () => {
-        const held = transcript.ref();
-        return held && owner(held);
-      };
+      const branchRef = transcript.ref;
       /** The current branch's entries, read on demand and checked: a new loader for each hold, so two never mix. */
       const load = createMemo((): EntryLoader | undefined => {
         const held = branchRef();
@@ -79,7 +73,7 @@ export function chordChat(chord: Chord) {
           ? { view: value as unknown as ConversationView, unreadable: false }
           : { view: undefined, unreadable: true };
       });
-      const call = async () => owner(await ready(chat.ref));
+      const call = () => ready(chat.ref);
       return {
         /** `failed` and `ended` say why in `error`. */
         status: () => chat.state()?.kind,

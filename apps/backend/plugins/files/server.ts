@@ -77,10 +77,7 @@ export default defineFacet((host) => {
     const view = folderView(self, data, watch);
     return {
       ...view,
-      members: {
-        ...view.members,
-        ...ownerMethods(data, ["switchBranch"]),
-      },
+      ...ownerMethods(data, ["switchBranch"]),
     };
   });
 });

@@ -130,23 +130,22 @@ const methods = {
   usage: method(modelSchema, usage),
 };
 export const Providers = remote("alex.providers", {
-  version: 4,
+  // 5: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 5,
   params: {},
   hostAddress: serverHost,
-  variants: { owner: { state, methods } },
+  state,
+  methods,
 });
 export const Login = remote("alex.login", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { id: str() },
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      state: { value: login },
-      methods: {
-        answer: method(obj({ step: str(), value: str() })),
-        cancel: method(),
-      },
-    },
+  state: { value: login },
+  methods: {
+    answer: method(obj({ step: str(), value: str() })),
+    cancel: method(),
   },
 });
 export const ProviderData = local("alex.provider-data", {

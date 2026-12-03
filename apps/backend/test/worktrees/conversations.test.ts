@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { expectVariant, until } from "@alex/app/v1";
+import { expectGranted, until } from "@alex/app/v1";
 import { ctx } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { workerFixture } from "#support/workers.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import { ConversationFiles } from "#plugins/files/contract.ts";
-import { ConversationStatus } from "#plugins/status/contract.ts";
-import { Worktrees } from "#plugins/worktrees/contract.ts";
+import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
+import { Worktrees, WORKTREES_OWNER } from "#plugins/worktrees/contract.ts";
 import {
   sharedWorktreeSection,
   worktreeSection,
@@ -33,9 +33,9 @@ async function setup(
     await repo.close();
   });
   const projects = await f.client.get(Projects, {}, ctx);
-  const worktrees = expectVariant(
+  const worktrees = expectGranted(
     await f.client.get(Worktrees, {}, ctx),
-    "owner",
+    ...WORKTREES_OWNER,
   );
   return { f, repo, projects, worktrees };
 }
@@ -83,7 +83,6 @@ test("a conversation in a worktree works on its own git branch, and outlives del
     { conversation: id, watch: false },
     ctx,
   );
-  if (files.variant !== "owner") throw new Error("Owner required");
   const changes = await until(files.changes, (c) => c.length > 0, ctx);
   assert.deepEqual(changes, [
     { path: "a.txt", status: "modified", staged: null, unstaged: "modified" },
@@ -176,8 +175,10 @@ test("worktrees: subfolders, the project folder by default, rollback, a busy con
       (error: Error & { code?: string }) => error.code === "invalid",
     );
 
-  const statuses = await f.client.get(ConversationStatus, {}, ctx);
-  if (statuses.variant !== "owner") throw new Error("Owner required");
+  const statuses = expectGranted(
+    await f.client.get(ConversationStatus, {}, ctx),
+    ...STATUS_OWNER,
+  );
   const remove = () =>
     worktrees.remove(
       {
@@ -205,7 +206,7 @@ test("worktrees: subfolders, the project folder by default, rollback, a busy con
   // A page that still holds any of them can't send to it: the worker refuses the input.
   for (const each of [working, sharer, second])
     await assert.rejects(
-      expectVariant(each.chat, "owner").send(
+      each.chat.send(
         { content: "After removal", requestId: "late", whenBusy: "steer" },
         ctx,
       ),

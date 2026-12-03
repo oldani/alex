@@ -2,7 +2,7 @@ import type { Outgoing } from "@/features/composer/outbox";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRoute } from "wouter";
 import { compile } from "@alex/app/v1";
-import { useVariant, useWatch } from "@earendil-works/chord/react";
+import { useLive, useWatch } from "@earendil-works/chord/react";
 import { ConversationRow, idSchema } from "@plugins/conversations/contract";
 import { useOptionalHold } from "@/lib/chord";
 import type { ConfigureChange } from "@plugins/chat/contract";
@@ -35,7 +35,7 @@ export function useActiveConversation(
   const valid = validId.check(id);
   const replica = useReplica(valid ? id : undefined);
   const selected = useOptionalHold(ConversationRow, valid ? { id } : undefined);
-  const catalogRow = useWatch(useVariant(selected, "owner")?.row);
+  const catalogRow = useWatch(useLive(selected)?.row);
   const meta = useReplicaState(replica, (s) => s.meta);
   const state = useReplicaState(replica, (s) => s.state);
   const busy = useReplicaState(replica, (s) =>

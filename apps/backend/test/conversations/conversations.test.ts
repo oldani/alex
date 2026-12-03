@@ -10,8 +10,8 @@ import {
   ConversationListView,
   Conversations,
 } from "#plugins/conversations/contract.ts";
-import { ConversationStatus } from "#plugins/status/contract.ts";
-import { until } from "@alex/app/v1";
+import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
+import { until, expectGranted } from "@alex/app/v1";
 import { uuidv7 } from "@earendil-works/pi-ai";
 import { workerFixture } from "#support/workers.ts";
 import { Chat } from "#plugins/chat/contract.ts";
@@ -23,7 +23,9 @@ test("catalog and status reads do not start workers", async (t) => {
     fetchModelCatalogs: false,
   });
   const { client } = await clientOf(server.host);
+  let unfollow = async () => {};
   t.after(async () => {
+    await unfollow();
     await client.close(ctx);
     await server.close();
     await temp.close();
@@ -33,10 +35,12 @@ test("catalog and status reads do not start workers", async (t) => {
     { view: uuidv7(), scope: "[]" },
     ctx,
   );
-  if (sidebar.variant !== "owner") throw new Error("Wrong variant");
+  const following = await sidebar.list.watch(ctx);
+  unfollow = async () => {
+    await following.stop();
+  };
   assert.deepEqual(sidebar.list.value, { rows: [], moreAfter: false });
-  const statuses = await client.get(ConversationStatus, {}, ctx);
-  assert.equal(statuses.variant, "owner");
+  expectGranted(await client.get(ConversationStatus, {}, ctx), ...STATUS_OWNER);
   assert.deepEqual(server.workers.workers.state.value, {});
 });
 test("the catalog's start removes worker and scratch folders without a row", async (t) => {
@@ -104,7 +108,6 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
     /already in use/,
   );
   await until(early.state, (s) => s.kind === "live", ctx);
-  if (early.variant !== "owner") throw new Error("owner");
   const transcript = await f.transcript(id);
   const view = await until(
     transcript.view,

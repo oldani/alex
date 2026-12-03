@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
-import { expectVariant, textOf, until } from "@alex/app/v1";
+import { expectGranted, textOf, until } from "@alex/app/v1";
 import { runGit } from "#src/app/v1/node/git.ts";
 import { ctx } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
@@ -14,6 +14,7 @@ import {
   ConversationReview,
   ConversationReviews,
   Reviews,
+  REVIEWS_OWNER,
 } from "#plugins/reviews/contract.ts";
 
 /**
@@ -47,7 +48,10 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     await repo.close();
   });
   const projects = await f.client.get(Projects, {}, ctx);
-  const reviews = expectVariant(await f.client.get(Reviews, {}, ctx), "owner");
+  const reviews = expectGranted(
+    await f.client.get(Reviews, {}, ctx),
+    ...REVIEWS_OWNER,
+  );
   const project = await projects.add({ path: repo.path }, ctx);
   const parent = await f.create("Work", {
     projectId: project.id,
@@ -135,27 +139,18 @@ test("a review works in its parent's worktree and reports back to it", async (t)
     reviews.start({ ...start, id, requestId: crypto.randomUUID() }, ctx),
     code("invalid"),
   );
-  const notReview = expectVariant(
-    await f.client.get(ConversationReview, { id }, ctx),
-    "owner",
-  );
+  const notReview = await f.client.get(ConversationReview, { id }, ctx);
   assert.equal(notReview.review.value, null);
   const started = await reviews.start(start, ctx);
   // A retried start answers the same conversation.
   assert.deepEqual(await reviews.start(start, ctx), started);
   const reviewer = started.conversationId;
   assert.equal((await f.list.get({ id: reviewer }, ctx)).cwd, cwd);
-  const own = expectVariant(
-    await f.client.get(ConversationReview, { id: reviewer }, ctx),
-    "owner",
-  );
+  const own = await f.client.get(ConversationReview, { id: reviewer }, ctx);
   assert.equal(own.review.value?.parent, id);
 
   // The reviewer calls report_review: the parent gets the report as a message, and answers it.
-  const listed = expectVariant(
-    await f.client.get(ConversationReviews, { parent: id }, ctx),
-    "owner",
-  );
+  const listed = await f.client.get(ConversationReviews, { parent: id }, ctx);
   // The second call replays the first (same call ID): one message, counted once.
   const reviewing = await f.transcript(reviewer);
   await until(

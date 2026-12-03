@@ -11,7 +11,6 @@ test("Chat over a relayed memory link: send, configure, paging, late join, delet
   const f = await workerFixture();
   t.after(() => f.close());
   const { conversationId: id, chat, transcript } = await f.create();
-  assert.equal(chat.variant, "owner");
   assert.ok(f.sidebar.list.value.rows.some((r) => r.id === id));
   await until(
     transcript.view,

@@ -2,8 +2,8 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoryLinkPair } from "@earendil-works/chord";
-import { createHost, expectVariant } from "#src/app/v1/index.ts";
-import { Mcp } from "#plugins/mcp/contract.ts";
+import { createHost, expectGranted } from "#src/app/v1/index.ts";
+import { Mcp, MCP_OWNER, MCP_WORKER } from "#plugins/mcp/contract.ts";
 import { ctx } from "./chord.ts";
 import { workerFixture } from "./workers.ts";
 
@@ -31,7 +31,7 @@ export async function mcpFixture(
       await options.prepare?.(root);
     },
   });
-  const owner = expectVariant(await f.client.get(Mcp, {}, ctx), "owner");
+  const owner = expectGranted(await f.client.get(Mcp, {}, ctx), ...MCP_OWNER);
   return {
     ...f,
     owner,
@@ -46,7 +46,7 @@ export async function mcpFixture(
         ctx,
       );
       client.connect(b, { principal: { kind: "server" } }, ctx);
-      const view = expectVariant(await client.get(Mcp, {}, ctx), "worker");
+      const view = expectGranted(await client.get(Mcp, {}, ctx), ...MCP_WORKER);
       return {
         view,
         /** Calls `tool` of the instance of `server` the worker lists now, as its tools do. */
@@ -54,7 +54,7 @@ export async function mcpFixture(
           server: string,
           tool: string,
           args: Record<string, string> = {},
-          instance = view.servers.value.find((i) => i.server === server)?.id ??
+          instance = view.leased.value.find((i) => i.server === server)?.id ??
             "",
         ) => view.call({ server, instance, tool, args }, ctx),
         close: () => client.close(ctx),

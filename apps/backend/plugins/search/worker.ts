@@ -12,13 +12,7 @@ import {
   type EntryRecord,
   type Harness,
 } from "@earendil-works/pi-durable";
-import {
-  defineFacet,
-  inVariant,
-  local,
-  signalOf,
-  type Ctx,
-} from "@alex/app/v1";
+import { defineFacet, live, local, signalOf, type Ctx } from "@alex/app/v1";
 import { branchesOf, harnessOf } from "@alex/app/v1/worker";
 import { type IndexedMessage, SearchFeed } from "./contract.ts";
 
@@ -194,7 +188,7 @@ export default defineFacet((host) => {
     const harness = harnessOf(self);
     const feedRef = self.get(SearchFeed, {});
     const feed = (): Feed => {
-      const value = inVariant(feedRef, "worker");
+      const value = live(feedRef);
       if (!value) throw new Error("Search feed unavailable");
       return value;
     };

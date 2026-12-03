@@ -1,4 +1,11 @@
-import { defineFacet, requireOwner, forbidden } from "@alex/app/v1";
+import {
+  defineFacet,
+  requireOwner,
+  forbidden,
+  grantBy,
+  isOwner,
+  notGranted,
+} from "@alex/app/v1";
 import { ConversationWorkers } from "@alex/app/v1/server";
 import {
   StatusStore,
@@ -56,12 +63,13 @@ export default defineFacet((host) => {
       },
     };
   });
-  host.serve(ConversationStatus, (_, principal, self) => {
-    const data = self.get(StatusStore, {});
-    if (principal.kind === "worker")
-      return {
-        variant: "worker",
-        members: {
+  host.serve(
+    ConversationStatus,
+    (_, principal, _admitted, self) => {
+      const data = self.get(StatusStore, {});
+      if (principal.kind === "worker")
+        return {
+          statuses: notGranted,
           report: (work, ctx) => {
             const caller = ctx.principal;
             if (caller?.kind !== "worker") throw forbidden("Worker required");
@@ -74,9 +82,14 @@ export default defineFacet((host) => {
               ctx,
             );
           },
-        },
-      };
-    requireOwner(principal);
-    return { variant: "owner", members: { statuses: data.statuses } };
-  });
+        };
+      requireOwner(principal);
+      return { statuses: () => data.statuses, report: notGranted };
+    },
+    {
+      admit: grantBy((p) =>
+        isOwner(p) ? ["owner"] : p.kind === "worker" ? ["worker"] : [],
+      ),
+    },
+  );
 });

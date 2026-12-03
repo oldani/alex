@@ -1,6 +1,6 @@
 import { isAbsolute, relative, sep } from "node:path";
 import type { Extension } from "@earendil-works/pi-durable";
-import { defineFacet, expectVariant, local } from "@alex/app/v1";
+import { defineFacet, expectGranted, local } from "@alex/app/v1";
 import { Extensions, WorkerProcess } from "@alex/app/v1/worker";
 import { Developer } from "./contract.ts";
 import { createDeveloperExtension } from "./tool.ts";
@@ -33,7 +33,7 @@ export default defineFacet((host) =>
           "alex.developer": createDeveloperExtension((context) =>
             worker.root(
               async (ctx) =>
-                expectVariant(await ctx.get(Developer, {}), "worker").apply(
+                expectGranted(await ctx.get(Developer, {}), "apply").apply(
                   {},
                   ctx,
                 ),

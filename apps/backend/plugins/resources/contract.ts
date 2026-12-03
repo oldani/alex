@@ -64,18 +64,16 @@ export const WorkerResources = local("alex.worker-resources", {
   members: workerMethods,
 });
 export const ConversationResources = remote("alex.conversation-resources", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: { conversation: str() },
   hostAddress: conversationHost,
-  variants: { owner: { methods: workerMethods } },
+  methods: workerMethods,
 });
 export const Resources = remote("alex.resources", {
-  version: 1,
+  // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 2,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    owner: {
-      methods: { list },
-    },
-  },
+  methods: { list },
 });

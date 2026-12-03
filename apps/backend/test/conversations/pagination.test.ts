@@ -3,12 +3,13 @@ import test from "node:test";
 import { cp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { uuidv7 } from "@earendil-works/pi-ai";
-import { expectVariant, until } from "@alex/app/v1";
+import { expectGranted, until } from "@alex/app/v1";
 import {
   Catalog,
   Conversations,
   ConversationListView,
   ConversationRow,
+  CONVERSATIONS_OWNER,
 } from "#plugins/conversations/contract.ts";
 import { readConfig } from "#src/config.ts";
 import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
@@ -75,34 +76,39 @@ test("the sidebar pages a scoped catalog live, independently of the selected con
   );
   close = () => server.close();
   const { client } = await clientOf(server.host);
+  let unfollow = async () => {};
   close = async () => {
     try {
+      await unfollow();
       await client.close(ctx);
     } finally {
       await server.close();
     }
   };
   const view = uuidv7();
-  const sidebar = expectVariant(
-    await client.get(ConversationListView, { view, scope: "[]" }, ctx),
-    "owner",
+  const sidebar = await client.get(
+    ConversationListView,
+    { view, scope: "[]" },
+    ctx,
   );
-  const scoped = expectVariant(
-    await client.get(ConversationListView, { view, scope: '["project"]' }, ctx),
-    "owner",
+  const scoped = await client.get(
+    ConversationListView,
+    { view, scope: '["project"]' },
+    ctx,
   );
-  const otherTab = expectVariant(
-    await client.get(
-      ConversationListView,
-      { view: uuidv7(), scope: "[]" },
-      ctx,
-    ),
-    "owner",
+  const otherTab = await client.get(
+    ConversationListView,
+    { view: uuidv7(), scope: "[]" },
+    ctx,
   );
-  const oldest = expectVariant(
-    await client.get(ConversationRow, { id: id(0) }, ctx),
-    "owner",
+  const oldest = await client.get(ConversationRow, { id: id(0) }, ctx);
+  // A sidebar list runs only while followed: each view is followed for the test's life.
+  const following = await Promise.all(
+    [sidebar, scoped, otherTab].map((view) => view.list.watch(ctx)),
   );
+  unfollow = async () => {
+    await Promise.all(following.map((watch) => watch.stop()));
+  };
 
   assert.equal(oldest.row.value?.id, id(0));
   assert.ok(!sidebar.list.value.rows.some((row) => row.id === id(0)));
@@ -179,9 +185,9 @@ test("the sidebar pages a scoped catalog live, independently of the selected con
     [moved, ...first],
   );
 
-  const commands = expectVariant(
+  const commands = expectGranted(
     await client.get(Conversations, {}, ctx),
-    "owner",
+    ...CONVERSATIONS_OWNER,
   );
   assert.deepEqual(await commands.deleteSettled({}, ctx), { deleted: 1 });
   await until(oldest.row, (row) => row === null, ctx);

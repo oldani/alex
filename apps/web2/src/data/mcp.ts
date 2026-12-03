@@ -1,6 +1,6 @@
-import { Mcp, type ServerConfigInput } from "@plugins/mcp/contract";
+import { Mcp, MCP_OWNER, type ServerConfigInput } from "@plugins/mcp/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
-import { context, owner, ready, type Chord } from "./chord";
+import { context, grantedOf, ready, type Chord } from "./chord";
 
 export type McpData = ReturnType<typeof chordMcp>;
 type Upsert = {
@@ -18,13 +18,9 @@ export type { ServerView, Instance, SignIn } from "@plugins/mcp/contract";
 /** The owner's MCP servers: their configuration (secrets as keys), instances and sign-ins. */
 export function chordMcp(chord: Chord) {
   const held = contract(chord, Mcp, () => ({}));
-  // The page is always an owner. Its variant is set only once the reference is live, which no signal reports,
-  // so reading it here would leave the members undefined: narrow the type instead.
-  const ref = async () => owner(await ready(held.ref));
-  const members = () => {
-    const value = held.ref();
-    return value && owner(value);
-  };
+  // The page is always an owner: its members come once the reference is live and granted them.
+  const members = grantedOf(held, ...MCP_OWNER);
+  const ref = () => ready(members);
   return {
     servers: createLive(() => members()?.servers),
     instances: createLive(() => members()?.instances),

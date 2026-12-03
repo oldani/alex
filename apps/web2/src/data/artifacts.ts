@@ -1,6 +1,6 @@
 import { ConversationArtifacts } from "@plugins/artifacts/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
-import { context, owner, ready, type Chord } from "./chord";
+import { context, ready, type Chord } from "./chord";
 
 /** The frame route for one HTML version: the backend serves it sandboxed, with an opaque origin. */
 export const frameUrl = (conversation: string, id: string, version: number) =>
@@ -19,15 +19,9 @@ export function chordArtifacts(chord: Chord) {
       });
       return {
         /** Every artifact, deleted ones included, newest first. */
-        list: createLive(() => {
-          const ref = held.ref();
-          return ref && owner(ref).artifacts;
-        }),
+        list: createLive(() => held.ref()?.artifacts),
         read: async (artifact: string, version: number) =>
-          owner(await ready(held.ref)).read(
-            { id: artifact, version },
-            context(),
-          ),
+          (await ready(held.ref)).read({ id: artifact, version }, context()),
       };
     },
   };

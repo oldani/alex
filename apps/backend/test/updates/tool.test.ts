@@ -81,7 +81,7 @@ test("a base change restarts Alex, and the conversation continues on the new ser
   await writeUntilMarked(
     base,
     (attempt) => `export const version = ${attempt + 2};\n`,
-    () => f.server.plugins.state.value.base,
+    () => f.server.plugins.state.value.base.length > 0,
   );
   const { conversationId: id, transcript } = await f.create("Apply it", {
     projectId,

@@ -6,17 +6,21 @@ import {
 import { obj, str } from "@earendil-works/pi-schema";
 import {
   defineFacet,
-  expectVariant,
+  expectGranted,
   local,
   PluginError,
   type Ctx,
   type Reference,
+  type With,
 } from "@alex/app/v1";
 import { withoutAbortSignal, type Context } from "@alex/app/v1/node";
 import { Extensions, InputGates, WorkerProcess } from "@alex/app/v1/worker";
-import { Reviews } from "./contract.ts";
+import { Reviews, REVIEWS_WORKER } from "./contract.ts";
 
-type WorkerReviews = Extract<Reference<typeof Reviews>, { variant: "worker" }>;
+type WorkerReviews = With<
+  Reference<typeof Reviews>,
+  (typeof REVIEWS_WORKER)[number]
+>;
 
 const ReviewTools = local("alex.review-tools", {
   version: 1,
@@ -93,7 +97,7 @@ export default defineFacet((host) =>
       if (!worker) throw new Error("Worker is not open");
       return worker.root(
         async (ctx) =>
-          fn(expectVariant(await ctx.get(Reviews, {}), "worker"), ctx),
+          fn(expectGranted(await ctx.get(Reviews, {}), ...REVIEWS_WORKER), ctx),
         context,
       );
     };

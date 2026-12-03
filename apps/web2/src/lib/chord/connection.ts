@@ -124,7 +124,7 @@ export function createConnection() {
     onError: (error) => {
       if (
         error.kind === "protocol_error" &&
-        /handshake: protocol/.test(String(error.error))
+        String(error.error).startsWith("handshake:")
       )
         reloadForMismatch();
     },

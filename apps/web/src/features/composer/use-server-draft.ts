@@ -44,7 +44,6 @@ export function useServerDraft(
     if (!id || !replica || !live || !dirty(syncOf(id), text)) return;
     const timer = setTimeout(() => {
       const chat = replica.chat;
-      if (chat.variant !== "owner") return;
       syncs.set(id, saved(syncOf(id), text));
       // A lost save is retried by the next keystroke; the local text stays either way.
       void chat.saveDraft({ text }, BACKGROUND_CONTEXT).catch(() => {});

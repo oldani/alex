@@ -4,7 +4,9 @@ import {
   domainError,
   eq,
   forbidden,
-  inVariant,
+  grantBy,
+  isOwner,
+  ungranted,
   invalid,
   ownerMethods,
   PluginError,
@@ -20,6 +22,8 @@ import {
   ConversationReviews,
   ReviewData,
   Reviews,
+  REVIEWS_OWNER,
+  REVIEWS_WORKER,
   type Review,
   type ReviewTarget,
 } from "./contract.ts";
@@ -61,12 +65,7 @@ export default defineFacet((host) => {
     const started = (row: { id: string; requestId: string }, ctx: Context) =>
       catalog.owns({ id: row.id, requestId: row.requestId }, ctx);
     async function chat(id: string, ctx: Ctx) {
-      const chat = inVariant(
-        await ctx.get(Chat, { conversation: id }),
-        "owner",
-      );
-      if (!chat) throw new Error("Chat unavailable");
-      return chat;
+      return await ctx.get(Chat, { conversation: id });
     }
     // Reviews that don't own their conversation: deleted, or a start that failed.
     self.onLive(async (ctx) => {
@@ -209,47 +208,45 @@ export default defineFacet((host) => {
       ),
     };
   });
-  host.serve(Reviews, (_, principal, self) => {
-    const data = self.get(ReviewData, {});
-    if (principal.kind === "worker") {
-      const caller = (ctx: Ctx) => {
-        const worker = ctx.principal;
-        if (worker?.kind !== "worker") throw forbidden("Worker required");
-        return worker.conversation;
-      };
-      return {
-        variant: "worker",
-        members: {
+  host.serve(
+    Reviews,
+    (_, principal, _admitted, self) => {
+      const data = self.get(ReviewData, {});
+      if (principal.kind === "worker") {
+        const caller = (ctx: Ctx) => {
+          const worker = ctx.principal;
+          if (worker?.kind !== "worker") throw forbidden("Worker required");
+          return worker.conversation;
+        };
+        return {
+          ...ungranted(REVIEWS_OWNER),
           mine: (_input, ctx) => data.mine({ conversation: caller(ctx) }, ctx),
           report: ({ callId, report }, ctx) =>
             data.report({ conversation: caller(ctx), callId, report }, ctx),
-        },
+        };
+      }
+      requireOwner(principal);
+      return {
+        ...ungranted(REVIEWS_WORKER),
+        ...ownerMethods(data, REVIEWS_OWNER),
       };
-    }
-    requireOwner(principal);
-    return {
-      variant: "owner",
-      members: ownerMethods(data, ["prepare", "start"]),
-    };
-  });
+    },
+    {
+      admit: grantBy((p) =>
+        isOwner(p) ? ["owner"] : p.kind === "worker" ? ["worker"] : [],
+      ),
+    },
+  );
   host.serve(ConversationReview, ({ id }, principal, self) => {
     requireOwner(principal);
     const data = self.get(ReviewData, {});
     const matching = self.liveQuery(data.rows.one, { id }, { first: 1 });
-    return {
-      variant: "owner",
-      members: {
-        review: self.derive([matching], ([{ rows }]) => rows[0] ?? null),
-      },
-    };
+    return { review: self.derive([matching], ([{ rows }]) => rows[0] ?? null) };
   });
   host.serve(ConversationReviews, ({ parent }, principal, self) => {
     requireOwner(principal);
     const data = self.get(ReviewData, {});
     const listed = self.liveQuery(data.rows.of, { parent }, { first: 200 });
-    return {
-      variant: "owner",
-      members: { reviews: self.derive([listed], ([{ rows }]) => rows) },
-    };
+    return { reviews: self.derive([listed], ([{ rows }]) => rows) };
   });
 });

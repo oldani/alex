@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_VERSION, SearchDb } from "#plugins/search/db.ts";
 import { ftsQuery } from "#plugins/search/query.ts";
-import { expectVariant } from "@alex/app/v1";
 import type { CatalogRow } from "#plugins/conversations/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import { clientOf, ctx, temporaryHome } from "#support/chord.ts";
@@ -61,10 +60,7 @@ async function fixture(
     try {
       const { client } = await clientOf(server.host);
       try {
-        const projects = expectVariant(
-          await client.get(Projects, {}, ctx),
-          "owner",
-        );
+        const projects = await client.get(Projects, {}, ctx);
         projectId = (await projects.add({ path }, ctx)).id;
       } finally {
         await client.close(ctx);
@@ -106,7 +102,7 @@ async function fixture(
       ctx,
     );
   };
-  const search = expectVariant(await client.get(Search, {}, ctx), "owner");
+  const search = await client.get(Search, {}, ctx);
   return { feed, search, projectId };
 }
 

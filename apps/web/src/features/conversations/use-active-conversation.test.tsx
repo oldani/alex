@@ -36,20 +36,21 @@ const sidebar = constant({
 });
 const catalogRow = constant(selected);
 const statuses = constant({});
+const liveState = constant({ kind: "live" });
 vi.mock("wouter", () => ({ useRoute: () => [true, { conversationId: id }] }));
 vi.mock("@/lib/chord", () => ({
   useContract: (contract: unknown) => ({
     ref:
       contract === ConversationListView
-        ? { variant: "owner", list: sidebar }
-        : { variant: "owner", statuses },
+        ? { state: liveState, list: sidebar }
+        : { state: liveState, granted: new Set(["statuses"]), statuses },
     error: "",
   }),
-  useOptionalHold: () => ({ variant: "owner", row: catalogRow }),
+  useOptionalHold: () => ({ row: catalogRow }),
 }));
 vi.mock("@earendil-works/chord/react", async (load) => ({
   ...(await load<typeof import("@earendil-works/chord/react")>()),
-  useVariant: (ref: unknown) => ref,
+  useLive: (ref: unknown) => ref,
 }));
 vi.mock("./use-conversation", () => ({
   useReplica: () => undefined,

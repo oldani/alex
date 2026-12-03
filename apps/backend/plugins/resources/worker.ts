@@ -50,6 +50,6 @@ export default defineFacet((host) => {
   host.serve(ConversationResources, (_, principal, self) => {
     requireOwner(principal);
     const data = self.get(WorkerResources, {});
-    return { variant: "owner", members: ownerMethods(data, ["list", "files"]) };
+    return ownerMethods(data, ["list", "files"]);
   });
 });

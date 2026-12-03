@@ -6,10 +6,11 @@ import {
 import { readFileSync } from "node:fs";
 import {
   defineFacet,
-  expectVariant,
+  expectGranted,
   local,
   type Ctx,
   type Reference,
+  type With,
 } from "@alex/app/v1";
 import {
   dirname,
@@ -22,11 +23,11 @@ import {
   type Context,
 } from "@alex/app/v1/node";
 import { Extensions, InputGates, WorkerProcess } from "@alex/app/v1/worker";
-import { Worktrees } from "./contract.ts";
+import { Worktrees, WORKTREES_WORKER } from "./contract.ts";
 
-type WorkerWorktrees = Extract<
+type WorkerWorktrees = With<
   Reference<typeof Worktrees>,
-  { variant: "worker" }
+  (typeof WORKTREES_WORKER)[number]
 >;
 
 const WorktreePrompt = local("alex.worktree-prompt", {
@@ -139,7 +140,13 @@ export default defineFacet((host) =>
         ) =>
           worker.root(
             async (ctx) =>
-              fn(expectVariant(await ctx.get(Worktrees, {}), "worker"), ctx),
+              fn(
+                expectGranted(
+                  await ctx.get(Worktrees, {}),
+                  ...WORKTREES_WORKER,
+                ),
+                ctx,
+              ),
             on,
           );
         const { lease } = await server(

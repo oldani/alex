@@ -4,7 +4,7 @@ import {
   type LiveState,
   type TaskGraph,
 } from "@earendil-works/pi-durable";
-import { defineFacet, inVariant, type Ctx } from "@alex/app/v1";
+import { defineFacet, granted, type Ctx } from "@alex/app/v1";
 import { currentConversation, harnessOf, workerOf } from "@alex/app/v1/worker";
 import { ConversationStatus, StatusReport } from "./contract.ts";
 import { Conversations } from "../conversations/contract.ts";
@@ -47,7 +47,7 @@ export default defineFacet((host) => {
       const step = working ? stepOf(live, kinds) : undefined;
       const work = { working, ...(step ? { step } : {}) };
       const key = JSON.stringify(work);
-      const status = inVariant(target, "worker");
+      const status = granted(target, "report");
       if (status && key !== sent) {
         await status.report(work, ctx);
         sent = key;
@@ -60,7 +60,7 @@ export default defineFacet((host) => {
       const answer = page?.items.find((entry) =>
         entry.model?.some((message) => message.role === "assistant"),
       )?.id;
-      const reports = inVariant(catalog, "worker");
+      const reports = granted(catalog, "report");
       if (answer !== undefined && answer !== answered && reports) {
         await reports.report(
           { updatedAt: Date.now(), lastAnswer: answer },

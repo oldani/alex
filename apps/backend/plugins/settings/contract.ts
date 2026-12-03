@@ -86,15 +86,15 @@ export const SettingsData = local("alex.settings-data", {
   params: {},
   members: { values: valuesSchema, set: method(settingChange) },
 });
+/** What the `owner` tick gives `Settings`. */
+export const SETTINGS_OWNER = ["set"] as const;
 export const Settings = remote("alex.settings", {
-  version: 4,
+  // 5: a new base (ticks replaced variants; older versions are refused, their pages reload).
+  version: 5,
   params: {},
   hostAddress: serverHost,
-  variants: {
-    worker: { state: { values: valuesSchema } },
-    owner: {
-      state: { values: valuesSchema },
-      methods: { set: method(settingChange) },
-    },
-  },
+  /** `values` has no tick: owners and workers both get it. */
+  state: { values: valuesSchema },
+  methods: { set: method(settingChange) },
+  ticks: { owner: { gives: SETTINGS_OWNER } },
 });
