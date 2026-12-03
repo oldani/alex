@@ -34,15 +34,19 @@ export function SettingRow(props: {
 /** A group's heading, above its rows. */
 export function SettingGroup(props: {
   title?: string;
+  action?: JSX.Element;
   description?: JSX.Element;
   children: JSX.Element;
 }) {
   return (
     <section class="flex flex-col gap-1.5 pt-4 first:pt-0">
       <Show when={props.title}>
-        <h3 class="px-4 text-sm font-semibold text-muted-foreground">
-          {props.title}
-        </h3>
+        <div class="flex items-center justify-between gap-2 ps-4 pe-2">
+          <h3 class="text-sm font-semibold text-muted-foreground">
+            {props.title}
+          </h3>
+          {props.action}
+        </div>
       </Show>
       <div class="flex flex-col overflow-hidden rounded-2xl bg-card empty:hidden [&>p]:px-4">
         {props.children}

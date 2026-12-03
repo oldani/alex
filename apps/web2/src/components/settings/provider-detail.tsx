@@ -7,7 +7,15 @@ import {
   until,
   useContext,
 } from "solid-js";
-import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button, UnstyledButton } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -15,7 +23,7 @@ import { ViewPage } from "@/components/ui/view-stack";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
 import { providerState } from "./providers";
-import { ErrorLine, SettingGroup, SettingRow } from "./row";
+import { ErrorLine, SettingGroup, SettingRow, settingLink } from "./row";
 import { SettingsStackContext } from "./settings-view";
 
 /** One provider: its API key, its sign-in methods, the models the pickers list, and Sign out. */
@@ -26,6 +34,14 @@ export function ProviderDetail(props: { id: string }) {
   const provider = createMemo(() =>
     providers.statuses()?.find((p) => p.id === props.id),
   );
+  const takesKey = () =>
+    provider()?.methods.some((method) => method.type === "api_key");
+  const oauth = createMemo(() => {
+    const status = provider();
+    return status && (status.stored !== "oauth" || status.error)
+      ? status.methods.filter((method) => method.type === "oauth")
+      : [];
+  });
   const models = createMemo(() =>
     (providers.models() ?? []).filter((m) => m.provider === props.id),
   );
@@ -78,63 +94,63 @@ export function ProviderDetail(props: { id: string }) {
                 {providerState(p())}
               </p>
               <ErrorLine>{error()}</ErrorLine>
-              <SettingGroup title="Connect">
-                <Show when={p().methods.some((m) => m.type === "api_key")}>
-                  <form
-                    class="flex items-end gap-2 border-t border-border px-4 py-3 first:border-t-0"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const value = key().trim();
-                      if (!value) return;
-                      void run(
-                        providers
-                          .setApiKey(props.id, value)
-                          .then(() => setKey("")),
-                      );
-                    }}
-                  >
-                    <Field class="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <FieldLabel>{`${p().name} API key`}</FieldLabel>
-                      <Input
-                        type="password"
-                        autocomplete="off"
-                        placeholder="Paste a key"
-                        value={key()}
-                        onValueChange={(value) => setKey(value)}
-                      />
-                    </Field>
-                    <Button type="submit" disabled={!key().trim()}>
-                      Save key
-                    </Button>
-                  </form>
-                </Show>
-                <For
-                  each={p().methods.filter((m) => m.type === "oauth")}
-                  keyed={(m) => m.name}
-                >
-                  {(method) => (
-                    <SettingRow label={method().name}>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          const provider = props.id;
-                          return run(
-                            providers.startLogin(provider).then(({ id }) =>
-                              stack.open({
-                                kind: "sign-in",
-                                provider,
-                                login: id,
-                              }),
-                            ),
-                          );
-                        }}
-                      >
-                        {`Sign in with ${method().name}`}
+              <Show when={takesKey() || oauth().length > 0}>
+                <SettingGroup title="Connect">
+                  <Show when={takesKey()}>
+                    <form
+                      class="flex items-end gap-2 border-t border-border px-4 py-3 first:border-t-0"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const value = key().trim();
+                        if (!value) return;
+                        void run(
+                          providers
+                            .setApiKey(props.id, value)
+                            .then(() => setKey("")),
+                        );
+                      }}
+                    >
+                      <Field class="flex min-w-0 flex-1 flex-col gap-1.5">
+                        <FieldLabel>{`${p().name} API key`}</FieldLabel>
+                        <Input
+                          type="password"
+                          autocomplete="off"
+                          placeholder="Paste a key"
+                          value={key()}
+                          onValueChange={(value) => setKey(value)}
+                        />
+                      </Field>
+                      <Button type="submit" disabled={!key().trim()}>
+                        Save key
                       </Button>
-                    </SettingRow>
-                  )}
-                </For>
-              </SettingGroup>
+                    </form>
+                  </Show>
+                  <For each={oauth()} keyed={(m) => m.name}>
+                    {(method) => (
+                      <SettingRow label={method().name}>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const provider = props.id;
+                            return run(
+                              providers.startLogin(provider).then(({ id }) =>
+                                stack.open({
+                                  kind: "sign-in",
+                                  provider,
+                                  login: id,
+                                }),
+                              ),
+                            );
+                          }}
+                        >
+                          {method().loginLabel ??
+                            `Sign in with ${method().name}`}
+                        </Button>
+                      </SettingRow>
+                    )}
+                  </For>
+                </SettingGroup>
+              </Show>
               <Show when={models().length > 0}>
                 <SettingGroup
                   title="Models"
@@ -156,41 +172,89 @@ export function ProviderDetail(props: { id: string }) {
                   </For>
                 </SettingGroup>
               </Show>
-              <div class="flex flex-wrap items-center gap-2 pt-4">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setNote("");
-                    return run(
-                      providers
-                        .refreshModels()
-                        .then(({ failed }) =>
-                          setNote(
-                            failed.length
-                              ? `Couldn’t refresh ${failed.join(", ")}. Showing the models Alex already has.`
-                              : "Models are up to date.",
-                          ),
-                        ),
-                    );
-                  }}
+              <Show when={p().stored && !p().error}>
+                <SettingGroup
+                  description={
+                    <Show
+                      when={note()}
+                      fallback="Alex checks for new models every few hours."
+                    >
+                      <span role="status">{note()}</span>
+                    </Show>
+                  }
                 >
-                  Refresh models
-                </Button>
-                <Show when={p().stored}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    class="text-destructive"
-                    onClick={() => run(providers.logout(props.id))}
+                  <UnstyledButton
+                    class={[settingLink, "text-link"]}
+                    onClick={() => {
+                      setNote("");
+                      return run(
+                        providers
+                          .refreshModels()
+                          .then(({ failed }) =>
+                            setNote(
+                              failed.length
+                                ? `Couldn’t refresh ${failed.join(", ")}. Showing the models Alex already has.`
+                                : "Models are up to date.",
+                            ),
+                          ),
+                      );
+                    }}
                   >
-                    Sign out
-                  </Button>
-                </Show>
-              </div>
-              <Show when={note()}>
-                <p role="status" class="pt-2 text-xs text-muted-foreground">
-                  {note()}
-                </p>
+                    Refresh models
+                  </UnstyledButton>
+                </SettingGroup>
+              </Show>
+              <Show when={p().stored}>
+                {(stored) => (
+                  <SettingGroup>
+                    <AlertDialog>
+                      <AlertDialogTrigger
+                        class={[settingLink, "text-destructive"]}
+                      >
+                        {stored() === "oauth" ? "Log out" : "Remove key"}
+                      </AlertDialogTrigger>
+                      <AlertDialogContent class="flex flex-col gap-3 text-sm">
+                        <AlertDialogTitle>
+                          Disconnect {p().name}?
+                        </AlertDialogTitle>
+                        <AlertDialogDescription class="text-subtle-foreground">
+                          This removes the saved credential. Its models leave
+                          the pickers until you connect again.
+                        </AlertDialogDescription>
+                        <AlertDialogClose
+                          value="confirm"
+                          data-agent-confirm="Removes the saved provider credential"
+                          action={() => providers.logout(props.id)}
+                          render={(closeProps, status) => (
+                            <>
+                              <ErrorLine>
+                                {status.error ? errorText(status.error) : ""}
+                              </ErrorLine>
+                              <div class="mt-2 flex justify-end gap-2">
+                                <AlertDialogClose
+                                  render={(cancelProps) => (
+                                    <Button {...cancelProps} variant="ghost">
+                                      Cancel
+                                    </Button>
+                                  )}
+                                />
+                                <Button
+                                  {...closeProps}
+                                  variant="secondary"
+                                  class="text-destructive!"
+                                >
+                                  {stored() === "oauth"
+                                    ? "Log out"
+                                    : "Remove key"}
+                                </Button>
+                              </div>
+                            </>
+                          )}
+                        />
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </SettingGroup>
+                )}
               </Show>
             </>
           )}

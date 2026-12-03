@@ -1,4 +1,4 @@
-import { ChevronRight } from "@lucide/solid";
+import { LogOut, Plus } from "@lucide/solid";
 import {
   action,
   createMemo,
@@ -16,8 +16,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button, UnstyledButton, buttonClass } from "@/components/ui/button";
+import { Button, UnstyledButton } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ViewPage } from "@/components/ui/view-stack";
 import type { DeviceInfo } from "@/data/devices";
@@ -40,7 +41,27 @@ export function DevicesSettings() {
         : `Last used ${age(device.lastUsed, state.now())} ago`;
   return (
     <>
-      <SettingGroup title="Signed in" description="Tap a device to rename it.">
+      <SettingGroup
+        title="Signed in"
+        description="Tap a device to rename it."
+        action={
+          <Show when={devices.localOnly() === false}>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconSide="start"
+              class="text-link!"
+              data-add-device=""
+              onClick={() =>
+                stack.open({ kind: "add-device" }, "[data-add-device]")
+              }
+            >
+              <Plus aria-hidden="true" />
+              Add device
+            </Button>
+          </Show>
+        }
+      >
         <ErrorLine>{error()}</ErrorLine>
         <ul class="flex flex-col">
           <For each={devices.devices() ?? []} keyed={(device) => device.id}>
@@ -62,45 +83,32 @@ export function DevicesSettings() {
                       {lastUse(device())}
                     </span>
                   </span>
-                  <ChevronRight size={12} class="text-muted-foreground" />
                 </UnstyledButton>
-                <Button
-                  aria-label={`Sign out ${device().label}`}
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    devices
-                      .signOut(device().id)
-                      .catch((failure: unknown) => setError(errorText(failure)))
-                  }
-                >
-                  Sign out
-                </Button>
+                <Show when={device().id !== devices.current()}>
+                  <IconButton
+                    label={`Sign out ${device().label}`}
+                    size="sm"
+                    class="text-destructive!"
+                    onClick={() =>
+                      devices
+                        .signOut(device().id)
+                        .catch((failure: unknown) =>
+                          setError(errorText(failure)),
+                        )
+                    }
+                  >
+                    <LogOut aria-hidden="true" />
+                  </IconButton>
+                </Show>
               </li>
             )}
           </For>
         </ul>
       </SettingGroup>
-      <div class="flex flex-wrap gap-2 pt-4">
-        <Show when={devices.localOnly() === false}>
-          <Button
-            size="sm"
-            data-add-device=""
-            onClick={() =>
-              stack.open({ kind: "add-device" }, "[data-add-device]")
-            }
-          >
-            Add a device
-          </Button>
-        </Show>
+      <SettingGroup description="Includes this browser. You’ll need a new owner link from your computer to sign in again.">
         <AlertDialog>
-          <AlertDialogTrigger
-            class={[
-              buttonClass({ variant: "ghost", size: "sm" }),
-              "text-destructive",
-            ]}
-          >
-            Sign out everywhere
+          <AlertDialogTrigger class={[settingLink, "text-destructive"]}>
+            Sign out all devices
           </AlertDialogTrigger>
           <AlertDialogContent class="flex flex-col gap-3 text-sm">
             <AlertDialogTitle>Sign out all devices?</AlertDialogTitle>
@@ -121,7 +129,11 @@ export function DevicesSettings() {
                 data-agent-confirm="Signs out every device, this browser included"
                 action={() => devices.signOutAll()}
                 render={(closeProps) => (
-                  <Button {...closeProps} variant="primary" />
+                  <Button
+                    {...closeProps}
+                    variant="secondary"
+                    class="text-destructive!"
+                  />
                 )}
               >
                 Sign out all
@@ -129,7 +141,7 @@ export function DevicesSettings() {
             </div>
           </AlertDialogContent>
         </AlertDialog>
-      </div>
+      </SettingGroup>
     </>
   );
 }
@@ -198,21 +210,21 @@ export function DeviceDetail(props: { id: string }) {
                   </span>
                 </SettingRow>
               </SettingGroup>
-              <div class="pt-4">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  class="text-destructive"
-                  onClick={() =>
-                    devices.signOut(props.id).then(
-                      () => stack.back(),
-                      (failure: unknown) => setError(errorText(failure)),
-                    )
-                  }
-                >
-                  {`Sign out ${d().label}`}
-                </Button>
-              </div>
+              <Show when={d().id !== devices.current()}>
+                <SettingGroup>
+                  <UnstyledButton
+                    class={[settingLink, "text-destructive"]}
+                    onClick={() =>
+                      devices.signOut(props.id).then(
+                        () => stack.back(),
+                        (failure: unknown) => setError(errorText(failure)),
+                      )
+                    }
+                  >
+                    Sign out this device
+                  </UnstyledButton>
+                </SettingGroup>
+              </Show>
             </>
           )}
         </Show>

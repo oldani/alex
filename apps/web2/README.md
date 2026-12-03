@@ -239,6 +239,12 @@ Settings opens beside a section sidebar on desktop and starts at the section
 list on phones. A shortcut from another view can open a specific section
 directly. Back or Escape steps out of detail pages first, then returns to the
 section list on phones; the close button always closes Settings.
+In Providers, a working OAuth connection hides Sign in; it comes back if
+the provider reports an error. Refresh models and the destructive disconnect
+action are separate, and disconnecting asks for confirmation. In Devices,
+Add device sits in the Signed in header when remote sign-in is available.
+Other devices have a sign-out icon; Sign out all devices includes this browser
+and asks for confirmation.
 Settings › General deletes every settled conversation, after asking. Ctrl
 replaces ⌘ off Apple platforms. Shortcuts pause while a dialog is open.
 
