@@ -131,8 +131,9 @@ export function createCommands(options: {
       () => state.panel.show({ kind: "reviews" }),
       () => conversation()?.review() === null,
     ),
-    command("files", "Files and changes", null, () =>
-      state.panel.show({ kind: "files" }),
+    command("files", "Files", null, () => state.panel.show({ kind: "files" })),
+    command("changes", "Changes", null, () =>
+      state.panel.show({ kind: "changes" }),
     ),
     command("add-project", "Add project", "mod+shift+n", () =>
       state.dialogs.openAddProject({ instant: true }),

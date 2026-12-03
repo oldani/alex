@@ -1,13 +1,8 @@
 import { CircleDashed, X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Match, Show, Switch, useContext } from "solid-js";
-import { Badge } from "@/components/ui/badge";
+import { createMemo, Match, Switch, useContext } from "solid-js";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from "@/components/ui/segmented-control";
 import { createViewStack, ViewStack } from "@/components/ui/view-stack";
 import { AppStateContext } from "@/state/app-state";
 import type { Folder, PanelView } from "@/state/folder";
@@ -89,30 +84,16 @@ export function FolderPanels(props: {
   );
 }
 
-/** Files | Changes, which switches between the two panels, and Close. */
-function PanelHeader(props: { kind: FolderKind; changes?: number }) {
+function PanelHeader(props: { kind: FolderKind }) {
   const state = useContext(AppStateContext);
+  const title = () => (props.kind === "files" ? "Files" : "Changes");
   return (
     <div class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-3">
-      <SegmentedControl
-        aria-label="Files and changes"
-        value={props.kind}
-        onValueChange={(value) => {
-          if (value) state.panel.show({ kind: value as FolderKind });
-        }}
-      >
-        <SegmentedControlItem value="files">Files</SegmentedControlItem>
-        <SegmentedControlItem value="changes" class="flex items-center gap-1.5">
-          Changes
-          <Show when={props.changes}>
-            <Badge tone="attention">{props.changes}</Badge>
-          </Show>
-        </SegmentedControlItem>
-      </SegmentedControl>
-      <span class="flex-1" />
+      <h2 class="flex-1 text-sm font-medium">{title()}</h2>
       <IconButton
-        label="Close files and changes"
+        label={`Close ${title()}`}
         size="sm"
+        data-folder-close=""
         onClick={() => state.panel.close()}
       >
         <X />
@@ -154,24 +135,22 @@ function FolderView(props: {
         get: () => state.panel.views(kind, props.folderKey),
         set: (views) => state.panel.setViews(kind, props.folderKey, views),
       },
-      // A view this page didn't open from the list (a reload, a comment opened from the composer) goes back to the
-      // switch between the panels.
-      opener: () => "[data-checked]",
+      // Views restored from history or opened from the composer don't have a list opener.
+      opener: () => "[data-folder-close]",
     });
   const files = stackOf("files");
   const changes = stackOf("changes");
-  const count = () => props.folder.files.changes()?.length ?? 0;
   return (
     <Switch>
       <Match when={props.kind === "files"}>
         <FolderPanel panel={panel(files)}>
-          <PanelHeader kind="files" changes={count()} />
+          <PanelHeader kind="files" />
           <FilesList />
         </FolderPanel>
       </Match>
       <Match when={props.kind === "changes"}>
         <FolderPanel panel={panel(changes)}>
-          <PanelHeader kind="changes" changes={count()} />
+          <PanelHeader kind="changes" />
           <ChangesList />
         </FolderPanel>
       </Match>

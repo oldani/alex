@@ -1,4 +1,4 @@
-import { Files, GitCompare, Menu, PanelLeft } from "@lucide/solid";
+import { FolderTree, GitCompare, Menu, PanelLeft } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { children, Show, useContext } from "solid-js";
 import { ConversationToggles } from "@/components/conversation/conversation-header";
@@ -57,7 +57,7 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
           <ConversationToggles />
         </ConversationScope>
         <ToggleIconButton id="toggle-panel" value="files" label="Files">
-          <Files />
+          <FolderTree />
         </ToggleIconButton>
         <span class="relative inline-flex">
           <ToggleIconButton id="toggle-changes" value="changes" label="Changes">
