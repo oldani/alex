@@ -96,6 +96,7 @@ export function NewConversation() {
           error={draft.sendError()}
           models={draft.models}
           completions={completions}
+          voice={state.voice}
           sendableBlank={carried().length > 0}
           above={
             <CommentTray

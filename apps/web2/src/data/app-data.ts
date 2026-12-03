@@ -13,6 +13,7 @@ import { chordReviews, type ReviewsData } from "./reviews";
 import { chordSearch, type SearchData } from "./search";
 import { chordSettings, type SettingsData } from "./settings";
 import { chordStarts, type StartsData } from "./start";
+import { chordVoice, type VoiceData } from "./voice";
 import { chordWorktrees, type WorktreesData } from "./worktrees";
 
 /** Everything components read from the server, over the page's one Chord connection. */
@@ -32,6 +33,7 @@ export type AppData = {
   worktrees: WorktreesData;
   devices: DevicesData;
   mcp: McpData;
+  voice: VoiceData;
 };
 
 export const AppDataContext = createContext<AppData>();
@@ -55,5 +57,6 @@ export function createChordData(): AppData {
     worktrees: chordWorktrees(chord),
     devices: chordDevices(chord),
     mcp: chordMcp(chord),
+    voice: chordVoice(chord),
   };
 }

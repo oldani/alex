@@ -25,6 +25,8 @@ export default defineConfig(({ mode }) => {
   };
   const proxy: Record<string, ProxyOptions> = {
     "/chord": { ...forward, ws: true },
+    // Hands-free audio, both ways.
+    "/voice": { ...forward, ws: true },
     "/owner": forward,
     "/signin": forward,
     // HTML artifacts: the backend serves each version sandboxed, under its own CSP.

@@ -329,7 +329,8 @@ sending, and other speech neither sends nor interrupts Alex's spoken answer.
 A tap on Talk skips the name for one turn, and a tap while Alex speaks stops
 it. With push to talk, the page sends the microphone only while the owner
 holds Talk and sends silence otherwise, so the helper's voice detection still
-ends each utterance.
+ends each utterance. web2 has the same dock and button; its hands-free sends, like web's,
+don't carry review comments.
 
 ## Tests run real processes
 

@@ -129,12 +129,13 @@ export function createNewConversationDraft(options: {
    */
   async function submission(
     text: string,
+    carry: boolean,
   ): Promise<{ ok: true; sent: Submission } | { ok: false; message: string }> {
     const p = project() ?? null;
     const model = models.model();
     const thinking = models.thinking();
     if (!model || !thinking) return { ok: false, message: "Choose a model." };
-    const comments = p ? options.previews.of(p.id).comments() : [];
+    const comments = p && carry ? options.previews.of(p.id).comments() : [];
     const worktree = worktreeMode()
       ? { base: base(), branch: branch() }
       : undefined;
@@ -192,6 +193,8 @@ export function createNewConversationDraft(options: {
 
   return {
     models,
+    /** The ID the conversation this draft starts will have. */
+    nextId: () => draft.nextId,
     text: () => draft.text,
     setText(text: string) {
       setDraft((d) => {
@@ -217,10 +220,13 @@ export function createNewConversationDraft(options: {
       starts().find((sent) => sent.input.id === id),
     /**
      * Sends `text` as a new conversation and opens it at once. A submission that doesn't start comes back to the
-     * composer on `/`, if the owner is still on its page.
+     * composer on `/`, if the owner is still on its page. Hands-free sends leave the preview's comments out.
      */
-    async submit(text: string) {
-      const prepared = await submission(text);
+    async submit(
+      text: string,
+      carry: { comments: boolean } = { comments: true },
+    ) {
+      const prepared = await submission(text, carry.comments);
       if (!prepared.ok) {
         setDraft((d) => {
           d.sendError = prepared.message;

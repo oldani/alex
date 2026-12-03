@@ -1,10 +1,11 @@
-import { ArrowUp } from "@lucide/solid";
+import { ArrowUp, AudioLines } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createSignal, onSettled, Show } from "solid-js";
 import { IconButton } from "@/components/ui/icon-button";
 import { createPopoverController } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import type { GitBranchControl } from "@/state/git-branch-control";
+import type { HandsFree } from "@/state/voice/hands-free";
 import type { ModelChoice } from "@/state/model-choice";
 import {
   textFieldAdapter,
@@ -13,6 +14,7 @@ import {
 import type { Completions, SlashItem } from "@/state/completions";
 import { BranchPicker } from "./branch-picker";
 import { CompletionMenu } from "./completion-menu";
+import { HandsFreeDock } from "./hands-free-dock";
 import { ModelPicker } from "./model-picker";
 
 export type ComposerProps = {
@@ -57,6 +59,8 @@ export type ComposerProps = {
   /** Classes for the box and the row under it, such as first-load motion. */
   boxClass?: JSX.ClassValue;
   footerClass?: JSX.ClassValue;
+  /** Hands-free: a button in the box's footer, and a dock that replaces the box while it's on. */
+  voice?: HandsFree | undefined;
 };
 
 /** What the page can do to its composer from elsewhere, like a shortcut. */
@@ -129,11 +133,38 @@ export function Composer(props: ComposerProps) {
     window.addEventListener("keydown", newline, true);
     return () => window.removeEventListener("keydown", newline, true);
   });
+  const voicePhase = () => props.voice?.phase();
   return (
     <div class={["flex flex-col", props.class]}>
-      {props.above}
+      <Show when={!voicePhase()}>{props.above}</Show>
+      <Show when={props.voice}>
+        {(voice) => (
+          <Show when={voice().phase()}>
+            {(phase) => (
+              <HandsFreeDock
+                phase={phase()}
+                mode={voice().mode()}
+                talking={voice().talking()}
+                level={voice().level()}
+                unsent={voice().unsent()}
+                setMode={(mode) => voice().setMode(mode)}
+                talk={(on) => voice().talk(on)}
+                cancel={() => voice().cancel()}
+                stopSpeaking={() => voice().stopSpeaking()}
+                retry={() => voice().retry()}
+                typeInstead={() => {
+                  voice().off();
+                  requestAnimationFrame(() => textarea?.focus());
+                }}
+              />
+            )}
+          </Show>
+        )}
+      </Show>
+      {/* Hidden, not unmounted, while the dock replaces it: the draft and the menu's anchor stay. */}
       <div
         ref={(element) => (box = element)}
+        hidden={!!voicePhase()}
         data-composer-box=""
         class={[
           "flex flex-col rounded-4xl border border-input bg-card text-card-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
@@ -194,6 +225,19 @@ export function Composer(props: ComposerProps) {
             returnFocus={() => textarea}
             class="min-w-0 shrink!"
           />
+          <Show when={props.voice}>
+            {(voice) => (
+              <IconButton
+                label="Hands-free"
+                side="top"
+                aria-pressed={voice().on() ? "true" : "false"}
+                onClick={() => voice().toggle()}
+                class={["rounded-xl", { "bg-accent": voice().on() }]}
+              >
+                <AudioLines />
+              </IconButton>
+            )}
+          </Show>
           <IconButton
             label={props.running ? "Steer" : "Send"}
             hint={props.disabledReason || undefined}

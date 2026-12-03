@@ -22,8 +22,8 @@ from the repository root.
 `apps/web2` (`@alex/web2`) is an npm workspace, but `build`, `typecheck`, and
 `test` leave it out, so a web2 problem never blocks an update or
 `apply_changes`. Alex doesn't serve it: run it with `npm run web2 -- dev` and
-check it with `npm run web2:check`. It proxies `/chord`, `/owner` and
-`/signin` to `ALEX_BACKEND_URL` (default `http://127.0.0.1:3000`); see
+check it with `npm run web2:check`. It proxies `/chord`, `/voice`, `/owner`
+and `/signin` to `ALEX_BACKEND_URL` (default `http://127.0.0.1:3000`); see
 `apps/web2/README.md`. The root configs cover its source and apply
 Solid's v2 lint rules to it. Oxlint checks backend plugin import
 boundaries and the React app's hooks and JSX accessibility. Oxfmt formats

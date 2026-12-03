@@ -244,6 +244,7 @@ function ConversationPage() {
                 </>
               }
               completions={conversation.completions}
+              voice={state.voice}
               ref={(api) => state.composer.register(api)}
             />
           </div>

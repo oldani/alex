@@ -35,7 +35,7 @@ proxies the backend's endpoints, so the browser sees one origin:
    `/owner#…` on web2's origin and the proxy forwards it. The owner cookie is
    scoped to the host, so it works on web2's port too.
 
-The proxy sends `/chord` (a WebSocket), `/owner`, `/signin` and
+The proxy sends `/chord` and `/voice` (WebSockets), `/owner`, `/signin` and
 `/artifact-frame` to the backend. It rewrites `Origin` to the backend's own, on requests and on
 socket upgrades, because the backend refuses requests from other origins,
 and it adds no `X-Forwarded-*` headers, which the backend refuses on

@@ -16,6 +16,7 @@ import { followHistory } from "./panel-history";
 import { createRightPanel } from "./right-panel";
 import { createSidebarGroups } from "./sidebar";
 import { createUiMemory } from "./ui-memory";
+import { createHandsFree, type VoicePlace } from "./voice/hands-free";
 
 /**
  * The page's screen state, put together from its modules. Each module owns its own store and changes only through
@@ -65,6 +66,64 @@ export function createAppState(
       createConversationState({ data, memory, toaster, id }),
     );
   });
+  /** Where hands-free runs: the draft on `/`, or the routed conversation while it starts and once it opens. */
+  const voicePlace = createMemo((): VoicePlace | undefined => {
+    const id = conversationId();
+    if (id === undefined)
+      return route.at() === "/"
+        ? {
+            key: draft.nextId(),
+            conversation: undefined,
+            working: () => false,
+            answer: () => undefined,
+            failed: () => false,
+            disabledReason: draft.disabledReason,
+            send: (text) => void draft.submit(text, { comments: false }),
+            stop: () => {},
+          }
+        : undefined;
+    if (draft.starting(id))
+      return {
+        key: id,
+        conversation: undefined,
+        working: () => true,
+        answer: () => undefined,
+        failed: () => false,
+        disabledReason: () => "Starting the conversation…",
+        send: () => {},
+        stop: () => {},
+      };
+    const status = conversation()?.chat.status();
+    if (
+      !conversation() ||
+      conversation()?.row() === null ||
+      status === "ended" ||
+      (status === "failed" && !conversation()?.chat.meta())
+    )
+      return undefined;
+    return {
+      key: id,
+      conversation: id,
+      working: () => conversation()?.working() ?? false,
+      answer: () => {
+        const last = conversation()
+          ?.items()
+          .findLast((item) => item.kind === "text" && item.answer);
+        return last?.kind === "text"
+          ? { key: last.key, text: last.text }
+          : undefined;
+      },
+      failed: () => !!conversation()?.chat.view()?.docs["pi.live"]?.runFailure,
+      disabledReason: () => conversation()?.disabledReason() ?? "",
+      send: (text) => conversation()?.send(text, "steer"),
+      stop: () => void conversation()?.stop(),
+    };
+  });
+  const voice = createHandsFree({
+    place: voicePlace,
+    starting: (key) => !!draft.starting(key),
+    usePrompt: data.voice.usePrompt,
+  });
   const ui = createUiMemory();
   const panel = createRightPanel({
     layout,
@@ -85,6 +144,8 @@ export function createAppState(
     /** The selected project's checkout, unwatched, with its reads. */
     folder: choice.folder,
     draft,
+    /** Hands-free: one microphone session, for the draft or the routed conversation. */
+    voice,
     route: { conversationId, starting },
     conversation,
     layout,
