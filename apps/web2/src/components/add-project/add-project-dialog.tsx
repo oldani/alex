@@ -177,30 +177,32 @@ function Browser(props: { onAdded: () => void }) {
         >
           <ArrowLeft />
         </IconButton>
-        <span class="max-w-1/2 min-w-0 shrink truncate-start ps-1 font-mono text-sm text-subtle-foreground">
-          <bdi>{folder().display === "/" ? "/" : `${folder().display}/`}</bdi>
-        </span>
-        <CommandInput
-          aria-label={`Find a folder in ${folder().display}`}
-          autocomplete="off"
-          spellcheck={false}
-          autocapitalize="off"
-          class="h-8 min-w-0 flex-1 ps-0 font-mono"
-          onKeyDown={(event: KeyboardEvent) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              void add(true);
-            } else if (event.key === "Tab" && !event.shiftKey) {
-              const name = command.getValue();
-              if (!name) return;
-              event.preventDefault();
-              enter(name);
-            } else if (event.key === "Backspace" && !filter()) {
-              event.preventDefault();
-              up();
-            }
-          }}
-        />
+        <div class="flex min-w-0 flex-1 items-center ps-1">
+          <span class="max-w-1/2 min-w-0 shrink truncate-start font-mono text-base text-subtle-foreground md:text-sm">
+            <bdi>{folder().display === "/" ? "/" : `${folder().display}/`}</bdi>
+          </span>
+          <CommandInput
+            aria-label={`Find a folder in ${folder().display}`}
+            autocomplete="off"
+            spellcheck={false}
+            autocapitalize="off"
+            class="h-8 min-w-0 flex-1 ps-0 font-mono"
+            onKeyDown={(event: KeyboardEvent) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                void add(true);
+              } else if (event.key === "Tab" && !event.shiftKey) {
+                const name = command.getValue();
+                if (!name) return;
+                event.preventDefault();
+                enter(name);
+              } else if (event.key === "Backspace" && !filter()) {
+                event.preventDefault();
+                up();
+              }
+            }}
+          />
+        </div>
         <Button
           variant="primary"
           size="sm"

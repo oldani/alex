@@ -70,7 +70,8 @@ Rules that are easy to break:
   started. Its refreshes reach the unwatched reference through the same
   server-side folder.
 - On the new-conversation screen, press the underlined project name in the
-  heading to change projects.
+  heading to change projects. In Add project, the folder name you type starts
+  right after the current path’s trailing slash.
 - A new conversation's submission (its text, project, worktree and IDs) stays
   apart from the editable draft. A refused one comes back ahead of anything
   typed since; one that got no answer keeps its IDs, so sending it again
