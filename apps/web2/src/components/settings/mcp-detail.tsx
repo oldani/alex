@@ -62,7 +62,7 @@ export function McpServerDetail(props: { name: string }) {
     );
   return (
     <ViewPage title={props.name} mono>
-      <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-6 pb-6">
+      <div class="settings-scroll">
         <Show
           when={server()}
           fallback={
@@ -127,7 +127,7 @@ export function McpServerDetail(props: { name: string }) {
                     </Show>
                     <Show when={signIn()}>
                       {(flow) => (
-                        <div class="flex flex-col gap-2 border-t border-border py-3 text-sm">
+                        <div class="flex flex-col gap-2 border-t border-border px-4 py-3 text-sm">
                           <Show
                             when={flow().status === "waiting"}
                             fallback={
@@ -186,7 +186,7 @@ export function McpServerDetail(props: { name: string }) {
                   <SettingGroup title="Tools">
                     <For each={listed()?.tools ?? []} keyed={(t) => t.name}>
                       {(tool) => (
-                        <div class="flex flex-col gap-0.5 border-t border-border py-2.5 text-sm first:border-t-0">
+                        <div class="flex flex-col gap-0.5 border-t border-border px-4 py-2.5 text-sm first:border-t-0">
                           <span class="font-mono text-xs">{tool().name}</span>
                           <Show when={tool().description}>
                             <span class="line-clamp-3 text-xs text-subtle-foreground">

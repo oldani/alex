@@ -24,7 +24,7 @@ import type { DeviceInfo } from "@/data/devices";
 import { errorText } from "@/lib/errors";
 import { age } from "@/lib/time";
 import { AppStateContext } from "@/state/app-state";
-import { ErrorLine, SettingGroup, SettingRow } from "./row";
+import { ErrorLine, SettingGroup, SettingRow, settingLink } from "./row";
 import { SettingsStackContext } from "./settings-view";
 
 export function DevicesSettings() {
@@ -45,7 +45,7 @@ export function DevicesSettings() {
         <ul class="flex flex-col">
           <For each={devices.devices() ?? []} keyed={(device) => device.id}>
             {(device) => (
-              <li class="flex items-center gap-2 border-t border-border first:border-t-0">
+              <li class="flex items-center gap-1 border-t border-border pe-2 first:border-t-0">
                 <UnstyledButton
                   data-device={device().id}
                   onClick={() =>
@@ -54,7 +54,7 @@ export function DevicesSettings() {
                       `[data-device="${device().id}"]`,
                     )
                   }
-                  class="flex min-w-0 flex-1 cursor-default items-center gap-3 rounded-xl py-3 text-start text-sm outline-none transition-hover hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30"
+                  class={[settingLink, "flex-1 pe-2"]}
                 >
                   <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span class="truncate">{device().label}</span>
@@ -65,6 +65,7 @@ export function DevicesSettings() {
                   <ChevronRight size={12} class="text-muted-foreground" />
                 </UnstyledButton>
                 <Button
+                  aria-label={`Sign out ${device().label}`}
                   size="sm"
                   variant="ghost"
                   onClick={() =>
@@ -73,7 +74,7 @@ export function DevicesSettings() {
                       .catch((failure: unknown) => setError(errorText(failure)))
                   }
                 >
-                  {`Sign out ${device().label}`}
+                  Sign out
                 </Button>
               </li>
             )}
@@ -159,7 +160,7 @@ export function DeviceDetail(props: { id: string }) {
   });
   return (
     <ViewPage title={device()?.label ?? "Device"} mono={false}>
-      <div class="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain px-6 py-4">
+      <div class="settings-scroll pt-4">
         <Show when={device()}>
           {(d) => (
             <>

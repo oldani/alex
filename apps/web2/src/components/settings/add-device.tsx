@@ -51,7 +51,7 @@ export function AddDevice() {
   });
   return (
     <ViewPage title="Add a device" mono={false}>
-      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain px-6 py-4 text-sm">
+      <div class="settings-scroll flex flex-col gap-3 pt-4">
         <Show
           when={link()}
           fallback={<p class="text-muted-foreground">Creating a link…</p>}

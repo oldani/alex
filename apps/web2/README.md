@@ -235,6 +235,10 @@ The palette also searches the server: conversations by title and project
 text. A message opens its conversation at the hit: on its branch, with the
 history around it loaded if it was far back, scrolled to it and briefly
 highlighted. The palette also starts a new conversation in a project.
+Settings opens beside a section sidebar on desktop and starts at the section
+list on phones. A shortcut from another view can open a specific section
+directly. Back or Escape steps out of detail pages first, then returns to the
+section list on phones; the close button always closes Settings.
 Settings › General deletes every settled conversation, after asking. Ctrl
 replaces ⌘ off Apple platforms. Shortcuts pause while a dialog is open.
 

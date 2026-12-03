@@ -16,8 +16,8 @@ export function createDialogs(options: { closeDrawers: () => void }) {
     dialog: Dialog | null;
     /** Opened from the keyboard: it doesn't animate. */
     instant: boolean;
-    section: SettingsSection;
-  }>({ dialog: null, instant: false, section: "general" });
+    section: SettingsSection | null;
+  }>({ dialog: null, instant: false, section: null });
   const show = (dialog: Dialog, opened: OpenOptions) => {
     setOpen((o) => {
       o.dialog = dialog;
@@ -29,12 +29,12 @@ export function createDialogs(options: { closeDrawers: () => void }) {
     current: () => open.dialog,
     instant: () => open.instant,
     section: () => open.section,
-    showSection: (section: SettingsSection) =>
+    showSection: (section: SettingsSection | null) =>
       setOpen((o) => {
         o.section = section;
       }),
     openSettings(
-      section: SettingsSection = "general",
+      section: SettingsSection | null = null,
       opened: OpenOptions = {},
     ) {
       setOpen((o) => {

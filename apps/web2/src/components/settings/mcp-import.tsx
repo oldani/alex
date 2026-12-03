@@ -27,7 +27,7 @@ export function McpImport() {
   return (
     <ViewPage title="Paste JSON" mono={false}>
       <form
-        class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain px-6 py-4 text-sm"
+        class="settings-scroll flex flex-col gap-3 pt-4"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();

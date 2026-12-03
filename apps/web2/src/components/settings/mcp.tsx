@@ -6,7 +6,7 @@ import { StatusDot, type DotTone } from "@/components/ui/status-dot";
 import { Switch } from "@/components/ui/switch";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
-import { ErrorLine, SettingGroup } from "./row";
+import { ErrorLine, SettingGroup, settingLink } from "./row";
 import { SettingsStackContext } from "./settings-view";
 
 /** How a server is doing, from its instances: a short label, and whether it needs the owner. */
@@ -85,7 +85,7 @@ export function McpSettings() {
                     const status = () =>
                       serverStatus(server(), mcp.instances() ?? []);
                     return (
-                      <li class="flex items-center gap-2 border-t border-border first:border-t-0">
+                      <li class="flex items-center gap-2 border-t border-border pe-4 first:border-t-0">
                         <UnstyledButton
                           data-mcp-server={server().name}
                           onClick={() =>
@@ -94,7 +94,7 @@ export function McpSettings() {
                               `[data-mcp-server="${server().name}"]`,
                             )
                           }
-                          class="flex min-w-0 flex-1 cursor-default items-center gap-3 rounded-xl py-3 text-start text-sm outline-none transition-hover hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30"
+                          class={[settingLink, "flex-1 pe-2"]}
                         >
                           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span class="truncate font-mono">

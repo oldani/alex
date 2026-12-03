@@ -70,7 +70,7 @@ export function ProviderDetail(props: { id: string }) {
   };
   return (
     <ViewPage title={provider()?.name ?? props.id} mono={false}>
-      <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-6 pb-6">
+      <div class="settings-scroll">
         <Show when={provider()}>
           {(p) => (
             <>
@@ -81,7 +81,7 @@ export function ProviderDetail(props: { id: string }) {
               <SettingGroup title="Connect">
                 <Show when={p().methods.some((m) => m.type === "api_key")}>
                   <form
-                    class="flex items-end gap-2 border-t border-border py-3 first:border-t-0"
+                    class="flex items-end gap-2 border-t border-border px-4 py-3 first:border-t-0"
                     onSubmit={(event) => {
                       event.preventDefault();
                       const value = key().trim();

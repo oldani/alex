@@ -4,7 +4,7 @@ import { For, Show, useContext } from "solid-js";
 import { UnstyledButton } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 import { AppStateContext } from "@/state/app-state";
-import { SettingGroup } from "./row";
+import { SettingGroup, settingLink } from "./row";
 import { SettingsStackContext } from "./settings-view";
 
 export const providerState = (provider: ProviderStatus) =>
@@ -38,12 +38,12 @@ export function ProvidersSettings() {
                         `[data-provider="${provider().id}"]`,
                       )
                     }
-                    class="flex w-full cursor-default items-center gap-3 rounded-xl py-3 text-start text-sm outline-none transition-hover hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/30"
+                    class={[settingLink, "w-full"]}
                   >
                     <span class="min-w-0 flex-1 truncate">
                       {provider().name}
                     </span>
-                    <span class="flex items-center gap-1.5 text-xs text-subtle-foreground">
+                    <span class="flex max-w-1/2 items-center gap-1.5 text-xs wrap-anywhere text-subtle-foreground">
                       <Show when={provider().stored && !provider().error}>
                         <StatusDot tone="connected" />
                       </Show>
@@ -51,7 +51,11 @@ export function ProvidersSettings() {
                         {providerState(provider())}
                       </span>
                     </span>
-                    <ChevronRight size={12} class="text-muted-foreground" />
+                    <ChevronRight
+                      size={16}
+                      class="shrink-0 text-muted-foreground rtl:rotate-180"
+                      aria-hidden="true"
+                    />
                   </UnstyledButton>
                 </li>
               )}

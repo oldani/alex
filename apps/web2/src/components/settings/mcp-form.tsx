@@ -79,7 +79,7 @@ export function McpServerForm(props: { name: string | null }) {
   return (
     <ViewPage title={editing ?? "Add server"} mono={editing !== null}>
       <form
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto overscroll-contain px-6 py-4 text-sm"
+        class="settings-scroll flex flex-col gap-4 pt-4"
         onSubmit={(event) => {
           event.preventDefault();
           void save();

@@ -884,8 +884,11 @@ provider, each with its thinking level as text and a bar meter, and a footer
 of key hints (↑↓ Model · ←→ Thinking · ↵ Use both). Add project is a dialog
 that browses folders: a back button, the folder as a `mono` breadcrumb starting at `~/` with a filter field after it, an
 Add `⌘↵` button, a Directories list with Git badges, and a key hint footer.
-Settings is a dialog with section navigation on the left (full screen on
-phones).
+Settings has a `sidebar` navigation column and a scrollable `background`
+page separated by a hairline. Groups use `card` and `rounded-2xl`, with
+hairlines between rows. On phones the dialog fills the viewport, shows a
+list of sections with icons and short descriptions, and opens one page at a
+time. Back returns one level; Close dismisses the dialog.
 
 ### Changes panel
 

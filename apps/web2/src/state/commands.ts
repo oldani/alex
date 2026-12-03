@@ -139,7 +139,7 @@ export function createCommands(options: {
       state.dialogs.openAddProject({ instant: true }),
     ),
     command("settings", "Settings", "mod+,", () =>
-      state.dialogs.openSettings("general", { instant: true }),
+      state.dialogs.openSettings(null, { instant: true }),
     ),
     ...Array.from({ length: 9 }, (_, index) =>
       command(

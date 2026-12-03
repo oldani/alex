@@ -48,7 +48,7 @@ export function SignIn(props: { provider: string; login: string }) {
   };
   return (
     <ViewPage title={`Sign in to ${name()}`} mono={false}>
-      <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto overscroll-contain px-6 py-4 text-sm">
+      <div class="settings-scroll flex flex-col gap-3 pt-4">
         <Show
           when={login.value()}
           fallback={<p class="text-muted-foreground">Waiting for sign-in…</p>}

@@ -50,7 +50,7 @@ export function ProjectsSettings() {
       <ul class="flex flex-col">
         <For each={projects} keyed={(project) => project.id}>
           {(project) => (
-            <li class="flex items-center gap-3 border-t border-border py-2.5 first:border-t-0">
+            <li class="flex items-center gap-3 border-t border-border px-4 py-2.5 first:border-t-0">
               <div class="flex min-w-0 flex-1 flex-col gap-1">
                 <ProjectName
                   name={project().name}
@@ -73,7 +73,7 @@ export function ProjectsSettings() {
           )}
         </For>
       </ul>
-      <div class="pt-3">
+      <div class="px-4 pt-2 pb-3">
         <Button size="sm" onClick={() => state.dialogs.openAddProject()}>
           Add project
         </Button>
