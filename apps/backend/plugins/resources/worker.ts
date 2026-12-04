@@ -5,8 +5,8 @@ import {
   InputExpansions,
   harnessOf,
   workerOf,
-  createFileSearch,
 } from "@alex/app/v1/worker";
+import { createFileSearch } from "@alex/app/v1/node";
 import { createResourceLoader } from "./loader.ts";
 import { createAlexCore } from "./prompt.ts";
 import { WorkerResources, ConversationResources } from "./contract.ts";

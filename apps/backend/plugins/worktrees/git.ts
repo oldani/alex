@@ -1,3 +1,4 @@
+import { realpath, stat } from "node:fs/promises";
 import { domainError, type ErrorCode } from "@alex/app/v1";
 import {
   commitId,
@@ -5,8 +6,6 @@ import {
   gitRoot,
   gitStatus,
   gitText,
-  realpath,
-  stat,
 } from "@alex/app/v1/node";
 
 /** Runs git in `cwd`: its stdout, or `null` when it exits nonzero. */

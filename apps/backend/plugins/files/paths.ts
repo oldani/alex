@@ -1,14 +1,6 @@
+import { realpath, stat, readFile } from "node:fs/promises";
+import { isAbsolute, join, dirname, relative, sep } from "node:path";
 import { invalid, forbidden } from "@alex/app/v1";
-import {
-  isAbsolute,
-  join,
-  dirname,
-  relative,
-  sep,
-  realpath,
-  stat,
-  readFile,
-} from "@alex/app/v1/node";
 import type { Side } from "./contract.ts";
 
 /** Rejects paths that aren't plain relative paths, or that reach into `.git`. */

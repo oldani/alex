@@ -1,9 +1,9 @@
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { listFiles, type Listing } from "@alex/app/v1/node";
-import type { FileSearchResult, FileSuggestion } from "./contract.ts";
-import type { ExecutionEnv } from "@alex/app/v1/node";
+import type { FileSearchResult, FileSuggestion } from "#src/app/v1/projects.ts";
+import type { ExecutionEnv } from "#src/harness/execution-env.ts";
+import { listFiles, type Listing } from "./list-files.ts";
 
 const TTL_MS = 10_000;
 /** Listings kept at once, newest used last. */

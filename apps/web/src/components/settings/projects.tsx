@@ -1,5 +1,5 @@
 import { Trash2 } from "@lucide/solid";
-import type { Project } from "@plugins/projects/contract";
+import type { Project } from "@alex/app/v1";
 import {
   action,
   createOptimisticStore,

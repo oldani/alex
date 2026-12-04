@@ -58,10 +58,16 @@ factory returns every member, with `notGranted` for the ones its principal never
 gets, and callers narrow references with `granted` or `expectGranted`. An
 owner-only contract has no ticks: its factory checks the principal.
 
-Chord builds the facets with esbuild. Plugins use `@alex/app/v1` and declared
-host packages instead of importing each other's code. Code that several
-plugins need, such as the Git helpers, lives in `@alex/app/v1/node`. Changing
-it restarts the server instead of reloading a plugin. Workers read
+Chord builds the facets with esbuild. A plugin imports `@alex/app/v1`, its
+declared host packages, its own files, and another plugin's `contract.ts`,
+nothing else of another plugin; a lint rule in `oxlint.config.mts` enforces
+it. Host wiring (`src/server.ts`, `src/hosts/updates.ts`) may import a
+plugin's contract; no other code in `src/` imports a plugin. The web app
+imports contracts, plus two pure modules: `reviews/prompt` and
+`artifacts/frame`. Code that several plugins need, such as the Git helpers,
+file search, and the `ProjectData` contract, lives in `@alex/app/v1`.
+Node built-ins come from `node:*` directly. Changing `@alex/app/v1` restarts
+the server instead of reloading a plugin. Workers read
 `HarnessConfig` and `Extensions` at each use, so a new turn can use updated
 settings without a restart.
 

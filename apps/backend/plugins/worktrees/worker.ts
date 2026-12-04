@@ -1,3 +1,4 @@
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   defineExtension,
   section,
@@ -12,16 +13,7 @@ import {
   type Reference,
   type With,
 } from "@alex/app/v1";
-import {
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-  withoutAbortSignal,
-  type Context,
-} from "@alex/app/v1/node";
+import { withoutAbortSignal, type Context } from "@alex/app/v1/node";
 import { Extensions, InputGates, WorkerProcess } from "@alex/app/v1/worker";
 import { Worktrees, WORKTREES_WORKER } from "./contract.ts";
 

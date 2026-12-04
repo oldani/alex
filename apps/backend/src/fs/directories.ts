@@ -1,10 +1,7 @@
 import { opendir, realpath, stat, lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import type {
-  DirectoryEntry,
-  DirectoryListing,
-} from "#plugins/projects/contract.ts";
+import type { DirectoryEntry, DirectoryListing } from "#src/app/v1/projects.ts";
 import { domainError } from "#src/app/v1/index.ts";
 
 // Host-only filesystem access: canonicalization and following directory symlinks

@@ -1,4 +1,4 @@
-import type { FileSuggestion } from "@plugins/projects/contract";
+import type { FileSuggestion } from "@alex/app/v1";
 import { Projects } from "@plugins/projects/contract";
 import {
   ConversationResources,

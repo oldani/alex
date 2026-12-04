@@ -1,4 +1,4 @@
-import type { FileSuggestion } from "@plugins/projects/contract";
+import type { FileSuggestion } from "@alex/app/v1";
 import type { ResourceSummary } from "@plugins/resources/contract";
 import { createSignal } from "solid-js";
 import type { AppData } from "@/data/app-data";

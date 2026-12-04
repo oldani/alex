@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import {
   defineFacet,
   requireOwner,
@@ -14,7 +15,7 @@ import {
   keyedRegistry,
   serveKeyed,
 } from "@alex/app/v1";
-import { join, BACKGROUND_CONTEXT } from "@alex/app/v1/node";
+import { BACKGROUND_CONTEXT } from "@alex/app/v1/node";
 import { ServerInfo } from "@alex/app/v1/server";
 import {
   Providers,

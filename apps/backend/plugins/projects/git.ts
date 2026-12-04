@@ -1,6 +1,7 @@
+import { realpath } from "node:fs/promises";
 import { domainError, PluginError } from "@alex/app/v1";
-import { gitRoot, gitText, realpath } from "@alex/app/v1/node";
-import type { ProjectBranches } from "./contract.ts";
+import { gitRoot, gitText } from "@alex/app/v1/node";
+import type { ProjectBranches } from "@alex/app/v1";
 
 const HEADS = "refs/heads/";
 const REMOTES = "refs/remotes/";

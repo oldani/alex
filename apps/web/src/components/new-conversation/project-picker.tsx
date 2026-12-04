@@ -1,5 +1,5 @@
 import { Check } from "@lucide/solid";
-import type { Project } from "@plugins/projects/contract";
+import type { Project } from "@alex/app/v1";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import {

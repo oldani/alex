@@ -19,8 +19,11 @@ tested commits.
 - Put new behavior in a plugin under `apps/backend/plugins/<feature>/`, or in
   the `chat` plugin. Change `apps/backend/src/` only for host wiring, harness
   registries, or helpers that several plugins share through `@alex/app/v1`.
-- Plugins import only `@alex/app/v1`, their declared host packages, and their own
-  files. Import shared schemas from `@alex/app/v1`, not another plugin's contract.
+- A plugin imports `@alex/app/v1`, its declared host packages, its own files,
+  and another plugin's `contract.ts`, nothing else of another plugin. Lint
+  enforces it. Host wiring in `apps/backend/src/` may import a plugin's
+  contract; nothing else in `src/` imports plugin code. The web app imports
+  contracts, plus the pure modules `reviews/prompt` and `artifacts/frame`.
 - Don't add compatibility layers to code. Migrate callers and delete old APIs
   in the same change.
 - Stored data always migrates. See [Stored data](#stored-data).

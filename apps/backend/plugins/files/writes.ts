@@ -1,5 +1,6 @@
+import { rm, stat } from "node:fs/promises";
 import { invalid } from "@alex/app/v1";
-import { commitId, rm, stat } from "@alex/app/v1/node";
+import { commitId } from "@alex/app/v1/node";
 import * as git from "./git/write.ts";
 import { checkedPath } from "./paths.ts";
 import type { WatchedFolder } from "./watch-folder.ts";

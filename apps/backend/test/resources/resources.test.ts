@@ -3,7 +3,7 @@ import test from "node:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { defineFacet, constant } from "@alex/app/v1";
-import { ProjectData } from "#plugins/projects/contract.ts";
+import { ProjectData } from "#src/app/v1/server.ts";
 import { Resources } from "#plugins/resources/contract.ts";
 import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
 test("resources plugin lists current global resources and refuses a missing project", async (t) => {

@@ -45,6 +45,16 @@ export {
   type NewWorktree,
 } from "./input.ts";
 export {
+  projectList,
+  projectMethods,
+  type Project,
+  type ProjectBranches,
+  type DirectoryEntry,
+  type DirectoryListing,
+  type FileSuggestion,
+  type FileSearchResult,
+} from "./projects.ts";
+export {
   remote,
   local,
   method,

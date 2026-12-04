@@ -1,14 +1,4 @@
 export {
-  join,
-  basename,
-  dirname,
-  relative,
-  isAbsolute,
-  sep,
-  resolve,
-} from "node:path";
-export { randomUUID } from "node:crypto";
-export {
   runGit,
   gitText,
   gitChecked,
@@ -21,6 +11,7 @@ export {
   type StatusPart,
 } from "./node/git.ts";
 export { listFiles, type Listing } from "#src/fs/list-files.ts";
+export { createFileSearch } from "#src/fs/file-search.ts";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
 export { conversationDirectory } from "#src/hosts/store.ts";
@@ -29,17 +20,6 @@ export {
   withAbortSignal,
   type Context,
 } from "@earendil-works/chord/context";
-export {
-  readdir,
-  rm,
-  rmdir,
-  mkdir,
-  realpath,
-  stat,
-  readFile,
-  writeFile,
-  copyFile,
-} from "node:fs/promises";
 export { FileCredentials } from "./node/credentials.ts";
 export { LockedFile } from "./node/locked-file.ts";
 export { followMissingFolders, isFolder } from "#src/fs/missing-folders.ts";

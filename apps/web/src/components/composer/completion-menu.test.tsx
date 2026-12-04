@@ -1,4 +1,4 @@
-import type { FileSuggestion } from "@plugins/projects/contract";
+import type { FileSuggestion } from "@alex/app/v1";
 import { render, screen, waitFor } from "@solidjs/testing-library";
 import { button } from "@ui-sdk/core/button";
 import { mount } from "@ui-sdk/core/testing";

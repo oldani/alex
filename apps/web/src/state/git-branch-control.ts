@@ -1,5 +1,5 @@
 import type { Repo } from "@plugins/files/contract";
-import type { Project } from "@plugins/projects/contract";
+import type { Project } from "@alex/app/v1";
 
 /** What the composer's branch picker shows. */
 export type GitBranchControl =

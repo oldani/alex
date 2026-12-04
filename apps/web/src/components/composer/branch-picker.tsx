@@ -5,7 +5,7 @@ import {
   Folder,
   GitBranch,
 } from "@lucide/solid";
-import type { ProjectBranches } from "@plugins/projects/contract";
+import type { ProjectBranches } from "@alex/app/v1";
 import { createSignal, For, Match, Show, Switch, useContext } from "solid-js";
 import { buttonClass } from "@/components/ui/button";
 import {

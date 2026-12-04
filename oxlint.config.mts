@@ -39,6 +39,16 @@ export default defineConfig({
             ],
             patterns: [
               {
+                group: [
+                  "../*/*",
+                  "!../*/contract.ts",
+                  "../../*/*",
+                  "!../../*/contract.ts",
+                ],
+                message:
+                  "A plugin may import another plugin's contract.ts, nothing else of it.",
+              },
+              {
                 regex: "^#",
                 message:
                   "Plugins import only @alex/app/v1, their declared host packages, and their own files.",

@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import {
   defineFacet,
   domainError,
@@ -5,12 +6,7 @@ import {
   requireOwner,
   type Ctx,
 } from "@alex/app/v1";
-import {
-  gitRoot,
-  isFolder,
-  NodeExecutionEnv,
-  realpath,
-} from "@alex/app/v1/node";
+import { gitRoot, isFolder, NodeExecutionEnv } from "@alex/app/v1/node";
 import { ProjectData } from "@alex/app/v1/server";
 import { Catalog } from "../conversations/contract.ts";
 import { StatusStore } from "../status/contract.ts";

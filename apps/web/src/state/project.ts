@@ -1,4 +1,4 @@
-import type { Project } from "@plugins/projects/contract";
+import type { Project } from "@alex/app/v1";
 import { createMemo } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import { createFolder } from "./folder";

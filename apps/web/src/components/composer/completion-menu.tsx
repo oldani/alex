@@ -1,5 +1,5 @@
 import { File, Folder, Sparkles, SquareSlash, Terminal } from "@lucide/solid";
-import type { FileSuggestion } from "@plugins/projects/contract";
+import type { FileSuggestion } from "@alex/app/v1";
 import {
   createMemo,
   createSignal,

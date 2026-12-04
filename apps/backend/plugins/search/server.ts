@@ -1,5 +1,6 @@
 // Adapted from pi/apps/p2/plugins/search/server.ts (MIT).
 // The message index, the workers' feed into it, and owner search.
+import { join } from "node:path";
 import {
   defineFacet,
   requireOwner,
@@ -8,7 +9,7 @@ import {
   type Ctx,
   type Reference,
 } from "@alex/app/v1";
-import { join, privateDirectory } from "@alex/app/v1/node";
+import { privateDirectory } from "@alex/app/v1/node";
 import { ServerInfo, ProjectData } from "@alex/app/v1/server";
 import { Catalog } from "../conversations/contract.ts";
 import { Search, SearchFeed, SearchIndex } from "./contract.ts";

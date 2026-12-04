@@ -1,6 +1,6 @@
 import type { ReviewComment } from "@plugins/chat/contract";
 import type { CreateInput } from "@plugins/conversations/contract";
-import type { Project } from "@plugins/projects/contract";
+import type { Project } from "@alex/app/v1";
 import { createMemo, createSignal, createStore, flush, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";

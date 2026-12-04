@@ -1,5 +1,5 @@
+import { join } from "node:path";
 import { defineFacet, local, live } from "@alex/app/v1";
-import { join } from "@alex/app/v1/node";
 import { HarnessConfig, workerOf } from "@alex/app/v1/worker";
 import { Settings, defaults } from "../settings/contract.ts";
 import { createProviderService } from "./service.ts";

@@ -1,4 +1,4 @@
-import type { DirectoryEntry } from "@plugins/projects/contract";
+import type { DirectoryEntry } from "@alex/app/v1";
 
 /** `~/Documents/re` → the folder `~/Documents` and the filter `re`; `~/` is the home folder. */
 export function splitPath(input: string): { dir: string; query: string } {

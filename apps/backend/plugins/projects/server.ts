@@ -1,3 +1,6 @@
+import { realpath } from "node:fs/promises";
+import { basename } from "node:path";
+import { randomUUID } from "node:crypto";
 import {
   defineFacet,
   requireOwner,
@@ -10,11 +13,9 @@ import {
   bool,
   query,
   eq,
+  type Project,
 } from "@alex/app/v1";
 import {
-  randomUUID,
-  basename,
-  realpath,
   isFolder as folder,
   followMissingFolders,
   canonicalHome,
@@ -22,11 +23,11 @@ import {
   displayPath,
   NodeExecutionEnv,
   listDirectories,
+  createFileSearch,
 } from "@alex/app/v1/node";
-import { ServerInfo } from "@alex/app/v1/server";
-import { createFileSearch } from "./files.ts";
+import { ServerInfo, ProjectData } from "@alex/app/v1/server";
 import * as git from "./git.ts";
-import { ProjectData, Projects, type Project } from "./contract.ts";
+import { Projects } from "./contract.ts";
 const Rows = defineTable("projects", {
   version: 1,
   columns: {

@@ -1,5 +1,7 @@
+import { rm, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { domainError, invalid } from "@alex/app/v1";
-import { join, nulRecords, rm, runGit, stat } from "@alex/app/v1/node";
+import { nulRecords, runGit } from "@alex/app/v1/node";
 import type { WorkingChange } from "../contract.ts";
 import { locate, workingChanges } from "./read.ts";
 
