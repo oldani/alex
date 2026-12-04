@@ -161,7 +161,7 @@ export default defineFacet((host) => {
         );
         return { failed: failed.map((id) => names.get(id) ?? id) };
       },
-      usage: (model) => usage.value.read(model),
+      usage: ({ provider }) => usage.value.read(provider),
       startLogin: async ({ provider }) => ({
         id: await logins.value.start(provider),
       }),

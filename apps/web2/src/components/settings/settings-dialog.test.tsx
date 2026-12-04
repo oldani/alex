@@ -90,7 +90,12 @@ it("offers sign-in only when needed and confirms disconnecting a provider", asyn
       dialogs,
       layout: { isPhone: () => false },
       data: {
-        providers: { statuses: () => [provider()], models: () => [], logout },
+        providers: {
+          statuses: () => [provider()],
+          models: () => [],
+          logout,
+          usage: async () => ({ status: "unsupported" }),
+        },
       },
     } as unknown as AppState;
     return (

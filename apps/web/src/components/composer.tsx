@@ -15,7 +15,6 @@ import { HandsFreeDock } from "@/components/hands-free-dock";
 import { useComposerVoice } from "@/features/voice/hands-free-provider";
 import { BranchTreePicker } from "@/components/branch-tree";
 import { ComposerInput } from "@/components/composer-input";
-import { ComposerUsage } from "@/components/composer-usage";
 import type { ResourcesState } from "@/features/composer/use-resources";
 import type { ResourceSource } from "@plugins/resources/contract";
 import type { ActiveConversation } from "@/features/conversations/use-active-conversation";
@@ -371,33 +370,30 @@ export function Composer({
           </Field>
         </FieldGroup>
       </form>
-      <div className="mt-2 mb-3 flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {footerStart}
-          {active.id && (
-            <>
-              <span>{totals.tokens.toLocaleString()} tokens</span>
-              <span>${totals.cost.toFixed(3)}</span>
-              <label className="flex items-center gap-2">
-                <progress
-                  aria-label="Context used"
-                  max={100}
-                  value={Math.min(100, context.percent)}
-                  className="h-1 w-16"
-                />
-                {context.percent.toFixed(0)}% context
-              </label>
-            </>
-          )}
-          {gitStatus && (
-            <GitBranchPicker
-              control={gitBranch}
-              status={gitStatus}
-              onSwitched={files.actions.refresh}
-            />
-          )}
-        </div>
-        <ComposerUsage model={choice.model} />
+      <div className="mt-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+        {footerStart}
+        {active.id && (
+          <>
+            <span>{totals.tokens.toLocaleString()} tokens</span>
+            <span>${totals.cost.toFixed(3)}</span>
+            <label className="flex items-center gap-2">
+              <progress
+                aria-label="Context used"
+                max={100}
+                value={Math.min(100, context.percent)}
+                className="h-1 w-16"
+              />
+              {context.percent.toFixed(0)}% context
+            </label>
+          </>
+        )}
+        {gitStatus && (
+          <GitBranchPicker
+            control={gitBranch}
+            status={gitStatus}
+            onSwitched={files.actions.refresh}
+          />
+        )}
       </div>
     </div>
   );

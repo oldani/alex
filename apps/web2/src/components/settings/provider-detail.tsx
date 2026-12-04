@@ -23,6 +23,7 @@ import { ViewPage } from "@/components/ui/view-stack";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
 import { providerState } from "./providers";
+import { UsageLimits } from "./usage-limits";
 import { ErrorLine, SettingGroup, SettingRow, settingLink } from "./row";
 import { SettingsStackContext } from "./settings-view";
 
@@ -150,6 +151,9 @@ export function ProviderDetail(props: { id: string }) {
                     )}
                   </For>
                 </SettingGroup>
+              </Show>
+              <Show when={p().stored === "oauth"}>
+                <UsageLimits providers={providers} provider={props.id} />
               </Show>
               <Show when={models().length > 0}>
                 <SettingGroup

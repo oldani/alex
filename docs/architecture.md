@@ -213,16 +213,13 @@ changed credentials (including a successful refresh by a worker) clears the
 warning; a metadata-only auth check with unchanged tokens does not. A dead writer's lock expires
 after five seconds; other writers can wait up to 30 seconds for a live one.
 
-The composer shows provider-reported usage below the context stats for the
-selected model. The 5-hour limit shows a progress bar and the percentage
-remaining inline. Selecting it opens a popover with progress bars and reset
-times (when available) for both the 5-hour and weekly limits. If only the weekly limit is
-available, a Usage details button opens the popover. An owner-only provider
-method reads the connected account's usage windows; each integration parses its
-own response. The Anthropic and OpenAI Codex OAuth integrations report account-wide windows,
-so models on the same account show the same limits. Unsupported connections
-omit the row. A visible composer refreshes once a minute, and the server
-shares short-lived reads across tabs without storing usage on disk.
+A signed-in provider's page in Settings (web2) lists a Usage limits group
+above its models: a progress bar, the percentage left, and the reset time (when
+available) for the 5-hour and weekly limits. An owner-only provider method
+reads the connected account's usage windows by provider; each integration
+parses its own response. Anthropic and OpenAI Codex OAuth report usage; other
+connections omit the group. The visible page refreshes once a minute, and the
+server shares short-lived reads across tabs without storing usage on disk.
 
 ## MCP servers
 

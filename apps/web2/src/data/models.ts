@@ -27,6 +27,9 @@ export function chordProviders(chord: Chord) {
         context(),
       ),
     refreshModels: async () => (await ref()).refreshModels(context()),
+    /** The connected account's usage windows. */
+    usage: async (provider: string, signal?: AbortSignal) =>
+      (await ref()).usage({ provider }, context(signal)),
     /** Sign-in `id`, followed while it's defined. Call it in a component. */
     useLogin(id: () => string | undefined) {
       const login = contract(chord, Login, () => {

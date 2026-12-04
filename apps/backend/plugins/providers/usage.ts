@@ -1,20 +1,11 @@
-import {
-  compile,
-  num,
-  obj,
-  opt,
-  str,
-  unknown,
-  type Static,
-  type modelSchema,
-} from "@alex/app/v1";
+import { compile, num, obj, opt, str, unknown } from "@alex/app/v1";
 import type { OAuthCredential } from "@earendil-works/pi-ai";
-import type { ModelUsage, UsageWindow } from "./contract.ts";
+import type { ProviderUsage, UsageWindow } from "./contract.ts";
 import type { ProviderService } from "./service.ts";
 
 const FRESH_MS = 45_000;
-const unavailable: ModelUsage = { status: "unavailable" };
-const unsupported: ModelUsage = { status: "unsupported" };
+const unavailable: ProviderUsage = { status: "unavailable" };
+const unsupported: ProviderUsage = { status: "unsupported" };
 
 function windowUsage(
   kind: UsageWindow["kind"],
@@ -142,14 +133,14 @@ export function createUsageReader({ models, credentials }: ProviderService) {
     {
       access: string;
       expiresAt: number;
-      result: Promise<ModelUsage>;
+      result: Promise<ProviderUsage>;
     }
   >();
   async function fetchUsage(
     source: UsageSource,
     credential: OAuthCredential,
     signal: AbortSignal,
-  ): Promise<ModelUsage> {
+  ): Promise<ProviderUsage> {
     const response = await fetch(source.url, {
       headers: {
         accept: "application/json",
@@ -167,12 +158,9 @@ export function createUsageReader({ models, credentials }: ProviderService) {
     return windows.length ? { status: "available", windows } : unavailable;
   }
   return {
-    async read({
-      provider,
-      modelId,
-    }: Static<typeof modelSchema>): Promise<ModelUsage> {
+    async read(provider: string): Promise<ProviderUsage> {
       const source = sources.get(provider);
-      if (!source || !models.getModel(provider, modelId)) return unsupported;
+      if (!source) return unsupported;
       const signal = AbortSignal.any([
         lifetime.signal,
         AbortSignal.timeout(8000),

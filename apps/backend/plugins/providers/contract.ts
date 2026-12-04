@@ -13,7 +13,6 @@ import {
   local,
   method,
   serverHost,
-  modelSchema,
   thinkingSchema,
   type Static,
 } from "@alex/app/v1";
@@ -115,7 +114,7 @@ const usage = union([
   obj({ status: lit("available"), windows: arr(usageWindow) }),
 ]);
 export type UsageWindow = Static<typeof usageWindow>;
-export type ModelUsage = Static<typeof usage>;
+export type ProviderUsage = Static<typeof usage>;
 const state = { statuses: arr(provider), models: arr(model), error: str() };
 const methods = {
   setApiKey: method(obj({ provider: str(), key: str({ min: 1 }) })),
@@ -127,11 +126,13 @@ const methods = {
   ),
   /** Fetches every connected provider's catalog now; answers the names of providers that failed. */
   refreshModels: method(undefined, obj({ failed: arr(str()) })),
-  usage: method(modelSchema, usage),
+  /** The connected account's usage windows; the integrations report them for the whole account. */
+  usage: method(obj({ provider: str() }), usage),
 };
 export const Providers = remote("alex.providers", {
   // 5: a new base (ticks replaced variants; older versions are refused, their pages reload).
-  version: 5,
+  // 6: `usage` takes a provider instead of a model.
+  version: 6,
   params: {},
   hostAddress: serverHost,
   state,
@@ -149,7 +150,7 @@ export const Login = remote("alex.login", {
   },
 });
 export const ProviderData = local("alex.provider-data", {
-  version: 4,
+  version: 5,
   params: {},
   members: { ...state, ...methods },
 });

@@ -2,15 +2,13 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { until } from "@alex/app/v1";
-import { withAbortSignal } from "@earendil-works/chord/context";
 import { createProvider } from "@earendil-works/pi-ai/models";
 import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { Providers } from "#plugins/providers/contract.ts";
 import { SERVER_PACKAGES } from "#src/hosts/host-packages.ts";
 import { clientOf, ctx, pluginFixture } from "#support/chord.ts";
 
-test("the selected model reads its connected account's reported usage windows", async (t) => {
+test("a provider reads its connected account's reported usage windows", async (t) => {
   const { provider: faux } = fauxProvider();
   const modules = {
     ...SERVER_PACKAGES,
@@ -100,19 +98,8 @@ test("the selected model reads its connected account's reported usage windows", 
   const a = await clientOf(f.host);
   t.after(() => a.client.close(ctx));
   const providers = await a.client.get(Providers, {}, ctx);
-  const models = await until(
-    providers.models,
-    (models) => new Set(models.map((model) => model.provider)).size === 2,
-    withAbortSignal(AbortSignal.timeout(4000), ctx),
-  );
-  const selected = (provider: string) => {
-    const model = models.find((m) => m.provider === provider);
-    assert.ok(model);
-    return { provider, modelId: model.id };
-  };
-
-  const claude = selected("anthropic");
-  const codex = selected("openai-codex");
+  const claude = { provider: "anthropic" };
+  const codex = { provider: "openai-codex" };
   const [first, sameAccount] = await Promise.all([
     providers.usage(claude, ctx),
     providers.usage(claude, ctx),
