@@ -50,5 +50,6 @@ Alex. If the web app changed, open pages reload onto the new build.
   background service, connect a phone over Tailscale, and recover access.
 - [Configuration](docs/configuration.md): commands, environment variables, and files.
 - [Architecture](docs/architecture.md): how the pieces fit and why.
+- [Behavior](docs/behavior.md): what the owner sees and does, by area.
 - [Repository rules](AGENTS.md): conventions and checks for changes.
 - [Web workspace](apps/web/README.md): the frontend.

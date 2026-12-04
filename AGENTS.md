@@ -5,7 +5,9 @@ tested commits.
 
 ## Before every commit
 
-1. Update the doc that describes the behavior you changed.
+1. Update the doc that describes what you changed: user-visible behavior in
+   `docs/behavior.md`, structure (processes, ownership, data, plugins) in
+   `docs/architecture.md`, stored data in `docs/storage.md`.
 2. Run `npm run format`. Root Oxlint and Oxfmt configs cover the repository,
    including Markdown formatting. Don't add other formatters. Don't hand-format
    generated files, lockfiles, or build output.
