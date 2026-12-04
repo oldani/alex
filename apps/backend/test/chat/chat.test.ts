@@ -136,6 +136,8 @@ test("the draft is shared between devices and sending clears it", async (t) => {
   );
   assert.equal(chat.draft.value.text, "Newer thought");
   await chat.stop({}, ctx);
+  // Before the server closes: a hold left open would try to reach a worker that's shutting down.
+  await other.client.close(ctx);
 });
 test("a new conversation has one branch; another branch can't be held", async (t) => {
   const f = await workerFixture();

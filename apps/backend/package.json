@@ -11,7 +11,7 @@
   "scripts": {
     "voice:try": "tsx scripts/voice-try.ts",
     "start": "node scripts/supervisor.ts src/server.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.check.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test --test-timeout=15000 'test/**/*.test.ts'",
     "test:times": "node scripts/test-times.ts"
   },

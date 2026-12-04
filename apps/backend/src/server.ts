@@ -89,9 +89,14 @@ export async function createServer(
     supervisor?: Supervisor | undefined;
     /** How applying changes typechecks and builds the web app, and the checkout it applies; tests pass fakes. */
     updates?: { commands?: UpdateCommands; checkout?: string };
+    /** Where the host's and the workers' errors go (default: the console); tests that cause failures collect them. */
+    onError?: (source: "host" | "workers", error: unknown) => void;
   } = {},
 ) {
   await privateDirectory(config.home);
+  const report =
+    options.onError ??
+    ((source: string, error: unknown) => console.error(source, error));
   const resources = closers();
   try {
     if (options.lock !== false)
@@ -124,7 +129,7 @@ export async function createServer(
         principal: { kind: "server" },
         store,
         compression: nodeCompression,
-        onError: (error) => console.error("host", error),
+        onError: (error) => report("host", error),
       }),
       (host) => host.close(ctx),
     );
@@ -143,6 +148,7 @@ export async function createServer(
           checkout,
           store,
           ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
+          onError: (error) => report("workers", error),
         },
       ),
       (workers) => workers.close(ctx),

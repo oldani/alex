@@ -28,6 +28,7 @@ import {
   type Context,
 } from "@alex/app/v1/node";
 import { ServerInfo, ProjectData } from "@alex/app/v1/server";
+import type { RowOf } from "@earendil-works/chord";
 import { StatusStore } from "../status/contract.ts";
 import {
   WorktreeData,
@@ -76,18 +77,7 @@ const Users = defineTable("worktree_users", {
   key: ["conversation"],
   indexes: { by_worktree: ["worktree"] },
 });
-type Row = {
-  id: string;
-  projectId: string;
-  repo: string;
-  path: string;
-  subdir: string;
-  branch: string;
-  base: string;
-  baseCommit: string;
-  state: string;
-  createdAt: number;
-};
+type Row = RowOf<NonNullable<(typeof Rows)["~columns"]>>;
 const toWorktree = (row: Row, home: string, missing: boolean): Worktree => ({
   id: row.id,
   projectId: row.projectId,
@@ -309,8 +299,9 @@ export default defineFacet((host) => {
             baseCommit: await git.resolve(repo, base),
             state: "creating",
             createdAt: Date.now(),
+            removedAt: 0,
           };
-          await self.tx((tx) => tx.put(rows, { ...row, removedAt: 0 }), ctx);
+          await self.tx((tx) => tx.put(rows, row), ctx);
           try {
             await privateDirectory(holder(id));
             await git.add(repo, row.path, branch, row.baseCommit);

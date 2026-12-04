@@ -264,7 +264,12 @@ test("before the first message, a created branch runs tools in the project", asy
 });
 
 test("search finds each branch's messages, also after the index is rebuilt", async (t) => {
-  const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
+  // Killing the worker reports its exit: collected, not printed.
+  const f = await workerFixture({
+    responses: ANSWERS,
+    tokensPerSecond: 0,
+    failures: true,
+  });
   t.after(() => f.close());
   const ref = await f.client.get(Search, {}, ctx);
   /** Waits until `query` finds a question and its answer (the worker's catch-up is asynchronous). */

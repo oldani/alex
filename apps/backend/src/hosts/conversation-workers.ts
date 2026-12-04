@@ -68,6 +68,8 @@ export function conversationWorkers(
     checkout: string;
     store: Store | undefined;
     idleMs?: number;
+    /** Where worker failures go once handled; tests that cause them collect them. */
+    onError?: (error: WorkersError) => void;
   },
 ) {
   const realHome = realpathSync(home);
@@ -118,7 +120,7 @@ export function conversationWorkers(
         });
       }
     }
-    console.error("workers", error);
+    (options.onError ?? ((error) => console.error("workers", error)))(error);
   };
   const workers = createWorkers(
     host,

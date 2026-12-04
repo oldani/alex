@@ -187,6 +187,9 @@ waits for the provider to reach the gate, then checks that the new code
 runs in the same worker without interrupting the answer. Backend tests
 default to a 15-second timeout; the all-facets build has its own limit. Run
 `npm run test:times -w @alex/backend` to time each file in isolation.
+Tests that make workers fail collect the host's and workers' errors
+(`failures` in `workerFixture`) instead of printing them, so printed errors
+are real.
 Web tests sit beside the code they cover, focusing on logic and behaviors
 such as keyboard selection, destructive confirmation, and keeping state.
 There is no separate browser end-to-end suite: the backend already

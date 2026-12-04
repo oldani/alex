@@ -31,8 +31,11 @@ export async function workerFixture(
     /** The base code to watch instead of Alex's own. */
     base?: readonly string[];
     updates?: { commands?: UpdateCommands; checkout?: string };
+    /** The test makes workers fail: their errors go to `errors` instead of the console. */
+    failures?: true;
   } = {},
 ) {
+  const errors: unknown[] = [];
   const temp = await temporaryHome();
   const root = join(temp.home, "plugins");
   await cp(PLUGINS_DIRECTORY, root, { recursive: true });
@@ -82,6 +85,9 @@ export const PROVIDERS=[faux.provider];
         ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
         ...(options.supervisor ? { supervisor: options.supervisor } : {}),
         ...(options.updates ? { updates: options.updates } : {}),
+        ...(options.failures
+          ? { onError: (_: string, error: unknown) => errors.push(error) }
+          : {}),
       },
     );
     const { client } = await clientOf(server.host);
@@ -122,6 +128,8 @@ export const PROVIDERS=[faux.provider];
       return sidebar;
     },
     root,
+    /** The host's and workers' errors, with `failures`. */
+    errors,
     transcript,
     release: (n = 1) => writeFile(gate + n, ""),
     async waitForGate(signal: AbortSignal, n = 1) {

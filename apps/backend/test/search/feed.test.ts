@@ -14,8 +14,12 @@ const ANSWERS = `Array.from({length:20},()=>(context)=>{
   return fauxAssistantMessage("Nothing to say.");
 })`;
 
-async function fixture(t: test.TestContext) {
-  const f = await workerFixture({ responses: ANSWERS, tokensPerSecond: 0 });
+async function fixture(t: test.TestContext, failures?: true) {
+  const f = await workerFixture({
+    responses: ANSWERS,
+    tokensPerSecond: 0,
+    ...(failures && { failures }),
+  });
   t.after(() => f.close());
   const ref = await f.client.get(Search, {}, ctx);
   const search = (query: string) => ref.search({ query }, ctx);
@@ -92,7 +96,8 @@ test("a word in one answer finds that conversation only; search answers with eve
 });
 
 test("a killed worker catches up automatically without duplicate search hits", async (t) => {
-  const { f, search, found, answered, stopAll } = await fixture(t);
+  // Killing the worker reports its exit: collected, not printed.
+  const { f, search, found, answered, stopAll } = await fixture(t, true);
   const one = await f.create("Tell me about walruses");
   await answered(one.transcript);
   await found("walrus migrates");

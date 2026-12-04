@@ -10,6 +10,7 @@ import {
   conversationHost,
   until,
 } from "#src/app/v1/index.ts";
+import type { WorkersError } from "@earendil-works/chord/workers";
 import { conversationWorkers } from "#src/hosts/conversation-workers.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
 const Probe = remote("alex.test-probe", {
@@ -69,6 +70,7 @@ export default defineFacet(host=>{
     principal: { kind: "server" },
     onError: () => {},
   });
+  const failures: WorkersError[] = [];
   const workers = conversationWorkers(
     host,
     plugins,
@@ -86,7 +88,13 @@ export default defineFacet(host=>{
         thinking: "off",
       };
     },
-    { checkout: temp.home, store: undefined, idleMs: 300 },
+    {
+      checkout: temp.home,
+      store: undefined,
+      idleMs: 300,
+      // The failed start below is expected: collect it instead of printing it.
+      onError: (error) => failures.push(error),
+    },
   );
   let client: ReturnType<typeof createHost> | undefined;
   t.after(async () => {
@@ -108,6 +116,11 @@ export default defineFacet(host=>{
   const bad = client.hold(Probe, { conversation: "missing" }, ctx);
   const state = await until(bad.state, (s) => s.kind === "failed", ctx);
   assert.equal(state.kind, "failed");
+  assert.ok(
+    failures.some(
+      (e) => e.kind === "worker_failed" && e.address === "conversation|missing",
+    ),
+  );
   bad.release();
   await client.close(ctx);
   client = undefined;

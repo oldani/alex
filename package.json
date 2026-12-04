@@ -14,7 +14,7 @@
   "scripts": {
     "voice:try": "npm run voice:try -w @alex/backend --",
     "build": "npm run build -w @alex/web --if-present",
-    "typecheck": "npm run typecheck -w @alex/app -w @alex/backend -w @alex/web",
+    "typecheck": "npm run typecheck -w @alex/backend -w @alex/web",
     "lint": "oxlint --ignore-path .gitignore",
     "format": "npm run lint -- --fix && oxfmt --write",
     "format:check": "oxfmt --check && npm run lint",

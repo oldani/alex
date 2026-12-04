@@ -9,7 +9,8 @@ import { until, expectGranted } from "#src/app/v1/index.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
 import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
 test("first-send failure rolls back catalog and scratch; a crashed busy worker resumes", async (t) => {
-  const f = await workerFixture({ gated: true });
+  // The crash reports its exit: collected, not printed.
+  const f = await workerFixture({ gated: true, failures: true });
   t.after(() => f.close());
   await assert.rejects(
     f.list.create(
