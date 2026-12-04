@@ -34,7 +34,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 
 | Data                                                                              | Kind                     | Defined in                                                                   |
 | --------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
-| `alex.settings-data` table `settings` (v4), `value` (v4)                          | Chord table, JSON column | `plugins/settings/storage.ts`                                                |
+| `alex.settings-data` table `settings` (v5), `value` (v5)                          | Chord table, JSON column | `plugins/settings/storage.ts`                                                |
 | `alex.catalog` table `conversations` (v2), `model` (v1)                           | Chord table, JSON column | `plugins/conversations/storage.ts`                                           |
 | `alex.project-data` table `projects` (v1)                                         | Chord table              | `plugins/projects/server.ts`                                                 |
 | `alex.worktree-data` table `worktrees` (v1)                                       | Chord table              | `plugins/worktrees/server.ts`                                                |
@@ -177,6 +177,14 @@ export const Rows = evolveTable(RowsV1, (table) =>
 ```
 
 Chord can't index a JSON column. A key or an indexed value needs a real column.
+
+Chord calls a column's `migrate` once, with the version the cell was stored
+at, so the newest `migrate` handles every older version itself.
+
+Settings values are validated on read against `settingFields`: a value that
+doesn't match falls back to the setting's default. The `settings` table's
+`value` column (v5) is `{ key, value: unknown }`, so adding a setting needs no
+version.
 
 ### Persisted Chord state
 

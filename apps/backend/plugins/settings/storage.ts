@@ -14,10 +14,10 @@ import {
   arr,
   compile,
   thinkingSchema,
+  unknown,
 } from "@alex/app/v1";
-import { settingChange } from "./contract.ts";
 
-// Persisted v1–v3 definitions: do not derive them from the current settingFields.
+// Persisted v1–v4 definitions: do not derive them from the current settingFields.
 const showThinkingV1 = obj({ key: lit("showThinking"), value: bool() });
 const defaultModelV1 = obj({
   key: lit("defaultModel"),
@@ -75,14 +75,20 @@ const changeV3 = union([
     }),
   }),
 ]);
+// v4 is the settingFields of its day, in their order: the same schema, so the same fingerprint.
+const changeV4 = union([
+  ...changeV2Variants,
+  obj({ key: lit("compaction"), value: bool() }),
+]);
 const RowsV1 = defineTable("settings", {
   version: 1,
   columns: { key: str(), value: json(changeV1, { version: 1 }) },
   key: ["key"],
 });
-const changes = compile(settingChange);
+const changesV1 = compile(changeV1);
 const changesV2 = compile(changeV2);
 const changesV3 = compile(changeV3);
+const changesV4 = compile(changeV4);
 const RowsV2 = evolveTable(RowsV1, (table) =>
   table.json(
     "value",
@@ -111,10 +117,10 @@ const RowsV3 = evolveTable(RowsV2, (table) =>
     }),
   ),
 );
-export const Rows = evolveTable(RowsV3, (table) =>
+const RowsV4 = evolveTable(RowsV3, (table) =>
   table.json(
     "value",
-    json(settingChange, {
+    json(changeV4, {
       version: 4,
       migrate: (old, from) => {
         // v4 keeps only compaction's on/off switch; the thresholds return to Durable's defaults.
@@ -122,10 +128,35 @@ export const Rows = evolveTable(RowsV3, (table) =>
           from === 3 && changesV3.check(old) && old.key === "compaction"
             ? { key: "compaction", value: old.value.enabled }
             : old;
-        if (from < 1 || from > 3 || !changes.check(value))
+        if (from < 1 || from > 3 || !changesV4.check(value))
           throw new Error(`Cannot migrate settings value from version ${from}`);
         return value;
       },
     }),
   ),
 );
+// v5 stops versioning the column for each new setting: the server checks every value against `settingFields` on
+// read and falls back to the default, and `set` checks it at the contract boundary. No cell changes shape.
+export const Rows = evolveTable(RowsV4, (table) =>
+  table.json(
+    "value",
+    json(obj({ key: str(), value: unknown() }), {
+      version: 5,
+      // Chord calls this once with the cell's stored version.
+      migrate: (old, from) => {
+        if (from === 4 && changesV4.check(old)) return old;
+        // As v4 did: v4 keeps only compaction's on/off switch.
+        if (from === 3 && changesV3.check(old))
+          return old.key === "compaction"
+            ? { key: "compaction", value: old.value.enabled }
+            : old;
+        if (from === 2 && changesV2.check(old)) return old;
+        if (from === 1 && changesV1.check(old)) return old;
+        return invalidCell(from);
+      },
+    }),
+  ),
+);
+function invalidCell(from: number): never {
+  throw new Error(`Cannot migrate settings value from version ${from}`);
+}

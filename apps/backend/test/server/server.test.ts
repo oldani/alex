@@ -3,6 +3,7 @@ import { until, expectGranted } from "@alex/app/v1";
 import test from "node:test";
 import { mkdir, writeFile, symlink, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import WebSocket from "ws";
 import { createServer } from "#src/server.ts";
 import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
@@ -272,7 +273,7 @@ test("owners share settings; devices rename, add links, and revocation closes th
   await until(rb.state, (state) => state.kind !== "live", ctx);
 });
 
-test("the host store and owner sessions survive a restart", async (t) => {
+test("the host store and owner sessions survive a restart, and older settings cells migrate", async (t) => {
   const temp = await temporaryHome();
   const config = {
     home: temp.home,
@@ -306,6 +307,30 @@ test("the host store and owner sessions survive a restart", async (t) => {
   );
   await first.client.close(ctx);
   await server.close();
+  // Older homes: a v3 compaction cell (an object) and a v4 cell still read.
+  const store = new DatabaseSync(join(temp.home, "server", "store.sqlite"));
+  const cells = store.prepare(
+    'UPDATE "alex.settings-data:settings" SET value = ?, "value$v" = ? WHERE key = ?',
+  );
+  cells.run(
+    JSON.stringify({
+      key: "compaction",
+      value: {
+        enabled: false,
+        reserveTokens: 16384,
+        keepRecentTokens: 20000,
+        backgroundTokens: 0,
+      },
+    }),
+    3,
+    "compaction",
+  );
+  cells.run(
+    JSON.stringify({ key: "showThinking", value: true }),
+    4,
+    "showThinking",
+  );
+  store.close();
   server = await createServer(config, { listen: false, lock: false });
   const second = await clientOf(server.host, session.id);
   t.after(() => second.client.close(ctx));
