@@ -6,18 +6,13 @@ import {
   followNative,
   constant,
 } from "@alex/app/v1";
-import { OwnerAccesses, ServerInfo, linkOrigin } from "@alex/app/v1/server";
+import { ownerAccessOf, ServerInfo, linkOrigin } from "@alex/app/v1/server";
 import { Devices } from "./contract.ts";
 export default defineFacet((host) => {
   host.serve(Devices, (_, principal, self) => {
     const { device } = requireOwner(principal);
     const info = self.get(ServerInfo, {});
-    const registry = self.registry(OwnerAccesses);
-    const owner = () => {
-      const value = registry.value.get("owner");
-      if (!value) throw new Error("Owner access unavailable");
-      return value;
-    };
+    const owner = ownerAccessOf(self);
     return {
       devices: followNative(
         self,

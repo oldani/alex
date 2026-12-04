@@ -26,11 +26,7 @@ import {
   conversationDirectory,
   withoutAbortSignal,
 } from "@alex/app/v1/node";
-import {
-  ServerInfo,
-  ConversationWorkers,
-  ProjectData,
-} from "@alex/app/v1/server";
+import { ServerInfo, workersOf, ProjectData } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { SearchIndex } from "../search/contract.ts";
 import { WorktreeData } from "../worktrees/contract.ts";
@@ -63,12 +59,7 @@ export default defineFacet((host) => {
       // Deleting forgets its hits. The index reaches this catalog only per use (its rebuild), never declared.
       search = self.get(SearchIndex, {}),
       worktrees = self.get(WorktreeData, {});
-    const registry = self.registry(ConversationWorkers);
-    const workers = () => {
-      const w = registry.value.get("default");
-      if (!w) throw new Error("Workers unavailable");
-      return w;
-    };
+    const workers = workersOf(self);
     const rows = self.table(Rows);
     // Walk by_updated newest first; Chord appends the row ID to break timestamp ties.
     const ordered = query(Rows).orderBy((r) => r.updatedAt, "desc");

@@ -6,7 +6,7 @@ import {
   isOwner,
   notGranted,
 } from "@alex/app/v1";
-import { ConversationWorkers } from "@alex/app/v1/server";
+import { workersOf } from "@alex/app/v1/server";
 import {
   StatusStore,
   ConversationStatus,
@@ -14,12 +14,7 @@ import {
 } from "./contract.ts";
 export default defineFacet((host) => {
   host.serve(StatusStore, (_, self) => {
-    const registry = self.registry(ConversationWorkers);
-    const workers = () => {
-      const value = registry.value.get("default");
-      if (!value) throw new Error("Workers unavailable");
-      return value;
-    };
+    const workers = workersOf(self);
     const reported = self.writable<
       Record<string, { generation: number; working: boolean; step?: string }>
     >({});

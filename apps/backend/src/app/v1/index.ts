@@ -149,6 +149,7 @@ export {
   type GrantedRef,
   followNative,
   keyedRegistry,
+  keyedOf,
   serveKeyed,
   signalOf,
   until,

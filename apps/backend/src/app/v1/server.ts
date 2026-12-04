@@ -6,8 +6,10 @@ import {
   arr,
   nullable,
   keyedRegistry,
+  keyedOf,
   bool,
   forbidden,
+  type Self,
 } from "./index.ts";
 import type { OwnerAccess as Access } from "#src/auth/owner-access.ts";
 import type { Revocation } from "#src/hosts/identities.ts";
@@ -62,3 +64,13 @@ export const OwnerAccesses = keyedRegistry<{
   access: Access;
   revoke: (revocation: Revocation, ctx: Context) => void;
 }>("alex.owner-access");
+
+/** The server's conversation workers, read at each use. */
+export const workersOf = (self: Self) =>
+  keyedOf(self, ConversationWorkers, "default", "Workers unavailable");
+/** The coordinator that applies changes to Alex, read at each use. */
+export const updatesOf = (self: Self) =>
+  keyedOf(self, Updates, "default", "Updates unavailable");
+/** The owner's access (devices and sessions), read at each use. */
+export const ownerAccessOf = (self: Self) =>
+  keyedOf(self, OwnerAccesses, "owner", "Owner access unavailable");

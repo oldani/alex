@@ -164,6 +164,21 @@ export const keyedRegistry = <V>(name: string): KeyedRegistry<V> =>
     version: 1,
   });
 
+/** Reads `key` of a keyed registry at each use, as `harnessOf` reads its native; throws `missing` while it is absent. */
+export function keyedOf<V>(
+  self: Self,
+  registry: KeyedRegistry<V>,
+  key: string,
+  missing: string,
+) {
+  const composed = self.registry(registry);
+  return (): V => {
+    const value = composed.value.get(key);
+    if (!value) throw new Error(missing);
+    return value;
+  };
+}
+
 /** Serves a keyed registry: every contribution's keys, a duplicate reported and the first plugin by name kept. */
 export function serveKeyed<V>(
   host: FacetHost,

@@ -13,6 +13,8 @@ import {
   type Ctx,
   followNative,
   keyedRegistry,
+  keyedOf,
+  type Self,
   serveKeyed,
 } from "@alex/app/v1";
 import { BACKGROUND_CONTEXT } from "@alex/app/v1/node";
@@ -39,6 +41,16 @@ const EnabledModels = defineTable("enabled_models", {
 });
 /** The login flows of `ProviderData`, read at each use (`default`). */
 const LoginFlows = keyedRegistry<() => Logins>("alex.login-flows");
+/** The server's login flows, read at each use. */
+const loginFlowsOf = (self: Self) => {
+  const flows = keyedOf(
+    self,
+    LoginFlows,
+    "default",
+    "Login service unavailable",
+  );
+  return () => flows()();
+};
 export default defineFacet((host) => {
   serveKeyed(host, LoginFlows);
   host.serve(ProviderData, (_, self) => {
@@ -189,12 +201,7 @@ export default defineFacet((host) => {
     requireOwner(principal);
     // Holding the data object keeps its login flows open while this login is viewed.
     self.get(ProviderData, {});
-    const registry = self.registry(LoginFlows);
-    const flows = () => {
-      const value = registry.value.get("default");
-      if (!value) throw new Error("Login service unavailable");
-      return value();
-    };
+    const flows = loginFlowsOf(self);
     return {
       value: followNative(
         self,
