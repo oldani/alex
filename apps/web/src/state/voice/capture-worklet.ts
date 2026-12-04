@@ -1,4 +1,3 @@
-// Copied from apps/web/src/features/voice/capture-worklet.ts.
 // The worklet runs in AudioWorkletGlobalScope, not in the window.
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {

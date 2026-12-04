@@ -1,4 +1,3 @@
-// Copied from apps/web/src/features/voice/machine.ts.
 import type { ServerFrame } from "@plugins/voice/contract";
 import { DEFAULT_ANSWER, speechText } from "./speech-text";
 

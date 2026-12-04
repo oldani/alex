@@ -1,4 +1,3 @@
-// Adapted from apps/web/src/features/voice/session.ts.
 import { startCapture } from "./capture";
 import {
   type Event,

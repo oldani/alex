@@ -8,8 +8,7 @@ tested commits.
 1. Update the doc that describes the behavior you changed.
 2. Run `npm run format`. Root Oxlint and Oxfmt configs cover the repository,
    including Markdown formatting. Don't add other formatters. Don't hand-format
-   generated files, lockfiles, build output, or the vendored shadcn files in
-   `apps/web/src/components/ui/`.
+   generated files, lockfiles, or build output.
 3. Run `npm run format:check`, `npm run typecheck`, `npm test`, and
    `npm run build`.
 
@@ -35,8 +34,11 @@ tested commits.
   `self.follow`. Pass `withoutAbortSignal(ctx)` when a method opens a root. No
   `import.meta`, `__dirname`, or top-level `await` in plugins. Use `pluginFile`.
 - Say "conversation", not "thread". Don't query Durable's private tables.
-- In the web app, use `useOptimisticCall` for instant edits, `outbox.ts` to send
-  messages, and `conversation-start.ts` to create conversations.
+- In the web app, make instant edits with Solid's `action` and
+  `createOptimistic` (or `createOptimisticStore`), as `state/conversation.ts`
+  does. Send messages through `state/outbox.ts`, and create conversations with
+  `createStart` in `data/start.ts` (the new-conversation page uses it through
+  `state/new-conversation-draft.ts`).
 
 ## Stored data
 

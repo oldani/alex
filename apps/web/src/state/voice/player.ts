@@ -1,4 +1,3 @@
-// Copied from apps/web/src/features/voice/player.ts.
 export class Player {
   #stream:
     | {

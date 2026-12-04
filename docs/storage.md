@@ -32,37 +32,37 @@ contract change.
 
 Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 
-| Data                                                                              | Kind                     | Defined in                                                                  |
-| --------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------- |
-| `alex.settings-data` table `settings` (v4), `value` (v4)                          | Chord table, JSON column | `plugins/settings/storage.ts`                                               |
-| `alex.catalog` table `conversations` (v2), `model` (v1)                           | Chord table, JSON column | `plugins/conversations/storage.ts`                                          |
-| `alex.project-data` table `projects` (v1)                                         | Chord table              | `plugins/projects/server.ts`                                                |
-| `alex.worktree-data` table `worktrees` (v1)                                       | Chord table              | `plugins/worktrees/server.ts`                                               |
-| `alex.worktree-data` table `worktree_users` (v1)                                  | Chord table              | `plugins/worktrees/server.ts`                                               |
-| `alex.review-data` table `reviews` (v1), `target` (v1)                            | Chord table, JSON column | `plugins/reviews/storage.ts`                                                |
-| `alex.review-data` table `review_reports` (v1)                                    | Chord table              | `plugins/reviews/storage.ts`                                                |
-| `alex.provider-data` table `provider_meta` (v1)                                   | Chord table              | `plugins/providers/server.ts`                                               |
-| `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)                 | Chord table, JSON column | `plugins/providers/server.ts`                                               |
-| `alex.mcp-data` table `servers` (v1), `config` (v1)                               | Chord table, JSON column | `plugins/mcp/server.ts`, schema in `plugins/mcp/contract.ts`                |
-| `alex.mcp-data` table `oauth_tokens` (v1), `state` (v1, pi-mcp's `McpOAuthState`) | Chord table, JSON column | `plugins/mcp/server.ts`                                                     |
-| `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker    | Chord tables             | `plugins/artifacts/tables.ts`                                               |
-| `alex.chat-draft` state `alex.draft` (v3), worker                                 | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
-| `alex.chat-comments` state `alex.comments` (v1), worker                           | Persisted Chord state    | `plugins/chat/worker.ts`                                                    |
-| `alex.conversation` (v1), type `ConversationMeta`                                 | Durable doc              | `src/harness/conversation-doc.ts`                                           |
-| `alex.branches` (v1), absent until the first send or branch                       | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`        |
-| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.8.0                                          |
-| `alex.title` (v1)                                                                 | Durable task             | `plugins/titles/titles.ts`                                                  |
-| `alex.user` entry, data `{ requestId }`                                           | Durable entry            | `plugins/chat/worker.ts`, read by `search`                                  |
-| `server/search.sqlite` (`SCHEMA_VERSION` 3)                                       | Derived SQLite           | `plugins/search/db.ts`                                                      |
-| `devices.json`, `owner-revoked.json`                                              | JSON files               | `src/auth/owner-access.ts`                                                  |
-| `auth.json`                                                                       | pi's credentials file    | `src/app/v1/node/credentials.ts`                                            |
-| `model-catalog.json` (`version` 1)                                                | Derived JSON cache       | `plugins/providers/catalog.ts`                                              |
-| `snapshots.git/`, `snapshot.index` per worker (retired, unread)                   | Git data                 | none                                                                        |
-| `alex-theme`, `alex.files.width`, `alex.artifacts.width`                          | Browser `localStorage`   | `apps/web/src/features/settings/`, `apps/web/src/components/side-panel.tsx` |
-| `alex.voice.mode` (`wake` or `push`; anything else reads as `wake`)               | Browser `localStorage`   | `apps/web/src/state/voice/`                                                 |
-
-| `voice/models/` | Derived model cache | `plugins/voice/native/` (downloads again when missing) |
-| `cache/voice/` | Derived helper build | `plugins/voice/native/` (replaced on source changes or rebuilt when missing) |
+| Data                                                                              | Kind                     | Defined in                                                                   |
+| --------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
+| `alex.settings-data` table `settings` (v4), `value` (v4)                          | Chord table, JSON column | `plugins/settings/storage.ts`                                                |
+| `alex.catalog` table `conversations` (v2), `model` (v1)                           | Chord table, JSON column | `plugins/conversations/storage.ts`                                           |
+| `alex.project-data` table `projects` (v1)                                         | Chord table              | `plugins/projects/server.ts`                                                 |
+| `alex.worktree-data` table `worktrees` (v1)                                       | Chord table              | `plugins/worktrees/server.ts`                                                |
+| `alex.worktree-data` table `worktree_users` (v1)                                  | Chord table              | `plugins/worktrees/server.ts`                                                |
+| `alex.review-data` table `reviews` (v1), `target` (v1)                            | Chord table, JSON column | `plugins/reviews/storage.ts`                                                 |
+| `alex.review-data` table `review_reports` (v1)                                    | Chord table              | `plugins/reviews/storage.ts`                                                 |
+| `alex.provider-data` table `provider_meta` (v1)                                   | Chord table              | `plugins/providers/server.ts`                                                |
+| `alex.provider-data` table `enabled_models` (v1), `modelIds` (v1)                 | Chord table, JSON column | `plugins/providers/server.ts`                                                |
+| `alex.mcp-data` table `servers` (v1), `config` (v1)                               | Chord table, JSON column | `plugins/mcp/server.ts`, schema in `plugins/mcp/contract.ts`                 |
+| `alex.mcp-data` table `oauth_tokens` (v1), `state` (v1, pi-mcp's `McpOAuthState`) | Chord table, JSON column | `plugins/mcp/server.ts`                                                      |
+| `alex.artifact-data` tables `artifacts` (v1), `artifact_versions` (v2), worker    | Chord tables             | `plugins/artifacts/tables.ts`                                                |
+| `alex.chat-draft` state `alex.draft` (v3), worker                                 | Persisted Chord state    | `plugins/chat/worker.ts`                                                     |
+| `alex.chat-comments` state `alex.comments` (v1), worker                           | Persisted Chord state    | `plugins/chat/worker.ts`                                                     |
+| `alex.conversation` (v1), type `ConversationMeta`                                 | Durable doc              | `src/harness/conversation-doc.ts`                                            |
+| `alex.branches` (v1), absent until the first send or branch                       | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`         |
+| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.8.0                                           |
+| `alex.title` (v1)                                                                 | Durable task             | `plugins/titles/titles.ts`                                                   |
+| `alex.user` entry, data `{ requestId }`                                           | Durable entry            | `plugins/chat/worker.ts`, read by `search`                                   |
+| `server/search.sqlite` (`SCHEMA_VERSION` 3)                                       | Derived SQLite           | `plugins/search/db.ts`                                                       |
+| `devices.json`, `owner-revoked.json`                                              | JSON files               | `src/auth/owner-access.ts`                                                   |
+| `auth.json`                                                                       | pi's credentials file    | `src/app/v1/node/credentials.ts`                                             |
+| `model-catalog.json` (`version` 1)                                                | Derived JSON cache       | `plugins/providers/catalog.ts`                                               |
+| `snapshots.git/`, `snapshot.index` per worker (retired, unread)                   | Git data                 | none                                                                         |
+| `alex.voice.mode` (`wake` or `push`; anything else reads as `wake`)               | Browser `localStorage`   | `apps/web/src/state/voice/`                                                  |
+| `alex.web2.panel` (`v` 1), the right column's panels                              | Browser `history.state`  | `apps/web/src/state/panel-history.ts`                                        |
+| `alex-web2-contract-reload`                                                       | Browser `sessionStorage` | `apps/web/src/lib/chord/connection.ts`                                       |
+| `voice/models/`                                                                   | Derived model cache      | `plugins/voice/native/` (downloads again when missing)                       |
+| `cache/voice/`                                                                    | Derived helper build     | `plugins/voice/native/` (replaced on source changes or rebuilt when missing) |
 
 Update this table in the commit that adds, removes, or versions stored data.
 
@@ -73,6 +73,9 @@ Never reuse these names:
 
 - `alex.files-data` table `files_counted` and state `alex.files-round`. They
   held the snapshot-based change tracking that plain git replaced.
+- Browser `localStorage` keys `alex-theme`, `alex.files.width`, and
+  `alex.artifacts.width`. The React app wrote them; the Solid app doesn't read
+  them.
 
 ## Rules
 

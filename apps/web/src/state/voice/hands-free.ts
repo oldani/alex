@@ -1,4 +1,3 @@
-// Adapted from apps/web/src/features/voice/use-hands-free.ts and hands-free-provider.tsx.
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { Mode, State } from "./machine";
 import { HandsFreeSession } from "./session";

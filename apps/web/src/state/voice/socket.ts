@@ -1,4 +1,3 @@
-// Adapted from apps/web/src/features/voice/socket.ts.
 import { compile } from "@alex/app/v1";
 import {
   type ClientFrame,

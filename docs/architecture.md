@@ -299,7 +299,7 @@ in steps that keep what was chosen, defaults to uncommitted changes, then the
 branch against its base, then the latest commit, and starts with the model of
 the last review the page started. While it is open, it watches the folder, so
 edits made outside the agent's tool rounds count. Starting goes through
-`conversation-start.ts` and opens the review at once; a refused start returns
+`createStart` in `apps/web/src/data/start.ts` and opens the review at once; a refused start returns
 to the reviewed conversation with the dialog as the owner left it (target,
 instructions, model, and auto-report) and the reason. A dismissed dialog
 starts nothing, even if its preparation answers later. The review shows a

@@ -1,4 +1,3 @@
-// Copied from apps/web/src/features/voice/speech-text.ts.
 import type { RootContent, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";

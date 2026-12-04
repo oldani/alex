@@ -1,4 +1,3 @@
-// Copied from apps/web/src/features/voice/capture.ts.
 import workletUrl from "./capture-worklet.ts?worker&url";
 
 declare global {
