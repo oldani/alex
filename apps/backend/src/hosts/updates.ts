@@ -47,7 +47,6 @@ const WEB_INPUTS = [
   "package-lock.json",
   "apps/web/src",
   "apps/web/public",
-  "apps/web/index.html",
   "apps/web/vite.config.ts",
   "apps/web/package.json",
   "apps/web/tsconfig.json",

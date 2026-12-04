@@ -3,9 +3,8 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
   ignorePatterns: [
-    "apps/web/src/components/ui/**",
-    "apps/web2/file-routes.d.ts",
-    "apps/web2/**/*.gen.*",
+    "apps/web/file-routes.d.ts",
+    "apps/web/**/*.gen.*",
     "docs/prototypes/**",
     "packages/app/v1/**",
   ],
@@ -50,26 +49,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/**"],
-      plugins: ["react", "jsx-a11y"],
-      rules: {
-        "react/exhaustive-deps": "error",
-        "react/rules-of-hooks": "error",
-        "react/no-array-index-key": "warn",
-        // Hook correctness is enforced independently of React Compiler adoption.
-        "react/globals": "off",
-        "react/immutability": "off",
-        "react/purity": "off",
-        "react/refs": "off",
-        "react/set-state-in-effect": "off",
-        "jsx-a11y/prefer-tag-over-role": "off",
-        "jsx-a11y/interactive-supports-focus": "error",
-        "jsx-a11y/click-events-have-key-events": "error",
-        "jsx-a11y/no-static-element-interactions": "error",
-      },
-    },
-    {
-      files: ["apps/web2/src/**"],
+      files: ["apps/web/src/**"],
       jsPlugins: ["eslint-plugin-solid"],
       rules: solidV2.rules,
     },

@@ -9,7 +9,6 @@
   "workspaces": [
     "apps/backend",
     "apps/web",
-    "apps/web2",
     "packages/*"
   ],
   "scripts": {
@@ -23,8 +22,7 @@
     "start": "npm run start -w @alex/backend",
     "start:backend": "npm run start -w @alex/backend",
     "owner-link": "npm exec -w @alex/backend -- tsx --env-file-if-exists=.env scripts/owner-link.ts",
-    "web2": "npm run -w @alex/web2",
-    "web2:check": "npm run typecheck -w @alex/web2 && npm run test -w @alex/web2 && npm run build -w @alex/web2"
+    "web": "npm run -w @alex/web"
   },
   "devDependencies": {
     "eslint-plugin-solid": "0.20.0",

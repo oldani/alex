@@ -1,6 +1,6 @@
 # Architecture
 
-Alex runs a coding agent on the owner's computer and serves a React web app.
+Alex runs a coding agent on the owner's computer and serves a Solid web app.
 The server owns shared state. Each active conversation runs in a separate
 worker process, so the sidebar and search can read data without starting an
 agent. The sidebar loads 50 conversations at a time, newest activity first.
@@ -45,19 +45,19 @@ not admit the message twice. The worker stores the draft so it follows the
 owner between devices. On touch-first devices, Return inserts a newline even
 when suggestions are open; use the send button to submit. On desktop, Enter
 sends (or accepts a suggestion), and Shift+Enter inserts a newline.
-In web2, the suggestion menu matches the width of the composer box and
+The suggestion menu matches the width of the composer box and
 opens just above it when there is room. Suggestion rows are compact on touch
 screens. Slash suggestions show the command, template, or skill name, its
 argument hint (if any), and its description on one line. Long text truncates
 rather than wrapping.
-In web2, the current streaming thinking block and running tool calls have
+The current streaming thinking block and running tool calls have
 shimmering labels. The shimmer stops when thinking gives way to another
 response part or the response commits, and when a tool stops running. Parked
 tools show a waiting icon instead. With reduced motion, the labels stay still.
-In web2's activity panel, Codemode scripts, output, and errors soft-wrap,
+In the activity panel, Codemode scripts, output, and errors soft-wrap,
 including live output and errors from the script's tool calls. Wrapping
 preserves source line numbers and does not change copied text.
-In web2, a ring in the conversation composer's footer fills with the current
+A ring in the conversation composer's footer fills with the current
 branch's context (`Transcript`'s `contextTokens` against the chosen model's
 `contextWindow`): blue, amber from 80%, red past the compaction point (the
 window minus Durable's 16,384-token reserve) or, with compaction off, from
@@ -110,9 +110,9 @@ the first message, the Files and Changes panels preview the selected project's
 existing checkout, and can change it, without starting a worker or creating a
 worktree. The server keeps one watcher per project for every preview of it.
 Once the conversation starts, the panels use its own folder.
-In web2, the Files tree icon and the Changes button in the top bar open
+The Files tree icon and the Changes button in the top bar open
 separate panels. Each panel shows its own title instead of a tab switcher.
-The Files tree in both web apps uses Pierre's colored file-type icons. Files can be
+The Files tree uses Pierre's colored file-type icons. Files can be
 deleted from their row menu in the Files tree, not from the open file's
 header. Folders can't be deleted. Every tool round (and every watched edit)
 gives the folder a new revision, since a tool may change a file's text without
@@ -213,7 +213,7 @@ changed credentials (including a successful refresh by a worker) clears the
 warning; a metadata-only auth check with unchanged tokens does not. A dead writer's lock expires
 after five seconds; other writers can wait up to 30 seconds for a live one.
 
-A signed-in provider's page in Settings (web2) lists a Usage limits group
+A signed-in provider's page in Settings lists a Usage limits group
 above its models: a progress bar, the percentage left, and the reset time (when
 available) for the 5-hour and weekly limits. An owner-only provider method
 reads the connected account's usage windows by provider; each integration
@@ -225,7 +225,7 @@ server shares short-lived reads across tabs without storing usage on disk.
 
 The [`mcp` plugin](../apps/backend/plugins/mcp) connects conversations to
 Model Context Protocol servers through `@earendil-works/pi-mcp`, as p2 does.
-The owner configures servers in Settings → MCP servers (web2): a command that
+The owner configures servers in Settings → MCP servers : a command that
 speaks MCP over stdio, or a Streamable HTTP URL. They're stored in the
 `alex.mcp-data` table, checked with pi-mcp's `validateMcpServerConfig`, and can
 be pasted as an `mcpServers` block from another MCP client. Alex keeps at most
@@ -336,7 +336,7 @@ sending, and other speech neither sends nor interrupts Alex's spoken answer.
 A tap on Talk skips the name for one turn, and a tap while Alex speaks stops
 it. With push to talk, the page sends the microphone only while the owner
 holds Talk and sends silence otherwise, so the helper's voice detection still
-ends each utterance. web2 has the same dock and button; its hands-free sends, like web's,
+ends each utterance. Hands-free sends
 don't carry review comments.
 
 ## Tests run real processes

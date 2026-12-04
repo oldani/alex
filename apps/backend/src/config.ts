@@ -122,7 +122,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   const home = nonEmpty(env, "ALEX_HOME") ?? resolve(homedir(), ".alex");
   const webDist =
     nonEmpty(env, "ALEX_WEB_DIST") ??
-    fileURLToPath(new URL("../../web/dist", import.meta.url));
+    fileURLToPath(new URL("../../web/dist/client", import.meta.url));
   const voiceHelper = nonEmpty(env, "ALEX_VOICE_HELPER");
   return {
     home: resolve(home),

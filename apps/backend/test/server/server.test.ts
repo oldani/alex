@@ -21,14 +21,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
     "<html><script>window.theme=true</script><script src='/assets/x.js'></script></html>",
   );
   await writeFile(join(dist, "assets/x.js"), "window.asset=true");
-  for (const file of [
-    "sw.js",
-    "registerSW.js",
-    "workbox-abc.js",
-    "manifest.webmanifest",
-    "icon-192.png",
-  ])
-    await writeFile(join(dist, file), "fixture");
+  await writeFile(join(dist, "favicon.ico"), "fixture");
   let now = Date.now();
   const server = await createServer(
     {
@@ -66,14 +59,7 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.get("location"), "/signin");
   assert.equal((await request("/owner/session")).status, 401);
-  for (const path of [
-    "/sw.js",
-    "/registerSW.js",
-    "/workbox-abc.js",
-    "/manifest.webmanifest",
-    "/icon-192.png",
-  ])
-    assert.equal((await request(path)).status, 200, path);
+  assert.equal((await request("/favicon.ico")).status, 200);
   const { token } = server.access.issueToken();
   const claim = await request("/owner", {
     method: "POST",

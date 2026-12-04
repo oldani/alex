@@ -1,62 +1,79 @@
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
-import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
+import { fileRoutes } from "filesystem-routing/vite";
+import { loadEnv, type ProxyOptions } from "vite";
+import { defineConfig } from "vitest/config";
+import solid from "@solidjs/vite-plugin";
 
-export default defineConfig({
-  // ESM workers keep unused Pierre backends lazy instead of bundling one large IIFE.
-  worker: { format: "es" },
-  plugins: [
-    react(),
-    tailwindcss(),
-    VitePWA({
-      registerType: "autoUpdate",
-      manifest: {
-        name: "Alex",
-        short_name: "Alex",
-        description: "Your coding workspace",
-        display: "standalone",
-        start_url: "/",
-        theme_color: "#ffffff",
-        background_color: "#ffffff",
-        icons: [
-          { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
-          { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
-          // The glyph sits inside the maskable safe zone on a full-bleed fill.
-          {
-            src: "/icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-            purpose: "maskable",
-          },
-        ],
-      },
-      workbox: {
-        globPatterns: ["**/*.{css,png,woff2}"],
-        // Cache scripts when used: precaching every lazy grammar downloads ~17 MiB at startup.
-        runtimeCaching: [
-          {
-            urlPattern: ({ request, sameOrigin }) =>
-              sameOrigin &&
-              (request.destination === "script" ||
-                request.destination === "worker"),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "alex-scripts",
-              expiration: { maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 },
-            },
-          },
-        ],
-        // HTML has a per-response CSP nonce and an owner gate; never serve a cached copy.
-        navigateFallback: null,
-      },
-    }),
-  ],
-  resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "@plugins": fileURLToPath(new URL("../backend/plugins", import.meta.url)),
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  const backend = new URL(env.ALEX_BACKEND_URL ?? "http://127.0.0.1:3000");
+  // The backend refuses requests whose Origin isn't its own, and forwarded
+  // loopback requests no relay vouches for: rewrite Origin, add no X-Forwarded-*.
+  const forward: ProxyOptions = {
+    target: backend.origin,
+    changeOrigin: true,
+    xfwd: false,
+    configure: (proxy) => {
+      proxy.on("proxyReq", (request) =>
+        request.setHeader("origin", backend.origin),
+      );
+      proxy.on("proxyReqWs", (request) =>
+        request.setHeader("origin", backend.origin),
+      );
     },
-  },
+  };
+  const proxy: Record<string, ProxyOptions> = {
+    "/chord": { ...forward, ws: true },
+    // Hands-free audio, both ways.
+    "/voice": { ...forward, ws: true },
+    "/owner": forward,
+    "/signin": forward,
+    // HTML artifacts: the backend serves each version sandboxed, under its own CSP.
+    "/artifact-frame": forward,
+  };
+  return {
+    plugins: [
+      solid({ start: true, extensions: [".jsx", ".tsx"], diagnostics: true }),
+      fileRoutes({ types: true }),
+      tailwindcss(),
+      {
+        // The Solid plugin builds to dist/client and ignores `--outDir`, which Alex uses to stage updates.
+        name: "alex:out-dir",
+        enforce: "post",
+        config: (user) => {
+          const out = user.build?.outDir;
+          return !out || out === "dist"
+            ? {}
+            : {
+                environments: {
+                  client: { build: { outDir: out } },
+                  ssr: { build: { outDir: "dist/server-staging" } },
+                },
+              };
+        },
+      },
+    ],
+    resolve: {
+      alias: {
+        "@": fileURLToPath(new URL("./src", import.meta.url)),
+        "@plugins": fileURLToPath(
+          new URL("../backend/plugins", import.meta.url),
+        ),
+      },
+    },
+    optimizeDeps: { exclude: ["@ui-sdk/core"] },
+    worker: { format: "es" },
+    // The proxy speaks for the owner: it must never listen beyond loopback.
+    server: { host: "127.0.0.1", port: 3001, strictPort: true, proxy },
+    preview: { host: "127.0.0.1", port: 3001, strictPort: true, proxy },
+    test: {
+      environment: "jsdom",
+      globals: false,
+      setupFiles: ["./vitest-setup.ts"],
+      isolate: false,
+      passWithNoTests: true,
+    },
+    build: { target: "esnext", assetsInlineLimit: 0 },
+  };
 });

@@ -1,20 +1,27 @@
-import { SidebarProvider } from "@/components/ui/sidebar";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { Layout } from "@/layout";
-import { ProvidersProvider } from "@/features/providers/use-providers";
-import { ConnectionBanner } from "@/components/connection-banner";
-import { usePageUpdate } from "@/lib/page-update";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import { LucideProvider } from "@lucide/solid";
+import { Title } from "@solidjs/meta";
+import { Loading } from "solid-js";
+import { AppLayout } from "./components/layout/app-layout";
+import { AppDataContext, createChordData } from "./data/app-data";
+import { Router } from "./router";
+import "./App.css";
 
 export default function App() {
-  usePageUpdate();
+  const data = createChordData();
   return (
-    <TooltipProvider>
-      <SidebarProvider className="h-dvh min-h-0">
-        <ProvidersProvider>
-          <Layout />
-        </ProvidersProvider>
-      </SidebarProvider>
-      <ConnectionBanner />
-    </TooltipProvider>
+    <LucideProvider size={16} strokeWidth={1.5} absoluteStrokeWidth>
+      <AppDataContext value={data}>
+        <Router>
+          {(props) => (
+            <AppLayout>
+              <Title>Alex</Title>
+              <Loading>{props.children}</Loading>
+            </AppLayout>
+          )}
+        </Router>
+      </AppDataContext>
+    </LucideProvider>
   );
 }

@@ -1,21 +1,25 @@
-"use client"
+import {
+  Collapsible,
+  CollapsiblePanel as CollapsiblePanelPart,
+  CollapsibleTrigger,
+} from "@ui-sdk/solid/collapsible";
+import { omit, type ComponentProps } from "solid-js";
+import { merged } from "./styles";
 
-import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
+export { Collapsible, CollapsibleTrigger };
 
-function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />
-}
-
-function CollapsibleTrigger({ ...props }: CollapsiblePrimitive.Trigger.Props) {
+/** Opens as a whole: `height` and `opacity`, 200ms. */
+export function CollapsiblePanel(
+  props: ComponentProps<typeof CollapsiblePanelPart>,
+) {
+  const rest = omit(props, "class");
   return (
-    <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" {...props} />
-  )
+    <CollapsiblePanelPart
+      {...rest}
+      class={merged(
+        "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-out data-starting-style:h-0 data-starting-style:opacity-0 data-ending-style:h-0 data-ending-style:opacity-0",
+        props.class,
+      )}
+    />
+  );
 }
-
-function CollapsibleContent({ ...props }: CollapsiblePrimitive.Panel.Props) {
-  return (
-    <CollapsiblePrimitive.Panel data-slot="collapsible-content" {...props} />
-  )
-}
-
-export { Collapsible, CollapsibleTrigger, CollapsibleContent }

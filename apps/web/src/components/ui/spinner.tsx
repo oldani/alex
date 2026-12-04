@@ -1,10 +1,9 @@
-import { cn } from "cn"
-import { Loader2Icon } from "lucide-react"
+import { LoaderCircle } from "@lucide/solid";
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+export function Spinner(props: { class?: string }) {
   return (
-    <Loader2Icon data-slot="spinner" role="status" aria-label="Loading" className={cn("size-4 animate-spin", className)} {...props} />
-  )
+    <span class={["inline-flex text-muted-foreground", props.class]}>
+      <LoaderCircle class="motion-safe:animate-spin" />
+    </span>
+  );
 }
-
-export { Spinner }

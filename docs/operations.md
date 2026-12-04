@@ -54,7 +54,7 @@ launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.alex.plist"
 
 ```sh
 launchctl print "gui/$(id -u)/local.alex"
-curl -fsS http://127.0.0.1:3210/manifest.webmanifest
+curl -fsS http://127.0.0.1:3210/favicon.ico -o /dev/null
 ```
 
 If startup fails, check `~/Library/Logs/Alex/stderr.log`. Keep
@@ -71,7 +71,7 @@ Work on Alex in a conversation whose project is this checkout:
    reloads changed plugins, or restarts the server, whichever the change
    needs. A failed check applies nothing, and the agent can fix it and call
    the tool again.
-3. If the web app was rebuilt, every open page and installed app reloads onto
+3. If the web app was rebuilt, every open page reloads onto
    it at once, or as soon as it's opened again.
 
 After pulling changes or editing while Alex was stopped, run `npm run build`,
@@ -93,10 +93,6 @@ If Tailscale is signed in on both devices:
 4. On the Mac, open **Settings → Devices → Add** in Alex and scan the QR
    code on your phone. Or generate a private HTTPS sign-in link with
    `npm run owner-link` from the repository root.
-
-To install the app, use **Share → Add to Home Screen** in Safari on iPhone,
-or **Install app** / **Add to Home screen** in Chrome on Android. On desktop
-Chrome, use the install icon in the address bar.
 
 The host must stay awake and connected to Tailscale for phone access.
 Stopping Alex does not remove the Serve proxy. When Alex is back on the same

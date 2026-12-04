@@ -1,87 +1,50 @@
-import * as React from "react"
-import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
-import { cn } from "cn"
-
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
-}
-
-function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />
-}
-
-function PopoverContent({
-  className,
-  align = "center",
-  alignOffset = 0,
-  side = "bottom",
-  sideOffset = 4,
-  ...props
-}: PopoverPrimitive.Popup.Props &
-  Pick<
-    PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >) {
-  return (
-    <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        className="isolate z-50"
-      >
-        <PopoverPrimitive.Popup
-          data-slot="popover-content"
-          className={cn(
-            "z-50 flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-3xl bg-popover p-4 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-            className
-          )}
-          {...props}
-        />
-      </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
-  )
-}
-
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("flex flex-col gap-1 text-sm", className)}
-      {...props}
-    />
-  )
-}
-
-function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
-  return (
-    <PopoverPrimitive.Title
-      data-slot="popover-title"
-      className={cn("text-base font-medium", className)}
-      {...props}
-    />
-  )
-}
-
-function PopoverDescription({
-  className,
-  ...props
-}: PopoverPrimitive.Description.Props) {
-  return (
-    <PopoverPrimitive.Description
-      data-slot="popover-description"
-      className={cn("text-muted-foreground", className)}
-      {...props}
-    />
-  )
-}
-
-export {
-  Popover,
-  PopoverContent,
+import {
+  Popover as PopoverRoot,
+  PopoverClose,
+  PopoverContent as PopoverContentPart,
   PopoverDescription,
-  PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+} from "@ui-sdk/solid/popover";
+import { omit, useContext, type ComponentProps } from "solid-js";
+import { createInstant, InstantContext } from "./popup";
+import { floating, merged, popupMotion } from "./styles";
+
+export {
+  createPopoverController,
+  type PopoverController,
+} from "@ui-sdk/solid/popover";
+export { PopoverClose, PopoverDescription, PopoverTitle, PopoverTrigger };
+
+/** On phones a popover is a bottom sheet (`presentation="auto"`). */
+export function Popover(props: ComponentProps<typeof PopoverRoot>) {
+  const motion = createInstant();
+  const rest = omit(props, "onOpenChange");
+  return (
+    <InstantContext value={motion.instant}>
+      <PopoverRoot
+        presentation="auto"
+        {...rest}
+        onOpenChange={motion.track(props.onOpenChange)}
+      />
+    </InstantContext>
+  );
+}
+
+export function PopoverContent(
+  props: ComponentProps<typeof PopoverContentPart>,
+) {
+  const instant = useContext(InstantContext);
+  const rest = omit(props, "class");
+  return (
+    <PopoverContentPart
+      sideOffset={6}
+      {...rest}
+      data-instant={instant() ? "" : undefined}
+      class={merged(
+        `${floating} ${popupMotion} w-72 rounded-3xl outline-none data-[presentation=sheet]:w-full data-[presentation=sheet]:max-w-none data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-safe`,
+        props.class,
+      )}
+    />
+  );
 }

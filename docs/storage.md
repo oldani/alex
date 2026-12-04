@@ -59,7 +59,7 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `model-catalog.json` (`version` 1)                                                | Derived JSON cache       | `plugins/providers/catalog.ts`                                              |
 | `snapshots.git/`, `snapshot.index` per worker (retired, unread)                   | Git data                 | none                                                                        |
 | `alex-theme`, `alex.files.width`, `alex.artifacts.width`                          | Browser `localStorage`   | `apps/web/src/features/settings/`, `apps/web/src/components/side-panel.tsx` |
-| `alex.voice.mode` (`wake` or `push`; anything else reads as `wake`)               | Browser `localStorage`   | `apps/web/src/features/voice/`, `apps/web2/src/state/voice/`                |
+| `alex.voice.mode` (`wake` or `push`; anything else reads as `wake`)               | Browser `localStorage`   | `apps/web/src/state/voice/`                                                 |
 
 | `voice/models/` | Derived model cache | `plugins/voice/native/` (downloads again when missing) |
 | `cache/voice/` | Derived helper build | `plugins/voice/native/` (replaced on source changes or rebuilt when missing) |

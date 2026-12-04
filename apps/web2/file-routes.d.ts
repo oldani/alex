@@ -33,67 +33,9 @@ declare module "virtual:file-routes" {
   }
 
   /** The flat route manifest, in scan order. */
-  const routes: readonly [
-    {
-      path: "/*404";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[...404]"), Extract<"default", keyof typeof import("./src/routes/[...404]")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[...404]"), Extract<"route", keyof typeof import("./src/routes/[...404]")>>>;
-    },
-    {
-      path: "/c/:id";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/c/[id]"), Extract<"default", keyof typeof import("./src/routes/c/[id]")>>>;
-      $$route?: undefined;
-    },
-    {
-      path: "/";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/index"), Extract<"default", keyof typeof import("./src/routes/index")>>>;
-      $$route?: undefined;
-    },
-    {
-      path: "/new";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/new"), Extract<"default", keyof typeof import("./src/routes/new")>>>;
-      $$route?: undefined;
-    }
-  ];
+  const routes: readonly [];
   export default routes;
 
   /** The page entries, nested by path with grouping segments stripped. */
-  export const pageRoutes: readonly [
-    {
-      path: "/";
-      id: "/";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/index"), Extract<"default", keyof typeof import("./src/routes/index")>>>;
-      $$route?: undefined;
-      children?: undefined;
-    },
-    {
-      path: "/new";
-      id: "/new";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/new"), Extract<"default", keyof typeof import("./src/routes/new")>>>;
-      $$route?: undefined;
-      children?: undefined;
-    },
-    {
-      path: "/*404";
-      id: "/*404";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/[...404]"), Extract<"default", keyof typeof import("./src/routes/[...404]")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/[...404]"), Extract<"route", keyof typeof import("./src/routes/[...404]")>>>;
-      children?: undefined;
-    },
-    {
-      path: "/c/:id";
-      id: "/c/:id";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/c/[id]"), Extract<"default", keyof typeof import("./src/routes/c/[id]")>>>;
-      $$route?: undefined;
-      children?: undefined;
-    }
-  ];
+  export const pageRoutes: readonly [];
 }

@@ -11,7 +11,7 @@ tested commits.
    generated files, lockfiles, build output, or the vendored shadcn files in
    `apps/web/src/components/ui/`.
 3. Run `npm run format:check`, `npm run typecheck`, `npm test`, and
-   `npm run build`. When `apps/web2` changes, also run `npm run web2:check`.
+   `npm run build`.
 
 ## Code
 
@@ -61,8 +61,8 @@ tasks, entry data, files in `ALEX_HOME`, or `localStorage`.
 
 - Backend: `node:test` with tsx and temporary homes, in `apps/backend/test/<area>/`
   with fixtures in `test/support/`. Never put tests in a plugin folder. Web:
-  Vitest beside the module, with happy-dom in `apps/web` and jsdom in
-  `apps/web2` for components.
+  Vitest beside the module, with jsdom in `apps/web`
+  for components.
 - Prefer integration tests. Add at most one test for each user-visible
   behavior; extend the existing scenario before adding a new one. Test Alex,
   not pi-ai, Chord, or git.

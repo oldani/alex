@@ -34,13 +34,6 @@ export function webRoutes(
     return readFile(join(dist, path), "utf8");
   }
   async function file(path: string, cache: string): Promise<HttpResponse> {
-    // These browser entry points must not be downloaded as attachments: sent as text with their type.
-    if (path === "sw.js" || path === "manifest.webmanifest")
-      return {
-        kind: "html",
-        body: await text(path),
-        headers: { "Content-Type": mimeOf(path), "Cache-Control": cache },
-      };
     const result = await fileResponse(join(dist, path), {
       root: dist,
       mime: mimeOf(path),
@@ -74,17 +67,9 @@ export function webRoutes(
         `assets/${r.params["*"] ?? ""}`,
         "private, max-age=31536000, immutable",
       ),
-    "GET /sw.js": {
+    "GET /favicon.ico": {
       public: true,
-      handler: async () => file("sw.js", "no-cache"),
-    },
-    "GET /registerSW.js": {
-      public: true,
-      handler: async () => file("registerSW.js", "no-cache"),
-    },
-    "GET /manifest.webmanifest": {
-      public: true,
-      handler: async () => file("manifest.webmanifest", "no-cache"),
+      handler: async () => file("favicon.ico", "public, max-age=86400"),
     },
     "GET /*": {
       public: true,
@@ -92,9 +77,6 @@ export function webRoutes(
       handler: async (r, ctx) => {
         // Decoded by Chord, which answers a malformed escape 400 before any route runs.
         const path = r.params["*"] ?? "";
-        if (/^workbox-[^/]+\.js$/.test(path)) return file(path, "no-cache");
-        if (/^icon-[^/]+\.png$/.test(path))
-          return file(path, "public, max-age=86400");
         if (extname(path) || !/^(?:|new|c\/[^/]+)$/.test(path))
           return { kind: "error", status: 404 };
         return page(r, ctx.principal);

@@ -13,11 +13,9 @@
     ".agents/**",
     "**/package-lock.json",
     "**/pnpm-lock.yaml",
-    "apps/web/src/components/ui/**",
-    "apps/web/index.html",
-    "apps/web2/AGENTS.md",
-    "apps/web2/file-routes.d.ts",
-    "apps/web2/**/*.gen.*",
+    "apps/web/AGENTS.md",
+    "apps/web/file-routes.d.ts",
+    "apps/web/**/*.gen.*",
     "docs/prototypes/**",
     "packages/app/v1/**"
   ]
