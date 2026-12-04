@@ -1,4 +1,4 @@
-// Artifacts (docs/architecture.md#artifacts): the HTML pages and Markdown documents the agent writes for the owner.
+// Artifacts (docs/architecture.md#artifacts-run-in-sandboxed-frames): the HTML pages and Markdown documents the agent writes for the owner.
 // Each version is a snapshot in the conversation's worker store, written once.
 import {
   arr,

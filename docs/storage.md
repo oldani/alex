@@ -1,36 +1,34 @@
 # Storage
 
-The owner's `ALEX_HOME` holds real conversations, and each commit must open a
-home that any earlier commit wrote. Code gets no compatibility layers, but
-stored data always migrates. This page lists what Alex stores and how to
-migrate each kind.
+`ALEX_HOME` holds the owner's real conversations. Every commit must open a home
+that any earlier commit wrote. Code gets no compatibility layers, but stored
+data always migrates.
 
-## What counts as a storage change
+## Anything that reaches disk is a storage change
 
-A commit changes storage when it changes anything that reaches disk:
+A commit changes storage when it changes one of these:
 
-- A Chord table's columns, key, or indexes, or the schema of a `json(...)`
-  column.
+- The columns, key, or indexes of a Chord table, or the schema of a
+  `json(...)` column.
 - The schema of a persisted Chord state (`defineDocument`).
-- The type of a Durable document, including `ChatMeta` in
-  `apps/backend/src/app/v1/input.ts`, which is the `alex.conversation` doc.
-- A Durable task's input or checkpoint, including its phase names.
+- The type of a Durable doc. `ChatMeta` in `apps/backend/src/app/v1/input.ts`
+  counts, because it's the `alex.conversation` doc.
+- The input, checkpoint, or phase names of a Durable task.
 - The `data` of a custom Durable entry.
-- A stored name: a table name, the `local(...)` object that owns a table or
-  state, a state name, a doc kind, a task name, an entry kind, or the
-  `alex.durable` storage prefix.
-- The format or layout of a file in `ALEX_HOME`, including the
-  `worktrees/<id>/<repo name>/` checkouts (see
-  [configuration](configuration.md#files-in-alex_home)).
+- A stored name. Stored names are table names, `local(...)` object names,
+  state names, doc kinds, task names, entry kinds, and the `alex.durable`
+  prefix.
+- The format or layout of a file in `ALEX_HOME`. See
+  [Other files in `ALEX_HOME`](#other-files-in-alex_home).
 - A browser `localStorage` value.
 
-RPC contract versions are independent of storage versions. Raising a
-contract's `version` migrates nothing, and changing stored data doesn't need a
-contract change.
+RPC contract versions are separate from storage versions. Raising a contract's
+version migrates nothing.
 
 ## What Alex stores
 
 Paths are relative to `apps/backend/` unless they start with `apps/web/`.
+Update this table in the commit that adds, removes, or versions stored data.
 
 | Data                                                                              | Kind                     | Defined in                                                                   |
 | --------------------------------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------- |
@@ -64,70 +62,80 @@ Paths are relative to `apps/backend/` unless they start with `apps/web/`.
 | `voice/models/`                                                                   | Derived model cache      | `plugins/voice/native/` (downloads again when missing)                       |
 | `cache/voice/`                                                                    | Derived helper build     | `plugins/voice/native/` (replaced on source changes or rebuilt when missing) |
 
-Update this table in the commit that adds, removes, or versions stored data.
+### Other files in `ALEX_HOME`
+
+Directories have mode 0700. Databases and secrets have mode 0600.
+
+- `owner-key` is the HMAC signing key.
+- `owner-token.txt` holds the newest startup link.
+- `server/store.sqlite` holds the server's Chord tables listed above.
+- `workers/conversation/<id>/store.sqlite` holds one conversation's Chord and
+  Durable data.
+- `scratch/<id>/` is the folder of a conversation without a project.
+- `worktrees/<id>/<repo name>/` is a conversation's worktree. It stays until
+  the owner removes it.
+- `cache/` holds the worker base and the Node compile cache. Alex rebuilds
+  both at startup.
+- `logs/conversation-<id>.log` holds worker output. Alex rotates it at 1 MiB
+  and keeps one previous file.
 
 ### Retired names
 
-Removed data stays on disk, unread, until the owner deletes its conversation.
-Never reuse these names:
+Retired data stays on disk, and Alex no longer reads it. Never reuse these
+names:
 
-- `alex.files-data` table `files_counted` and state `alex.files-round`. They
-  held the snapshot-based change tracking that plain git replaced.
-- Browser `localStorage` keys `alex-theme`, `alex.files.width`, and
-  `alex.artifacts.width`. The React app wrote them; the Solid app doesn't read
-  them.
+- The `alex.files-data` table `files_counted` and the `alex.files-round`
+  state. They held the snapshot change tracking that plain Git replaced.
+- The `localStorage` keys `alex-theme`, `alex.files.width`, and
+  `alex.artifacts.width`. The old React app wrote them.
 
 ## Rules
 
-1. **Versions only go up.** Every shape change raises the version, including
-   removing a field or a feature. Never reset a version or reuse one.
-2. **A committed version is frozen.** Never edit the schema of a version that
-   is on `main`, because some home holds data that it wrote. Keep the old definition as a
-   named constant (`RowsV1`, `changeV1`) and derive the next version from it.
-3. **Every older version migrates.** `migrate` handles every `from` the
-   definition has had, checks its result, and throws on any other `from`. It is
-   pure, with no I/O, clock, or randomness.
-4. **Stored names never change.** A table's address is its host kind, object
-   name, and table name, so renaming the `local(...)` object orphans its tables
-   and states as surely as renaming the table. The same holds for state names,
-   doc kinds, task names, entry kinds, and the `alex.durable` prefix. Ask the
-   owner before a rename. It needs a copy step this page doesn't cover.
-5. **Readers of logs accept every shape ever written.** Durable entries can't
-   be rewritten. Reading old entry shapes is the one compatibility code Alex
-   allows.
-6. **Derived data resets instead of migrating.** Only data that can be rebuilt
-   from other storage or refetched, such as `model-catalog.json`, may reset, and only through its version (see
-   [Derived databases](#derived-databases)).
-7. **Downgrades are unsupported.** Chord refuses a stored version newer than
-   the code's and fails the object, and Durable blocks a newer task. Don't run
-   an older commit against a home a newer one wrote. Use a separate
-   `ALEX_HOME` to try old commits. Pi Durable 1.8.0 keeps `pi.tool` at v4,
-   `pi.generation` at v3, and the stored signal memo shape unchanged. Its
-   `StoreStorage` moves the `tasks` and `submissions` tables to v2 (indexed
-   strings become plain text) and rewrites old document addresses in
-   `chord_documents` as each worker's store opens. This only goes forward:
-   Pi 1.6.1 can't open a migrated store, and the migration refuses stored NUL
-   or lone surrogates. Going back to Pi 1.6.1 needs the home backup taken
-   before the upgrade. Alex's own schemas and versions don't change in 1.8.0:
-   the remote contracts' versions rose (ticks replaced variants), but they
-   store nothing.
-   Pi Durable 1.6.0 migrates its own tool and
-   generation task checkpoints. To roll back to Pi 1.5.2, restore both the old
-   checkout and a home backup taken before the upgrade.
+1. **Versions only go up.** Every shape change raises the version, removals
+   included.
+2. **Committed versions are frozen.** Some home holds data that a committed
+   version wrote. Keep the old definition as a named constant, such as
+   `RowsV1`, and derive the next version from it.
+3. **Every older version migrates.** `migrate` handles every earlier `from`,
+   checks its result, and throws on any other `from`. It's pure, so it uses no
+   I/O, clock, or randomness.
+4. **Stored names never change.** A table's address includes the name of its
+   `local(...)` object, so renaming the table or the object orphans the data.
+   The same holds for states, doc kinds, tasks, entry kinds, and
+   `alex.durable`. Ask the owner before any rename.
+5. **Log readers accept every shape ever written.** Durable entries can't be
+   rewritten.
+6. **Only derived data resets.** It resets through its version. See
+   [Derived data](#derived-data).
+7. **Downgrades are unsupported.** Chord fails an object whose stored version
+   is newer than the code's, and Durable blocks a newer task. To try an old
+   commit, use a separate `ALEX_HOME`.
 
 Chord fingerprints the schemas of tables, JSON columns, and states. If a schema
 changes and its version doesn't, Chord marks the owning object `broken` when it
-opens. A conversation or a sidebar that stops loading after an upgrade often
-has this cause. Durable documents have no schema, so nothing catches a changed
-`ConversationMeta`. Raise the doc's version by hand.
+opens. That is a common reason for a sidebar or conversation that stops
+loading after an upgrade. Durable docs have no schema check, so raise the
+version of `ConversationMeta` by hand.
+
+### Pi upgrades that changed storage
+
+- Pi 1.8.0 moves the `tasks` and `submissions` tables to v2. It also rewrites
+  old document addresses in `chord_documents` when each worker's store opens.
+  The migration goes forward only. Pi 1.6.1 can't open a migrated store, and
+  the migration refuses stored NUL characters and lone surrogates. To roll
+  back, restore a home backup taken before the upgrade. Task versions and
+  Alex's own schemas didn't change.
+- Pi 1.6.0 migrates its own tool and generation checkpoints. To roll back to
+  Pi 1.5.2, restore both the old checkout and a home backup taken before the
+  upgrade.
 
 ## How to migrate each kind
 
 ### Chord tables
 
 Change a table with `evolveTable`, which appends the next version. When the
-owning object opens, Chord replays each version the store is missing, in
-order.
+owning object opens, Chord replays each missing version in order. Keep the
+base `defineTable` and every earlier step.
 
 ```ts
 const RowsV1 = defineTable("conversations", { version: 1, columns, key });
@@ -137,27 +145,29 @@ const Rows = evolveTable(RowsV1, (t) =>
 );
 ```
 
-- **Add a column** with `t.add`, using `opt(...)` or a `default`. Existing rows
+- To add a column, use `t.add` with `opt(...)` or a `default`. Existing rows
   get the default without a rewrite.
-- **Rename or drop a column** with `t.rename` or `t.drop`. Indexes follow.
-- **Fill or compute values** with `.rows(patch)` or `.update({ where, set })`.
-  The step runs before the object goes live, in chunks of 100 in key order. It
-  resumes after a crash and transforms each row exactly once.
-- **Add or drop an index** with `t.index` or `t.dropIndex`, after any data
-  step.
-- **Change a column's type** in one step: add the new column, fill it with
-  `.rows`, then drop the old one.
-- **Change the key.** `evolveTable` can't. Ask the owner.
-
-The base `defineTable` and every earlier `evolveTable` step stay in the file
-forever.
+- To rename or drop a column, use `t.rename` or `t.drop`. Indexes follow.
+- To fill or compute values, use `.rows(patch)` or `.update({ where, set })`.
+  Chord runs the step before the object goes live, in chunks of 100 rows. The
+  step resumes after a crash and changes each row exactly once.
+- To add or drop an index, use `t.index` or `t.dropIndex` after any data step.
+- To change a column's type, add a new column, fill it with `.rows`, and then
+  drop the old column.
+- `evolveTable` can't change the key. Ask the owner.
 
 ### JSON columns
 
-A `json(...)` cell stores the version it was written at. Raise the column's
-version with `t.json(...)` in a new table version, and give it a `migrate`.
-Older cells migrate when read, and a write stores the new version. Nothing is
-rewritten in bulk.
+Each `json(...)` cell stores the version it was written at. To change the
+shape, raise the column's version with `t.json(...)` in a new table version,
+and add a `migrate`.
+
+- Chord migrates a cell when it reads it. A write stores the new version.
+  Nothing is rewritten in bulk.
+- Chord calls `migrate` once, with the stored version. The newest `migrate`
+  must handle every older version.
+- Chord can't index a JSON column. A key or an indexed value needs a real
+  column.
 
 ```ts
 export const Rows = evolveTable(RowsV1, (table) =>
@@ -176,20 +186,14 @@ export const Rows = evolveTable(RowsV1, (table) =>
 );
 ```
 
-Chord can't index a JSON column. A key or an indexed value needs a real column.
-
-Chord calls a column's `migrate` once, with the version the cell was stored
-at, so the newest `migrate` handles every older version itself.
-
-Settings values are validated on read against `settingFields`: a value that
-doesn't match falls back to the setting's default. The `settings` table's
-`value` column (v5) is `{ key, value: unknown }`, so adding a setting needs no
-version.
+Each settings value has the shape `{ key, value: unknown }` (v5). Alex checks
+each value against `settingFields` on read and falls back to the default, so
+adding a setting needs no new version.
 
 ### Persisted Chord state
 
-Raise `version` and add `migrate`. A stored value migrates when the object
-reads it.
+Raise `version` and add a `migrate`. Chord migrates a stored value when the
+object reads it. Removing a field still needs a new version, as v3 shows here.
 
 ```ts
 const Draft = defineDocument("alex.draft", {
@@ -208,60 +212,51 @@ const Draft = defineDocument("alex.draft", {
 });
 ```
 
-Removing a field still needs a new version. In the example, v3 drops the review
-comments that v2 added.
+### Durable docs
 
-### Durable documents
-
-`defineDoc` takes `version` and `migrate(value, fromVersion)`, like Chord state.
-Durable can't see the TypeScript type, so raise the version whenever the type
-changes, including when `ChatMeta` changes. When the change only adds an
-optional field that readers treat as absent, `migrate` can return the value
-unchanged.
+- `defineDoc` takes a `version` and a `migrate(value, fromVersion)`.
+- Durable can't see the TypeScript type. Raise the version whenever the type
+  changes, including `ChatMeta`.
+- For a new optional field that readers treat as absent, `migrate` can return
+  the value unchanged.
 
 ### Durable tasks
 
-A stored task keeps its definition's version with its input and checkpoint.
-When either changes shape, or a phase is renamed or removed, raise the version
-and add `migrate(input, checkpoint, fromVersion)`. It runs when the task is
-next picked up. Without it, a task stored by an older version stays blocked
-with `migration_failed`.
-
-Tasks outlive restarts, so don't remove a task definition while its tasks may
-still be live. Such tasks block as `missing_task`, so ask the owner first.
+- When the input, the checkpoint, or the phases change, raise the version and
+  add a `migrate(input, checkpoint, fromVersion)`. Without it, Durable blocks
+  older tasks with `migration_failed`.
+- Don't remove a task definition while its tasks may still be live. Durable
+  blocks them as `missing_task`. Ask the owner first.
 
 ### Durable entries
 
-Entries are an append-only log with no migration hook. For an existing kind,
-add only optional fields, and make every reader, such as chat and search,
-handle a missing field. A different shape needs a new kind, and readers keep reading the old
-one.
+- Entries form an append-only log with no migration hook.
+- For an existing kind, add only optional fields. Make every reader, such as
+  chat and search, handle a missing field.
+- A different shape needs a new kind. Readers keep reading the old kind.
 
-### Derived databases
+### Derived data
 
-`server/search.sqlite` holds only data that Alex rebuilds from worker history. To change
-its schema, raise `SCHEMA_VERSION` in `plugins/search/db.ts`. The next start
-drops the index, and conversations reindex as their workers start. Never store
-anything there that can't be rebuilt.
-
-`model-catalog.json` caches catalogs fetched from pi.dev. To change its shape,
-raise `FILE_VERSION` in `plugins/providers/catalog.ts`. A file of another
-version reads as empty, and the next fetch rewrites it.
+- To change `server/search.sqlite`, raise `SCHEMA_VERSION` in
+  `plugins/search/db.ts`. The next start drops the index, and conversations
+  reindex as their workers start. Store only data that Alex can rebuild.
+- To change `model-catalog.json`, raise `FILE_VERSION` in
+  `plugins/providers/catalog.ts`. Alex reads a file of another version as
+  empty, and the next fetch rewrites it.
 
 ### Files in `ALEX_HOME`
 
-JSON files have no framework. Add only optional fields, and read a missing or
-invalid one as its default. A format change adds a `version` field. The reader
-converts older files and writes the new format back. Don't change `auth.json`,
-because it uses pi's credentials format.
+- Add only optional fields. Read a missing or invalid field as its default.
+- A format change adds a `version` field. The reader converts older files and
+  writes the new format back.
+- Never change `auth.json`. It uses pi's credentials format.
 
 ## Before you commit a storage change
 
-1. Raise the version and write `migrate` following the section for that kind.
-   Keep the earlier definitions.
-2. Update the table in [What Alex stores](#what-alex-stores).
-3. Run the new code against a copy of a real home, and open an old
-   conversation as well as the sidebar and settings:
+1. Raise the version and write the `migrate`. Keep the earlier definitions.
+2. Update [What Alex stores](#what-alex-stores).
+3. Copy a real home, run the new code against the copy, and open an old
+   conversation, the sidebar, and Settings:
 
    ```sh
    cp -R ~/.alex /tmp/alex-check
@@ -269,4 +264,4 @@ because it uses pi's credentials format.
    ALEX_HOME=/tmp/alex-check PORT=3100 npm run owner-link
    ```
 
-4. Say in the commit message which stored data changed and how it migrates.
+4. In the commit message, say which stored data changed and how it migrates.
