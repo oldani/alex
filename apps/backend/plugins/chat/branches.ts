@@ -11,8 +11,11 @@ import {
   type Cursor,
   type EntryId,
   type EntryRecord,
+  type CommitPublication,
+  type Conversation,
   type Harness,
   type Tx,
+  type UsageState,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { domainError, invalid } from "@alex/app/v1";
@@ -20,6 +23,7 @@ import {
   BranchesDoc,
   branchesOf,
   conversationMeta,
+  currentConversation,
   isOriginalBranch,
   type BranchesState,
   type ConversationMeta,
@@ -328,4 +332,113 @@ export async function select(
     await requireMeta(durable, context),
     context,
   );
+}
+
+/** The branch that runs, read at each use: switching changes it. */
+export async function runningBranch(durable: Harness, context: Context) {
+  const id = await currentConversation(durable, context);
+  const conversation = await durable.conversation(id, context);
+  if (!conversation) throw new Error("Conversation missing");
+  return conversation;
+}
+
+/** What `onCurrentBranch` runs inside the current branch's commit. */
+export type OnCurrent<T> = (
+  tx: Tx,
+  conversation: Conversation,
+  state: Readonly<BranchesState>,
+) => Promise<T>;
+
+/**
+ * Runs `fn` in one commit on the current branch, checked inside that commit: a switch that committed after the
+ * branch was read sends the commit around again, so nothing is ever admitted to a branch that is no longer current.
+ */
+export async function onCurrentBranch<T>(
+  durable: Harness,
+  context: Context,
+  fn: OnCurrent<T>,
+): Promise<T> {
+  for (;;) {
+    const conversation = await runningBranch(durable, context);
+    const result = await conversation.commit(async (tx) => {
+      const state = await tx.doc(BranchesDoc);
+      if (state.current !== conversation.id) return { stale: true as const };
+      return {
+        stale: false as const,
+        value: await fn(tx, conversation, state),
+      };
+    }, context);
+    if (!result.stale) return result.value;
+  }
+}
+
+/** A submission already admitted for `requestId` on any branch: a retry after a switch is the same request. */
+export async function admitted(
+  tx: Tx,
+  state: Readonly<BranchesState>,
+  requestId: string,
+) {
+  for (const { conversation } of state.branches) {
+    const found = await tx.submissionByRequest(
+      conversation as ConversationId,
+      requestId,
+    );
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The store's spend over every branch, as the composer shows it. */
+function totals(usage: UsageState) {
+  return Object.values(usage.models).reduce(
+    (total, model) => ({
+      tokens: total.tokens + model.totalTokens,
+      cost: total.cost + model.cost.total,
+    }),
+    { tokens: 0, cost: 0 },
+  );
+}
+
+/** Whether a commit changed a document of `kind`. */
+const changes = (publication: CommitPublication, kind: string) =>
+  publication.changes.some(
+    (change) => change.type === "document" && change.record.kind === kind,
+  );
+
+/**
+ * Usage and branches, read now and again after each commit that changes them, in order. An absent `alex.branches`
+ * can't be observed as a document, so both follow the store's commits. Resolves once the branches are read, with the
+ * observation to detach.
+ */
+export async function followUsageAndBranches(
+  durable: Harness,
+  context: Context,
+  on: {
+    usage(value: { tokens: number; cost: number }): void;
+    branches(value: BranchesState): void;
+  },
+) {
+  let reads = Promise.resolve();
+  const read = (fn: () => Promise<void>) => {
+    reads = reads.then(fn).catch((error) => {
+      if (!context.abortSignal?.aborted)
+        console.error("chat: reading usage or branches failed", error);
+    });
+    return reads;
+  };
+  const readUsage = () =>
+    read(async () => on.usage(totals(await durable.usage(context))));
+  const readBranches = () =>
+    read(async () => on.branches(await branchesOf(durable, context)));
+  const observation = durable.observeCommits({
+    advance: (publication) => {
+      if (changes(publication, "pi.usage")) void readUsage();
+      if (changes(publication, BranchesDoc.definition.kind))
+        void readBranches();
+    },
+    end: () => {},
+  });
+  void readUsage();
+  await readBranches();
+  return observation;
 }

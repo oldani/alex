@@ -1,6 +1,6 @@
 import { PluginError } from "@earendil-works/chord";
 import { describe, expect, it } from "vitest";
-import { receiveDraft } from "./conversation";
+import { receiveDraft } from "./draft-sync";
 import {
   createOutbox,
   GIVE_UP,

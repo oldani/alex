@@ -21,8 +21,6 @@ import {
   type Ctx,
 } from "@alex/app/v1";
 import type { Context } from "@earendil-works/chord/context";
-/** How long a worker start waits for its conversation's row (a create beside the hold). */
-const ROW_WAIT_MS = 10_000;
 import {
   privateDirectory,
   conversationDirectory,
@@ -47,12 +45,17 @@ import {
   type CreateInput,
 } from "./contract.ts";
 import { Rows } from "./storage.ts";
+/** How long a worker start waits for its conversation's row (a create beside the hold). */
+const ROW_WAIT_MS = 10_000;
 const catalogCheck = compile(catalogSchema);
 const checkProjects = compile(projectsSchema);
 const SIDEBAR_PAGE_SIZE = 50;
 /** Refusals a send gives before it admits anything, so the conversation never ran. */
 const refusedBeforeAdmission = (error: unknown) =>
   error instanceof PluginError && error.code === "model_unavailable";
+/** Takes back one thing a create made, given why the create failed. */
+type Undo = (cleanup: Context, error: unknown) => Promise<unknown>;
+const none: Undo = async () => null;
 export default defineFacet((host) => {
   host.serve(Catalog, (_, self) => {
     const info = self.get(ServerInfo, {}),
@@ -146,23 +149,12 @@ export default defineFacet((host) => {
       );
       return { conversationId: input.id, submissionId };
     }
-    /** Creates conversation `input.id`, or answers a retry of the same request. */
-    async function createOnce(input: CreateInput, ctx: Ctx) {
-      const { id } = input,
-        home = info.home.value;
-      const existing = await rows.get({ id }, ctx);
-      if (existing) {
-        if (existing.requestId !== input.requestId)
-          throw invalid("args", "Conversation ID already in use");
-        return retried(input, ctx);
-      }
-      if (input.worktree && !input.projectId)
-        throw invalid("args", "A worktree needs a project");
-      if (input.worktree && input.checkout)
-        throw invalid("args", "Choose a new worktree or a checkout, not both");
-      let cwd = join(home, "scratch", id);
-      // Whether this call shared another conversation's worktree: only then may its failure take the share back.
-      let shared = false;
+    /** Where `input.id` works: a shared checkout, the project's checkout or a new worktree in it, or scratch. */
+    async function folderOf(
+      input: CreateInput,
+      ctx: Ctx,
+    ): Promise<{ cwd: string; undo: Undo }> {
+      const { id } = input;
       if (input.checkout) {
         const parent = await rows.get({ id: input.checkout.conversation }, ctx);
         if (!parent)
@@ -180,39 +172,52 @@ export default defineFacet((host) => {
             "project_missing",
             "The conversation's folder is missing",
           );
-        cwd = parent.cwd;
-        ({ shared } = await worktrees.share(
+        const { shared } = await worktrees.share(
           { worktree: parent.id, conversation: id },
           withoutAbortSignal(ctx),
-        ));
-      } else if (input.projectId) {
-        const project = projects.projects.value.find(
-          (p) => p.id === input.projectId,
         );
-        if (
-          !project ||
-          !(await stat(project.path).catch(() => undefined))?.isDirectory()
-        )
-          throw domainError(
-            "project_missing",
-            "Choose an existing project folder",
-          );
-        cwd = project.path;
+        // Only a share this call made may be taken back.
+        const unshare: Undo = (cleanup) =>
+          worktrees.unshare({ conversation: id }, cleanup);
+        return { cwd: parent.cwd, undo: shared ? unshare : none };
       }
-      // Whether this call made the worktree: only then may its failure take the worktree back.
-      let created = false;
-      if (input.worktree && input.projectId)
-        ({ cwd, created } = await worktrees.create(
-          { id, projectId: input.projectId, worktree: input.worktree },
-          withoutAbortSignal(ctx),
-        ));
-      /** Rolls back this call's worktree or share; the worktrees plugin also keeps any checkout that isn't fresh. */
-      const rollback = (cleanup: Context) =>
-        created
-          ? worktrees.rollback({ id }, cleanup)
-          : shared
-            ? worktrees.unshare({ conversation: id }, cleanup)
-            : Promise.resolve(null);
+      if (!input.projectId)
+        return { cwd: join(info.home.value, "scratch", id), undo: none };
+      const project = projects.projects.value.find(
+        (p) => p.id === input.projectId,
+      );
+      if (
+        !project ||
+        !(await stat(project.path).catch(() => undefined))?.isDirectory()
+      )
+        throw domainError(
+          "project_missing",
+          "Choose an existing project folder",
+        );
+      if (!input.worktree) return { cwd: project.path, undo: none };
+      const { cwd, created } = await worktrees.create(
+        { id, projectId: input.projectId, worktree: input.worktree },
+        withoutAbortSignal(ctx),
+      );
+      // Only a worktree this call made may be taken back; the worktrees plugin also keeps any checkout that isn't fresh.
+      const rollback: Undo = (cleanup) => worktrees.rollback({ id }, cleanup);
+      return { cwd, undo: created ? rollback : none };
+    }
+    /** Creates conversation `input.id`, or answers a retry of the same request. */
+    async function createOnce(input: CreateInput, ctx: Ctx) {
+      const { id } = input;
+      const existing = await rows.get({ id }, ctx);
+      if (existing) {
+        if (existing.requestId !== input.requestId)
+          throw invalid("args", "Conversation ID already in use");
+        return retried(input, ctx);
+      }
+      if (input.worktree && !input.projectId)
+        throw invalid("args", "A worktree needs a project");
+      if (input.worktree && input.checkout)
+        throw invalid("args", "Choose a new worktree or a checkout, not both");
+      const { cwd, undo: undoFolder } = await folderOf(input, ctx);
+      const undo = [undoFolder]; // Run newest first when the create fails.
       const content = textOf(input.content);
       try {
         const fresh = await self.tx(async (tx) => {
@@ -242,15 +247,11 @@ export default defineFacet((host) => {
           return true;
         }, ctx);
         if (!fresh) return retried(input, ctx);
-      } catch (error) {
-        await rollback(withoutAbortSignal(ctx));
-        throw error;
-      }
-      added(id);
-      // Set once the send is under way: after that, a failure can come after the input was admitted (a status
-      // report that failed), so only a refusal that comes before admission still proves no work happened.
-      let sending = false;
-      try {
+        added(id);
+        undo.push(async (cleanup) => {
+          await self.tx((tx) => tx.delete(rows, { id }), cleanup);
+          await removeData(id, !input.projectId, cleanup);
+        });
         if (!input.projectId) await privateDirectory(cwd);
         // A page's early hold may have given up waiting for this row: start its worker again.
         if (
@@ -259,7 +260,12 @@ export default defineFacet((host) => {
         )
           await workers().retry(id, ctx);
         const target = await chat(id, ctx);
-        sending = true;
+        // Once the send is under way, a failure can come after the input was admitted (a status report that failed),
+        // so only a refusal that comes before admission still proves no work happened. An ambiguous failure keeps the
+        // worktree: it shows in Settings as **Conversation deleted**.
+        undo[0] = async (cleanup, error) => {
+          if (refusedBeforeAdmission(error)) await undoFolder(cleanup, error);
+        };
         const { submissionId } = await target.send(
           {
             content: input.content,
@@ -271,10 +277,7 @@ export default defineFacet((host) => {
         return { conversationId: id, submissionId };
       } catch (error) {
         const cleanup = withoutAbortSignal(ctx);
-        await self.tx((tx) => tx.delete(rows, { id }), cleanup);
-        await removeData(id, !input.projectId, cleanup);
-        // An ambiguous failure keeps the worktree: it shows in Settings as **Conversation deleted**.
-        if (!sending || refusedBeforeAdmission(error)) await rollback(cleanup);
+        for (const step of undo.reverse()) await step(cleanup, error);
         throw error;
       }
     }

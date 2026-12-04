@@ -1,15 +1,10 @@
-import type { ChatMeta } from "@alex/app/v1";
-import type { ChatDraft } from "@plugins/chat/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import {
-  action,
   createContext,
   createEffect,
   createMemo,
-  createOptimistic,
   createRoot,
   createSignal,
-  until,
 } from "solid-js";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
@@ -24,18 +19,11 @@ import { createCompletions } from "./completions";
 import { createFolder } from "./folder";
 import { prepareMessage } from "./comments";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
-import {
-  clampThinking,
-  rememberedThinking,
-  rememberThinking,
-  sameModel,
-  selectionOf,
-  type ModelChoice,
-} from "./model-choice";
+import { createConversationModel } from "./conversation-model";
+import { syncDraft, type DraftSync } from "./draft-sync";
 import { createOutbox, type Outbox, type Outgoing } from "./outbox";
 import type { ReviewRequest } from "./review-form";
 import { createTranscriptWindow } from "./transcript-window";
-import { contextUsage } from "./context-usage";
 import {
   isBusy,
   placedRequests,
@@ -45,10 +33,6 @@ import {
   type RenderItem,
   type UserItem,
 } from "./transcript";
-
-const SAVE_AFTER_MS = 500;
-/** How long a model choice stays shown waiting for the conversation's own meta to echo it. */
-const ECHO_MS = 5000;
 
 /**
  * One conversation's page memory, kept while the owner is elsewhere: its composer text and that text's sync with the
@@ -60,7 +44,7 @@ export type Remembered = {
   /** The text as last set, read where tracking it would loop (adopting a server draft). */
   current(): string;
   /** The newest server revision seen or written, and the text last saved or adopted: typing differs from it. */
-  sync: { acknowledged: number; base: string };
+  sync: DraftSync;
   outbox: Outbox;
   error: () => string;
   setError(text: string): void;
@@ -118,21 +102,6 @@ export type ConversationMemory = ReturnType<typeof createConversationMemory>;
 /** Puts `restored` texts back ahead of what's typed now, each its own paragraph. */
 export const restoreText = (restored: readonly string[], typed: string) =>
   [...restored, typed].filter((part) => part.trim()).join("\n\n");
-
-/** What a server draft revision does to the composer: adopt it, unless the composer has unsaved edits. */
-export function receiveDraft(
-  sync: Remembered["sync"],
-  server: ChatDraft,
-  composer: string,
-): { sync: Remembered["sync"]; adopt?: string } {
-  if (server.updatedAt <= sync.acknowledged) return { sync };
-  if (composer !== sync.base && composer !== server.text)
-    return { sync: { ...sync, acknowledged: server.updatedAt } };
-  return {
-    sync: { acknowledged: server.updatedAt, base: server.text },
-    ...(composer === server.text ? {} : { adopt: server.text }),
-  };
-}
 
 export type SendMode = "steer" | "followUp";
 
@@ -245,102 +214,12 @@ export function createConversationState(options: {
     return queued(chat.view()).filter((item) => !mine.has(String(item.id)));
   });
 
-  // The composer and the server's draft: another device's typing fills the composer unless it has unsaved edits.
-  createEffect(chat.draft, (server) => {
-    if (!server) return;
-    const result = receiveDraft(entry.sync, server, entry.current());
-    entry.sync = result.sync;
-    if (result.adopt !== undefined) entry.set(result.adopt);
-  });
-  createEffect(
-    () => ({ value: entry.text(), on: live() }),
-    ({ value, on }) => {
-      if (!on || value === entry.sync.base) return;
-      const timer = setTimeout(() => {
-        entry.sync = { ...entry.sync, base: value };
-        // A lost save is retried by the next keystroke; the text stays here either way.
-        chat.saveDraft(value).catch(() => {});
-      }, SAVE_AFTER_MS);
-      return () => clearTimeout(timer);
-    },
+  syncDraft(entry, chat, live);
+  const { requested, model, models, usage } = createConversationModel(
+    data,
+    chat,
+    toaster,
   );
-
-  const [chosen, setChosen] = createOptimistic<
-    { model: ModelSelection; thinking: ThinkingLevel } | undefined
-  >(undefined);
-  const configure = action(function* (
-    model: ModelSelection,
-    thinking: ThinkingLevel,
-  ) {
-    setChosen({ model, thinking });
-    try {
-      const meta: ChatMeta = yield chat.configure({ model, thinking });
-      const said = (value: ChatMeta | undefined) =>
-        !!value &&
-        value.model.provider === model.provider &&
-        value.model.modelId === model.modelId &&
-        value.thinking === thinking;
-      // The answer says the change landed; keep showing it until the watched meta says so too, briefly.
-      if (said(meta))
-        yield until(() => said(chat.meta()), {
-          timeout: ECHO_MS,
-        }).catch(() => {});
-    } catch (reason) {
-      toaster(`Couldn't change the model. ${errorText(reason)}`, {
-        duration: 5000,
-      });
-    }
-  });
-  const requested = () => {
-    const pick = chosen();
-    if (pick) return pick;
-    const meta = chat.meta();
-    return meta ? { model: meta.model, thinking: meta.thinking } : undefined;
-  };
-  const model = createMemo(() => {
-    const want = requested()?.model;
-    return want
-      ? data.providers.models()?.find((info) => sameModel(info, want))
-      : undefined;
-  });
-  const models: ModelChoice = {
-    models: () => data.providers.models(),
-    model,
-    thinking: () => {
-      const info = model();
-      const want = requested()?.thinking;
-      return info && want ? clampThinking(info.thinkingLevels, want) : null;
-    },
-    levelFor: (info) => {
-      const now = model();
-      const want = requested()?.thinking;
-      return now && want && sameModel(info, selectionOf(now))
-        ? clampThinking(info.thinkingLevels, want)
-        : rememberedThinking(info, data.settings.values());
-    },
-    choose(selection, level) {
-      const info = data.providers
-        .models()
-        ?.find((m) => sameModel(m, selection));
-      const thinking =
-        level ??
-        (info ? rememberedThinking(info, data.settings.values()) : "medium");
-      void configure(selection, thinking);
-      if (level !== undefined) rememberThinking(data, info, level);
-    },
-  };
-
-  /** The current branch's context against the chosen model's window; undefined until both are known. */
-  const usage = createMemo(() => {
-    const tokens = chat.branch.contextTokens();
-    const window = model()?.contextWindow;
-    if (tokens === undefined || !window) return undefined;
-    return contextUsage(
-      tokens,
-      window,
-      data.settings.values()?.compaction ?? true,
-    );
-  });
 
   /** Its own worktree, or the one it works in: a review shares the reviewed conversation's. */
   const worktree = createMemo(() => {

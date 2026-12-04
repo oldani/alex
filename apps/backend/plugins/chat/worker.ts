@@ -4,13 +4,9 @@ import {
   configure,
   LiveDoc,
   InboxDoc,
-  type CommitPublication,
-  type Conversation,
   type ConversationId,
   type EntryId,
   type SubmissionId,
-  type Tx,
-  type UsageState,
 } from "@earendil-works/pi-durable";
 import {
   defineFacet,
@@ -35,7 +31,6 @@ import {
   InputGates,
   InputExpansions,
   ContextTally,
-  BranchesDoc,
   branchesOf,
   currentConversation,
   metaDraft,
@@ -55,7 +50,16 @@ import {
   type ChatBranches,
   type ConfigureChange,
 } from "./contract.ts";
-import { navigate, readTree, select } from "./branches.ts";
+import {
+  admitted,
+  followUsageAndBranches,
+  navigate,
+  onCurrentBranch,
+  readTree,
+  runningBranch,
+  select,
+  type OnCurrent,
+} from "./branches.ts";
 import {
   Conversations,
   type CatalogReport,
@@ -150,21 +154,6 @@ const serveTranscript: Factory<typeof TranscriptData, AlexPrincipal> = (
     },
   };
 };
-/** The store's spend over every branch, as the composer shows it. */
-function totals(usage: UsageState) {
-  return Object.values(usage.models).reduce(
-    (total, model) => ({
-      tokens: total.tokens + model.totalTokens,
-      cost: total.cost + model.cost.total,
-    }),
-    { tokens: 0, cost: 0 },
-  );
-}
-/** Whether a commit changed a document of `kind`. */
-const changes = (publication: CommitPublication, kind: string) =>
-  publication.changes.some(
-    (change) => change.type === "document" && change.record.kind === kind,
-  );
 const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   const harness = harnessOf(self),
     worker = workerOf(self);
@@ -185,35 +174,12 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
   });
   const stats = self.writable({ tokens: 0, cost: 0 });
   const listed = self.writable<BranchesState | undefined>(undefined);
-  // Usage and branches, read again after each commit that changes them. An absent `alex.branches` can't be observed
-  // as a document, so both follow the store's commits.
   self.open(
-    async (ctx) => {
-      const durable = harness().durable;
-      let reads = Promise.resolve();
-      const read = (fn: () => Promise<void>) => {
-        reads = reads.then(fn).catch((error) => {
-          if (!ctx.abortSignal?.aborted)
-            console.error("chat: reading usage or branches failed", error);
-        });
-        return reads;
-      };
-      const readUsage = () =>
-        read(async () => stats.set(totals(await durable.usage(ctx))));
-      const readBranches = () =>
-        read(async () => listed.set(await branchesOf(durable, ctx)));
-      const observation = durable.observeCommits({
-        advance: (publication) => {
-          if (changes(publication, "pi.usage")) void readUsage();
-          if (changes(publication, BranchesDoc.definition.kind))
-            void readBranches();
-        },
-        end: () => {},
-      });
-      void readUsage();
-      await readBranches();
-      return observation;
-    },
+    (ctx) =>
+      followUsageAndBranches(harness().durable, ctx, {
+        usage: (value) => stats.set(value),
+        branches: (value) => listed.set(value),
+      }),
     (observation) => observation.detach(),
   );
   const branches = self.derive([listed], ([value]): ChatBranches => {
@@ -226,54 +192,9 @@ const serve: Factory<typeof ChatData, AlexPrincipal> = (_params, self) => {
       })),
     };
   });
-  /** The branch that runs, read at each use: switching changes it. */
-  async function running(ctx: Ctx) {
-    const durable = harness().durable;
-    const id = await currentConversation(durable, ctx);
-    const conversation = await durable.conversation(id, ctx);
-    if (!conversation) throw new Error("Conversation missing");
-    return conversation;
-  }
-  /**
-   * Runs `fn` in one commit on the current branch, checked inside that commit: a switch that committed after the
-   * branch was read sends the commit around again, so nothing is ever admitted to a branch that is no longer current.
-   */
-  async function onCurrent<T>(
-    ctx: Ctx,
-    fn: (
-      tx: Tx,
-      conversation: Conversation,
-      state: Readonly<BranchesState>,
-    ) => Promise<T>,
-  ): Promise<T> {
-    for (;;) {
-      const conversation = await running(ctx);
-      const result = await conversation.commit(async (tx) => {
-        const state = await tx.doc(BranchesDoc);
-        if (state.current !== conversation.id) return { stale: true as const };
-        return {
-          stale: false as const,
-          value: await fn(tx, conversation, state),
-        };
-      }, ctx);
-      if (!result.stale) return result.value;
-    }
-  }
-  /** A submission already admitted for `requestId` on any branch: a retry after a switch is the same request. */
-  async function admitted(
-    tx: Tx,
-    state: Readonly<BranchesState>,
-    requestId: string,
-  ) {
-    for (const { conversation } of state.branches) {
-      const found = await tx.submissionByRequest(
-        conversation as ConversationId,
-        requestId,
-      );
-      if (found) return found;
-    }
-    return undefined;
-  }
+  const running = (ctx: Ctx) => runningBranch(harness().durable, ctx);
+  const onCurrent = <T>(ctx: Ctx, fn: OnCurrent<T>) =>
+    onCurrentBranch(harness().durable, ctx, fn);
   /** Mirrors the metadata into the catalog, awaited, so the sidebar shows a change before its call answers. */
   async function report(ctx: Ctx, activity: boolean) {
     const { title, titleSource, settled, model, thinking } = meta.value;
