@@ -71,6 +71,16 @@ export function webRoutes(
       public: true,
       handler: async () => file("favicon.ico", "public, max-age=86400"),
     },
+    // Public: browsers fetch the manifest and its icons without cookies when installing the app.
+    "GET /manifest.webmanifest": {
+      public: true,
+      handler: async () => file("manifest.webmanifest", "no-cache"),
+    },
+    "GET /icons/*": {
+      public: true,
+      handler: async (r) =>
+        file(`icons/${r.params["*"] ?? ""}`, "public, max-age=86400"),
+    },
     "GET /*": {
       public: true,
       page: true,

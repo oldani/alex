@@ -23,6 +23,9 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   );
   await writeFile(join(dist, "assets/x.js"), "window.asset=true");
   await writeFile(join(dist, "favicon.ico"), "fixture");
+  await writeFile(join(dist, "manifest.webmanifest"), "{}");
+  await mkdir(join(dist, "icons"));
+  await writeFile(join(dist, "icons/icon-192.png"), "fixture");
   let now = Date.now();
   const server = await createServer(
     {
@@ -61,6 +64,14 @@ test("Chord HTTP: owner gate, public install files, tokens, origin/host admissio
   assert.equal(anon.headers.get("location"), "/signin");
   assert.equal((await request("/owner/session")).status, 401);
   assert.equal((await request("/favicon.ico")).status, 200);
+  // Installing the app fetches these without the session cookie.
+  const manifest = await request("/manifest.webmanifest");
+  assert.equal(manifest.status, 200);
+  assert.equal(
+    manifest.headers.get("content-type"),
+    "application/manifest+json",
+  );
+  assert.equal((await request("/icons/icon-192.png")).status, 200);
   const { token } = server.access.issueToken();
   const claim = await request("/owner", {
     method: "POST",
