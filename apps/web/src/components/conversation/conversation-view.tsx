@@ -185,7 +185,7 @@ function ConversationPage() {
             {(review) => <ReviewBar review={review()} />}
           </Show>
           <Transcript />
-          <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4 pb-safe md:px-6">
+          <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-safe-4 md:px-6">
             <Switching />
             <Composer
               draft={conversation.text()}

@@ -43,8 +43,8 @@ function CodeBlock(props: { code: string; lang: string | null | undefined }) {
 function Heading(props: { depth: number; children: JSX.Element }) {
   const cls = () =>
     props.depth <= 2
-      ? "mt-5 mb-2 text-base font-semibold"
-      : "mt-4 mb-1.5 text-sm font-semibold";
+      ? "mt-5 mb-2 text-[1.125em] font-semibold"
+      : "mt-4 mb-1.5 text-[1em] font-semibold";
   return (
     <Switch fallback={<h4 class={cls()}>{props.children}</h4>}>
       <Match when={props.depth === 1}>
@@ -107,7 +107,7 @@ function Node(props: { node: Nodes }): JSX.Element {
         when={node().type === "inlineCode" && (node() as { value: string })}
       >
         {(n) => (
-          <code class="rounded-lg bg-muted px-1 py-0.5 font-mono text-xs">
+          <code class="rounded-lg bg-muted px-1 py-0.5 font-mono text-[0.875em]">
             {n().value}
           </code>
         )}
@@ -216,7 +216,7 @@ function Node(props: { node: Nodes }): JSX.Element {
       <Match when={node().type === "table" && (node() as Parents)}>
         {(n) => (
           <div class="my-3 overflow-x-auto">
-            <table class="w-full border-collapse text-sm">
+            <table class="w-full border-collapse">
               <tbody>
                 <Children node={n()} />
               </tbody>

@@ -113,7 +113,7 @@ export function ConversationSidebar() {
           </Section>
         </div>
       </div>
-      <div class="shrink-0 border-t border-sidebar-border px-3 py-2.5 pb-safe">
+      <div class="shrink-0 border-t border-sidebar-border px-3 py-2.5 pb-safe-2.5">
         <Button
           variant="ghost"
           iconSide="start"

@@ -20,7 +20,7 @@ export function TopBar(props: { title: string; children?: JSX.Element }) {
       : state.folder.files.changes()
     )?.length ?? 0;
   return (
-    <header class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">
+    <header class="flex h-[calc(--spacing(12)+env(safe-area-inset-top))] shrink-0 items-center gap-1 border-b border-border px-2 pt-safe">
       <IconButton
         id="toggle-sidebar"
         label="Toggle sidebar"

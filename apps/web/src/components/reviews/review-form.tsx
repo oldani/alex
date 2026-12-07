@@ -392,7 +392,7 @@ export function ReviewFormPage(props: { form: ReviewForm }) {
             </p>
           </Show>
         </div>
-        <div class="flex flex-col gap-2 border-t border-border p-3 pb-safe">
+        <div class="flex flex-col gap-2 border-t border-border p-3 pb-safe-3">
           <Show when={form().form.error}>
             <p role="alert" class="text-xs text-destructive">
               {form().form.error}

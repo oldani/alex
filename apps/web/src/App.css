@@ -127,6 +127,13 @@
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Bottom padding that grows to clear the home indicator: `pb-4 pb-safe` would drop the 4. */
+@utility pb-safe-* {
+  padding-bottom: max(
+    calc(var(--spacing) * --value(number)),
+    env(safe-area-inset-bottom)
+  );
+}
 @utility ps-safe {
   padding-inline-start: env(safe-area-inset-left);
 }
@@ -146,6 +153,10 @@
 @layer base {
   :root {
     color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    /* The shell never scrolls: drags on fixed chrome shouldn't rubber-band or pull to refresh. */
+    overscroll-behavior: none;
   }
   body {
     @apply bg-background font-sans text-sm text-foreground antialiased;
@@ -156,7 +167,7 @@
   [role="option"],
   [role="menuitem"],
   [role="menuitemradio"] {
-    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
   ::selection {
     background-color: var(--color-selection);

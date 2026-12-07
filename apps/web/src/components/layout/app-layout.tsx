@@ -85,7 +85,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
 
   return (
     <AppStateContext value={state}>
-      <div class="flex h-dvh overflow-hidden bg-background text-foreground">
+      <div class="flex h-dvh overflow-hidden bg-background text-foreground ps-safe pe-safe">
         <Show
           when={!layout.isPhone()}
           fallback={
@@ -94,7 +94,10 @@ export function AppLayout(props: { children?: JSX.Element }) {
               open={layout.sidebarOpen()}
               onOpenChange={(open) => layout.setDrawerOpen("sidebar", open)}
             >
-              <DrawerContent class="h-full w-72" finalFocus="#toggle-sidebar">
+              <DrawerContent
+                class="h-full w-[85vw] max-w-80"
+                finalFocus="#toggle-sidebar"
+              >
                 <DrawerTitle class="sr-only">Conversations</DrawerTitle>
                 <aside
                   aria-label="Conversations"
@@ -109,7 +112,7 @@ export function AppLayout(props: { children?: JSX.Element }) {
           <Show when={layout.sidebarOpen()}>
             <aside
               aria-label="Conversations"
-              class="flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+              class="flex w-64 shrink-0 flex-col pt-safe border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
             >
               <ConversationSidebar />
             </aside>

@@ -40,7 +40,7 @@ export function MenuContent(props: ComponentProps<typeof MenuContentPart>) {
       {...rest}
       data-instant={instant() ? "" : undefined}
       class={merged(
-        `${floating} ${popupMotion} max-h-(--available-height) min-w-44 overflow-auto overscroll-contain rounded-3xl p-1 outline-none data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-safe`,
+        `${floating} ${popupMotion} max-h-(--available-height) min-w-44 overflow-auto overscroll-contain rounded-3xl p-1 outline-none data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:pb-safe-1`,
         props.class,
       )}
     />
