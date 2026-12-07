@@ -388,8 +388,6 @@ export function createConversationState(options: {
       }),
     rename: (title: string) => run(() => data.conversations.rename(id, title)),
     settled: () => row()?.settled ?? chat.meta()?.settled ?? false,
-    setSettled: (settled: boolean) =>
-      run(() => data.conversations.settle(id, settled)),
     retryWorker: () => {
       chat.retry();
       return run(() => data.conversations.retryWorker(id));

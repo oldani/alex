@@ -19,6 +19,9 @@ owns each part.
   stops following, the list starts again at the first page.
 - A new conversation counts as working from the moment its row appears, so it
   never passes through Needs you while its worker starts.
+- Settling the open conversation, by its row's button or the shortcut, opens
+  the top conversation of Needs you, or a new conversation when Needs you is
+  empty.
 
 ## Composer
 

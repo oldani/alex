@@ -2,7 +2,6 @@ import { Check, RotateCcw } from "@lucide/solid";
 import { useContext } from "solid-js";
 import { UnstyledButton } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { errorText } from "@/lib/errors";
 import { StatusDot } from "@/components/ui/status-dot";
 import { age } from "@/lib/time";
 import { AppStateContext } from "@/state/app-state";
@@ -21,12 +20,6 @@ export function ConversationRow(props: {
 }) {
   const state = useContext(AppStateContext);
   const settled = () => props.entry.row.settled;
-  const settle = () =>
-    state.data.conversations
-      .settle(props.entry.row.id, !settled())
-      .catch((error: unknown) =>
-        state.toaster(errorText(error), { duration: 5000 }),
-      );
   return (
     <div class="group/row relative">
       <UnstyledButton
@@ -69,7 +62,7 @@ export function ConversationRow(props: {
         label={`${settled() ? "Reopen" : "Settle"} ${props.entry.row.title}`}
         size="xs"
         side="right"
-        onClick={() => void settle()}
+        onClick={() => void state.settle(props.entry.row.id, !settled())}
         class="absolute end-1.5 top-1.5 bg-sidebar opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:top-auto pointer-coarse:bottom-1 pointer-coarse:opacity-100"
       >
         {settled() ? <RotateCcw /> : <Check />}

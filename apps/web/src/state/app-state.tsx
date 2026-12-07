@@ -2,6 +2,7 @@ import { createContext, createMemo, untrack } from "solid-js";
 import type { ComposerApi } from "@/components/composer/composer";
 import type { Toaster } from "@/components/ui/toast";
 import type { AppData } from "@/data/app-data";
+import { errorText } from "@/lib/errors";
 import { createClock } from "@/lib/time";
 import {
   createConversationMemory,
@@ -132,13 +133,14 @@ export function createAppState(
   followHistory(panel, route.entry);
   const composer = createRegistry<ComposerApi>();
   const projectPicker = createRegistry<(event?: Event) => void>();
+  const groups = createSidebarGroups(data);
 
   return {
     data,
     toaster,
     now: createClock(),
     memory,
-    groups: createSidebarGroups(data),
+    groups,
     project: choice.project,
     selectProject: choice.select,
     /** The selected project's checkout, unwatched, with its reads. */
@@ -165,6 +167,25 @@ export function createAppState(
     projectPicker: {
       register: projectPicker.register,
       open: (event?: Event) => projectPicker.get()?.(event),
+    },
+    /**
+     * Settles or reopens `id`. Settling the conversation on screen opens the top of Needs you, or a new conversation
+     * when nothing there is left, so the owner goes on to what needs them.
+     */
+    settle: (id: string, settled: boolean) => {
+      if (settled && conversationId() === id) {
+        const next = groups().attention.find((entry) => entry.row.id !== id);
+        if (next) route.go(`/c/${next.row.id}`);
+        else {
+          draft.reset();
+          route.go("/");
+        }
+      }
+      return data.conversations
+        .settle(id, settled)
+        .catch((error: unknown) =>
+          toaster(errorText(error), { duration: 5000 }),
+        );
     },
     /** A fresh new conversation: the draft starts over. */
     newConversation: () => draft.reset(),

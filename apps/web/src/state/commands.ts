@@ -113,7 +113,7 @@ export function createCommands(options: {
       "mod+shift+enter",
       () => {
         const open = conversation();
-        if (open) void open.setSettled(!open.settled());
+        if (open) void state.settle(open.id, !open.settled());
       },
       () => conversation()?.running() === false,
     ),
