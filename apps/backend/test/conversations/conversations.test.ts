@@ -120,6 +120,44 @@ test("client-chosen IDs: a retried create is idempotent, another request is refu
   assert.equal(users.length, 1);
   await early.stop({}, ctx);
 });
+test("a new conversation is working from the moment its row appears", async (t) => {
+  const f = await workerFixture({ gated: true });
+  t.after(() => f.close());
+  const status = expectGranted(
+    await f.client.get(ConversationStatus, {}, ctx),
+    ...STATUS_OWNER,
+  );
+  const statuses = await status.statuses.watch(ctx);
+  statuses.start(async () => {});
+  const id = uuidv7();
+  // Whether the conversation was working each time the sidebar showed its row.
+  const seen: boolean[] = [];
+  const rows = await f.sidebar.list.watch(ctx);
+  rows.start(async (call) => {
+    if (call.kind !== "value") return;
+    if (f.sidebar.list.value.rows.some((row) => row.id === id))
+      seen.push(!!status.statuses.value[id]?.working);
+  });
+  t.after(() => Promise.all([rows.stop(), statuses.stop()]));
+  await f.list.create(
+    {
+      id,
+      projectId: null,
+      model: { provider: "faux", modelId: "faux-1" },
+      thinking: "off",
+      content: "Hello",
+      requestId: "first",
+    },
+    ctx,
+  );
+  await until(status.statuses, (s) => !!s[id]?.working, ctx);
+  assert.ok(seen.length > 0);
+  assert.deepEqual(
+    seen.filter((working) => !working),
+    [],
+  );
+  await f.release();
+});
 test("an answer marks a conversation unread until markRead reaches it", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());

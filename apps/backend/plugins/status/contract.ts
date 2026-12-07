@@ -27,11 +27,17 @@ export const StatusReport = local("alex.worker-status", {
   members: { push: method(obj({})) },
 });
 export const StatusStore = local("alex.status-store", {
-  version: 1,
+  // 2: adds `starting`.
+  version: 2,
   params: {},
   members: {
     statuses: map(statusSchema),
     report: method(obj({ conversation: str(), generation: int(), ...work })),
+    /**
+     * Marks a conversation working while its create runs, from before its row appears until its first send answers (by
+     * then its worker reported itself). Counted: overlapping marks of one ID each take theirs back.
+     */
+    starting: method(obj({ conversation: str(), starting: bool() })),
   },
 });
 /** What the `owner` tick gives `ConversationStatus`. */

@@ -17,6 +17,8 @@ owns each part.
   branch, loads the history around it, and scrolls to it.
 - The sidebar list runs only while a page follows it. After the last page
   stops following, the list starts again at the first page.
+- A new conversation counts as working from the moment its row appears, so it
+  never passes through Needs you while its worker starts.
 
 ## Composer
 

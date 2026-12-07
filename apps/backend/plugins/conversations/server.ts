@@ -29,6 +29,7 @@ import {
 import { ServerInfo, workersOf, ProjectData } from "@alex/app/v1/server";
 import { Chat } from "../chat/contract.ts";
 import { SearchIndex } from "../search/contract.ts";
+import { StatusStore } from "../status/contract.ts";
 import { WorktreeData } from "../worktrees/contract.ts";
 import {
   Catalog,
@@ -58,7 +59,8 @@ export default defineFacet((host) => {
       projects = self.get(ProjectData, {}),
       // Deleting forgets its hits. The index reaches this catalog only per use (its rebuild), never declared.
       search = self.get(SearchIndex, {}),
-      worktrees = self.get(WorktreeData, {});
+      worktrees = self.get(WorktreeData, {}),
+      status = self.get(StatusStore, {});
     const workers = workersOf(self);
     const rows = self.table(Rows);
     // Walk by_updated newest first; Chord appends the row ID to break timestamp ties.
@@ -210,6 +212,8 @@ export default defineFacet((host) => {
       const { cwd, undo: undoFolder } = await folderOf(input, ctx);
       const undo = [undoFolder]; // Run newest first when the create fails.
       const content = textOf(input.content);
+      // The row shows as working from its commit until the send answers, when the worker has reported itself.
+      await status.starting({ conversation: id, starting: true }, ctx);
       try {
         const fresh = await self.tx(async (tx) => {
           const existing = await tx.get(rows, { id });
@@ -270,6 +274,11 @@ export default defineFacet((host) => {
         const cleanup = withoutAbortSignal(ctx);
         for (const step of undo.reverse()) await step(cleanup, error);
         throw error;
+      } finally {
+        await status.starting(
+          { conversation: id, starting: false },
+          withoutAbortSignal(ctx),
+        );
       }
     }
     const creating = new Map<
