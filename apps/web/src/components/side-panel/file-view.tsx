@@ -67,6 +67,7 @@ export function FileView(props: { path: string }) {
                     name={fileName(props.path)}
                     contents={(text() as { text: string }).text}
                     label={props.path}
+                    overflow="wrap"
                     lines={surface.lines()}
                   />
                 </>

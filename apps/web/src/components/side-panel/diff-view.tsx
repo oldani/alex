@@ -169,6 +169,7 @@ export function DiffView(props: {
                 <CodeDiff
                   fileDiff={diff()}
                   label={`Changes to ${props.path}`}
+                  overflow="wrap"
                   lines={surface.lines()}
                 />
               </>

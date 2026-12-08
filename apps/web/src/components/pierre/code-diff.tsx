@@ -8,10 +8,11 @@ import { createEffect, onSettled } from "solid-js";
 import { codeCSS, codeTheme, codeThemeType } from "./theme";
 import { workerPool } from "./workers";
 
-/** A unified diff in Pierre's theme: scrolls sideways, never wraps. `lines` lets the owner select and annotate lines. */
+/** A unified diff in Pierre's theme. `lines` lets the owner select and annotate lines. */
 export function CodeDiff<M = undefined>(props: {
   fileDiff: FileDiffMetadata;
   label: string;
+  overflow?: "scroll" | "wrap";
   lines?: LineInteraction<M> | undefined;
 }) {
   let host: HTMLDivElement | undefined;
@@ -25,7 +26,7 @@ export function CodeDiff<M = undefined>(props: {
         theme: codeTheme,
         themeType: codeThemeType,
         diffStyle: "unified",
-        overflow: "scroll",
+        overflow: props.overflow ?? "scroll",
         disableFileHeader: true,
         diffIndicators: "classic",
         hunkSeparators: "line-info",
