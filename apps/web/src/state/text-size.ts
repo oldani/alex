@@ -4,9 +4,9 @@ import { createSignal, onCleanup } from "solid-js";
 export const textSizes = [
   { value: "small", label: "Small", scale: 0.9 },
   { value: "default", label: "Default", scale: 1 },
-  { value: "large", label: "Large", scale: 1.15 },
-  { value: "larger", label: "Larger", scale: 1.3 },
-  { value: "largest", label: "Largest", scale: 1.5 },
+  { value: "large", label: "Large", scale: 1.1 },
+  { value: "larger", label: "Larger", scale: 1.2 },
+  { value: "largest", label: "Largest", scale: 1.3 },
 ] as const;
 
 export type TextSize = (typeof textSizes)[number]["value"];

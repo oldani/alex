@@ -23,10 +23,10 @@ it("keeps this device's text size, and the first script applies it as the page d
   textSize.set("larger");
   flush();
   expect(textSize.size()).toBe("larger");
-  expect(scale()).toBe("1.3");
+  expect(scale()).toBe("1.2");
   dispose();
 
   document.documentElement.style.removeProperty("--text-scale");
   new Function(textSizeScript)();
-  expect(scale()).toBe("1.3");
+  expect(scale()).toBe("1.2");
 });
