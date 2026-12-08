@@ -149,6 +149,11 @@ owns each part.
 - Signing out all devices includes the current browser.
 - A working OAuth connection hides Sign in. Sign in comes back when the
   provider reports an error.
+- Text size belongs to each device, so a phone and a computer can differ. It
+  multiplies the browser's text size, or the iOS Text Size setting, and
+  scales spacing with the text.
+- Fields stay at 16px or larger on phones, at every text size, so iOS doesn't
+  zoom in on focus.
 
 ## Skills, prompts, and context
 

@@ -121,6 +121,12 @@
   }
 }
 
+/* A field's text on phones: at least 16px, or iOS zooms in when the field takes focus. */
+@utility text-field {
+  font-size: max(var(--text-base), 16px);
+  line-height: var(--tw-leading, var(--text-base--line-height));
+}
+
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
 }
@@ -152,6 +158,8 @@
 
 @layer base {
   :root {
+    /* `state/text-size.ts` sets the scale; 100% keeps the browser's own text size. */
+    font-size: calc(var(--text-scale, 1) * 100%);
     color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;

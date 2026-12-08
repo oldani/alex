@@ -12,6 +12,8 @@ export function FileTree(props: {
   onExpandedChange: (expanded: string[]) => void;
   onOpen: (path: string) => void;
   label: string;
+  /** Rows in pixels: Pierre virtualizes with a fixed height. Read once, when the tree is built. */
+  itemHeight: number;
   ref?: (api: FileTreeApi) => void;
 }) {
   let host: HTMLDivElement | undefined;
@@ -42,6 +44,7 @@ export function FileTree(props: {
       paths: props.paths,
       search: true,
       density: "compact",
+      itemHeight: props.itemHeight,
       initialExpansion: "closed",
       initialExpandedPaths: props.expanded,
       gitStatus: props.gitStatus,

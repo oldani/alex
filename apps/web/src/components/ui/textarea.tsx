@@ -11,7 +11,7 @@ export function Textarea(
       {...rest}
       class={merged(
         props.bare
-          ? "w-full resize-none bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+          ? "w-full resize-none bg-transparent text-field text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
           : `${field} resize-none px-2.5 py-1.5`,
         props.class,
       )}

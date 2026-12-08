@@ -1,11 +1,13 @@
 import type { ParentProps } from "solid-js";
 import { HydrationScript } from "@solidjs/web";
+import { textSizeScript } from "./state/text-size";
 
 export default function Document(props: ParentProps) {
   return (
     <html lang="en" class="dark">
       <head>
         <meta charset="utf-8" />
+        <script>{textSizeScript}</script>
         <meta
           name="viewport"
           content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"

@@ -13,6 +13,9 @@ const treeStatus = {
   conflicted: "modified",
 } as const;
 
+/** Pierre's compact row height at the default 16px text size. */
+const COMPACT_ROW = 24;
+
 /** The project's files as Pierre's tree, with git status. */
 export function FilesList() {
   const panel = useContext(PanelContext);
@@ -33,21 +36,27 @@ export function FilesList() {
             Showing the first 50,000 files.
           </p>
         </Show>
-        <FileTree
-          paths={listing().paths}
-          gitStatus={gitStatus()}
-          expanded={state.tree.expanded(panel.key)}
-          onExpandedChange={(expanded) =>
-            state.tree.setExpanded(panel.key, expanded)
-          }
-          onOpen={(path) =>
-            panel.stack.open({ kind: "file", path }, () =>
-              tree?.focusPath(path),
-            )
-          }
-          label="Files"
-          ref={(api) => (tree = api)}
-        />
+        {/* Pierre's rows have a fixed height in pixels: a new text size builds the tree anew. */}
+        <Show when={state.textSize.rem()} keyed>
+          {(rem) => (
+            <FileTree
+              itemHeight={Math.round((COMPACT_ROW * rem) / 16)}
+              paths={listing().paths}
+              gitStatus={gitStatus()}
+              expanded={state.tree.expanded(panel.key)}
+              onExpandedChange={(expanded) =>
+                state.tree.setExpanded(panel.key, expanded)
+              }
+              onOpen={(path) =>
+                panel.stack.open({ kind: "file", path }, () =>
+                  tree?.focusPath(path),
+                )
+              }
+              label="Files"
+              ref={(api) => (tree = api)}
+            />
+          )}
+        </Show>
       </ReadBoundary>
     </div>
   );

@@ -57,6 +57,7 @@ Update this table in the commit that adds, removes, or versions stored data.
 | `model-catalog.json` (`version` 1)                                                | Derived JSON cache       | `plugins/providers/catalog.ts`                                               |
 | `snapshots.git/`, `snapshot.index` per worker (retired, unread)                   | Git data                 | none                                                                         |
 | `alex.voice.mode` (`wake` or `push`; anything else reads as `wake`)               | Browser `localStorage`   | `apps/web/src/state/voice/`                                                  |
+| `alex.text-size` (`small` to `largest`; anything else reads as `default`)         | Browser `localStorage`   | `apps/web/src/state/text-size.ts`                                            |
 | `alex.web2.panel` (`v` 1), the right column's panels                              | Browser `history.state`  | `apps/web/src/state/panel-history.ts`                                        |
 | `alex-web2-contract-reload`                                                       | Browser `sessionStorage` | `apps/web/src/lib/chord/connection.ts`                                       |
 | `voice/models/`                                                                   | Derived model cache      | `plugins/voice/native/` (downloads again when missing)                       |

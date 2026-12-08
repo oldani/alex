@@ -16,6 +16,7 @@ import { createRegistry } from "./registry";
 import { followHistory } from "./panel-history";
 import { createRightPanel } from "./right-panel";
 import { createSidebarGroups } from "./sidebar";
+import { createTextSize } from "./text-size";
 import { createUiMemory } from "./ui-memory";
 import { createHandsFree, type VoicePlace } from "./voice/hands-free";
 
@@ -126,6 +127,7 @@ export function createAppState(
     usePrompt: data.voice.usePrompt,
   });
   const ui = createUiMemory();
+  const textSize = createTextSize();
   const panel = createRightPanel({
     layout,
     route: { conversationId, starting: () => !!starting() },
@@ -153,6 +155,8 @@ export function createAppState(
     layout,
     panel,
     dialogs,
+    /** This device's text size. */
+    textSize,
     sections: ui.sections,
     tree: ui.tree,
     firstLoad: ui.firstLoad,

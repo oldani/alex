@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import type { AppData } from "@/data/app-data";
 import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
+import { textSizes, type TextSize } from "@/state/text-size";
 import {
   clampThinking,
   sameModel,
@@ -188,6 +189,7 @@ export function GeneralSettings() {
         title="Display"
         description="Compaction summarizes older messages near the model’s context window. When off, a long conversation can outgrow it."
       >
+        <TextSizeRow />
         <SettingRow label="Expand thinking blocks">
           <Switch
             aria-label="Expand thinking blocks"
@@ -211,6 +213,42 @@ export function GeneralSettings() {
         <DeleteSettled />
       </SettingGroup>
     </>
+  );
+}
+
+/** Applies at once, on this device only: it lives in the browser, not in the server's settings. */
+function TextSizeRow() {
+  const textSize = useContext(AppStateContext).textSize;
+  const current = () =>
+    textSizes.find((size) => size.value === textSize.size())?.label;
+  return (
+    <SettingRow
+      label="Text size"
+      description={`${current()}, on this device only`}
+    >
+      <SegmentedControl
+        aria-label="Text size"
+        value={textSize.size()}
+        onValueChange={(value) => value && textSize.set(value as TextSize)}
+      >
+        <For each={textSizes}>
+          {(size) => (
+            <SegmentedControlItem
+              value={size.value}
+              aria-label={size.label}
+              class="w-8 px-0 pointer-coarse:w-11"
+            >
+              <span
+                aria-hidden="true"
+                style={{ "font-size": `${size.scale * 0.8125}rem` }}
+              >
+                A
+              </span>
+            </SegmentedControlItem>
+          )}
+        </For>
+      </SegmentedControl>
+    </SettingRow>
   );
 }
 

@@ -17,7 +17,7 @@ export const focusRing =
   "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
 
 export const field = [
-  "w-full rounded-2xl border border-input bg-card text-base text-foreground md:text-sm",
+  "w-full rounded-2xl border border-input bg-card text-field text-foreground md:text-sm",
   "placeholder:text-muted-foreground",
   "outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30",
   "data-disabled:opacity-50",

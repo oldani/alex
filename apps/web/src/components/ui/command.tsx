@@ -21,7 +21,7 @@ export function CommandInput(props: ComponentProps<typeof CommandInputPart>) {
     <CommandInputPart
       {...rest}
       class={merged(
-        "h-10 w-full bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
+        "h-10 w-full bg-transparent px-3 text-field text-foreground outline-none placeholder:text-muted-foreground md:text-sm",
         props.class,
       )}
     />
