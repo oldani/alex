@@ -133,8 +133,6 @@ actor Session {
                     encoderDir: asrDirectory, decoderDir: asrDirectory, vocabDir: asrDirectory,
                     model: Self.asrModel, wordTimestamps: false)
             }
-            // Parakeet, the earlier recognizer, downloaded next to the models directory.
-            try? FileManager.default.removeItem(at: directory.appendingPathComponent("parakeet-ultra"))
 
             let ttsProgress = await begin(.ttsDownload)
             // These are the two steps PocketTtsSmallManager.initialize performs.
