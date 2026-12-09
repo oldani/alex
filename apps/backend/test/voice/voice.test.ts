@@ -124,6 +124,7 @@ test("voice relays recognition and synthesis frames", async (t) => {
   await start(client);
   client.socket.send(Buffer.from([1, 0]));
   assert.deepEqual(await client.next(), { type: "speech_start" });
+  assert.deepEqual(await client.next(), { type: "partial", text: "utter" });
   client.socket.send(Buffer.alloc(25_600));
   assert.deepEqual(await client.next(), { type: "speech_end" });
   assert.deepEqual(await client.next(), {

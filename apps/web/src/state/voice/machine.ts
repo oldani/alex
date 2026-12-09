@@ -7,8 +7,20 @@ import { DEFAULT_ANSWER, speechText } from "./speech-text";
  */
 export type Mode = "wake" | "push";
 
+// Spanish too: "Oye Álex", "Hola, Alex".
 const WAKE_WORD =
-  /^[\s\p{P}]*(?:(?:hey|ok|okay)[\s\p{P}]+)?(?:alex|alix|aleks)(?![\p{L}\p{N}])[\s\p{P}]*/iu;
+  /^[\s\p{P}]*(?:(?:hey|ok|okay|oye|hola)[\s\p{P}]+)?(?:alex|álex|alix|aleks)(?![\p{L}\p{N}])[\s\p{P}]*/iu;
+
+/** Whole-utterance commands, in English and Spanish. */
+const COMMANDS = new Map<string, "stop" | "cancel" | "repeat">([
+  ["stop", "stop"],
+  ["para", "stop"],
+  ["detente", "stop"],
+  ["cancel", "cancel"],
+  ["cancela", "cancel"],
+  ["repeat", "repeat"],
+  ["repite", "repeat"],
+]);
 
 /** The rest of an utterance addressed to Alex, or `undefined` when it isn't. */
 export function afterWakeWord(text: string) {
@@ -26,6 +38,8 @@ export type Phase =
   | {
       kind: "hearing";
       carry: string;
+      /** The live caption of the current utterance, without the wake word; "" until one arrives. */
+      partial: string;
       voicing: boolean;
       awaiting: number;
       /** Whether this turn is for Alex: always in push mode, after the wake word in wake mode. */
@@ -248,6 +262,7 @@ export function step(
             {
               kind: "hearing",
               carry: phase.kind === "pending" ? phase.text : "",
+              partial: "",
               voicing: true,
               awaiting: 0,
               addressed:
@@ -257,6 +272,29 @@ export function step(
             },
             { effects: phase.kind === "speaking" ? [silence] : [] },
           );
+        case "partial": {
+          const after = afterWakeWord(frame.text);
+          if (phase.kind === "hearing")
+            return change({
+              ...phase,
+              partial: after ?? frame.text,
+              addressed: phase.addressed || after !== undefined,
+            });
+          // The name interrupts Alex as soon as it's heard, before the utterance ends.
+          if (phase.kind === "speaking" && after !== undefined)
+            return change(
+              {
+                kind: "hearing",
+                carry: "",
+                partial: after,
+                voicing: true,
+                awaiting: 0,
+                addressed: true,
+              },
+              { effects: [silence] },
+            );
+          return unchanged;
+        }
         case "speech_end":
           return phase.kind === "hearing"
             ? change({ ...phase, voicing: false, awaiting: phase.awaiting + 1 })
@@ -278,10 +316,10 @@ export function step(
             (state.mode === "push" ||
               state.talking ||
               phase.kind === "pending");
-          const text = addressed ? heard : afterWakeWord(heard);
+          const text = afterWakeWord(heard) ?? (addressed ? heard : undefined);
           if (text === undefined)
             return hearing
-              ? change(more ? { ...hearing, awaiting } : idle())
+              ? change(more ? { ...hearing, partial: "", awaiting } : idle())
               : unchanged;
           const hush: Effect[] = phase.kind === "speaking" ? [silence] : [];
           if (!text)
@@ -289,15 +327,16 @@ export function step(
               {
                 kind: "hearing",
                 carry: "",
+                partial: "",
                 voicing: hearing?.voicing ?? false,
                 awaiting,
                 addressed: true,
               },
               { effects: hush },
             );
-          const command = text
-            .replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "")
-            .toLowerCase();
+          const command = COMMANDS.get(
+            text.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "").toLowerCase(),
+          );
           switch (command) {
             case "stop":
               return change(idle(), {
@@ -324,6 +363,7 @@ export function step(
             return change({
               ...hearing,
               carry: appended,
+              partial: "",
               awaiting,
               addressed: true,
             });

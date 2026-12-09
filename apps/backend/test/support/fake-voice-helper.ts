@@ -22,7 +22,10 @@ for await (const chunk of process.stdin) {
         process.exit(3);
       }
       if (payload.some((byte) => byte !== 0)) {
-        if (!speaking) send(session, { type: "speech_start" });
+        if (!speaking) {
+          send(session, { type: "speech_start" });
+          send(session, { type: "partial", text: "utter" });
+        }
         speaking = true;
         silence = 0;
       } else if (speaking) {

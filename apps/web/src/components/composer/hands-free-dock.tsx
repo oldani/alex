@@ -45,10 +45,15 @@ function caption(
     case "speaking":
       return { text: phase.text, muted: false, note: "Alex is speaking" };
   }
-  if (talking || (phase.kind === "hearing" && phase.addressed))
-    return phase.kind === "hearing" && phase.carry
-      ? { text: phase.carry, muted: false, note: "" }
+  if (talking || (phase.kind === "hearing" && phase.addressed)) {
+    const heard =
+      phase.kind === "hearing"
+        ? [phase.carry, phase.partial].filter(Boolean).join(" ")
+        : "";
+    return heard
+      ? { text: heard, muted: false, note: "" }
       : { text: "Listening…", muted: true, note: "" };
+  }
   if (unsent)
     return { text: unsent, muted: false, note: "Not sent", cancellable: true };
   if (phase.kind === "working")

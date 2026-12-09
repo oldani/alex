@@ -58,6 +58,8 @@ const helperFrames = [
   obj({ type: lit("ready") }),
   obj({ type: lit("speech_start") }),
   obj({ type: lit("speech_end") }),
+  /** The current utterance so far, about once a second while it goes on. Its `transcript` replaces it. */
+  obj({ type: lit("partial"), text: str({ min: 1 }) }),
   /** One utterance. Never empty. */
   obj({ type: lit("transcript"), text: str({ min: 1 }) }),
   /** The last audio frame of `speak` `id` was sent; absent after `silence` or a newer `speak`. */

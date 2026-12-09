@@ -139,6 +139,9 @@ async function run(file: string) {
             console.log(`Ready: ${elapsed(started)} ms, RSS: ${rss()} MiB`);
             void feed();
             break;
+          case "partial":
+            console.log("Partial:", event.text);
+            break;
           case "speech_end":
             speechEnd = performance.now();
             break;

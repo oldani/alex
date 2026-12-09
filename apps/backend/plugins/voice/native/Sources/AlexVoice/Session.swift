@@ -34,6 +34,13 @@ actor Session {
     private var speaking: Task<Void, Never>?
     private var transcriptionID = 0
     private var transcribing: [Int: Task<Void, Never>] = [:]
+    /// Live captions: the utterance so far, recognized again after each further second of speech.
+    private var partial: Task<Void, Never>?
+    private var utterance = 0
+    private var captioned = 0
+    private var captionRun = 0
+    private var lastCaption = ""
+    private static let captionInterval = VadManager.sampleRate
     private let transcriber = CoherePipeline()
     private var playing = false
     private let config = VadConfig(computeUnits: .cpuOnly)
@@ -104,6 +111,8 @@ actor Session {
         speaking = nil
         for task in transcribing.values { task.cancel() }
         transcribing.removeAll()
+        partial?.cancel()
+        partial = nil
         playing = false
         vadState = .initial()
         samples = []
@@ -218,13 +227,13 @@ actor Session {
                 if playing {
                     detection = .candidate(segment)
                 } else {
-                    detection = .speaking(segment)
+                    begin(segment)
                     await writer.send(.speechStart, session: tag)
                 }
             }
         case .candidate(let segment):
             if result.probability >= config.defaultThreshold {
-                detection = .speaking(segment + hop)
+                begin(segment + hop)
                 await writer.send(.speechStart, session: tag)
             } else {
                 detection = .waiting
@@ -241,6 +250,39 @@ actor Session {
                 transcribe(Array(segment.prefix(limit)), models: models.asr, tag: tag)
             } else {
                 detection = .speaking(segment)
+                caption(segment, models: models.asr, tag: tag)
+            }
+        }
+    }
+
+    private func begin(_ segment: [Float]) {
+        detection = .speaking(segment)
+        utterance += 1
+        captioned = 0
+        lastCaption = ""
+    }
+
+    /// Recognizes the utterance so far when a second more of it has arrived and recognition is idle.
+    private func caption(_ segment: [Float], models: CoherePipeline.LoadedModels, tag: UInt32) {
+        guard partial == nil, transcribing.isEmpty, segment.count - captioned >= Self.captionInterval else { return }
+        captioned = segment.count
+        let id = utterance
+        captionRun += 1
+        let run = captionRun
+        partial = Task {
+            defer { if captionRun == run { partial = nil } }
+            do {
+                let result = try await transcriber.transcribe(
+                    audio: segment, models: models, language: .english)
+                let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Drop captions of an utterance that has ended: its transcript replaces them.
+                guard !Task.isCancelled, !text.isEmpty, text != lastCaption, id == utterance,
+                    case .speaking = detection
+                else { return }
+                lastCaption = text
+                await writer.send(.partial(text), session: tag)
+            } catch {
+                if !Task.isCancelled { await fail(error, tag: tag) }
             }
         }
     }
@@ -248,10 +290,15 @@ actor Session {
     private func transcribe(_ segment: [Float], models: CoherePipeline.LoadedModels, tag: UInt32) {
         // Recognize in utterance order, independently of VAD.
         let previous = transcribing[transcriptionID]
+        // A caption of this utterance is outdated now; recognition runs one call at a time.
+        let caption = partial
+        caption?.cancel()
+        partial = nil
         transcriptionID += 1
         let id = transcriptionID
         transcribing[id] = Task {
             defer { transcribing.removeValue(forKey: id) }
+            await caption?.value
             await previous?.value
             do {
                 try Task.checkCancellation()

@@ -203,7 +203,15 @@ These rules apply to every source:
 - While hands-free is on, a dock replaces the message box. Type instead turns
   hands-free off.
 - In wake word mode, the default, only turns that start with "Alex" or "Hey
-  Alex" count. The page drops the name before sending.
+  Alex" count, or "Oye Álex" in Spanish. The page drops the name before
+  sending.
+- "Stop", "cancel", and "repeat" work in Spanish too: "para" or "detente",
+  "cancela", and "repite".
+- Recognition keeps its English hint. Cohere still writes Spanish as Spanish
+  that way, and detection turned accented English into German.
+- The dock captions an addressed utterance about once a second while the
+  owner speaks. Saying the name while Alex speaks stops Alex at the first
+  caption that carries it.
 - A tap on Talk skips the name for one turn. A tap while Alex speaks stops
   Alex.
 - In push to talk mode, the page sends the microphone only while the owner

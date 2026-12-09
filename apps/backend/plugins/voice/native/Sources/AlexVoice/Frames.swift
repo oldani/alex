@@ -69,7 +69,7 @@ enum Command: Decodable {
 enum Event: Encodable {
     enum Failure: String, Encodable { case download, helper }
     case downloading(Double?), compiling, ready, speechStart, speechEnd
-    case transcript(String), spoken(String), failed(Failure, String)
+    case partial(String), transcript(String), spoken(String), failed(Failure, String)
 
     private enum Key: String, CodingKey { case type, stage, progress, reason, message, text, id }
 
@@ -86,6 +86,9 @@ enum Event: Encodable {
         case .ready: try fields.encode("ready", forKey: .type)
         case .speechStart: try fields.encode("speech_start", forKey: .type)
         case .speechEnd: try fields.encode("speech_end", forKey: .type)
+        case .partial(let text):
+            try fields.encode("partial", forKey: .type)
+            try fields.encode(text, forKey: .text)
         case .transcript(let text):
             try fields.encode("transcript", forKey: .type)
             try fields.encode(text, forKey: .text)
