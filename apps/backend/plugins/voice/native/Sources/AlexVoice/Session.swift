@@ -4,9 +4,11 @@ import Foundation
 actor Session {
     private struct Models {
         let vad: VadManager
-        let asr: AsrManager
+        let asr: CoherePipeline.LoadedModels
         let tts: PocketTtsSmallManager
     }
+
+    private static let asrModel = CohereAsrConfig.Model.transcribe2Nano
 
     private let directory: URL
     private let writer = Writer()
@@ -32,6 +34,7 @@ actor Session {
     private var speaking: Task<Void, Never>?
     private var transcriptionID = 0
     private var transcribing: [Int: Task<Void, Never>] = [:]
+    private let transcriber = CoherePipeline()
     private var playing = false
     private let config = VadConfig(computeUnits: .cpuOnly)
     private let segmentation = VadSegmentationConfig(minSpeechDuration: 0.25, minSilenceDuration: 0.8)
@@ -116,14 +119,22 @@ actor Session {
                 progressHandler: vadProgress)
 
             let asrProgress = await begin(.asrDownload)
-            // Split downloadAndLoad at its compile boundary to report the stage accurately.
-            let asrDirectory = try await AsrModels.download(
-                to: directory.appendingPathComponent("asr"), version: .ultra,
-                progressHandler: asrProgress)
-            await prepare(.asrCompile, .compiling)
-            let asrModels = try await AsrModels.load(from: asrDirectory, version: .ultra)
-            let asr = AsrManager(config: .default)
-            try await asr.loadModels(asrModels)
+            let repo = Self.asrModel.repo
+            let asrRoot = directory.appendingPathComponent("asr")
+            let asrDirectory = asrRoot.appendingPathComponent(repo.folderName)
+            // Checks the cache offline, downloads what is missing, and re-downloads once if loading fails.
+            let asr = try await ModelHub.loadWithRecovery(
+                repo, directory: asrRoot,
+                requiredFiles: ModelNames.CohereTranscribe.requiredModelsWithWordTimestamps,
+                progressHandler: asrProgress
+            ) {
+                await self.prepare(.asrCompile, .compiling)
+                return try await CoherePipeline.loadModels(
+                    encoderDir: asrDirectory, decoderDir: asrDirectory, vocabDir: asrDirectory,
+                    model: Self.asrModel, wordTimestamps: false)
+            }
+            // Parakeet, the earlier recognizer, downloaded next to the models directory.
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent("parakeet-ultra"))
 
             let ttsProgress = await begin(.ttsDownload)
             // These are the two steps PocketTtsSmallManager.initialize performs.
@@ -169,7 +180,7 @@ actor Session {
     private func fail(_ error: Error, tag: UInt32) async {
         let reason: Event.Failure
         switch error {
-        case is DownloadError, is URLError, AsrModelsError.downloadFailed: reason = .download
+        case is DownloadError, is URLError: reason = .download
         default: reason = .helper
         }
         await writer.send(.failed(reason, error.localizedDescription), session: tag)
@@ -229,14 +240,14 @@ actor Session {
             if result.event?.isEnd == true || segment.count >= limit {
                 if segment.count >= limit { vadState = .initial() }
                 await writer.send(.speechEnd, session: tag)
-                transcribe(Array(segment.prefix(limit)), asr: models.asr, tag: tag)
+                transcribe(Array(segment.prefix(limit)), models: models.asr, tag: tag)
             } else {
                 detection = .speaking(segment)
             }
         }
     }
 
-    private func transcribe(_ segment: [Float], asr: AsrManager, tag: UInt32) {
+    private func transcribe(_ segment: [Float], models: CoherePipeline.LoadedModels, tag: UInt32) {
         // Recognize in utterance order, independently of VAD.
         let previous = transcribing[transcriptionID]
         transcriptionID += 1
@@ -246,8 +257,9 @@ actor Session {
             await previous?.value
             do {
                 try Task.checkCancellation()
-                var decoder = try TdtDecoderState()
-                let result = try await asr.transcribe(segment, decoderState: &decoder)
+                // Segments stop at 30 s, inside Cohere's 35 s window.
+                let result = try await transcriber.transcribe(
+                    audio: segment, models: models, language: .english)
                 try Task.checkCancellation()
                 let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !text.isEmpty { await writer.send(.transcript(text), session: tag) }
