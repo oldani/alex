@@ -13,10 +13,12 @@ export type ConversationsData = ReturnType<typeof chordConversations>;
 
 export function chordConversations(chord: Chord) {
   const view = uuidv7();
-  const list = contract(chord, ConversationListView, () => ({
-    view,
-    scope: "[]",
-  }));
+  const list = contract(
+    chord,
+    ConversationListView,
+    () => ({ view, scope: "[]" }),
+    { follow: ["list"] },
+  );
   const status = contract(chord, ConversationStatus, () => ({}));
   const catalog = contract(chord, Conversations, () => ({}));
   const owner = grantedOf(catalog, ...CONVERSATIONS_OWNER);

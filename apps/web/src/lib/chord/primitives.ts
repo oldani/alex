@@ -1,5 +1,5 @@
 import type { Contract, Reference, Watchable } from "@alex/app/v1";
-import type { ParamsOf, RefState } from "@earendil-works/chord";
+import type { HoldOptions, ParamsOf, RefState } from "@earendil-works/chord";
 import {
   BACKGROUND_CONTEXT,
   withAbortSignal,
@@ -73,12 +73,14 @@ export function createLive<T>(
 
 /**
  * Holds `Type` while `params()` is defined, releasing it when the params change (by value) or the owner is disposed.
- * `undefined` params hold nothing, so a draft never starts a worker.
+ * `undefined` params hold nothing, so a draft never starts a worker. `options.follow` names the lists the page reads:
+ * the first answer then carries them, a round trip sooner than following them once bound.
  */
 export function contract<C extends Contract>(
   chord: { host: ChordHost; loaded: () => boolean },
   Type: C,
   params: () => ParamsOf<C> | undefined,
+  options?: HoldOptions<C>,
 ) {
   const key = createMemo(() => {
     const value = params();
@@ -89,7 +91,12 @@ export function contract<C extends Contract>(
   const ref = createMemo((): Reference<C> | undefined => {
     const k = key();
     if (k === undefined) return undefined;
-    const held = chord.host.hold(Type, JSON.parse(k), BACKGROUND_CONTEXT);
+    const held = chord.host.hold(
+      Type,
+      JSON.parse(k),
+      BACKGROUND_CONTEXT,
+      options,
+    );
     onCleanup(() => held.release());
     return held;
   });
