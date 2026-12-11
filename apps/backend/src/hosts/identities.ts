@@ -1,12 +1,25 @@
-import { hostKind, str } from "@earendil-works/chord";
+import { hostKind, str, type Brand } from "@earendil-works/chord";
+/** An Alex conversation's ID: its catalog row and its worker. Durable's own `ConversationId` is one of its branches. */
+export type ConversationId = Brand<string, "alex.conversation">;
+/** A UUIDv7, as `uuidv7()` makes them. */
+export const UUIDV7 =
+  "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
+/** A conversation's ID: a UUIDv7. Also a worktree's ID and its folder's name. */
+export const conversationIdSchema = str<ConversationId>({ pattern: UUIDV7 });
+const uuidv7 = new RegExp(UUIDV7);
+/** Whether `value`, as from a URL, is a conversation's ID. */
+export const isConversationId = (value: string): value is ConversationId =>
+  uuidv7.test(value);
 export const Server = hostKind("server");
-export const Conversation = hostKind("conversation", { id: str() });
+export const Conversation = hostKind("conversation", {
+  id: str<ConversationId>(),
+});
 export type AlexPrincipal =
   | { readonly kind: "owner"; readonly device: string }
   | { readonly kind: "server" }
   | {
       readonly kind: "worker";
-      readonly conversation: string;
+      readonly conversation: ConversationId;
       readonly generation: number;
     };
 export type Revocation =
@@ -26,5 +39,8 @@ export const isOwner = (
   p: AlexPrincipal,
 ): p is Extract<AlexPrincipal, { kind: "owner" }> => p.kind === "owner";
 export const serverHost = () => Server();
-export const conversationHost = ({ conversation }: { conversation: string }) =>
-  Conversation({ id: conversation });
+export const conversationHost = ({
+  conversation,
+}: {
+  conversation: ConversationId;
+}) => Conversation({ id: conversation });

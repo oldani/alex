@@ -53,7 +53,7 @@ test("/artifact-frame serves an HTML version to the owner only, sandboxed", asyn
   );
   await until(artifacts.artifacts, (list) => list.length === 1, ctx);
   const { request, frame } = await owner(f);
-  const url = (artifact: string, version = 1, conversation = id) =>
+  const url = (artifact: string, version = 1, conversation: string = id) =>
     `/artifact-frame?conversation=${conversation}&id=${artifact}&version=${version}`;
 
   const page = await request(url("page"), frame);

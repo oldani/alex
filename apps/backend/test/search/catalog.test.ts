@@ -7,14 +7,19 @@ import { SCHEMA_VERSION, SearchDb } from "#plugins/search/db.ts";
 import { ftsQuery } from "#plugins/search/query.ts";
 import type { CatalogRow } from "#plugins/conversations/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
-import { clientOf, ctx, temporaryHome } from "#support/chord.ts";
+import {
+  clientOf,
+  ctx,
+  temporaryHome,
+  asConversationId,
+} from "#support/chord.ts";
 import { seedCatalog } from "#support/catalog.ts";
 import { readConfig } from "#src/config.ts";
 import { createServer } from "#src/server.ts";
 import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
 const id = (n: number) =>
-  `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  asConversationId(`01900000-0000-7000-8000-${String(n).padStart(12, "0")}`);
 function row(n: number, projectId: string | null): CatalogRow {
   return {
     id: id(n),

@@ -11,7 +11,7 @@ import {
   writeUntilMarked,
 } from "#support/updates.ts";
 import { ctx, temporaryHome } from "#support/chord.ts";
-import { until } from "#src/app/v1/index.ts";
+import { until, type ConversationId } from "#src/app/v1/index.ts";
 import type { UpdateCommands } from "#src/hosts/updates.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 
@@ -44,7 +44,7 @@ test("only conversations in the checkout get apply_changes and its section", asy
     responses: `[${answer("One")},${answer("Title")}]`,
   });
   // Each worker has its own faux provider, which answers "One" first.
-  const sections = async (id: string) =>
+  const sections = async (id: ConversationId) =>
     (await entries(f, id, "One"))
       .flatMap((e) => e.model ?? [])
       .find((m) => m.role === "system");

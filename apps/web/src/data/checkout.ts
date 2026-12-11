@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import type { Stage } from "@plugins/files/contract";
 import { ConversationFiles, ProjectFiles } from "@plugins/files/contract";
 import { canonicalJson, contract, createLive } from "@/lib/chord/primitives";
@@ -7,7 +8,9 @@ import { context, ready, type Chord } from "./chord";
  * Which folder: a project's own checkout (a preview, before a conversation starts), or a conversation's folder, which
  * may be its own or a shared worktree. Never stand one in for the other: writes go to the folder named here.
  */
-export type CheckoutTarget = { project: string } | { conversation: string };
+export type CheckoutTarget =
+  | { project: string }
+  | { conversation: ConversationId };
 
 export const targetKey = (target: CheckoutTarget) =>
   "project" in target

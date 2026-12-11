@@ -1,10 +1,9 @@
-import { uuidv7 } from "@earendil-works/pi-ai";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { stat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, conversationId } from "#support/chord.ts";
 import { until, expectGranted } from "#src/app/v1/index.ts";
 import { Conversations } from "#plugins/conversations/contract.ts";
 import { ConversationStatus, STATUS_OWNER } from "#plugins/status/contract.ts";
@@ -15,7 +14,7 @@ test("first-send failure rolls back catalog and scratch; a crashed busy worker r
   await assert.rejects(
     f.list.create(
       {
-        id: uuidv7(),
+        id: conversationId(),
         projectId: null,
         model: { provider: "absent", modelId: "unknown" },
         thinking: "off",

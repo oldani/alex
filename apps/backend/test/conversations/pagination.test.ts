@@ -16,11 +16,16 @@ import { openPlugins, PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 import { Updates } from "#src/app/v1/server.ts";
 import { createServer } from "#src/server.ts";
 import { seedCatalog } from "#support/catalog.ts";
-import { clientOf, ctx, temporaryHome } from "#support/chord.ts";
+import {
+  clientOf,
+  ctx,
+  temporaryHome,
+  asConversationId,
+} from "#support/chord.ts";
 import { writeUntilMarked } from "#support/updates.ts";
 
 const id = (n: number) =>
-  `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  asConversationId(`01900000-0000-7000-8000-${String(n).padStart(12, "0")}`);
 
 test("the sidebar pages a scoped catalog live, independently of the selected conversation", async (t) => {
   const temp = await temporaryHome();

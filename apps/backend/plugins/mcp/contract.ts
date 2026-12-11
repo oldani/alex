@@ -21,6 +21,7 @@ import {
   unknown,
   type Schema,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 import { unsafe } from "@earendil-works/pi-schema";
 import type { CallToolResult } from "@earendil-works/pi-mcp";
@@ -192,7 +193,11 @@ const SignInArgs = obj({
   origin: str(),
 });
 const Paste = obj({ id: str(), redirectUrl: str({ max: 8192 }) });
-const Caller = { conversation: str(), generation: int(), incarnation: str() };
+const Caller = {
+  conversation: str<ConversationId>(),
+  generation: int(),
+  incarnation: str(),
+};
 
 /** The server's MCP data: host-internal, reached through `Mcp`. */
 export const McpData = local("alex.mcp-data", {
@@ -203,7 +208,9 @@ export const McpData = local("alex.mcp-data", {
     instances: arr(InstanceSchema),
     signIns: arr(SignInSchema),
     /** Which instances each conversation's lease uses. */
-    leases: arr(obj({ conversation: str(), instances: arr(str()) })),
+    leases: arr(
+      obj({ conversation: str<ConversationId>(), instances: arr(str()) }),
+    ),
     upsert: method(Upsert),
     remove: method(obj({ name: str() })),
     setEnabled: method(obj({ name: str(), enabled: bool() })),
@@ -215,7 +222,7 @@ export const McpData = local("alex.mcp-data", {
     /** Leases the configured servers for the caller's conversation in `cwd`; a newer generation refuses an older one. */
     lease: method(obj({ ...Caller, cwd: str({ min: 1 }) })),
     /** Ends the conversation's lease (its view ended). */
-    releaseLease: method(obj({ conversation: str() })),
+    releaseLease: method(obj({ conversation: str<ConversationId>() })),
     call: method(
       obj({
         ...Caller,

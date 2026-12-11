@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import type { ConfirmedLosses } from "@plugins/worktrees/contract";
 import { Worktrees, WORKTREES_OWNER } from "@plugins/worktrees/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
@@ -11,9 +12,10 @@ export function chordWorktrees(chord: Chord) {
   const ref = () => ready(owner);
   return {
     worktrees: createLive(() => owner()?.worktrees),
-    status: async (id: string) => (await ref()).status({ id }, context()),
+    status: async (id: ConversationId) =>
+      (await ref()).status({ id }, context()),
     remove: async (input: {
-      id: string;
+      id: ConversationId;
       deleteBranch: boolean;
       confirmed: ConfirmedLosses;
     }) => (await ref()).remove(input, context()),

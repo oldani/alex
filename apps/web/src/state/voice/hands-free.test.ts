@@ -1,9 +1,10 @@
+import type { ConversationId } from "@alex/app/v1";
 import { createRoot, createSignal, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
 import { createHandsFree, type VoicePlace } from "./hands-free";
 import { HandsFreeSession } from "./session";
 
-const place = (key: string, conversation?: string): VoicePlace => ({
+const place = (key: string, conversation?: ConversationId): VoicePlace => ({
   key,
   conversation,
   working: () => false,
@@ -57,13 +58,13 @@ it("keeps the session the draft started for the conversation it starts, holds th
   setWhere(place("draft"));
   flush();
   setStarting(undefined);
-  setWhere(place("draft", "draft"));
+  setWhere(place("draft", "draft" as ConversationId));
   flush();
   expect(voice.on()).toBe(true);
   expect(closeMic).not.toHaveBeenCalled();
   expect(held()).toBe("draft");
 
-  setWhere(place("another", "another"));
+  setWhere(place("another", "another" as ConversationId));
   flush();
   expect(voice.on()).toBe(false);
   expect(closeMic).toHaveBeenCalledOnce();

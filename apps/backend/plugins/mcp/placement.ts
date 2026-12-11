@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ConversationId } from "@alex/app/v1";
 import type { McpOAuthConfig } from "@earendil-works/pi-mcp";
 import { entryOf, signsIn, type ServerRow } from "./config.ts";
 import type { Lease } from "./leases.ts";
@@ -42,7 +43,7 @@ export type InstanceSpec = {
   readonly id: string;
   readonly server: string;
   /** The conversation it serves; null: every conversation. */
-  readonly conversation: string | null;
+  readonly conversation: ConversationId | null;
   readonly connect: Connect;
   /** Per-request timeout, in milliseconds. */
   readonly timeoutMs: number | undefined;
@@ -52,7 +53,7 @@ export type InstanceSpec = {
 /** What the leases need: the instances, which each conversation uses by server name, and those that always run. */
 export type Placement = {
   readonly instances: ReadonlyMap<string, InstanceSpec>;
-  readonly leases: ReadonlyMap<string, ReadonlyMap<string, string>>;
+  readonly leases: ReadonlyMap<ConversationId, ReadonlyMap<string, string>>;
   /** Shared instances of enabled servers: they run while configured, leased or not. */
   readonly kept: ReadonlySet<string>;
 };
@@ -71,7 +72,7 @@ export function place(
       kept.add(spec.id);
       instances.set(spec.id, spec);
     }
-  const placed = new Map<string, Map<string, string>>();
+  const placed = new Map<ConversationId, Map<string, string>>();
   for (const lease of leases) {
     const used = new Map<string, string>();
     for (const server of enabled) {

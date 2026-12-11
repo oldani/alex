@@ -19,6 +19,7 @@ import {
   compile,
   textOf,
   type Ctx,
+  type ConversationId,
 } from "@alex/app/v1";
 import type { Context } from "@earendil-works/chord/context";
 import {
@@ -82,14 +83,18 @@ export default defineFacet((host) => {
         throw new Error("Invalid stored catalog row");
       return value;
     };
-    async function row(id: string, ctx: Context) {
+    async function row(id: ConversationId, ctx: Context) {
       const value = await rows.get({ id }, ctx);
       if (!value)
         throw domainError("conversation_not_found", "Conversation not found");
       return decode(value);
     }
     /** Removes a conversation's data and scratch folder. Its worktree stays: only the owner removes one, in Settings. */
-    async function removeData(id: string, scratch: boolean, ctx: Context) {
+    async function removeData(
+      id: ConversationId,
+      scratch: boolean,
+      ctx: Context,
+    ) {
       await workers().forget(id, ctx);
       await search.forget({ conversation: id }, ctx);
       await rm(conversationDirectory(info.home.value, id), {
@@ -102,17 +107,17 @@ export default defineFacet((host) => {
           force: true,
         });
     }
-    async function chat(id: string, ctx: Ctx) {
+    async function chat(id: ConversationId, ctx: Ctx) {
       return await ctx.get(Chat, { conversation: id });
     }
     /** Starts waiting for a row of this ID; `added` resolves them once a create commits it. */
-    const awaited = new Map<string, Set<() => void>>();
-    const added = (id: string) => {
+    const awaited = new Map<ConversationId, Set<() => void>>();
+    const added = (id: ConversationId) => {
       for (const resolve of awaited.get(id) ?? []) resolve();
       awaited.delete(id);
     };
     /** Waits up to `ROW_WAIT_MS` for row `id` to be added (by a create beside a page's early hold). */
-    async function rowAdded(id: string, ctx: Ctx) {
+    async function rowAdded(id: ConversationId, ctx: Ctx) {
       let resolve: () => void = () => {};
       const done = new Promise<void>((yes) => {
         resolve = yes;
@@ -292,9 +297,10 @@ export default defineFacet((host) => {
         join(home, "workers/conversation"),
         join(home, "scratch"),
       ])
-        for (const id of await readdir(dir).catch(() => []))
-          if (!(await rows.get({ id }, ctx)))
-            await rm(join(dir, id), { recursive: true, force: true });
+        for (const name of await readdir(dir).catch(() => []))
+          // A folder per conversation, named by its ID.
+          if (!(await rows.get({ id: name as ConversationId }, ctx)))
+            await rm(join(dir, name), { recursive: true, force: true });
     });
     return {
       rows: self.queries(

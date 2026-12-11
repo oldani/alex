@@ -14,6 +14,7 @@ import {
   str,
   conversationHost,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 
 /** An artifact's ID: a lowercase slug, unique in its conversation. */
@@ -70,7 +71,7 @@ export const ArtifactData = local("alex.artifact-data", {
 export const ConversationArtifacts = remote("alex.conversation-artifacts", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 2,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
   state,
   methods,

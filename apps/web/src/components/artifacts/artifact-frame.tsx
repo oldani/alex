@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import { FRAME_CHANNEL } from "@plugins/artifacts/frame";
 import { createSignal, onSettled } from "solid-js";
 import { frameUrl } from "@/data/artifacts";
@@ -30,7 +31,7 @@ export function frameMessage(
  * it fills its container. `onEscape`: Esc pressed inside the page, which the app's own keys never see.
  */
 export function ArtifactFrame(props: {
-  conversation: string;
+  conversation: ConversationId;
   id: string;
   version: number;
   title: string;

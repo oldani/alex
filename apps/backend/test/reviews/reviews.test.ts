@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ConversationView } from "@earendil-works/pi-durable";
 import { expectGranted, textOf, until } from "@alex/app/v1";
 import { runGit } from "#src/app/v1/node/git.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, conversationId } from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { workerFixture } from "#support/workers.ts";
 import { Projects } from "#plugins/projects/contract.ts";
@@ -126,7 +125,7 @@ test("a review works in its parent's worktree and reports back to it", async (t)
   );
 
   const start = {
-    id: uuidv7(),
+    id: conversationId(),
     requestId: crypto.randomUUID(),
     parent: id,
     target: prepared.target,

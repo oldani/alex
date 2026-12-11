@@ -1,6 +1,11 @@
 // `/artifact-frame` serves one version of an HTML artifact into its sandboxed frame (`frame.ts`). The route needs the
 // owner's session; it isn't a page, so Chord refuses a navigation from another site.
-import { defineFacet, expectGranted, PluginError } from "@alex/app/v1";
+import {
+  defineFacet,
+  expectGranted,
+  isConversationId,
+  PluginError,
+} from "@alex/app/v1";
 import { Http } from "@alex/app/v1/server";
 import {
   Conversations,
@@ -9,7 +14,6 @@ import {
 import { ARTIFACT_ID, ConversationArtifacts } from "./contract.ts";
 import { FRAME_CSP, framePage, UNAVAILABLE_PAGE } from "./frame.ts";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ID = new RegExp(ARTIFACT_ID);
 const notFound = { kind: "error", status: 404 } as const;
 /** The failures that mean the version doesn't exist; any other is an outage, not missing data. */
@@ -32,7 +36,7 @@ export default defineFacet((_host, self) => {
         const id = r.query.get("id") ?? "";
         const version = Number(r.query.get("version"));
         if (
-          !UUID.test(conversation) ||
+          !isConversationId(conversation) ||
           !ID.test(id) ||
           !Number.isSafeInteger(version) ||
           version < 1

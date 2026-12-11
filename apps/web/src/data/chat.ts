@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import type { ConversationView, EntryLoader } from "@earendil-works/pi-durable";
 import {
   Chat,
@@ -29,7 +30,7 @@ export type Conversation = ReturnType<ChatData["useConversation"]>;
 export function chordChat(chord: Chord) {
   return {
     /** Holds conversation `id` for the caller's lifetime. Call it in a component or a conversation's state. */
-    useConversation(id: string) {
+    useConversation(id: ConversationId) {
       const chat = contract(chord, Chat, () => ({ conversation: id }));
       const ref = chat.ref;
       const branches = createLive(() => ref()?.branches);

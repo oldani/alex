@@ -12,6 +12,7 @@ import {
   type ChatMeta,
   type Self,
   type Ctx,
+  type ConversationId,
 } from "./index.ts";
 import type { Liveness } from "#src/harness/liveness.ts";
 import type { Environments } from "#src/harness/environments.ts";
@@ -36,7 +37,7 @@ export const InputExpansions = keyedRegistry<(text: string) => string>(
 /** The server's start data: the catalog row's metadata, written to a new store's conversation document. */
 export type WorkerInit = {
   home: string;
-  conversation: string;
+  conversation: ConversationId;
   generation: number;
   meta: ChatMeta;
   /** The Alex checkout the server runs from: conversations working in it get the self-update tools. */

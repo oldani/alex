@@ -5,6 +5,7 @@ import {
   grantBy,
   isOwner,
   notGranted,
+  type ConversationId,
 } from "@alex/app/v1";
 import { workersOf } from "@alex/app/v1/server";
 import {
@@ -36,7 +37,8 @@ export default defineFacet((host) => {
           for (const id of Object.keys(starting))
             result[id] = { running: false, working: true };
           for (const [key, state] of Object.entries(states)) {
-            const id = key.slice("conversation|".length),
+            // A worker address: `conversation|<id>`.
+            const id = key.slice("conversation|".length) as ConversationId,
               report = reported[id];
             result[id] = {
               running: state.status === "running",

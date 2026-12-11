@@ -6,12 +6,13 @@ import {
   bool,
   json,
   modelSchema,
+  type ConversationId,
 } from "@alex/app/v1";
 
 const RowsV1 = defineTable("conversations", {
   version: 1,
   columns: {
-    id: str(),
+    id: str<ConversationId>(),
     title: str(),
     titleSource: str(),
     projectId: str(),

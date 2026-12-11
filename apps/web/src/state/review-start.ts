@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import { PluginError } from "@earendil-works/chord";
 import type { TargetInput } from "@plugins/reviews/contract";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
@@ -5,10 +6,10 @@ import { action, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import { GIVE_UP, RECONNECT_WAIT_MS } from "@/data/start";
 import { errorText, refusedBy } from "@/lib/errors";
-import { uuidv7 } from "@/lib/ids";
+import { uuidv7, newConversationId } from "@/lib/ids";
 
 export type ReviewInput = {
-  parent: string;
+  parent: ConversationId;
   target: TargetInput;
   instructions: string;
   autoReport: boolean;
@@ -35,7 +36,7 @@ export function createReviewStart(data: AppData) {
       return { ok: false, message: errorText(error) } as const;
     }
     const start = {
-      id: uuidv7(),
+      id: newConversationId(),
       requestId: uuidv7(),
       parent: input.parent,
       target: prepared.target,

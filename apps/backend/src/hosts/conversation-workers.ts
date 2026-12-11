@@ -23,9 +23,13 @@ import {
   Conversation,
   type AlexPrincipal,
   type ChatMeta,
+  type ConversationId,
 } from "#src/app/v1/index.ts";
 import type { WorkerInit } from "#src/app/v1/worker.ts";
 const PREFIX = "conversation|";
+/** The conversation of a worker address, `conversation|<id>`. */
+const idOf = (address: string) =>
+  address.slice(PREFIX.length) as ConversationId;
 const LOG_LIMIT = 1024 * 1024;
 const CRASH_RESTARTS = 5;
 const CRASH_WINDOW_MS = 60_000;
@@ -62,7 +66,7 @@ export function conversationWorkers(
   host: Host<AlexPrincipal>,
   plugins: Plugins,
   home: string,
-  meta: (id: string, ctx: Context) => Promise<ChatMeta>,
+  meta: (id: ConversationId, ctx: Context) => Promise<ChatMeta>,
   options: {
     /** The repository root this server runs from, told to every worker. */
     checkout: string;
@@ -74,14 +78,14 @@ export function conversationWorkers(
 ) {
   const realHome = realpathSync(home);
   const logs = join(home, "logs");
-  const generations = new Map<string, number>();
-  const crashes = new Map<string, number[]>();
-  const reasons = new Map<string, string>();
-  const writers = new Map<string, ReturnType<typeof logWriter>>();
-  const generation = (id: string) => generations.get(id) ?? 0;
+  const generations = new Map<ConversationId, number>();
+  const crashes = new Map<ConversationId, number[]>();
+  const reasons = new Map<ConversationId, string>();
+  const writers = new Map<ConversationId, ReturnType<typeof logWriter>>();
+  const generation = (id: ConversationId) => generations.get(id) ?? 0;
   let closed = false;
   let running = new Set<string>();
-  const writer = (id: string) => {
+  const writer = (id: ConversationId) => {
     let value = writers.get(id);
     if (!value) {
       mkdirSync(logs, { recursive: true, mode: 0o700 });
@@ -98,12 +102,12 @@ export function conversationWorkers(
           : String(error.error);
       const tail = error.stderrTail?.trim().split("\n").slice(-6).join("\n");
       reasons.set(
-        error.address.slice(PREFIX.length),
+        idOf(error.address),
         `${reason}${tail ? `: ${tail}` : ""}`.replaceAll(home, "<ALEX_HOME>"),
       );
     }
     if (error.kind === "worker_exited" && running.has(error.address)) {
-      const id = error.address.slice(PREFIX.length);
+      const id = idOf(error.address);
       const recent = (crashes.get(id) ?? []).filter(
         (at) => Date.now() - at < CRASH_WINDOW_MS,
       );
@@ -172,7 +176,7 @@ export function conversationWorkers(
           .filter(([, state]) => state.status === "running")
           .map(([key]) => key),
       );
-      for (const key of running) reasons.delete(key.slice(PREFIX.length));
+      for (const key of running) reasons.delete(idOf(key));
     };
     update(watch.value);
     watch.start(async (call) => {
@@ -183,13 +187,13 @@ export function conversationWorkers(
   return {
     workers,
     generation,
-    error: (id: string) => reasons.get(id),
-    async retry(id: string, ctx: Context) {
+    error: (id: ConversationId) => reasons.get(id),
+    async retry(id: ConversationId, ctx: Context) {
       crashes.delete(id);
       await workers.retry(Conversation({ id }), ctx);
     },
     /** Stops a deleted conversation's worker and drops what this component kept for it. */
-    async forget(id: string, ctx: Context) {
+    async forget(id: ConversationId, ctx: Context) {
       await workers.stop(Conversation({ id }), ctx);
       crashes.delete(id);
       reasons.delete(id);

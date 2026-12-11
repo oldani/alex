@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { Projects } from "#plugins/projects/contract.ts";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
-import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
+import {
+  temporaryHome,
+  clientOf,
+  ctx,
+  conversationId,
+} from "#support/chord.ts";
 import {
   ConversationListView,
   Conversations,
@@ -77,7 +82,7 @@ test("the catalog's start removes worker and scratch folders without a row", asy
 test("client-chosen IDs: a retried create is idempotent, another request is refused, a hold waits for the row", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
-  const id = uuidv7();
+  const id = conversationId();
   // The page holds the conversation beside its create: the worker's start waits for the row.
   const early = f.client.hold(Chat, { conversation: id }, ctx);
   t.after(() => early.release());
@@ -129,7 +134,7 @@ test("a new conversation is working from the moment its row appears", async (t) 
   );
   const statuses = await status.statuses.watch(ctx);
   statuses.start(async () => {});
-  const id = uuidv7();
+  const id = conversationId();
   // Whether the conversation was working each time the sidebar showed its row.
   const seen: boolean[] = [];
   const rows = await f.sidebar.list.watch(ctx);

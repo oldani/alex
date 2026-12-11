@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import {
   ConversationReview,
   ConversationReviews,
@@ -16,7 +17,7 @@ export function chordReviews(chord: Chord) {
   const call = () => ready(grantedOf(held, ...REVIEWS_OWNER));
   return {
     /** The review conversation `id()` is; `null` when it isn't one. Call it in a component. */
-    useReview(id: () => string | undefined) {
+    useReview(id: () => ConversationId | undefined) {
       const review = contract(chord, ConversationReview, () => {
         const value = id();
         return value ? { id: value } : undefined;
@@ -24,7 +25,7 @@ export function chordReviews(chord: Chord) {
       return createLive(() => review.ref()?.review);
     },
     /** Conversation `parent()`'s reviews, newest first. Call it in a component. */
-    useReviews(parent: () => string | undefined) {
+    useReviews(parent: () => ConversationId | undefined) {
       const reviews = contract(chord, ConversationReviews, () => {
         const value = parent();
         return value ? { parent: value } : undefined;

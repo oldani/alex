@@ -17,6 +17,7 @@ import {
   grantBy,
   isOwner,
   ungranted,
+  type ConversationId,
 } from "@alex/app/v1";
 import {
   canonicalHome,
@@ -44,7 +45,7 @@ import * as git from "./git.ts";
 const Rows = defineTable("worktrees", {
   version: 1,
   columns: {
-    id: str(),
+    id: str<ConversationId>(),
     projectId: str(),
     /** The main work tree's root at creation; git commands run from there. */
     repo: str(),
@@ -69,9 +70,9 @@ const Rows = defineTable("worktrees", {
 const Users = defineTable("worktree_users", {
   version: 1,
   columns: {
-    conversation: str(),
+    conversation: str<ConversationId>(),
     /** The worktree's ID: the conversation that owns it. */
-    worktree: str(),
+    worktree: str<ConversationId>(),
     createdAt: int(),
   },
   key: ["conversation"],
@@ -112,7 +113,7 @@ export default defineFacet((host) => {
       10000,
     );
     /** The worktree conversation `id` works in: its own, or the one it shares; itself when it has neither. */
-    async function worktreeOf(id: string, ctx: Context) {
+    async function worktreeOf(id: ConversationId, ctx: Context) {
       if (await rows.get({ id }, ctx)) return id;
       return (await users.get({ conversation: id }, ctx))?.worktree ?? id;
     }
@@ -146,7 +147,7 @@ export default defineFacet((host) => {
         .catch((error) => console.error("worktrees: prune failed", error));
     /** Mutations and admissions of one ID, one at a time. */
     const chains = new Map<string, Promise<unknown>>();
-    function serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
+    function serial<T>(id: ConversationId, fn: () => Promise<T>): Promise<T> {
       const next = (chains.get(id) ?? Promise.resolve())
         .catch(() => {})
         .then(fn);
@@ -162,13 +163,13 @@ export default defineFacet((host) => {
      * Admissions in progress, by worktree (a conversation's own ID when it has none): each lasts from its gate until
      * its input committed and the worker reported its status. A lease the worker never released (it crashed) lapses.
      */
-    const leases = new Map<string, Map<string, number>>();
+    const leases = new Map<ConversationId, Map<string, number>>();
     /** Each lease in `leases`: the conversation that took it, and the worktree it is held under. */
     const leaseHolders = new Map<
       string,
-      { conversation: string; holder: string }
+      { conversation: ConversationId; holder: ConversationId }
     >();
-    function leased(id: string) {
+    function leased(id: ConversationId) {
       const held = leases.get(id);
       if (!held) return false;
       const now = Date.now();
@@ -181,8 +182,8 @@ export default defineFacet((host) => {
       return held.size > 0;
     }
     /** Whether the worktree's conversation or a conversation sharing it works, or input to one is being admitted. */
-    const busy = (id: string) => {
-      const working = (conversation: string) =>
+    const busy = (id: ConversationId) => {
+      const working = (conversation: ConversationId) =>
         !!statuses.statuses.value[conversation]?.working;
       return (
         working(id) ||
@@ -197,7 +198,7 @@ export default defineFacet((host) => {
         "worktree_busy",
         "The conversation is working. Stop it first.",
       );
-    async function ready(id: string, ctx: Context) {
+    async function ready(id: ConversationId, ctx: Context) {
       const row = await rows.get({ id }, ctx);
       if (row?.state !== "ready")
         throw domainError("worktree_not_found", "Worktree not found");

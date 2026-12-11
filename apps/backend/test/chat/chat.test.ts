@@ -3,10 +3,9 @@ import test from "node:test";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { workerFixture } from "#support/workers.ts";
-import { clientOf, ctx } from "#support/chord.ts";
+import { clientOf, ctx, conversationId } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { Chat, type ReviewComment } from "#plugins/chat/contract.ts";
-import { uuidv7 } from "@earendil-works/pi-ai";
 test("Chat over a relayed memory link: send, configure, paging, late join, delete", async (t) => {
   const f = await workerFixture();
   t.after(() => f.close());
@@ -51,7 +50,7 @@ test("the draft is shared between devices and sending clears it", async (t) => {
   const { conversationId: id, chat: first } = await f.create();
   // Comments are stored in the worker and survive a restart.
   const comment = (text: string): ReviewComment => ({
-    id: uuidv7(),
+    id: conversationId(),
     path: "a.ts",
     view: "diff",
     stage: null,

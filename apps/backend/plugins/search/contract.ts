@@ -14,6 +14,7 @@ import {
   serverHost,
   conversationSummarySchema,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 
 const role = oneOf(["user", "assistant"]);
@@ -28,7 +29,7 @@ export type IndexedMessage = Static<typeof indexedMessageSchema>;
 
 /** A message match: a bounded snippet whose matches are marked with `\u0002`…`\u0003` (text, never HTML). */
 const messageHit = {
-  conversation: str(),
+  conversation: str<ConversationId>(),
   entryId: int(),
   branch: int({ min: 1 }),
   role,
@@ -77,10 +78,16 @@ export const SearchIndex = local("alex.search-index", {
   version: 1,
   params: {},
   members: {
-    cursors: method(obj({ conversation: str() }), cursorsSchema),
-    index: method(obj({ conversation: str(), ...batch }), accepted),
+    cursors: method(
+      obj({ conversation: str<ConversationId>() }),
+      cursorsSchema,
+    ),
+    index: method(
+      obj({ conversation: str<ConversationId>(), ...batch }),
+      accepted,
+    ),
     /** Drops a deleted conversation's messages and cursors. */
-    forget: method(obj({ conversation: str() })),
+    forget: method(obj({ conversation: str<ConversationId>() })),
     /** Matches of `match`, an `ftsQuery` expression (never raw input). */
     /** Matches among `conversations` only (the search's scope): the limit and `more` apply within it. */
     messages: method(

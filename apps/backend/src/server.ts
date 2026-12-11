@@ -22,6 +22,7 @@ import {
   defineFacet,
   Server,
   serveKeyed,
+  type ConversationId,
 } from "./app/v1/index.ts";
 import { Catalog } from "#plugins/conversations/contract.ts";
 import { conversationWorkers } from "./hosts/conversation-workers.ts";
@@ -84,7 +85,7 @@ export async function createServer(
     fetchModelCatalogs?: boolean;
     missingFolderPollMs?: number;
     /** Conversations whose workers ran before a restart: their workers start again, and Durable resumes their runs. */
-    resume?: readonly string[];
+    resume?: readonly ConversationId[];
     /** The supervisor that restarts this server; `undefined` when none runs it. */
     supervisor?: Supervisor | undefined;
     /** How applying changes typechecks and builds the web app, and the checkout it applies; tests pass fakes. */
@@ -274,7 +275,8 @@ async function main() {
   const resume: unknown = JSON.parse(process.env.ALEX_RESUME ?? "[]");
   if (!resumeList.check(resume)) throw new Error("Invalid ALEX_RESUME");
   const server = await createServer(config, {
-    resume,
+    // Checked above; the supervisor passes back the IDs the server gave it.
+    resume: resume as ConversationId[],
     supervisor: supervisor(),
   });
   try {

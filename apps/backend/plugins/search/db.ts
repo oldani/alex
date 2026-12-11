@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { chmodSync, closeSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import type { ConversationId } from "@alex/app/v1";
 import type { IndexedMessage, MessageHit } from "./contract.ts";
 
 /** Bump when the schema or what is indexed changes: the index is dropped, and workers catch up from 0. */
@@ -163,7 +164,7 @@ export class SearchDb {
       .all(match, JSON.stringify(conversations), limit + 1);
     return {
       hits: rows.slice(0, limit).map((row) => ({
-        conversation: String(row.conversation),
+        conversation: String(row.conversation) as ConversationId,
         entryId: Number(row.entryId),
         branch: Number(row.branch),
         role: row.role === "user" ? "user" : "assistant",

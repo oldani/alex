@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import { createContext, createMemo, untrack } from "solid-js";
 import type { ComposerApi } from "@/components/composer/composer";
 import type { Toaster } from "@/components/ui/toast";
@@ -51,8 +52,9 @@ export function createAppState(
     route,
     openProviders: () => dialogs.openSettings("providers"),
   });
+  // The URL's: the server refuses one that isn't a conversation's ID, and the page shows it not found.
   const conversationId = createMemo(
-    () => /^\/c\/([^/]+)/.exec(route.at())?.[1],
+    () => /^\/c\/([^/]+)/.exec(route.at())?.[1] as ConversationId | undefined,
   );
   /** The routed conversation, while this page is still creating it. */
   const starting = () => draft.starting(conversationId());
@@ -176,7 +178,7 @@ export function createAppState(
      * Settles or reopens `id`. Settling the conversation on screen opens the top of Needs you, or a new conversation
      * when nothing there is left, so the owner goes on to what needs them.
      */
-    settle: (id: string, settled: boolean) => {
+    settle: (id: ConversationId, settled: boolean) => {
       if (settled && conversationId() === id) {
         const next = groups().attention.find((entry) => entry.row.id !== id);
         if (next) route.go(`/c/${next.row.id}`);

@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 /** A UUIDv7 (RFC 9562): a millisecond timestamp, then random bits, so IDs the page chooses sort by creation time. */
 export function uuidv7(now = Date.now()): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -19,6 +20,9 @@ export function uuidv7(now = Date.now()): string {
     .map((part) => part.join(""))
     .join("-");
 }
+
+/** A new conversation's ID: the page chooses it, so a retried create finds the same conversation. */
+export const newConversationId = () => uuidv7() as ConversationId;
 
 /** The last 8 hex characters of a UUID: its random end. */
 export const shortId = (id: string) => id.replaceAll("-", "").slice(-8);

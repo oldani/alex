@@ -22,13 +22,12 @@ import {
   newWorktreeSchema,
   type Static,
   requestIdSchema,
+  type ConversationId,
+  conversationIdSchema,
+  UUIDV7,
 } from "@alex/app/v1";
-export const idSchema = str({
-  pattern:
-    "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-});
 export const catalogSchema = obj({
-  id: idSchema,
+  id: conversationIdSchema,
   ...metaFields,
   createdAt: int(),
   updatedAt: int(),
@@ -49,7 +48,7 @@ export const reportSchema = obj({
 export type CatalogReport = Static<typeof reportSchema>;
 export const createSchema = obj({
   /** Chosen by the page (a UUIDv7): a retry with the same `requestId` answers the same conversation. */
-  id: idSchema,
+  id: conversationIdSchema,
   projectId: nullable(str()),
   model: modelSchema,
   thinking: thinkingSchema,
@@ -61,24 +60,27 @@ export const createSchema = obj({
    * Works in conversation `conversation`'s folder, and in its worktree if it has one; excludes `worktree`. That
    * conversation must be in project `projectId`.
    */
-  checkout: opt(obj({ conversation: idSchema })),
+  checkout: opt(obj({ conversation: conversationIdSchema })),
 });
 export type CreateInput = Static<typeof createSchema>;
 const methods = {
   create: method(
     createSchema,
-    obj({ conversationId: idSchema, submissionId: str() }),
+    obj({ conversationId: conversationIdSchema, submissionId: str() }),
   ),
   rename: method(
-    obj({ id: idSchema, title: str({ min: 1, max: 160, pattern: "\\S" }) }),
+    obj({
+      id: conversationIdSchema,
+      title: str({ min: 1, max: 160, pattern: "\\S" }),
+    }),
   ),
-  settle: method(obj({ id: idSchema, settled: bool() })),
+  settle: method(obj({ id: conversationIdSchema, settled: bool() })),
   deleteSettled: method(obj({}), obj({ deleted: int({ min: 0 }) })),
   /** Marks the conversation read through entry `through` (the newest the page showed); never moves back. */
-  markRead: method(obj({ id: idSchema, through: int({ min: 0 }) })),
-  retryWorker: method(obj({ id: idSchema })),
+  markRead: method(obj({ id: conversationIdSchema, through: int({ min: 0 }) })),
+  retryWorker: method(obj({ id: conversationIdSchema })),
   /** Any row, also one older than the live list's; a missing row is `conversation_not_found`. */
-  get: method(obj({ id: idSchema }), catalogSchema),
+  get: method(obj({ id: conversationIdSchema }), catalogSchema),
 };
 export const projectsSchema = arr(nullable(str()), { maxItems: 500 });
 const byProject = obj({ projects: projectsSchema });
@@ -89,16 +91,22 @@ export const Catalog = local("alex.catalog", {
     ...methods,
     rows: queries(catalogSchema, {
       recent: byProject,
-      one: obj({ id: idSchema }),
+      one: obj({ id: conversationIdSchema }),
     }),
     summaries: queries(conversationSummarySchema, {
       recent: obj({ projects: opt(projectsSchema) }),
     }),
     /** Whether row `id` exists and was created by request `requestId`. */
-    owns: method(obj({ id: idSchema, requestId: str() }), bool()),
+    owns: method(obj({ id: conversationIdSchema, requestId: str() }), bool()),
     /** A worker's start data; a missing row is `conversation_deleted`. */
-    meta: method(obj({ id: idSchema }), metaSchema),
-    report: method(obj({ id: str(), generation: int(), change: reportSchema })),
+    meta: method(obj({ id: conversationIdSchema }), metaSchema),
+    report: method(
+      obj({
+        id: str<ConversationId>(),
+        generation: int(),
+        change: reportSchema,
+      }),
+    ),
   },
 });
 /** What the `owner` tick gives `Conversations`. */
@@ -127,7 +135,8 @@ export const ConversationListView = remote("alex.conversation-list", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 2,
   // Chord address params are scalars; the project scope is an encoded array.
-  params: { view: idSchema, scope: str({ max: 32_000 }) },
+  // A browser view's own UUIDv7, not a conversation's.
+  params: { view: str({ pattern: UUIDV7 }), scope: str({ max: 32_000 }) },
   hostAddress: serverHost,
   state: { list: listOf(catalogSchema) },
   methods: { loadOlder: method() },
@@ -136,7 +145,7 @@ export const ConversationListView = remote("alex.conversation-list", {
 export const ConversationRow = remote("alex.conversation-row", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 2,
-  params: { id: idSchema },
+  params: { id: conversationIdSchema },
   hostAddress: serverHost,
   state: { row: nullable(catalogSchema) },
 });

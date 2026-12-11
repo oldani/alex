@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import type { EntryRecord } from "@earendil-works/pi-durable";
-import { until } from "#src/app/v1/index.ts";
+import { until, type ConversationId } from "#src/app/v1/index.ts";
 import { ctx } from "./chord.ts";
 import type { workerFixture } from "./workers.ts";
 
@@ -30,7 +30,7 @@ export const answer = (text: string) =>
 type Fixture = Awaited<ReturnType<typeof workerFixture>>;
 
 /** The original branch's entries once it answered `done`. */
-export async function entries(f: Fixture, id: string, done: string) {
+export async function entries(f: Fixture, id: ConversationId, done: string) {
   const transcript = await f.transcript(id);
   await until(
     transcript.view,

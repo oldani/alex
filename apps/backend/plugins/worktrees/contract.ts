@@ -13,13 +13,11 @@ import {
   serverHost,
   str,
   type Static,
+  conversationIdSchema,
+  type ConversationId,
 } from "@alex/app/v1";
 
-/** A conversation's ID (a UUIDv7): a worktree's ID, and its folder's name. */
-const id = str({
-  pattern:
-    "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-});
+const id = conversationIdSchema;
 export const worktree = obj({
   /** The conversation's ID. */
   id,
@@ -99,8 +97,8 @@ export const WorktreeData = local("alex.worktree-data", {
     status,
     remove,
     /** Admits input to conversation `id`: refused once its worktree is gone; a removal waits for the end of its admission. */
-    admit: method(obj({ id: str() }), lease),
-    endAdmission: method(obj({ id: str(), lease: str() })),
+    admit: method(obj({ id: str<ConversationId>() }), lease),
+    endAdmission: method(obj({ id: str<ConversationId>(), lease: str() })),
   },
 });
 /** What each tick gives `Worktrees`. */

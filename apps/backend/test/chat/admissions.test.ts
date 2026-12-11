@@ -1,11 +1,10 @@
-import { uuidv7 } from "@earendil-works/pi-ai";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { InboxState, LiveState } from "@earendil-works/pi-durable";
 import { workerFixture } from "#support/workers.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, conversationId } from "#support/chord.ts";
 import { until } from "@alex/app/v1";
 import { Projects } from "#plugins/projects/contract.ts";
 import { Chat } from "#plugins/chat/contract.ts";
@@ -88,7 +87,7 @@ test("project tools use the real cwd; deleting a conversation never removes the 
   const project = await projects.add({ path: cwd }, ctx);
   const { conversationId: id } = await f.list.create(
     {
-      id: uuidv7(),
+      id: conversationId(),
       projectId: project.id,
       model: { provider: "faux", modelId: "faux-1" },
       thinking: "off",

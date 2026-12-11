@@ -2,10 +2,11 @@
 // The rules of MCP leases, as pure functions over the lease list: a conversation's worker leases its folder for its
 // generation (a newer generation takes the conversation over, an older one is refused), its calls go through the
 // lease only from the incarnation that set it, and its view's end releases it.
+import type { ConversationId } from "@alex/app/v1";
 
 /** A conversation worker's lease on the servers, in its folder, from the generation and incarnation that set it. */
 export type Lease = {
-  readonly conversation: string;
+  readonly conversation: ConversationId;
   readonly cwd: string;
   readonly generation: number;
   readonly incarnation: string;
@@ -13,7 +14,7 @@ export type Lease = {
 
 /** Who asks: one incarnation of one generation of a conversation's worker. */
 export type LeaseCaller = {
-  readonly conversation: string;
+  readonly conversation: ConversationId;
   readonly generation: number;
   readonly incarnation: string;
 };
@@ -67,7 +68,7 @@ export function heldLease(
 /** `leases` without `conversation`'s lease (its view ended). */
 export function release(
   leases: readonly Lease[],
-  conversation: string,
+  conversation: ConversationId,
 ): Lease[] {
   return leases.filter((l) => l.conversation !== conversation);
 }

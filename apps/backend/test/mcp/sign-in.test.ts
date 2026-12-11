@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { until } from "@alex/app/v1";
 import type { Instance } from "#plugins/mcp/contract.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, asConversationId } from "#support/chord.ts";
 import { mcpFixture } from "#support/mcp.ts";
 
 /** An authorization server with an MCP server at `/mcp`: discovery, dynamic client registration, PKCE. */
@@ -210,7 +210,7 @@ test("an HTTP server signs in with OAuth by pasting the redirect URL, and signs 
   );
   assert.deepEqual(await until(owner.signIns, (l) => l.length === 0, ctx), []);
   // A worker's call goes out with the token; neither view shows it.
-  const worker = await f.worker("c1");
+  const worker = await f.worker(asConversationId("c1"));
   t.after(() => worker.close());
   await worker.view.lease({ cwd: f.home }, ctx);
   await until(worker.view.leased, (l) => docs(l)?.status === "connected", ctx);

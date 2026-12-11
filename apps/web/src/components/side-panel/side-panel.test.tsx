@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import type { WorkingChange } from "@plugins/files/contract";
 import { render, screen } from "@solidjs/testing-library";
 import { createRoot, createSignal, flush } from "solid-js";
@@ -37,7 +38,7 @@ it("shows the owner's folder at once, and a new conversation row doesn't make th
   } as unknown as AppData;
   const [row, setRow] = createSignal({ projectId: "p1", updatedAt: 1 });
   const folder = createRoot(() =>
-    createFolder(data, () => ({ conversation: "c1" })),
+    createFolder(data, () => ({ conversation: "c1" as ConversationId })),
   );
   const state = {
     data,

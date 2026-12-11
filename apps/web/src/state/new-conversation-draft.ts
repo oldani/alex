@@ -1,11 +1,11 @@
 import type { ReviewComment } from "@plugins/chat/contract";
 import type { CreateInput } from "@plugins/conversations/contract";
-import type { Project } from "@alex/app/v1";
+import type { Project, ConversationId } from "@alex/app/v1";
 import { createMemo, createSignal, createStore, flush, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
 import { createStart, WORKTREE_CODES } from "@/data/start";
-import { shortId, uuidv7 } from "@/lib/ids";
+import { shortId, uuidv7, newConversationId } from "@/lib/ids";
 import { gitBranchControl, type GitBranchControl } from "./git-branch-control";
 import type { createPreviewComments } from "./comment-store";
 import { prepareMessage } from "./comments";
@@ -28,7 +28,7 @@ export type Submission = {
 
 type Draft = {
   text: string;
-  nextId: string;
+  nextId: ConversationId;
   checkout: Checkout;
   /** A base the owner picked, for that project only; otherwise the base follows the checkout's branch. */
   base: { project: string; name: string } | undefined;
@@ -53,7 +53,7 @@ export function createNewConversationDraft(options: {
   const { data, project, checkout } = options;
   const [draft, setDraft] = createStore<Draft>({
     text: "",
-    nextId: uuidv7(),
+    nextId: newConversationId(),
     checkout: "current",
     base: undefined,
     sendError: "",
@@ -238,7 +238,7 @@ export function createNewConversationDraft(options: {
       setDraft((d) => {
         // Typing while the comments were checked stays in the composer.
         if (d.text === text) d.text = "";
-        d.nextId = uuidv7();
+        d.nextId = newConversationId();
         d.sendError = "";
         d.worktreeError = "";
       });
@@ -271,7 +271,7 @@ export function createNewConversationDraft(options: {
       setUncertain(undefined);
       setDraft((d) => {
         d.text = "";
-        d.nextId = uuidv7();
+        d.nextId = newConversationId();
         d.checkout = "current";
         d.base = undefined;
         d.sendError = "";

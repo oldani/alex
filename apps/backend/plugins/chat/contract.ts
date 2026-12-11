@@ -21,6 +21,8 @@ import {
   type Schema,
   type Static,
   requestIdSchema,
+  type ConversationId,
+  UUIDV7,
 } from "@alex/app/v1";
 const entryId = str({ pattern: "^[1-9][0-9]*$" });
 /** A branch: a Durable conversation ID in the worker's store, as a decimal string. */
@@ -86,10 +88,7 @@ export const draftSchema = obj({
 });
 export type ChatDraft = Static<typeof draftSchema>;
 /** A comment's ID: a UUIDv7 the page makes, so a retried add replaces instead of adding twice. */
-const commentId = str({
-  pattern:
-    "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-});
+const commentId = str({ pattern: UUIDV7 });
 /** The owner's comment on lines of a file or diff in the conversation's folder, sent with a later message. */
 export const reviewComment = obj({
   id: commentId,
@@ -190,13 +189,13 @@ export const CommentData = local("alex.chat-comments", {
 /** The conversation in the worker, shared by every `Chat` holder: conversation-wide state and methods. */
 export const ChatData = local("alex.chat-conversation", {
   version: 3,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   members: { ...state, ...methods },
 });
 export const Chat = remote("alex.chat", {
   // 4: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 4,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
   state,
   methods,
@@ -213,7 +212,7 @@ export const TranscriptData = local("alex.chat-transcript", {
 export const Transcript = remote("alex.transcript", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 2,
-  params: { conversation: str(), branch: branchId },
+  params: { conversation: str<ConversationId>(), branch: branchId },
   hostAddress: conversationHost,
   state: transcriptState,
   methods: transcriptMethods,

@@ -9,13 +9,19 @@ import {
   Server,
   conversationHost,
   until,
+  type ConversationId,
 } from "#src/app/v1/index.ts";
 import type { WorkersError } from "@earendil-works/chord/workers";
 import { conversationWorkers } from "#src/hosts/conversation-workers.ts";
-import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
+import {
+  temporaryHome,
+  clientOf,
+  ctx,
+  asConversationId,
+} from "#support/chord.ts";
 const Probe = remote("alex.test-probe", {
   version: 2,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
   methods: {
     pid: method(obj({}), int()),
@@ -106,14 +112,26 @@ export default defineFacet(host=>{
   });
   await plugins.load(host, { kind: "server", core: [], modules: {} }, ctx);
   client = (await clientOf(host)).client;
-  const one = await client.get(Probe, { conversation: "one" }, ctx);
-  const two = await client.get(Probe, { conversation: "two" }, ctx);
+  const one = await client.get(
+    Probe,
+    { conversation: asConversationId("one") },
+    ctx,
+  );
+  const two = await client.get(
+    Probe,
+    { conversation: asConversationId("two") },
+    ctx,
+  );
   assert.notEqual(await one.pid({}, ctx), await two.pid({}, ctx));
   assert.equal(await one.say({}, ctx), "ok");
   const originalPid = await one.pid({}, ctx);
   assert.equal(await one.count({}, ctx), 1);
   assert.equal(await two.count({}, ctx), 0);
-  const bad = client.hold(Probe, { conversation: "missing" }, ctx);
+  const bad = client.hold(
+    Probe,
+    { conversation: asConversationId("missing") },
+    ctx,
+  );
   const state = await until(bad.state, (s) => s.kind === "failed", ctx);
   assert.equal(state.kind, "failed");
   assert.ok(
@@ -130,7 +148,11 @@ export default defineFacet(host=>{
     ctx,
   );
   client = (await clientOf(host)).client;
-  const reopened = await client.get(Probe, { conversation: "one" }, ctx);
+  const reopened = await client.get(
+    Probe,
+    { conversation: asConversationId("one") },
+    ctx,
+  );
   assert.notEqual(await reopened.pid({}, ctx), originalPid);
   assert.equal(await reopened.count({}, ctx), 1);
 });

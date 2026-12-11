@@ -12,7 +12,7 @@ import type {
 import { until, expectGranted } from "#src/app/v1/index.ts";
 import { withAbortSignal } from "@earendil-works/chord/context";
 import { workerFixture } from "#support/workers.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, conversationId } from "#support/chord.ts";
 import { Chat } from "#plugins/chat/contract.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import { Search, SearchIndex } from "#plugins/search/contract.ts";
@@ -229,7 +229,7 @@ test("before the first message, a created branch runs tools in the project", asy
   const project = await projects.add({ path: cwd }, ctx);
   const { conversationId: id } = await f.list.create(
     {
-      id: uuidv7(),
+      id: conversationId(),
       projectId: project.id,
       model: { provider: "faux", modelId: "faux-1" },
       thinking: "off",

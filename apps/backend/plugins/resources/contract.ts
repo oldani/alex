@@ -13,6 +13,7 @@ import {
   conversationHost,
   fileSearch,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 const scope = oneOf(["global", "project"]);
 const resourcesSchema = obj({
@@ -63,7 +64,7 @@ export const ConversationResources = remote("alex.conversation-resources", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   // 3: file search results carry `marks` and `complete`.
   version: 3,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
   methods: workerMethods,
 });

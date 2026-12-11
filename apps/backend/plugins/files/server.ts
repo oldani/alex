@@ -5,6 +5,7 @@ import {
   ownerMethods,
   requireOwner,
   type Ctx,
+  type ConversationId,
 } from "@alex/app/v1";
 import { gitRoot, isFolder, NodeExecutionEnv } from "@alex/app/v1/node";
 import { ProjectData } from "@alex/app/v1/server";
@@ -47,7 +48,8 @@ export default defineFacet((host) => {
       const root = await workTree(cwd);
       const working = Object.entries(statuses.statuses.value)
         .filter(([, status]) => status.working)
-        .map(([id]) => id);
+        // Statuses are keyed by conversation.
+        .map(([id]) => id as ConversationId);
       for (const id of working) {
         const row = await catalog.get({ id }, ctx).catch(() => null);
         if (row && root !== null && (await workTree(row.cwd)) === root)

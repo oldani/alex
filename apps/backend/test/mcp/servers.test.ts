@@ -6,7 +6,7 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { PluginError, until } from "@alex/app/v1";
 import type { Instance } from "#plugins/mcp/contract.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, asConversationId } from "#support/chord.ts";
 import { fixtureEntry, mcpFixture } from "#support/mcp.ts";
 
 const text = (result: { content?: unknown }) => JSON.stringify(result.content);
@@ -105,7 +105,7 @@ test("owner servers run per conversation or shared, and workers call them throug
 
   // The shared server runs before any conversation; each conversation gets its own "tools" process in its folder.
   await until(owner.instances, (i) => connected(i, "everyone"), ctx);
-  const one = await f.worker("c1");
+  const one = await f.worker(asConversationId("c1"));
   t.after(() => one.close());
   await one.view.lease({ cwd: folder }, ctx);
   const servers = await until(
@@ -175,7 +175,7 @@ test("owner servers run per conversation or shared, and workers call them throug
     /changed since its tools were listed/,
   );
 
-  const two = await f.worker("c2");
+  const two = await f.worker(asConversationId("c2"));
   t.after(() => two.close());
   await two.view.lease({ cwd: folder }, ctx);
   await until(two.view.leased, (s) => connected(s, "tools"), ctx);
@@ -197,7 +197,7 @@ test("owner servers run per conversation or shared, and workers call them throug
   assert.ok(back.find((s) => s.server === "tools")?.tools.length);
 
   // A newer generation takes the conversation over: the older one's calls are refused.
-  const newer = await f.worker("c2", 2);
+  const newer = await f.worker(asConversationId("c2"), 2);
   t.after(() => newer.close());
   await newer.view.lease({ cwd: folder }, ctx);
   await assert.rejects(

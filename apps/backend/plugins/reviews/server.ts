@@ -13,6 +13,7 @@ import {
   query,
   requireOwner,
   type Ctx,
+  type ConversationId,
 } from "@alex/app/v1";
 import { withoutAbortSignal, type Context } from "@alex/app/v1/node";
 import { Chat } from "../chat/contract.ts";
@@ -40,8 +41,8 @@ export default defineFacet((host) => {
       receipts = self.table(ReportReceipts);
     const catalog = self.get(Catalog, {});
     const decode = (row: {
-      id: string;
-      parent: string;
+      id: ConversationId;
+      parent: ConversationId;
       target: ReviewTarget;
       reports: number;
       createdAt: number;
@@ -53,7 +54,7 @@ export default defineFacet((host) => {
       createdAt: row.createdAt,
     });
     /** Whether conversation `id` still has its catalog row. */
-    const exists = (id: string, ctx: Context) =>
+    const exists = (id: ConversationId, ctx: Context) =>
       catalog.get({ id }, ctx).then(
         () => true,
         (error) => {
@@ -62,9 +63,11 @@ export default defineFacet((host) => {
         },
       );
     /** Whether review `row` started its conversation: the catalog row exists and its create was this start's. */
-    const started = (row: { id: string; requestId: string }, ctx: Context) =>
-      catalog.owns({ id: row.id, requestId: row.requestId }, ctx);
-    async function chat(id: string, ctx: Ctx) {
+    const started = (
+      row: { id: ConversationId; requestId: string },
+      ctx: Context,
+    ) => catalog.owns({ id: row.id, requestId: row.requestId }, ctx);
+    async function chat(id: ConversationId, ctx: Ctx) {
       return await ctx.get(Chat, { conversation: id });
     }
     // Reviews that don't own their conversation: deleted, or a start that failed.

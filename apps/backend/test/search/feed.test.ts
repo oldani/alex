@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Conversation, until } from "@alex/app/v1";
 import { workerFixture } from "#support/workers.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, asConversationId } from "#support/chord.ts";
 import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
 /** Each worker has its own faux provider: answers follow the question (title requests get a plain title). */
@@ -45,7 +45,9 @@ async function fixture(t: test.TestContext, failures?: true) {
   const stopAll = async () => {
     for (const key of Object.keys(f.server.workers.workers.state.value))
       await f.server.workers.workers.stop(
-        Conversation({ id: key.slice("conversation|".length) }),
+        Conversation({
+          id: asConversationId(key.slice("conversation|".length)),
+        }),
         ctx,
       );
   };

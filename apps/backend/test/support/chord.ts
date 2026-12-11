@@ -16,6 +16,8 @@ import {
   type AlexPrincipal,
 } from "#src/app/v1/index.ts";
 import { ServerInfo } from "#src/app/v1/server.ts";
+import type { ConversationId } from "#src/hosts/identities.ts";
+import { uuidv7 } from "@earendil-works/pi-ai";
 import { SERVER_PACKAGES } from "#src/hosts/host-packages.ts";
 import { PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 export const ctx = BACKGROUND_CONTEXT;
@@ -86,3 +88,8 @@ export async function clientOf(
   client.connect(b, { principal: { kind: "server" } }, ctx);
   return { client, link: a, errors };
 }
+
+/** A new conversation's ID, as the page makes one. */
+export const conversationId = () => uuidv7() as ConversationId;
+/** `value` as a conversation's ID: a fixed one, or one a test makes up to be refused. */
+export const asConversationId = (value: string) => value as ConversationId;

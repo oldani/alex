@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import { createRoot, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { PluginError } from "@earendil-works/chord";
@@ -61,7 +62,7 @@ function fakeData(answers: {
 /** Opens a conversation's state in its own root, as the layout does; `dispose` is the owner leaving it. */
 const opener =
   (data: AppData, memory: ReturnType<typeof createConversationMemory>) =>
-  (id: string) =>
+  (id: ConversationId) =>
     createRoot((dispose) => ({
       state: createConversationState({
         data,
@@ -84,7 +85,7 @@ describe("conversation state", () => {
     const memory = createConversationMemory();
     const open = opener(data, memory);
 
-    const a = open("a");
+    const a = open("a" as ConversationId);
     flush();
     a.state.setText("Hello");
     a.state.send("Hello", "steer");
@@ -92,7 +93,7 @@ describe("conversation state", () => {
     await Promise.resolve();
     // The owner switches to b while a's message is on its way.
     a.dispose();
-    const b = open("b");
+    const b = open("b" as ConversationId);
     flush();
     b.state.setText("Typing in b");
     flush();
@@ -116,19 +117,19 @@ describe("conversation state", () => {
     const memory = createConversationMemory();
     const open = opener(data, memory);
 
-    const a = open("a");
+    const a = open("a" as ConversationId);
     flush();
     const stopping = a.state.stop();
     // The owner leaves while the worker withdraws the queued message.
     a.dispose();
-    const b = open("b");
+    const b = open("b" as ConversationId);
     flush();
     answer({ restored: ["Queued follow-up"] });
     await stopping;
     flush();
     b.dispose();
 
-    const back = open("a");
+    const back = open("a" as ConversationId);
     flush();
     expect(back.state.text()).toBe("Queued follow-up");
     back.dispose();
@@ -143,7 +144,7 @@ describe("conversation state", () => {
       },
     });
     const open = opener(data, createConversationMemory());
-    const a = open("a");
+    const a = open("a" as ConversationId);
     flush();
     const long = "x".repeat(MAX_MESSAGE + 5);
     a.state.setText(long);

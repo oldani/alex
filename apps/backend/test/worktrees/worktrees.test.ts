@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { access, chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { uuidv7 } from "@earendil-works/pi-ai";
-import { expectGranted, until } from "@alex/app/v1";
+import { expectGranted, until, type ConversationId } from "@alex/app/v1";
 import { createServer } from "#src/server.ts";
 import { readConfig } from "#src/config.ts";
-import { temporaryHome, clientOf, ctx } from "#support/chord.ts";
+import {
+  temporaryHome,
+  clientOf,
+  ctx,
+  conversationId,
+} from "#support/chord.ts";
 import { gitRepo } from "#support/git.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import {
@@ -69,10 +73,12 @@ async function fixture(t: test.TestContext) {
       await alex.close();
       alex = await open(temp.home);
     },
-    create(options: { id?: string; base?: string; branch?: string } = {}) {
+    create(
+      options: { id?: ConversationId; base?: string; branch?: string } = {},
+    ) {
       return alex.data.create(
         {
-          id: options.id ?? uuidv7(),
+          id: options.id ?? conversationId(),
           projectId: project.id,
           worktree: {
             base: options.base ?? "main",
@@ -88,7 +94,7 @@ async function fixture(t: test.TestContext) {
 test("create checks out a new git branch in ALEX_HOME, once per ID", async (t) => {
   const f = await fixture(t);
   const head = await f.repo.git("rev-parse", "HEAD");
-  const id = uuidv7();
+  const id = conversationId();
   const created = await f.create({ id, branch: "alex/first" });
   const name = (await f.repo.git("rev-parse", "--show-toplevel"))
     .split("/")
@@ -133,7 +139,7 @@ test("an existing or invalid git branch leaves no folder and no row", async (t) 
     ["main", /already exists/],
     ["bad..name", /not a valid/],
   ] as const) {
-    const id = uuidv7();
+    const id = conversationId();
     await assert.rejects(f.create({ id, branch }), code);
     assert.equal(await exists(join(f.home, "worktrees", id)), false);
     await assert.rejects(f.alex.data.status({ id }, ctx), /not found/);
@@ -316,8 +322,8 @@ test("rollback and startup recover unfinished worktrees without deleting the own
     `#!/bin/sh\nfor i in $(seq 1 200); do [ -f "${release}" ] && exit 0; sleep 0.05; done\n`,
   );
   await chmod(hook, 0o755);
-  const finished = uuidv7(),
-    halfMade = uuidv7();
+  const finished = conversationId(),
+    halfMade = conversationId();
   const pending = [
     f.create({ id: finished, branch: "alex/finished" }),
     f.create({ id: halfMade, branch: "alex/half" }),

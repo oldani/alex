@@ -10,6 +10,7 @@ import {
   map,
   serverHost,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 export const statusSchema = obj({
   running: bool(),
@@ -32,12 +33,16 @@ export const StatusStore = local("alex.status-store", {
   params: {},
   members: {
     statuses: map(statusSchema),
-    report: method(obj({ conversation: str(), generation: int(), ...work })),
+    report: method(
+      obj({ conversation: str<ConversationId>(), generation: int(), ...work }),
+    ),
     /**
      * Marks a conversation working while its create runs, from before its row appears until its first send answers (by
      * then its worker reported itself). Counted: overlapping marks of one ID each take theirs back.
      */
-    starting: method(obj({ conversation: str(), starting: bool() })),
+    starting: method(
+      obj({ conversation: str<ConversationId>(), starting: bool() }),
+    ),
   },
 });
 /** What the `owner` tick gives `ConversationStatus`. */

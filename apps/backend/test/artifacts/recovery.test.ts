@@ -11,7 +11,7 @@ import { Extensions } from "#src/app/v1/worker.ts";
 import { WORKER_PACKAGES } from "#src/hosts/host-packages.ts";
 import { PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
 import { ArtifactData } from "#plugins/artifacts/contract.ts";
-import { ctx } from "#support/chord.ts";
+import { ctx, asConversationId } from "#support/chord.ts";
 
 /** The worker plugin alone, its tool called as Durable calls it: a recovered task runs `execute` again. */
 async function artifactTool() {
@@ -22,8 +22,12 @@ async function artifactTool() {
       kind: "worker",
       api: { name: "@alex/app", versions: ["v1"] },
       modules: WORKER_PACKAGES,
-      address: Conversation({ id: "c" }),
-      principal: { kind: "worker", conversation: "c", generation: 1 },
+      address: Conversation({ id: asConversationId("c") }),
+      principal: {
+        kind: "worker",
+        conversation: asConversationId("c"),
+        generation: 1,
+      },
     },
     ctx,
   );

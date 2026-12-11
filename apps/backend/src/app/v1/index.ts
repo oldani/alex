@@ -19,13 +19,14 @@ import {
   type Revocation,
 } from "#src/hosts/identities.ts";
 export * from "#src/hosts/identities.ts";
+import type { ConversationId } from "#src/hosts/identities.ts";
 /**
  * Held by the server to start a conversation's worker, as after a restart; it has no members. 2: a new base (ticks
  * replaced variants; older versions are refused, their pages reload).
  */
 export const ConversationWorker = remote("alex.conversation-worker", {
   version: 2,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
 });
 /**

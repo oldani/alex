@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { Mode, State } from "./machine";
 import { HandsFreeSession } from "./session";
@@ -16,7 +17,7 @@ function savedMode(): Mode {
 export type VoicePlace = {
   key: string;
   /** The conversation's ID once it exists: the page holds `Voice` there while hands-free is on. */
-  conversation: string | undefined;
+  conversation: ConversationId | undefined;
   /** A run goes on, or is about to. */
   working(): boolean;
   /** The current branch's newest final answer. */
@@ -40,7 +41,7 @@ export function createHandsFree(options: {
   /** Whether the draft is starting conversation `key`. */
   starting: (key: string) => boolean;
   /** Holds `Voice` for the conversation while it's defined; true once its worker has the hands-free prompt. */
-  usePrompt: (conversation: () => string | undefined) => () => boolean;
+  usePrompt: (conversation: () => ConversationId | undefined) => () => boolean;
   /** Tests replace the microphone and the socket. */
   newSession?: (
     ...args: ConstructorParameters<typeof HandsFreeSession>

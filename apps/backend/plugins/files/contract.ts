@@ -15,6 +15,7 @@ import {
   conversationHost,
   serverHost,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 
 export const change = obj({
@@ -133,7 +134,7 @@ export const FilesData = local("alex.files-data", {
 export const ConversationFiles = remote("alex.conversation-files", {
   // 10: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 10,
-  params: { conversation: str(), watch: bool() },
+  params: { conversation: str<ConversationId>(), watch: bool() },
   hostAddress: conversationHost,
   state,
   methods,

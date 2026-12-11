@@ -14,8 +14,9 @@ import {
   Conversations,
   CONVERSATIONS_OWNER,
 } from "#plugins/conversations/contract.ts";
-import { expectGranted } from "#src/app/v1/index.ts";
+import { expectGranted, type ConversationId } from "#src/app/v1/index.ts";
 import { Chat, Transcript } from "#plugins/chat/contract.ts";
+import { conversationId } from "#support/chord.ts";
 export async function workerFixture(
   options: {
     responses?: string;
@@ -68,7 +69,7 @@ export const PROVIDERS=[faux.provider];
 `,
   );
   await options.prepare?.(root);
-  const open = async (resume: readonly string[] = []) => {
+  const open = async (resume: readonly ConversationId[] = []) => {
     const server = await createServer(
       readConfig({
         ALEX_HOME: temp.home,
@@ -106,7 +107,11 @@ export const PROVIDERS=[faux.provider];
   };
   let { server, client, list, sidebar, following } = await open();
   /** One branch's transcript of conversation `id`. */
-  const transcript = (id: string, branch = "1", readyTimeout?: number) =>
+  const transcript = (
+    id: ConversationId,
+    branch = "1",
+    readyTimeout?: number,
+  ) =>
     client.get(
       Transcript,
       { conversation: id, branch },
@@ -137,7 +142,7 @@ export const PROVIDERS=[faux.provider];
         await delay(10, undefined, { signal });
     },
     /** Closes the server, as a restart does, and starts a new one on the same home that resumes `resume`. */
-    async restart(resume: readonly string[]) {
+    async restart(resume: readonly ConversationId[]) {
       await following.stop();
       await client.close(ctx);
       await server.close();
@@ -149,13 +154,13 @@ export const PROVIDERS=[faux.provider];
         projectId?: string;
         worktree?: { base: string; branch: string };
         /** Works in this conversation's folder (its worktree, if it has one). */
-        checkout?: string;
+        checkout?: ConversationId;
         modelId?: string;
       } = {},
     ) {
       const result = await list.create(
         {
-          id: uuidv7(),
+          id: conversationId(),
           projectId: options.projectId ?? null,
           model: { provider: "faux", modelId: options.modelId ?? "faux-1" },
           thinking: "off",

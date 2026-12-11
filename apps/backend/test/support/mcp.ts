@@ -2,7 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoryLinkPair } from "@earendil-works/chord";
-import { createHost, expectGranted } from "#src/app/v1/index.ts";
+import {
+  createHost,
+  expectGranted,
+  type ConversationId,
+} from "#src/app/v1/index.ts";
 import { Mcp, MCP_OWNER, MCP_WORKER } from "#plugins/mcp/contract.ts";
 import { ctx } from "./chord.ts";
 import { workerFixture } from "./workers.ts";
@@ -36,7 +40,7 @@ export async function mcpFixture(
     ...f,
     owner,
     /** `Mcp` as conversation `conversation`'s worker of `generation` sees it, over its own link. */
-    async worker(conversation: string, generation = 1) {
+    async worker(conversation: ConversationId, generation = 1) {
       const client = createHost({ onError: () => {} });
       await client.load([], ctx);
       const [a, b] = memoryLinkPair();

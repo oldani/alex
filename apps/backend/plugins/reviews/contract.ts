@@ -17,13 +17,11 @@ import {
   union,
   type Static,
   requestIdSchema,
+  type ConversationId,
+  conversationIdSchema,
 } from "@alex/app/v1";
 
-/** A conversation's ID (a UUIDv7). */
-const id = str({
-  pattern:
-    "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-});
+const id = conversationIdSchema;
 /** A full commit ID, SHA-1 or SHA-256. */
 const sha = str({ pattern: "^[0-9a-f]{40}([0-9a-f]{24})?$" });
 /** A ref as the owner typed it. Git validates it; it can't start with "-" or hold whitespace. */
@@ -100,10 +98,17 @@ export const ReviewData = local("alex.review-data", {
     prepare,
     start,
     /** The review that conversation `conversation` is, if it is one. */
-    mine: method(obj({ conversation: str() }), nullable(review)),
+    mine: method(
+      obj({ conversation: str<ConversationId>() }),
+      nullable(review),
+    ),
     /** Sends a review's report to its parent, once per `callId`. */
     report: method(
-      obj({ conversation: str(), callId: str({ min: 1 }), report }),
+      obj({
+        conversation: str<ConversationId>(),
+        callId: str({ min: 1 }),
+        report,
+      }),
       reported,
     ),
     rows: queries(review, { one: obj({ id }), of: obj({ parent: id }) }),

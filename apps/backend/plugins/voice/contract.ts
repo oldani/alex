@@ -11,13 +11,14 @@ import {
   str,
   union,
   type Static,
+  type ConversationId,
 } from "@alex/app/v1";
 
 /** Held by a page while hands-free is on: the worker adds the hands-free prompt section. */
 export const Voice = remote("alex.voice", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 2,
-  params: { conversation: str() },
+  params: { conversation: str<ConversationId>() },
   hostAddress: conversationHost,
   state: {},
   methods: {},

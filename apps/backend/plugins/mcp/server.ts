@@ -24,6 +24,7 @@ import {
   signalOf,
   str,
   type Ctx,
+  type ConversationId,
 } from "@alex/app/v1";
 import { BACKGROUND_CONTEXT } from "@alex/app/v1/node";
 import { Http, linkOrigin, ServerInfo } from "@alex/app/v1/server";
@@ -76,7 +77,7 @@ const Leases = defineDocument("alex.mcp.leases", {
   schema: obj({
     leases: arr(
       obj({
-        conversation: str(),
+        conversation: str<ConversationId>(),
         cwd: str(),
         generation: int(),
         incarnation: str(),

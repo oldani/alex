@@ -1,3 +1,4 @@
+import type { ConversationId } from "@alex/app/v1";
 import type { ModelSelection, ThinkingLevel } from "@plugins/settings/contract";
 import {
   createContext,
@@ -114,7 +115,7 @@ export function createConversationState(options: {
   data: AppData;
   memory: ConversationMemory;
   toaster: Toaster;
-  id: string;
+  id: ConversationId;
 }) {
   const { data, memory, toaster, id } = options;
   const routed = () => id;
