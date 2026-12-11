@@ -14,7 +14,11 @@ import {
   Conversations,
   CONVERSATIONS_OWNER,
 } from "#plugins/conversations/contract.ts";
-import { expectGranted, type ConversationId } from "#src/app/v1/index.ts";
+import {
+  expectGranted,
+  type ConversationId,
+  type ProjectId,
+} from "#src/app/v1/index.ts";
 import { Chat, Transcript } from "#plugins/chat/contract.ts";
 import { conversationId } from "#support/chord.ts";
 export async function workerFixture(
@@ -151,7 +155,7 @@ export const PROVIDERS=[faux.provider];
     async create(
       content = "Hello",
       options: {
-        projectId?: string;
+        projectId?: ProjectId;
         worktree?: { base: string; branch: string };
         /** Works in this conversation's folder (its worktree, if it has one). */
         checkout?: ConversationId;

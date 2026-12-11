@@ -25,6 +25,7 @@ import {
   type ConversationId,
   conversationIdSchema,
   UUIDV7,
+  type ProjectId,
 } from "@alex/app/v1";
 export const catalogSchema = obj({
   id: conversationIdSchema,
@@ -49,7 +50,7 @@ export type CatalogReport = Static<typeof reportSchema>;
 export const createSchema = obj({
   /** Chosen by the page (a UUIDv7): a retry with the same `requestId` answers the same conversation. */
   id: conversationIdSchema,
-  projectId: nullable(str()),
+  projectId: nullable(str<ProjectId>()),
   model: modelSchema,
   thinking: thinkingSchema,
   content: contentSchema,
@@ -82,7 +83,9 @@ const methods = {
   /** Any row, also one older than the live list's; a missing row is `conversation_not_found`. */
   get: method(obj({ id: conversationIdSchema }), catalogSchema),
 };
-export const projectsSchema = arr(nullable(str()), { maxItems: 500 });
+export const projectsSchema = arr(nullable(str<ProjectId>()), {
+  maxItems: 500,
+});
 const byProject = obj({ projects: projectsSchema });
 export const Catalog = local("alex.catalog", {
   version: 4,

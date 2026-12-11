@@ -18,6 +18,7 @@ import {
   isOwner,
   ungranted,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 import {
   canonicalHome,
@@ -46,7 +47,7 @@ const Rows = defineTable("worktrees", {
   version: 1,
   columns: {
     id: str<ConversationId>(),
-    projectId: str(),
+    projectId: str<ProjectId>(),
     /** The main work tree's root at creation; git commands run from there. */
     repo: str(),
     /** `<ALEX_HOME>/worktrees/<id>/<repo name>`. */

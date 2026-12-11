@@ -6,12 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 import { SCHEMA_VERSION, SearchDb } from "#plugins/search/db.ts";
 import { ftsQuery } from "#plugins/search/query.ts";
 import type { CatalogRow } from "#plugins/conversations/contract.ts";
+import type { ProjectId } from "#src/hosts/identities.ts";
 import { Projects } from "#plugins/projects/contract.ts";
 import {
   clientOf,
   ctx,
   temporaryHome,
   asConversationId,
+  asProjectId,
 } from "#support/chord.ts";
 import { seedCatalog } from "#support/catalog.ts";
 import { readConfig } from "#src/config.ts";
@@ -20,7 +22,7 @@ import { Search, SearchIndex } from "#plugins/search/contract.ts";
 
 const id = (n: number) =>
   asConversationId(`01900000-0000-7000-8000-${String(n).padStart(12, "0")}`);
-function row(n: number, projectId: string | null): CatalogRow {
+function row(n: number, projectId: ProjectId | null): CatalogRow {
   return {
     id: id(n),
     title: `Conversation ${n}`,
@@ -57,7 +59,7 @@ async function fixture(
       listen: false,
       fetchModelCatalogs: false,
     });
-  let projectId = "";
+  let projectId = asProjectId("");
   if (projectName) {
     const path = join(temp.home, projectName);
     await mkdir(path);
@@ -129,7 +131,7 @@ test("search covers the whole catalog, not only the newest 500 rows", async (t) 
 test("the project scope applies before the message limit", async (t) => {
   const rows = [
     ...Array.from({ length: 45 }, (_, n) => row(n + 1, null)),
-    row(46, "p1"),
+    row(46, asProjectId("p1")),
   ];
   const { feed, search, projectId } = await fixture(t, rows, "Alpha");
   for (let n = 1; n <= 45; n++) await feed(n, "walrus walrus walrus");

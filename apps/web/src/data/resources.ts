@@ -1,4 +1,4 @@
-import type { FileSearchResult, ConversationId } from "@alex/app/v1";
+import type { FileSearchResult, ConversationId, ProjectId } from "@alex/app/v1";
 import { Projects } from "@plugins/projects/contract";
 import {
   ConversationResources,
@@ -11,7 +11,7 @@ import { context, type Chord } from "./chord";
 /** Where context files, skills, templates and `@` files come from: a conversation, or a draft's project. */
 export type ResourceSource =
   | { conversation: ConversationId }
-  | { project?: string };
+  | { project?: ProjectId };
 
 export type ResourcesData = ReturnType<typeof chordResources>;
 

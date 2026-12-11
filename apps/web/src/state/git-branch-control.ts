@@ -1,12 +1,12 @@
 import type { Repo } from "@plugins/files/contract";
-import type { Project } from "@alex/app/v1";
+import type { Project, ProjectId } from "@alex/app/v1";
 
 /** What the composer's branch picker shows. */
 export type GitBranchControl =
   /** The project's checkout: picking a branch checks it out. */
   | {
       kind: "switch";
-      project: string;
+      project: ProjectId;
       branch: string | null;
       head: string | null;
       switchBranch(name: string): Promise<unknown>;
@@ -14,7 +14,7 @@ export type GitBranchControl =
   /** A new worktree: picking only sets the branch it starts from. */
   | {
       kind: "base";
-      project: string;
+      project: ProjectId;
       base: string;
       setBase(name: string): void;
       error: string;

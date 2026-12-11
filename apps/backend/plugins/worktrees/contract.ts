@@ -15,13 +15,14 @@ import {
   type Static,
   conversationIdSchema,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 
 const id = conversationIdSchema;
 export const worktree = obj({
   /** The conversation's ID. */
   id,
-  projectId: str(),
+  projectId: str<ProjectId>(),
   path: str(),
   displayPath: str(),
   /** The git branch, without `refs/heads/`. */
@@ -74,7 +75,7 @@ export const WorktreeData = local("alex.worktree-data", {
     worktrees,
     /** Idempotent by `id`: a ready row with the same git branch answers itself, with `created: false`. */
     create: method(
-      obj({ id, projectId: str(), worktree: newWorktreeSchema }),
+      obj({ id, projectId: str<ProjectId>(), worktree: newWorktreeSchema }),
       obj({ worktree, cwd: str(), created: bool() }),
     ),
     /**

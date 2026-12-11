@@ -1,4 +1,5 @@
 import { str } from "@earendil-works/chord";
+import type { ProjectId } from "#src/hosts/identities.ts";
 import {
   obj,
   arr,
@@ -32,7 +33,7 @@ export const metaFields = {
   model: modelSchema,
   thinking: ModelThinkingLevelSchema,
   cwd: str(),
-  projectId: nullable(str()),
+  projectId: nullable(str<ProjectId>()),
   scratch: bool(),
 };
 /** The catalog fields used to find and open a conversation. */

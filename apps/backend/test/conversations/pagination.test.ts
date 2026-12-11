@@ -21,6 +21,7 @@ import {
   ctx,
   temporaryHome,
   asConversationId,
+  asProjectId,
 } from "#support/chord.ts";
 import { writeUntilMarked } from "#support/updates.ts";
 
@@ -46,7 +47,7 @@ test("the sidebar pages a scoped catalog live, independently of the selected con
       model: { provider: "faux", modelId: "faux-1" },
       thinking: "off",
       cwd: temp.home,
-      projectId: i % 9 === 0 ? "project" : "",
+      projectId: i % 9 === 0 ? asProjectId("project") : "",
       scratch: false,
       settled: i === 0,
       // Ties must have a stable order across the page boundary.

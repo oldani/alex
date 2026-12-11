@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { defineFacet, constant } from "@alex/app/v1";
 import { ProjectData } from "#src/app/v1/server.ts";
 import { Resources } from "#plugins/resources/contract.ts";
-import { pluginFixture, clientOf, ctx } from "#support/chord.ts";
+import { pluginFixture, clientOf, ctx, asProjectId } from "#support/chord.ts";
 test("resources plugin lists current global resources and refuses a missing project", async (t) => {
   const unused = async () => {
     throw new Error("unused stub method");
@@ -40,7 +40,7 @@ test("resources plugin lists current global resources and refuses a missing proj
     ),
   );
   await assert.rejects(
-    ref.list({ projectId: "missing" }, ctx),
+    ref.list({ projectId: asProjectId("missing") }, ctx),
     /Project not found/,
   );
   assert.deepEqual(f.unserved(), []);

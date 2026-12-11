@@ -10,6 +10,8 @@ const uuidv7 = new RegExp(UUIDV7);
 /** Whether `value`, as from a URL, is a conversation's ID. */
 export const isConversationId = (value: string): value is ConversationId =>
   uuidv7.test(value);
+/** A project's ID: a row of the server's projects table. */
+export type ProjectId = Brand<string, "alex.project">;
 export const Server = hostKind("server");
 export const Conversation = hostKind("conversation", {
   id: str<ConversationId>(),

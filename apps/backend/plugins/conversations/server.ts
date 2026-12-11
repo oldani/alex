@@ -20,6 +20,7 @@ import {
   textOf,
   type Ctx,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 import type { Context } from "@earendil-works/chord/context";
 import {
@@ -66,7 +67,7 @@ export default defineFacet((host) => {
     const rows = self.table(Rows);
     // Walk by_updated newest first; Chord appends the row ID to break timestamp ties.
     const ordered = query(Rows).orderBy((r) => r.updatedAt, "desc");
-    const inProjects = (projects: readonly (string | null)[]) =>
+    const inProjects = (projects: readonly (ProjectId | null)[]) =>
       ordered.where((r) =>
         inArray(
           r.projectId,

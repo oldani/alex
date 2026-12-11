@@ -7,6 +7,7 @@ import {
   json,
   modelSchema,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 
 const RowsV1 = defineTable("conversations", {
@@ -15,7 +16,8 @@ const RowsV1 = defineTable("conversations", {
     id: str<ConversationId>(),
     title: str(),
     titleSource: str(),
-    projectId: str(),
+    /** "" for a conversation without a project. */
+    projectId: str<ProjectId | "">(),
     cwd: str(),
     scratch: bool(),
     model: json(modelSchema, { version: 1 }),

@@ -14,6 +14,7 @@ import {
   fileSearch,
   type Static,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 const scope = oneOf(["global", "project"]);
 const resourcesSchema = obj({
@@ -42,9 +43,9 @@ const resourcesSchema = obj({
 
 export type ResourceSource =
   | { conversationId: string }
-  | { projectId?: string };
+  | { projectId?: ProjectId };
 export type ResourceSummary = Static<typeof resourcesSchema>;
-const list = method(obj({ projectId: opt(str()) }), resourcesSchema);
+const list = method(obj({ projectId: opt(str<ProjectId>()) }), resourcesSchema);
 export const ResourceData = local("alex.resource-data", {
   version: 1,
   params: {},

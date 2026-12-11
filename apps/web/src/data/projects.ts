@@ -1,3 +1,4 @@
+import type { ProjectId } from "@alex/app/v1";
 import { Projects } from "@plugins/projects/contract";
 import { contract, createLive } from "@/lib/chord/primitives";
 import { context, ready, type Chord } from "./chord";
@@ -10,11 +11,11 @@ export function chordProjects(chord: Chord) {
   return {
     projects: createLive(() => held.ref()?.projects),
     add: async (path: string) => (await ref()).add({ path }, context()),
-    rename: async (id: string, name: string) =>
+    rename: async (id: ProjectId, name: string) =>
       (await ref()).rename({ id, name }, context()),
-    remove: async (id: string) => (await ref()).remove({ id }, context()),
-    touch: async (id: string) => (await ref()).touch({ id }, context()),
-    branches: async (id: string, signal?: AbortSignal) =>
+    remove: async (id: ProjectId) => (await ref()).remove({ id }, context()),
+    touch: async (id: ProjectId) => (await ref()).touch({ id }, context()),
+    branches: async (id: ProjectId, signal?: AbortSignal) =>
       (await ref()).branches({ id }, context(signal)),
     directories: async (path: string | undefined, signal?: AbortSignal) =>
       (await ref()).directories(

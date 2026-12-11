@@ -8,6 +8,7 @@ import {
   forbidden,
   type Ctx,
   type Reference,
+  type ProjectId,
 } from "@alex/app/v1";
 import { privateDirectory } from "@alex/app/v1/node";
 import { ServerInfo, ProjectData } from "@alex/app/v1/server";
@@ -96,7 +97,7 @@ export default defineFacet((host) => {
               query: string;
               mode?: "conversations";
               limit?: number;
-              projects?: (string | null)[];
+              projects?: (ProjectId | null)[];
             },
             ctx: Ctx,
           ) => {

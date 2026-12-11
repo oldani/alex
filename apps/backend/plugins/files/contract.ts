@@ -16,6 +16,7 @@ import {
   serverHost,
   type Static,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 
 export const change = obj({
@@ -150,14 +151,14 @@ const checkout = {
 /** One project checkout on the server, shared by every preview of it. */
 export const ProjectFolder = local("alex.project-folder", {
   version: 8,
-  params: { project: str({ min: 1 }) },
+  params: { project: str<ProjectId>({ min: 1 }) },
   members: { ...folder, ...checkout },
 });
 /** A project checkout, without a conversation worker. `watch` as in `ConversationFiles`. */
 export const ProjectFiles = remote("alex.project-files", {
   // 9: a new base (ticks replaced variants; older versions are refused, their pages reload).
   version: 9,
-  params: { project: str({ min: 1 }), watch: bool() },
+  params: { project: str<ProjectId>({ min: 1 }), watch: bool() },
   hostAddress: serverHost,
   state,
   methods: { ...methods, ...checkout },

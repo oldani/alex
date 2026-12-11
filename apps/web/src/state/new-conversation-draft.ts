@@ -1,6 +1,6 @@
 import type { ReviewComment } from "@plugins/chat/contract";
 import type { CreateInput } from "@plugins/conversations/contract";
-import type { Project, ConversationId } from "@alex/app/v1";
+import type { Project, ConversationId, ProjectId } from "@alex/app/v1";
 import { createMemo, createSignal, createStore, flush, until } from "solid-js";
 import type { AppData } from "@/data/app-data";
 import type { CheckoutFiles } from "@/data/checkout";
@@ -22,7 +22,7 @@ export type Submission = {
   text: string;
   /** The preview's comments it carries: removed once it starts, only while unchanged. */
   comments: readonly ReviewComment[];
-  projectId: string | null;
+  projectId: ProjectId | null;
   checkout: Checkout;
 };
 
@@ -31,7 +31,7 @@ type Draft = {
   nextId: ConversationId;
   checkout: Checkout;
   /** A base the owner picked, for that project only; otherwise the base follows the checkout's branch. */
-  base: { project: string; name: string } | undefined;
+  base: { project: ProjectId; name: string } | undefined;
   sendError: string;
   worktreeError: string;
 };

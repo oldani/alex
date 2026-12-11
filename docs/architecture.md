@@ -55,7 +55,7 @@ Alex runs a coding agent on the owner's computer and serves a Solid web app.
   helpers, file search, and the `ProjectData` contract. Changing
   `@alex/app/v1` restarts the server. Changing a plugin only reloads that
   plugin.
-- `ConversationId` in `@alex/app/v1` brands conversation IDs. A brand exists
+- `ConversationId` and `ProjectId` in `@alex/app/v1` brand IDs. A brand exists
   only in the types: stored data and contract fingerprints stay the same. Code
   casts a plain string to one only where an ID enters, such as a URL, a folder
   name, or a worker address.

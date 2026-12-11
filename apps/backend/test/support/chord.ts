@@ -16,7 +16,7 @@ import {
   type AlexPrincipal,
 } from "#src/app/v1/index.ts";
 import { ServerInfo } from "#src/app/v1/server.ts";
-import type { ConversationId } from "#src/hosts/identities.ts";
+import type { ConversationId, ProjectId } from "#src/hosts/identities.ts";
 import { uuidv7 } from "@earendil-works/pi-ai";
 import { SERVER_PACKAGES } from "#src/hosts/host-packages.ts";
 import { PLUGINS_DIRECTORY } from "#src/hosts/plugins.ts";
@@ -93,3 +93,5 @@ export async function clientOf(
 export const conversationId = () => uuidv7() as ConversationId;
 /** `value` as a conversation's ID: a fixed one, or one a test makes up to be refused. */
 export const asConversationId = (value: string) => value as ConversationId;
+/** `value` as a project's ID: a fixed one, or one a test makes up to be refused. */
+export const asProjectId = (value: string) => value as ProjectId;

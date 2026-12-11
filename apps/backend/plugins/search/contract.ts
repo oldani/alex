@@ -15,6 +15,7 @@ import {
   conversationSummarySchema,
   type Static,
   type ConversationId,
+  type ProjectId,
 } from "@alex/app/v1";
 
 const role = oneOf(["user", "assistant"]);
@@ -43,7 +44,7 @@ export const searchResultsSchema = obj({
   conversations: arr(conversationSummarySchema),
   /** Best message matches first (bm25), at most 40, each with its conversation's title and project. */
   messages: arr(
-    obj({ ...messageHit, title: str(), projectId: nullable(str()) }),
+    obj({ ...messageHit, title: str(), projectId: nullable(str<ProjectId>()) }),
   ),
   /** More messages matched than were answered. */
   more: bool(),
@@ -127,7 +128,7 @@ export const Search = remote("alex.search", {
         mode: opt(oneOf(["conversations"])),
         limit: opt(int({ min: 1, max: 40 })),
         /** Only these projects (`null`: conversations without one); absent: every conversation. */
-        projects: opt(arr(nullable(str()), { maxItems: 500 })),
+        projects: opt(arr(nullable(str<ProjectId>()), { maxItems: 500 })),
       }),
       searchResultsSchema,
     ),

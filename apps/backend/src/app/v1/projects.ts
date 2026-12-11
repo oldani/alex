@@ -1,4 +1,5 @@
 import { local, method, str } from "@earendil-works/chord";
+import type { ProjectId } from "#src/hosts/identities.ts";
 import {
   arr,
   bool,
@@ -13,7 +14,7 @@ import {
 
 // The server's projects: the `projects` plugin serves `ProjectData`, and other server plugins read it.
 const project = obj({
-  id: str(),
+  id: str<ProjectId>(),
   name: str(),
   path: str(),
   displayPath: str(),
@@ -63,7 +64,7 @@ export const fileSearch = obj({
 });
 export type FileSuggestion = Static<typeof fileSuggestion>;
 export type FileSearchResult = Static<typeof fileSearch>;
-const id = str({ min: 1 });
+const id = str<ProjectId>({ min: 1 });
 const name = str({ min: 1, max: 160, pattern: "\\S" });
 /** The projects list, as `ProjectData` and the `alex.projects` contract hold it. */
 export const projectList = arr(project);
@@ -75,7 +76,7 @@ export const projectMethods = {
   touch: method(obj({ id })),
   branches: method(obj({ id }), branches),
   directories: method(obj({ path: opt(str()) }), listing),
-  files: method(obj({ id: opt(str()), query: str() }), fileSearch),
+  files: method(obj({ id: opt(str<ProjectId>()), query: str() }), fileSearch),
 };
 export const ProjectData = local("alex.project-data", {
   // 3: file search results carry `marks` and `complete`.

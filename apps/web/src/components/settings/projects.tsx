@@ -1,5 +1,5 @@
 import { Trash2 } from "@lucide/solid";
-import type { Project } from "@alex/app/v1";
+import type { Project, ProjectId } from "@alex/app/v1";
 import {
   action,
   createOptimisticStore,
@@ -23,7 +23,7 @@ export function ProjectsSettings() {
     () => [...(data.projects.projects() ?? [])],
     [],
   );
-  const rename = action(function* (id: string, name: string) {
+  const rename = action(function* (id: ProjectId, name: string) {
     setError("");
     setProjects((list) => {
       const project = list.find((p) => p.id === id);
@@ -35,7 +35,7 @@ export function ProjectsSettings() {
       setError(errorText(failure));
     }
   });
-  const remove = action(function* (id: string) {
+  const remove = action(function* (id: ProjectId) {
     setError("");
     setProjects((list) => list.filter((p) => p.id !== id));
     try {

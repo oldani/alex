@@ -14,6 +14,7 @@ import {
   query,
   eq,
   type Project,
+  type ProjectId,
 } from "@alex/app/v1";
 import {
   isFolder as folder,
@@ -31,7 +32,7 @@ import { Projects } from "./contract.ts";
 const Rows = defineTable("projects", {
   version: 1,
   columns: {
-    id: str(),
+    id: str<ProjectId>(),
     name: str(),
     path: str(),
     kind: str(),
@@ -43,7 +44,7 @@ const Rows = defineTable("projects", {
   key: ["id"],
 });
 type Row = {
-  id: string;
+  id: ProjectId;
   name: string;
   path: string;
   kind: string;
@@ -97,22 +98,22 @@ export default defineFacet((host) => {
       rows.map((r) => toProject(r, home.value, missing[r.path] ?? false)),
     );
     type Context = Parameters<typeof rows.get>[1];
-    async function row(id: string, ctx: Context) {
+    async function row(id: ProjectId, ctx: Context) {
       const found = await rows.get({ id }, ctx);
       if (!found) throw domainError("project_not_found", "Project not found");
       return found;
     }
-    async function path(id: string, ctx: Context) {
+    async function path(id: ProjectId, ctx: Context) {
       const found = await row(id, ctx);
       if (!(await folder(found.path)))
         throw domainError("not_a_folder", "Project folder not found");
       return found.path;
     }
-    async function answer(id: string, ctx: Context) {
+    async function answer(id: ProjectId, ctx: Context) {
       const found = await row(id, ctx);
       return toProject(found, home.value, !(await folder(found.path)));
     }
-    async function gitPath(id: string, ctx: Context) {
+    async function gitPath(id: ProjectId, ctx: Context) {
       const cwd = await path(id, ctx);
       const root = await git.detect(cwd);
       await self.tx(
@@ -129,7 +130,7 @@ export default defineFacet((host) => {
     }
     /** Changes an existing project in one transaction; an absent one is `project_not_found`. */
     async function change(
-      id: string,
+      id: ProjectId,
       write: Parameters<typeof self.tx>[0],
       ctx: Context,
     ) {
@@ -151,7 +152,7 @@ export default defineFacet((host) => {
         if (!(await folder(cwd)))
           throw domainError("not_a_folder", "Choose a folder");
         const root = await git.detect(cwd);
-        const id = randomUUID();
+        const id = randomUUID() as ProjectId;
         await self.tx(async (tx) => {
           // Checked against committed rows under the object's line, so concurrent adds of one folder add it once.
           const [existing] = (

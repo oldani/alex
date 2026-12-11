@@ -1,4 +1,4 @@
-import type { ConversationId } from "@alex/app/v1";
+import type { ConversationId, ProjectId } from "@alex/app/v1";
 import type { Stage } from "@plugins/files/contract";
 import { ConversationFiles, ProjectFiles } from "@plugins/files/contract";
 import { canonicalJson, contract, createLive } from "@/lib/chord/primitives";
@@ -9,7 +9,7 @@ import { context, ready, type Chord } from "./chord";
  * may be its own or a shared worktree. Never stand one in for the other: writes go to the folder named here.
  */
 export type CheckoutTarget =
-  | { project: string }
+  | { project: ProjectId }
   | { conversation: ConversationId };
 
 export const targetKey = (target: CheckoutTarget) =>
