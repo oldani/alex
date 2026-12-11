@@ -106,7 +106,8 @@ const live = obj({
   generation: opt(
     obj({
       message: opt(assistant),
-      retry: opt(obj({ at: num(), error: str() })),
+      // Durable's backoff: scheduled `from`, due `at`.
+      retry: opt(obj({ from: num(), at: num(), error: str() })),
     }),
   ),
   tools: opt(arr(slot)),

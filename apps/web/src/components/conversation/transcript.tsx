@@ -134,20 +134,36 @@ function Earlier(props: { viewport: () => HTMLElement | undefined }) {
   );
 }
 
-function Retrying(props: { at: number; error: string }) {
+/** A backoff's countdown. `from` is when Durable scheduled it, so a page opened midway shows the time already waited. */
+function Retrying(props: { from: number; at: number; error: string }) {
   const [now, setNow] = createSignal(Date.now());
   onSettled(() => {
     const timer = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(timer);
   });
+  const waited = () => {
+    const span = props.at - props.from;
+    return span > 0 ? Math.min(1, Math.max(0, (now() - props.from) / span)) : 1;
+  };
   return (
-    <p role="status" class="text-xs text-muted-foreground">
-      Retrying in{" "}
-      <span class="font-mono tabular-nums">
-        {Math.max(0, Math.ceil((props.at - now()) / 1000))}s
-      </span>
-      : {props.error}
-    </p>
+    <div
+      role="status"
+      class="flex flex-col gap-1.5 text-xs text-muted-foreground"
+    >
+      <p>
+        Retrying in{" "}
+        <span class="font-mono tabular-nums">
+          {Math.max(0, Math.ceil((props.at - now()) / 1000))}s
+        </span>
+        : {props.error}
+      </p>
+      <div class="h-0.5 w-32 overflow-hidden rounded-full bg-muted">
+        <div
+          class="h-full origin-left bg-muted-foreground/60 transition-transform duration-250 ease-linear motion-reduce:transition-none"
+          style={{ transform: `scaleX(${waited()})` }}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -400,7 +416,13 @@ export function Transcript() {
           </For>
           <Switch>
             <Match when={retry()}>
-              {(value) => <Retrying at={value().at} error={value().error} />}
+              {(value) => (
+                <Retrying
+                  from={value().from}
+                  at={value().at}
+                  error={value().error}
+                />
+              )}
             </Match>
             <Match when={conversation.working() && !streaming()}>
               <p
