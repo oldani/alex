@@ -71,7 +71,11 @@ export function fileReference(file: FileSuggestion) {
 /** What the composer completes: `/` commands and `@` files for the conversation, or the draft's project. */
 export type Completions = {
   slash(query: string): SlashItem[];
-  files(query: string, signal: AbortSignal): Promise<FileSuggestion[]>;
+  /** `complete`: the folder's walk is over; until then, asking again finds more. */
+  files(
+    query: string,
+    signal: AbortSignal,
+  ): Promise<{ items: FileSuggestion[]; complete: boolean }>;
   /** Reads the resources again, as when the composer gains focus. */
   refresh(): void;
 };
@@ -94,9 +98,8 @@ export function createCompletions(
     },
     async files(query, signal) {
       const from = source();
-      if (!from) return [];
-      const found = data.resources.files(from, query, signal);
-      return found ? (await found).items : [];
+      const found = from && data.resources.files(from, query, signal);
+      return found ? await found : { items: [], complete: true };
     },
     refresh() {
       const from = source();

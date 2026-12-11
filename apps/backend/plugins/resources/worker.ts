@@ -28,9 +28,13 @@ export default defineFacet((host) => {
       () => {},
     );
     // The harness's environments: file search runs where the conversation's tools run.
-    const search = createFileSearch({
-      createEnv: (cwd) => harness().environments.createEnv(cwd),
-    });
+    const search = self.open(
+      async () =>
+        createFileSearch({
+          createEnv: (cwd) => harness().environments.createEnv(cwd),
+        }),
+      (files) => files.close(),
+    );
     self.contribute(InputGates, {
       resources: async () => {
         resources.value.load(resourceCwd());
@@ -44,7 +48,8 @@ export default defineFacet((host) => {
     });
     return {
       list: async () => resources.value.describe(resourceCwd()),
-      files: async ({ query }) => search.search(worker().init.meta.cwd, query),
+      files: async ({ query }, ctx) =>
+        search.value.search(worker().init.meta.cwd, query, ctx),
     };
   });
   host.serve(ConversationResources, (_, principal, self) => {

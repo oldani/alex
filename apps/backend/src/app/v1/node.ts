@@ -12,6 +12,7 @@ export {
 } from "./node/git.ts";
 export { listFiles, type Listing } from "#src/fs/list-files.ts";
 export { createFileSearch } from "#src/fs/file-search.ts";
+export { createEnvironments } from "#src/harness/environments.ts";
 export { uuidv7 } from "@earendil-works/pi-ai";
 export { privateDirectory } from "@earendil-works/chord/app/files";
 export { conversationDirectory } from "#src/hosts/store.ts";

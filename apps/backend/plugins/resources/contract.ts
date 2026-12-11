@@ -11,6 +11,7 @@ import {
   method,
   serverHost,
   conversationHost,
+  fileSearch,
   type Static,
 } from "@alex/app/v1";
 const scope = oneOf(["global", "project"]);
@@ -50,22 +51,18 @@ export const ResourceData = local("alex.resource-data", {
 });
 const workerMethods = {
   list: method(obj({}), resourcesSchema),
-  files: method(
-    obj({ query: str() }),
-    obj({
-      items: arr(obj({ kind: oneOf(["file", "directory"]), path: str() })),
-      truncated: bool(),
-    }),
-  ),
+  files: method(obj({ query: str() }), fileSearch),
 };
 export const WorkerResources = local("alex.worker-resources", {
-  version: 1,
+  // 2: file search results carry `marks` and `complete`.
+  version: 2,
   params: {},
   members: workerMethods,
 });
 export const ConversationResources = remote("alex.conversation-resources", {
   // 2: a new base (ticks replaced variants; older versions are refused, their pages reload).
-  version: 2,
+  // 3: file search results carry `marks` and `complete`.
+  version: 3,
   params: { conversation: str() },
   hostAddress: conversationHost,
   methods: workerMethods,

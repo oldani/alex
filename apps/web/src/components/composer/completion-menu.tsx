@@ -32,6 +32,8 @@ type Row =
 
 /** Wait this long after typing before asking for files, so each keystroke doesn't cost a request. */
 const DEBOUNCE_MS = 60;
+/** While the folder's walk runs, ask again this often: each answer finds more. */
+const AGAIN_MS = 250;
 
 /**
  * `/` at the start of the message lists commands, templates and skills; `@` lists the folder's files. Choosing one
@@ -79,17 +81,18 @@ export function CompletionMenu(props: {
     if (known) setFiles({ for: query, items: known });
     const controller = new AbortController();
     asking = { query, controller };
-    const done = (items: FileSuggestion[]) => {
-      if (controller.signal.aborted) return;
-      asking = undefined;
-      seen.set(query, items);
-      setFiles({ for: query, items });
-    };
-    timer = setTimeout(() => {
+    const ask = () =>
       props.completions
         .files(query, controller.signal)
-        .then(done, () => done([]));
-    }, wait);
+        .then(done, () => done({ items: [], complete: true }));
+    const done = (found: { items: FileSuggestion[]; complete: boolean }) => {
+      if (controller.signal.aborted) return;
+      seen.set(query, found.items);
+      setFiles({ for: query, items: found.items });
+      if (found.complete) asking = undefined;
+      else timer = setTimeout(ask, AGAIN_MS);
+    };
+    timer = setTimeout(ask, wait);
   };
   const follow = () => {
     const at = menu.getMatch();
@@ -170,6 +173,7 @@ export function CompletionMenu(props: {
       onOpenChange={(open: boolean, details: { cancel(): void }) => {
         if (open) follow();
         else if (entering) details.cancel();
+        else stopAsking();
       }}
     >
       <TriggerMenuContent
@@ -260,7 +264,12 @@ export function CompletionMenu(props: {
                             <Folder class="shrink-0 text-muted-foreground" />
                           </Show>
                           <span class="min-w-0 flex-1 truncate-start font-mono text-xs">
-                            <bdi>{file().path}</bdi>
+                            <bdi>
+                              <MarkedPath
+                                path={file().path}
+                                marks={file().marks}
+                              />
+                            </bdi>
                           </span>
                         </>
                       )}
@@ -273,5 +282,35 @@ export function CompletionMenu(props: {
         </TriggerMenuList>
       </TriggerMenuContent>
     </TriggerMenu>
+  );
+}
+
+/** `path` with the characters the query matched in bold. */
+function MarkedPath(props: {
+  path: string;
+  marks?: readonly number[] | undefined;
+}) {
+  const runs = createMemo(() => {
+    const marked = new Set(props.marks);
+    const out: { text: string; marked: boolean }[] = [];
+    // Marks are UTF-16 offsets.
+    for (let at = 0; at < props.path.length; at++) {
+      const char = props.path[at] ?? "";
+      const last = out.at(-1);
+      if (last && last.marked === marked.has(at)) last.text += char;
+      else out.push({ text: char, marked: marked.has(at) });
+    }
+    return out;
+  });
+  return (
+    <For each={runs()}>
+      {(run) => (
+        <Show when={run.marked} fallback={run.text}>
+          <mark class="bg-transparent font-semibold text-inherit">
+            {run.text}
+          </mark>
+        </Show>
+      )}
+    </For>
   );
 }

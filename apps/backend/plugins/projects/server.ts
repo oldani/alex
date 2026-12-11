@@ -21,8 +21,8 @@ import {
   canonicalHome,
   expandPath,
   displayPath,
-  NodeExecutionEnv,
   listDirectories,
+  createEnvironments,
   createFileSearch,
 } from "@alex/app/v1/node";
 import { ServerInfo, ProjectData } from "@alex/app/v1/server";
@@ -71,13 +71,20 @@ export default defineFacet((host) => {
       async () => canonicalHome(),
       () => {},
     );
+    // `@` completion runs in the pi-env daemon.
     const search = self.open(
-      async () =>
-        createFileSearch({
-          createEnv: (cwd) => new NodeExecutionEnv({ cwd }),
+      async () => {
+        const environments = createEnvironments(console.error);
+        const files = createFileSearch({
+          createEnv: environments.createEnv,
           home: home.value,
-        }),
-      () => {},
+        });
+        return { files, environments };
+      },
+      async ({ files, environments }) => {
+        files.close();
+        await environments.close();
+      },
     );
     const missing = followMissingFolders(
       self,
@@ -193,7 +200,11 @@ export default defineFacet((host) => {
       branches: async ({ id }, ctx) => git.branches(await gitPath(id, ctx)),
       directories: async ({ path }) => listDirectories(path),
       files: async ({ id, query }, ctx) =>
-        search.value.search(id ? await path(id, ctx) : info.home.value, query),
+        search.value.files.search(
+          id ? await path(id, ctx) : info.home.value,
+          query,
+          ctx,
+        ),
     };
   });
   host.serve(Projects, (_, principal, self) => {

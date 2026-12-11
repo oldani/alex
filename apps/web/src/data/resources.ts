@@ -1,4 +1,4 @@
-import type { FileSuggestion } from "@alex/app/v1";
+import type { FileSearchResult } from "@alex/app/v1";
 import { Projects } from "@plugins/projects/contract";
 import {
   ConversationResources,
@@ -40,7 +40,7 @@ export function chordResources(chord: Chord) {
       source: ResourceSource,
       query: string,
       signal?: AbortSignal,
-    ): Promise<{ items: FileSuggestion[]; truncated: boolean }> | null {
+    ): Promise<FileSearchResult> | null {
       if ("conversation" in source)
         return call(
           chord.host,

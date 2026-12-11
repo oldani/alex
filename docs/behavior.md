@@ -35,6 +35,11 @@ owns each part.
 - Pressing the ring shows the token count and the cost across all branches.
 - The composer refuses a message longer than the server's limit of one
   million characters.
+- `@` completion searches in the pi-env daemon, with no fallback. Without the
+  daemon, it fails. It searches `node_modules`, caches, and app bundles only
+  once the query names them, such as `@node_modules/`.
+- While the daemon still walks the folder, the open menu asks again until the
+  walk ends.
 
 ## Transcript and activity
 

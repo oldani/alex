@@ -2,6 +2,7 @@ import { local, method, str } from "@earendil-works/chord";
 import {
   arr,
   bool,
+  int,
   nullable,
   num,
   obj,
@@ -48,8 +49,18 @@ const branches = obj({
   elsewhere: arr(str()),
 });
 export type ProjectBranches = Static<typeof branches>;
-const fileSuggestion = obj({ kind: oneOf(["file", "directory"]), path: str() });
-const fileSearch = obj({ items: arr(fileSuggestion), truncated: bool() });
+const fileSuggestion = obj({
+  kind: oneOf(["file", "directory"]),
+  path: str(),
+  /** UTF-16 offsets into `path` of the characters the query matched, ascending, for highlighting. */
+  marks: opt(arr(int({ minimum: 0 }))),
+});
+/** `complete`: the folder's walk is over; until then, asking again finds more. */
+export const fileSearch = obj({
+  items: arr(fileSuggestion),
+  truncated: bool(),
+  complete: bool(),
+});
 export type FileSuggestion = Static<typeof fileSuggestion>;
 export type FileSearchResult = Static<typeof fileSearch>;
 const id = str({ min: 1 });
@@ -67,7 +78,8 @@ export const projectMethods = {
   files: method(obj({ id: opt(str()), query: str() }), fileSearch),
 };
 export const ProjectData = local("alex.project-data", {
-  version: 2,
+  // 3: file search results carry `marks` and `complete`.
+  version: 3,
   params: {},
   members: { projects: projectList, ...projectMethods },
 });

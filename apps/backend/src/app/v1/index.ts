@@ -53,6 +53,7 @@ export {
   type DirectoryListing,
   type FileSuggestion,
   type FileSearchResult,
+  fileSearch,
 } from "./projects.ts";
 export {
   remote,
@@ -196,7 +197,8 @@ export type ErrorCode =
   | "folder_not_found"
   | "mcp_server_not_found"
   | "mcp_not_connected"
-  | "mcp_sign_in";
+  | "mcp_sign_in"
+  | "file_search_unavailable";
 /** A safe domain error that crosses links: `PluginError` with a known code. */
 export const domainError = (
   code: ErrorCode,

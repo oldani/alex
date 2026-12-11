@@ -25,7 +25,12 @@ describe("CompletionMenu", () => {
       slash: () => [],
       files: (query) => {
         asked.push(query);
-        return Promise.resolve(tree[query] ?? []);
+        // The folder's walk hasn't reached README.md at the first ask.
+        const first = query === "" && !asked.slice(0, -1).includes("");
+        return Promise.resolve({
+          items: first ? (tree[""] ?? []).slice(0, 1) : (tree[query] ?? []),
+          complete: !first,
+        });
       },
       refresh() {},
     };
@@ -41,6 +46,8 @@ describe("CompletionMenu", () => {
     textarea.focus();
     await input.type("@");
     await screen.findByRole("option", { name: "src" });
+    // An incomplete answer is asked again: the walk found more.
+    await screen.findByRole("option", { name: "README.md" });
     const list = screen.getByRole("listbox");
     await input.keys("Tab");
     expect(textarea.value).toBe("@src/");
@@ -55,7 +62,7 @@ describe("CompletionMenu", () => {
     await input.keys("Enter");
     expect(textarea.value).toBe("@src/main.ts ");
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-    expect(asked).toEqual(["", "src/", "src/m"]);
+    expect(asked).toEqual(["", "", "src/", "src/m"]);
     textarea.remove();
     input.unmount();
   });
@@ -67,7 +74,7 @@ describe("CompletionMenu", () => {
       slash: () => [
         { name: "tree", description: "Pick a message", kind: "command" },
       ],
-      files: () => Promise.resolve([]),
+      files: () => Promise.resolve({ items: [], complete: true }),
       refresh() {},
     };
     const textarea = document.createElement("textarea");
