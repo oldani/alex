@@ -48,7 +48,7 @@ Update this table in the commit that adds, removes, or versions stored data.
 | `alex.chat-comments` state `alex.comments` (v1), worker                           | Persisted Chord state    | `plugins/chat/worker.ts`                                                     |
 | `alex.conversation` (v1), type `ConversationMeta`                                 | Durable doc              | `src/harness/conversation-doc.ts`                                            |
 | `alex.branches` (v1), absent until the first send or branch                       | Durable doc              | `src/harness/branches-doc.ts`, written by `plugins/chat/branches.ts`         |
-| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.8.0                                           |
+| Durable's `pi.tool` (v4) and `pi.generation` (v3), worker                         | Durable tasks            | `@earendil-works/pi-durable` 1.9.1                                           |
 | `alex.title` (v1)                                                                 | Durable task             | `plugins/titles/titles.ts`                                                   |
 | `alex.user` entry, data `{ requestId }`                                           | Durable entry            | `plugins/chat/worker.ts`, read by `search`                                   |
 | `server/search.sqlite` (`SCHEMA_VERSION` 3)                                       | Derived SQLite           | `plugins/search/db.ts`                                                       |
@@ -120,6 +120,8 @@ version of `ConversationMeta` by hand.
 
 ### Pi upgrades that changed storage
 
+- Pi 1.9.1 moves Durable's `pi.live` doc to v4. A stored retry backoff gets
+  `from`, set to its `at`. Task versions and Alex's own schemas didn't change.
 - Pi 1.8.0 moves the `tasks` and `submissions` tables to v2. It also rewrites
   old document addresses in `chord_documents` when each worker's store opens.
   The migration goes forward only. Pi 1.6.1 can't open a migrated store, and

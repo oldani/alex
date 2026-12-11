@@ -27,6 +27,7 @@ import {
 } from "@alex/app/v1";
 import { BACKGROUND_CONTEXT } from "@alex/app/v1/node";
 import { Http, linkOrigin, ServerInfo } from "@alex/app/v1/server";
+import { mcpNamespace } from "@earendil-works/pi-mcp";
 import type { McpOAuthState } from "@earendil-works/pi-mcp/oauth";
 import { unsafe } from "@earendil-works/pi-schema";
 import {
@@ -333,7 +334,7 @@ export default defineFacet((host, facet) => {
         if (id !== instance)
           throw domainError(
             "mcp_server_not_found",
-            `MCP server "${server}" changed since its tools were listed: find them again with searchTools()`,
+            `MCP server "${server}" changed since its tools were listed: look them up again with api("${mcpNamespace(server)}")`,
           );
         return instances.value.call(id, tool, args, signalOf(ctx));
       },

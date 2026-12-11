@@ -164,7 +164,7 @@ test("the sidebar pages a scoped catalog live, independently of the selected con
   await writeUntilMarked(
     source,
     (attempt) => `${reload}\n// Reload ${attempt}\n`,
-    () => server.plugins.state.value.dirty.includes("@alex/conversations"),
+    () => server.plugins.state.value.dirty.includes("conversations"),
   );
   const updates = (await server.host.registry(Updates, ctx)).value.get(
     "default",

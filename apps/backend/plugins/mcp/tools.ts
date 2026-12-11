@@ -64,7 +64,7 @@ export function mcpExtensions(
     sorted.map((instance) => {
       const { server } = instance;
       const summary = summaryOf(instance);
-      const where = `Tools of the MCP server "${server}" (find them with searchTools()).`;
+      const where = `Tools of the MCP server "${server}" (look them up with api("${mcpNamespace(server)}")).`;
       const signIn =
         instance.oauth && instance.tools.length === 0
           ? " It needs the user's sign-in: if it has no tools, ask the user to sign in from Settings, MCP servers."

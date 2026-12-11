@@ -49,6 +49,8 @@ Alex runs a coding agent on the owner's computer and serves a Solid web app.
 - Each feature lives in `apps/backend/plugins/<feature>/`. Its `contract.ts`
   defines the API. A `server.ts` facet, a `worker.ts` facet, or both run the
   feature. Chord builds the facets with esbuild.
+- `plugins/package.json` lists every folder as a plugin. Chord names a plugin
+  by its folder, such as `chat`, in reloads and errors.
 - Code that several plugins share lives in `@alex/app/v1`, such as the Git
   helpers, file search, and the `ProjectData` contract. Changing
   `@alex/app/v1` restarts the server. Changing a plugin only reloads that

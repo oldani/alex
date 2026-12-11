@@ -35,7 +35,7 @@ test("an explicit worker rollout keeps the active run and serves the new code", 
       '"Choose a path inside the conversation"',
     ),
   );
-  const built = await f.server.plugins.build(["@alex/files"], ctx);
+  const built = await f.server.plugins.build(["files"], ctx);
   const result = await f.server.plugins.rollout(
     [f.server.workers.workers.step("workers")],
     built,

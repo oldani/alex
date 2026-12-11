@@ -201,7 +201,7 @@ test("branching from an answer: tree, labels, reuse, drops, model, and usage", a
   await c.current(fork.branch);
   const path = join(f.root, "chat/worker.ts");
   await writeFile(path, `${await readFile(path, "utf8")}\n// reloaded\n`);
-  const built = await f.server.plugins.build(["@alex/chat"], ctx);
+  const built = await f.server.plugins.build(["chat"], ctx);
   assert.ok(
     await f.server.plugins.rollout(
       [

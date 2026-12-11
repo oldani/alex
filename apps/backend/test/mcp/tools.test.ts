@@ -6,7 +6,7 @@ import { fixtureEntry, mcpFixture } from "#support/mcp.ts";
 
 test("code mode scripts call a conversation's MCP tools", async (t) => {
   const code =
-    'const found=await searchTools("echo",{namespace:"mcp__fixture"});const r=await tools.mcp__fixture__echo({text:"hi"});return found.map(t=>t.name).join()+" "+r.content[0].text;';
+    'const listed=await api("mcp__fixture");const r=await tools.mcp__fixture__echo({text:"hi"});return (listed.includes("tools.mcp__fixture__echo(")?"listed":"missing")+" "+r.content[0].text;';
   const f = await mcpFixture({
     responses: `[fauxAssistantMessage(fauxToolCall("codemode",{code:${JSON.stringify(code)}}),{stopReason:"toolUse"}),fauxAssistantMessage("Done"),fauxAssistantMessage("Script title")]`,
   });
@@ -31,5 +31,5 @@ test("code mode scripts call a conversation's MCP tools", async (t) => {
     .find((m) => m.role === "toolResult");
   assert.ok(result && result.role === "toolResult");
   assert.equal(result.isError, false);
-  assert.match(JSON.stringify(result.content), /mcp__fixture__echo echo: hi/);
+  assert.match(JSON.stringify(result.content), /listed echo: hi/);
 });

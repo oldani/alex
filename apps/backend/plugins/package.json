@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Alex's built-in plugins: one repository, a plugin per folder",
+  "chord": {
+    "plugins": [
+      "*"
+    ]
+  }
+}

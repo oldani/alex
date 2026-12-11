@@ -100,7 +100,8 @@ test("Alex prompt is deterministic, lists model-invocable skills, and follows th
     if (system?.role !== "system") return;
     const { codemode, ...sections } = system.sections ?? {};
     assert.match(codemode ?? "", /^<codemode>\n/);
-    assert.match(codemode ?? "", /### `bash`/);
+    // Offered tools aren't declared again: the section says what they resolve to in scripts.
+    assert.match(codemode ?? "", /`tools\.bash\(\)` to `\{ output,/);
     const skillFile = join(alexHome, "skills", "visible", "SKILL.md");
     assert.deepEqual(sections, {
       skills: [

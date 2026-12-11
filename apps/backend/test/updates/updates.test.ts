@@ -54,7 +54,7 @@ async function change(f: Fixture, file: string, from: string, to: string) {
   const path = join(f.root, file);
   const code = await readFile(path, "utf8");
   assert.ok(code.includes(from), `${file} has ${from}`);
-  const plugin = `@alex/${file.split("/")[0]}`;
+  const [plugin = file] = file.split("/");
   await writeUntilMarked(
     path,
     () => code.replace(from, to),
@@ -90,7 +90,7 @@ test("nothing changed: current; a failed typecheck applies nothing", async (t) =
     check: "typecheck",
     output: "src/a.ts(1,1): error TS2322",
   });
-  assert.ok(f.server.plugins.state.value.dirty.includes("@alex/titles"));
+  assert.ok(f.server.plugins.state.value.dirty.includes("titles"));
 });
 
 test("plugin edits go live on the server and in running workers", async (t) => {
@@ -126,8 +126,8 @@ test("plugin edits go live on the server and in running workers", async (t) => {
   await f.release();
   const result = toolTexts(await entries(f, id, "Done"));
   assert.deepEqual(result.flatMap((text) => text.split("\n")).sort(), [
-    "@alex/chat: applied",
-    "@alex/projects: applied",
+    "chat: applied",
+    "projects: applied",
   ]);
   assert.equal(f.server.workers.generation(id), 1);
   await assert.rejects(
@@ -161,11 +161,11 @@ test("apply refuses broken plugins, keeps pending removals, and requires a super
   if (result.kind !== "refused" || result.check !== "plugins") return;
   assert.equal(result.plugins.length, 1);
   const [outcome] = result.plugins;
-  assert.equal(outcome?.plugin, "@alex/titles");
+  assert.equal(outcome?.plugin, "titles");
   assert.equal(outcome?.outcome, "failed");
   assert.match(outcome?.errors?.join("\n") ?? "", /titles\.ts:\d+:\d+/);
   assert.equal(typechecks, 0);
-  assert.ok(f.server.plugins.state.value.dirty.includes("@alex/titles"));
+  assert.ok(f.server.plugins.state.value.dirty.includes("titles"));
 
   // A marked edit first, so the watcher is surely watching when the folder goes.
   await change(f, "status/worker.ts", "export default", "\nexport default");
@@ -180,8 +180,8 @@ test("apply refuses broken plugins, keeps pending removals, and requires a super
   assert.deepEqual(
     [...removal.plugins].sort((a, b) => a.plugin.localeCompare(b.plugin)),
     [
-      { plugin: "@alex/status", outcome: "applied" },
-      { plugin: "@alex/titles", outcome: "removed" },
+      { plugin: "status", outcome: "applied" },
+      { plugin: "titles", outcome: "removed" },
     ],
   );
   assert.equal((await updates.apply(ctx)).kind, "current");

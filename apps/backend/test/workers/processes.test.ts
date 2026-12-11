@@ -29,7 +29,7 @@ test("real workers: separate processes, store persistence, idle stop and failed 
   await mkdir(join(root, "probe"), { recursive: true });
   await writeFile(
     join(root, "probe/package.json"),
-    JSON.stringify({ name: "@alex/test-probe", type: "module" }),
+    JSON.stringify({ type: "module" }),
   );
   await writeFile(
     join(root, "probe/worker.ts"),

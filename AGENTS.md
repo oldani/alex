@@ -99,12 +99,12 @@ docs including `ChatMeta`, tasks, entry data, files in `ALEX_HOME`, or
 
 ## pi packages
 
-- Alex compiles against 1.8.0 in `node_modules/@earendil-works/`. Check
+- Alex compiles against 1.9.1 in `node_modules/@earendil-works/`. Check
   signatures in each package's `dist/**/*.d.ts`.
 - `../pi` may hold a newer pi checkout. Use it for docs, examples, and the p2
   reference app. Never edit it or import from it.
-- To read a file as released in 1.8.0, run
-  `git -C ../pi show 867444aa6:<path>`.
+- To read a file as released in 1.9.1, run
+  `git -C ../pi show 85d8aa110:<path>`.
 - When you copy a small file from p2, add a header such as
   `Adapted from pi/apps/p2/<path> (MIT)`. The license is in
   `third-party/pi.LICENSE`.

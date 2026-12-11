@@ -20,7 +20,7 @@ export function createEnvironments(warn: (message: string) => void) {
         `pi-env daemon unavailable; using NodeExecutionEnv (no listFiles): ${String(error)}`,
       );
     unavailable = true;
-    connection?.close();
+    void connection?.close();
   }
   function openLocalDaemon() {
     // localDaemon() throws on platforms pi-env ships no daemon for.
