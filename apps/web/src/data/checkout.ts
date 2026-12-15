@@ -70,6 +70,9 @@ export function chordCheckout(chord: Chord) {
         ) => (await ref()).log(input, context(signal)),
         commit: async (hash: string, signal?: AbortSignal) =>
           (await ref()).commit({ hash }, context(signal)),
+        /** Deletes one file from disk; folders are refused. */
+        remove: async (path: string) =>
+          (await ref()).remove({ path }, context()),
         stage: async (paths: readonly string[]) =>
           (await ref()).stage({ paths: [...paths] }, context()),
         unstage: async (paths: readonly string[]) =>

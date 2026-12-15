@@ -1,9 +1,21 @@
+import { Copy, Trash2 } from "@lucide/solid";
 import type { GitStatusEntry } from "@pierre/trees";
 import { ReadBoundary } from "./read-boundary";
-import { createMemo, Show, useContext } from "solid-js";
-import { FileTree, type FileTreeApi } from "@/components/pierre/file-tree";
+import { createMemo, createSignal, Show, useContext } from "solid-js";
+import {
+  FileTree,
+  type FileTreeApi,
+  type RowMenu,
+} from "@/components/pierre/file-tree";
+import {
+  createMenuController,
+  Menu,
+  MenuContent,
+  MenuItem,
+} from "@/components/ui/menu";
+import { errorText } from "@/lib/errors";
 import { AppStateContext } from "@/state/app-state";
-import { PanelContext } from "./panel-context";
+import { fileName, PanelContext } from "./panel-context";
 
 const treeStatus = {
   modified: "modified",
@@ -28,8 +40,50 @@ export function FilesList() {
     })),
   );
   let tree: FileTreeApi | undefined;
+  const remove = (path: string) =>
+    panel.files.remove(path).then(
+      () => panel.toast(`Deleted ${fileName(path)}`),
+      (error: unknown) => panel.toast(errorText(error)),
+    );
+  const rowMenu = createMenuController();
+  /** The row whose menu is open, or was last. */
+  const [row, setRow] = createSignal<RowMenu>();
   return (
     <div class="flex min-h-0 flex-1 flex-col">
+      <Menu
+        controller={rowMenu}
+        onOpenChange={(open) => {
+          if (!open) row()?.close();
+        }}
+      >
+        <MenuContent
+          data-file-tree-context-menu-root="true"
+          side="bottom"
+          align="end"
+          finalFocus="none"
+        >
+          <Show when={row()}>
+            {(row) => (
+              <>
+                <MenuItem
+                  onSelect={() =>
+                    void navigator.clipboard?.writeText(row().path)
+                  }
+                >
+                  <Copy size={16} class="text-muted-foreground" />
+                  Copy path
+                </MenuItem>
+                <Show when={row().kind === "file"}>
+                  <MenuItem onSelect={() => void remove(row().path)}>
+                    <Trash2 size={16} class="text-muted-foreground" />
+                    Delete
+                  </MenuItem>
+                </Show>
+              </>
+            )}
+          </Show>
+        </MenuContent>
+      </Menu>
       <ReadBoundary loading="Loading files…">
         <Show when={listing().truncated}>
           <p class="px-3 py-2 text-xs text-muted-foreground">
@@ -53,6 +107,11 @@ export function FilesList() {
                 )
               }
               label="Files"
+              onRowMenu={(menu) => {
+                setRow(menu);
+                void rowMenu.open({ anchor: menu.anchor });
+              }}
+              onRowMenuClose={() => rowMenu.close()}
               ref={(api) => (tree = api)}
             />
           )}

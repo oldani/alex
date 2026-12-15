@@ -83,8 +83,9 @@ owns each part.
 - Every tool round gives the folder a new revision, because a tool can change
   a file's text without changing its Git status. The panels then reload, and
   they skip the redraw when nothing changed.
-- The owner can delete a file from its row menu in the Files tree. Folders
-  can't be deleted.
+- The owner can delete a file from its row menu in the Files tree, without a
+  confirmation. Folders can't be deleted. On a touch screen every row shows
+  its menu button, because a tap on a row opens the file.
 - The Changes panel has a Staged list, shown only when something is staged,
   and a Changes list. A partly staged file appears in both lists.
 - Stage, unstage, and discard work on one file or on a whole list.

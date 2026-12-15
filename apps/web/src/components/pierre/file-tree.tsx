@@ -4,6 +4,55 @@ import { treeStyles } from "./theme";
 
 export type FileTreeApi = { focusPath(path: string): void };
 
+/**
+ * A row's menu, which the owner renders: its row stays marked until `close()`. Mark the menu's root with
+ * `data-file-tree-context-menu-root`, so pressing it doesn't close the row's state.
+ */
+export type RowMenu = {
+  /** Without a folder's trailing slash. */
+  path: string;
+  kind: "file" | "directory";
+  /** Where the menu opens: the row's menu button, or the pointer. */
+  anchor: { getBoundingClientRect(): DOMRect };
+  close(): void;
+};
+
+/** A finger: Pierre's row menu button follows the hovered row, which a tap selects first. */
+const coarsePointer = () =>
+  typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** The width of each row's menu button on a touch screen. */
+const TOUCH_LANE = "44px";
+
+/**
+ * Opens the menu of a row whose always-shown menu button was tapped. Pierre draws that button for show only, so the
+ * tap reaches the row, which would open the file.
+ */
+function laneTap(event: MouseEvent, open: (menu: RowMenu) => void) {
+  const row = event
+    .composedPath()
+    .find(
+      (node): node is HTMLElement =>
+        node instanceof HTMLElement && node.dataset.type === "item",
+    );
+  const lane = row?.querySelector<HTMLElement>('[data-item-section="action"]');
+  if (
+    !row?.dataset.itemPath ||
+    !lane?.querySelector("[data-item-action-affordance]")
+  )
+    return;
+  const { left, right } = lane.getBoundingClientRect();
+  if (event.clientX < left || event.clientX > right) return;
+  event.preventDefault();
+  event.stopPropagation();
+  open({
+    path: row.dataset.itemPath.replace(/\/$/, ""),
+    kind: row.dataset.itemType === "folder" ? "directory" : "file",
+    anchor: lane,
+    close: () => {},
+  });
+}
+
 /** Pierre's file tree: search, compact rows, git status. Pressing a file opens it. */
 export function FileTree(props: {
   paths: readonly string[];
@@ -12,12 +61,17 @@ export function FileTree(props: {
   onExpandedChange: (expanded: string[]) => void;
   onOpen: (path: string) => void;
   label: string;
+  /** Opens a row's menu, from a right-click, a long press, Shift+F10 or the row's menu button. `onRowMenuClose` follows the tree closing it. */
+  onRowMenu?: (menu: RowMenu) => void;
+  onRowMenuClose?: () => void;
   /** Rows in pixels: Pierre virtualizes with a fixed height. Read once, when the tree is built. */
   itemHeight: number;
   ref?: (api: FileTreeApi) => void;
 }) {
   let host: HTMLDivElement | undefined;
   let tree: PierreTree | undefined;
+  /** Read once, like the row height: the tree is built for it. */
+  const touch = coarsePointer();
 
   const directories = (paths: readonly string[]) => {
     const all = new Set<string>();
@@ -40,6 +94,11 @@ export function FileTree(props: {
 
   onSettled(() => {
     if (!host) return;
+    const onTap = (event: MouseEvent) => {
+      if (props.onRowMenu) laneTap(event, props.onRowMenu);
+    };
+    // Before the tree's own listeners, inside its shadow root.
+    host.addEventListener("click", onTap, true);
     const instance = new PierreTree({
       paths: props.paths,
       search: true,
@@ -48,6 +107,26 @@ export function FileTree(props: {
       initialExpansion: "closed",
       initialExpandedPaths: props.expanded,
       gitStatus: props.gitStatus,
+      composition: {
+        contextMenu: {
+          enabled: Boolean(props.onRowMenu),
+          triggerMode: "both",
+          buttonVisibility: touch ? "always" : "when-needed",
+          onOpen: (item, context) => {
+            const rect = context.anchorRect;
+            props.onRowMenu?.({
+              path: item.path.replace(/\/$/, ""),
+              kind: item.kind,
+              anchor: {
+                getBoundingClientRect: () =>
+                  new DOMRect(rect.x, rect.y, rect.width, rect.height),
+              },
+              close: () => context.close(),
+            });
+          },
+          onClose: () => props.onRowMenuClose?.(),
+        },
+      },
       onSelectionChange: (selected) => {
         const path = selected[0];
         if (!path || path.endsWith("/")) return;
@@ -64,6 +143,7 @@ export function FileTree(props: {
       },
     });
     return () => {
+      host?.removeEventListener("click", onTap, true);
       props.onExpandedChange(expandedNow());
       instance.cleanUp();
       tree = undefined;
@@ -89,7 +169,11 @@ export function FileTree(props: {
       role="region"
       aria-label={props.label}
       class="min-h-0 flex-1"
-      style={treeStyles}
+      style={
+        touch
+          ? { ...treeStyles, "--trees-action-lane-width-override": TOUCH_LANE }
+          : treeStyles
+      }
     />
   );
 }
